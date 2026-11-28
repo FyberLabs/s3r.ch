@@ -1,7 +1,5 @@
-/** Direct recovery's witness/proof binding, separate from conflict evidence.
- * Owner-chain rotation verification ships in sociacl-ids 0.12.0; until then this
- * refuses all proof-binding work so local shims cannot mint authority.
- */
+/** Witnessed recovery authorizer/proof binding, separate from owner-rotate
+ * evidence (resolved via sociacl-ids 0.11.3 in forum-owner-chain). No local shim. */
 export async function verifyForumRotationProofBinding(_input: unknown, _now: number): Promise<null> {
   return null;
 }

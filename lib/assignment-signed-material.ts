@@ -1,6 +1,6 @@
 import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority } from "./identity/forum-authority-records";
-import { verifyForumKeySignature } from "./identity/forum-key-signature";
+import { verifyForumAuthorityRowSignature } from "./identity/forum-authority-sign";
 import type { AssignmentSigningIntent } from "./assignment-signing-plan";
 
 type Row = ForumAuthoritySnapshot["rows"][number];
@@ -40,7 +40,7 @@ export function verifyAssignmentSignedMaterial(value: unknown, expected: {
       if (!planned || row.kind !== intent.kind || row.soul !== intent.soul || parsed.bytes.length !== planned.bytes.length ||
           parsed.bytes.some((byte, index) => byte !== planned.bytes[index])) throw Error("Signed assignment changed");
       const key = graph.writerKey(parsed.signer, parsed.row.issuedAt, at);
-      if (!key || !verifyForumKeySignature(key, parsed.row.sig, parsed.bytes)) throw Error("Invalid assignment signature");
+      if (!key || !verifyForumAuthorityRowSignature(row.kind, row.record as Record<string, unknown>, at, key)) throw Error("Invalid assignment signature");
     }
   }
   return material;

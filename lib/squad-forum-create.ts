@@ -1,6 +1,6 @@
 import { p256 } from "@noble/curves/nist.js";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
-import { verifyForumKeySignature } from "./identity/forum-key-signature";
+import { verifyForumAuthorityRowSignature } from "./identity/forum-authority-sign";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
 import { mintSquadForumId } from "./squad-forum-mint";
 import type { LiveSquadSpec } from "./squad-view";
@@ -57,7 +57,7 @@ export function verifySquadBootstrapRows(
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
     if (!parsed || parsed.soul !== envelope.soul) return false;
     if (parsed.row.issuedAt > at) return false;
-    if (!verifyForumKeySignature(owner, parsed.row.sig, parsed.bytes)) return false;
+    if (!verifyForumAuthorityRowSignature(parsed.kind, parsed.row, at)) return false;
     switch (parsed.kind) {
       case "object": {
         const record = parsed.row;

@@ -1,5 +1,6 @@
 import { wrapItemDekToReaders, type ItemReaderWrap } from "sociacl-ids";
 import { parseForumObjectRecord, type UnverifiedObjectRecord } from "./identity/forum-object-record";
+import { signForumAuthorityRowWebCrypto } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey, isSeaPubkey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
 import { createPrivateMediaOwner, PrivateMediaConflict } from "./media-owner-client";
@@ -29,8 +30,8 @@ async function ownership(object:string,owner:string,issuedAt:number,pair:SeaPair
   const [x,y]=pair.pub.split(".");
   const key=await crypto.subtle.importKey("jwk",{kty:"EC",crv:"P-256",x,y,d:pair.priv,ext:false,key_ops:["sign"]},
     {name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
-  const signature=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,new Uint8Array(parsed.bytes)));
-  return {...draft,sig:btoa(String.fromCharCode(...signature)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")};
+  const sig=await signForumAuthorityRowWebCrypto("object",draft,key,pair.pub);
+  return {...draft,sig};
 }
 export async function pendingMediaUpload(journal:UploadJournal,tenant:string,pair:SeaPair,signal:AbortSignal) {
   const entry=await journal.read(signal);signal.throwIfAborted();if(!entry)return null;

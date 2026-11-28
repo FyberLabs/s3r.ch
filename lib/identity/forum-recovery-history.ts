@@ -7,6 +7,8 @@ import { verifyForumWalletLinkWitness } from "./forum-wallet-link-proof";
 import { parseForumRevoke } from "./forum-revocation";
 import { checkForumLinkRevocations } from "./forum-link-revocations";
 import { verifyForumKeySignature } from "./forum-key-signature";
+import { resolveOwnerChain, OWNER_CHAIN_GENESIS_PREV_ID } from "./forum-owner-chain";
+import { parsePrincipalId } from "sociacl-ids";
 import { verifyForumSiwe, type ForumSiwePolicy } from "./forum-siwe";
 import type { ForumWitnessKey } from "./forum-witness-verification";
 import { createForumLinkKeyResolver, type AuthenticatedForumLinkHistory } from "./forum-link-retention";
@@ -172,9 +174,37 @@ export async function resolveForumRecoveryHistory(
       const cached = memo.get(cacheKey); if (cached) return cached;
       if (active.has(cacheKey) || active.size >= 64) return fail("missing-history");
       const a = accounts.get(owner) ?? fail("missing-history");
-      if (!keys.length && a.rotations.some(p => p)) fail("missing-history");
       active.add(cacheKey);
       try {
+        if (!keys.length) {
+          const ownerRotations = list(a.rotations);
+          if (!ownerRotations.length) {
+            const result = Object.freeze({
+              history: project(owner, horizon, []),
+              currentKey: owner,
+              currentEpub: null,
+              bindingEpub: null,
+            });
+            memo.set(cacheKey, result); return result;
+          }
+          const ownerId = parsePrincipalId(owner);
+          if (!ownerId.ok) return fail("missing-history");
+          const chain = resolveOwnerChain(ownerId.value, ownerRotations, {
+            now: horizon,
+            policy: { clockSkewSeconds: policy.clockSkewSeconds ?? 0 },
+          });
+          if (!chain.ok) return fail(chain.reason === "rotation-fork" ? "rotation-fork" : "missing-history");
+          const mapped = chain.value.rotations.map(r => Object.freeze({
+            seq: r.seq, prevKey: r.prevKey, nextKey: r.nextKey, issuedAt: r.issuedAt, retainedLinks: [] as const,
+          }));
+          const result = Object.freeze({
+            history: project(owner, horizon, mapped as unknown as UnverifiedForumRotation[]),
+            currentKey: chain.value.currentKey,
+            currentEpub: null,
+            bindingEpub: null,
+          });
+          memo.set(cacheKey, result); return result;
+        }
         const bindings = new Map<string, { record: ForumGenesisEpub; index: number }>();
         for (const [index, p] of a.bindings.entries()) {
           spend();

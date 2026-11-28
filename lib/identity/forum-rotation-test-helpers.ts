@@ -1,27 +1,24 @@
 import { p256 } from "@noble/curves/nist.js";
-import { FORUM_SEA_SELF_ROTATION_LINK } from "./forum-rotation-record";
-import { parseForumRotationCandidate } from "./forum-rotation-record";
+import { parsePrincipalId } from "sociacl-ids";
+import {
+  OWNER_CHAIN_GENESIS_PREV_ID,
+  ownerRotateBytes,
+  ownerRotateId,
+  parseOwnerRotate,
+} from "./forum-owner-chain";
 
 const b64 = (value: string | Uint8Array) => Buffer.from(value).toString("base64url");
 const secret = (n: number) => { const bytes = new Uint8Array(32); bytes[31] = n; return bytes; };
-const pub = (n: number) => {
+const signScalar = (msg: Uint8Array, n: number, lowS = true) =>
+  b64(p256.sign(msg, secret(n), { prehash: true, lowS, format: "compact" }));
+
+export const forumRotationTestPub = (n: number) => {
   const bytes = p256.getPublicKey(secret(n), false);
   return b64(bytes.slice(1, 33)) + "." + b64(bytes.slice(33));
 };
-const sign = (bytes: Uint8Array, key: number) => p256.sign(bytes, secret(key), { prehash: true, format: "compact" });
 
-/** Rotation attest signed by the rotating principal's previous SEA key (not deployment JWKS). */
-export function signForumRotationAttest(
-  prevKeyNumber: number, claims: Record<string, unknown>,
-): string {
-  const header = b64(JSON.stringify({ alg: "ES256", kid: "owner-rotate", typ: "JWT" }));
-  const body = b64(JSON.stringify(claims));
-  const input = `${header}.${body}`;
-  return `${input}.${b64(sign(new TextEncoder().encode(input), prevKeyNumber))}`;
-}
-
-/** Minimal self-authorized SEA rotation between local P-256 test keys. */
-export function mintSeaForumRotation(options: {
+/** SociACL owner-rotate record (prior key + new-key PoP). */
+export function mintOwnerForumRotation(options: {
   owner?: number;
   prev?: number;
   next?: number;
@@ -30,43 +27,28 @@ export function mintSeaForumRotation(options: {
   nextKey?: string;
   at?: number;
   seq?: number;
+  prevId?: string;
 } = {}) {
-  const { owner = 1, prev = 1, next = 2, at = 120, seq = 1, principal: principalInput, prevKey: prevKeyInput, nextKey: nextKeyInput } = options;
-  const principal = principalInput ?? pub(owner);
-  const prevKey = prevKeyInput ?? pub(prev);
-  const nextKey = nextKeyInput ?? pub(next);
-  const row = {
-    v: 1 as const,
-    kind: "rotate" as const,
-    principal,
-    prevKey,
-    nextKey,
-    issuedAt: at,
-    seq,
-    retainedLinks: [] as string[],
-    nextSig: "pending",
-    attest: "pending",
-    authorizer: {
-      kind: "wallet" as const,
-      link: FORUM_SEA_SELF_ROTATION_LINK,
-      siwe: { message: "sociacl self rotation", signature: `0x${"00".repeat(65)}` },
-    },
-  };
-  const candidate = parseForumRotationCandidate(row);
-  if (!candidate) throw Error("bad rotation fixture");
-  row.nextSig = b64(sign(candidate.bytes, next));
-  row.attest = signForumRotationAttest(prev, {
-    typ: "sociacl-rotate-attest-v2",
-    principal: row.principal,
-    nextKey: row.nextKey,
-    seq: row.seq,
-    iat: at,
-    exp: at + 600,
-    auth: "wallet",
-    linkId: FORUM_SEA_SELF_ROTATION_LINK,
-    retainedLinks: row.retainedLinks,
-  });
+  const { owner = 1, prev = 1, next = 2, at = 120, seq = 1, principal: principalInput, prevKey: prevKeyInput, nextKey: nextKeyInput, prevId = OWNER_CHAIN_GENESIS_PREV_ID } = options;
+  const principal = principalInput ?? forumRotationTestPub(owner);
+  const prevKey = prevKeyInput ?? forumRotationTestPub(prev);
+  const nextKey = nextKeyInput ?? forumRotationTestPub(next);
+  const principalId = parsePrincipalId(principal);
+  const prevKeyId = parsePrincipalId(prevKey);
+  const nextKeyId = parsePrincipalId(nextKey);
+  if (!principalId.ok || !prevKeyId.ok || !nextKeyId.ok) throw new Error("bad owner-rotate fixture keys");
+  const body = { v: 1 as const, kind: "owner-rotate" as const, principal: principalId.value, seq, prevKey: prevKeyId.value, nextKey: nextKeyId.value, prevId, issuedAt: at };
+  const bytes = ownerRotateBytes(body);
+  const row = { ...body, prevSig: signScalar(bytes, prev), nextSig: signScalar(bytes, next) };
+  const parsed = parseOwnerRotate(row);
+  if (!parsed.ok) throw new Error(`bad owner-rotate fixture: ${parsed.reason}`);
   return row;
 }
 
-export const forumRotationTestPub = pub;
+/** @deprecated Use `mintOwnerForumRotation`. Witnessed `rotate` rows are mixed-mode. */
+export const mintSeaForumRotation = mintOwnerForumRotation;
+
+export function ownerRotateChainTip(rotations: readonly ReturnType<typeof mintOwnerForumRotation>[]) {
+  const last = rotations.at(-1);
+  return last ? ownerRotateId(last) : OWNER_CHAIN_GENESIS_PREV_ID;
+}

@@ -61,7 +61,7 @@ test("outsiders and cancelled members receive no authority snapshot", async () =
 });
 test("incomplete or forged source evidence fails closed", async () => {
   const data = snapshot();
-  assert.equal((await setup(member, { ...data, history: { ...data.history, completeThrough: at - 1 } }).handle(request())).status, 503);
+  assert.equal((await setup(member, { ...data, completeThrough: at - 1, history: { ...data.history, completeThrough: at - 1 } }).handle(request())).status, 503);
   const rows = structuredClone(data.rows) as { kind: AuthorityKind; soul: string; record: { sig: string } }[];
   rows[0].record.sig = "forged";
   assert.equal((await setup(member, { ...data, rows }).handle(request())).status, 503);

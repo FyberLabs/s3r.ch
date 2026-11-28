@@ -8,6 +8,7 @@ import { createIdentitySessions } from "./identity/sea-session";
 import { signForumRecord } from "./forum-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import type { SeaPair } from "./identity/sea";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
@@ -21,9 +22,7 @@ async function setup() {
   const rows: ForumAuthoritySnapshot["rows"][number][]=[];
   function record(kind: AuthorityKind, fields: Record<string,unknown>) {
     const value={...fields,issuedAt:now,sig:"pending"}, parsed=parseForumAuthority(kind,value);assert.ok(parsed);
-    const [x,y]=owner.pub.split(".");
-    const key=createPrivateKey({format:"jwk",key:{kty:"EC",crv:"P-256",x,y,d:owner.priv}});
-    value.sig=sign("sha256",parsed.bytes,{key,dsaEncoding:"ieee-p1363"}).toString("base64url");
+    value.sig=signForumAuthorityRow(kind, value, Buffer.from(owner.priv, "base64url"), owner.pub);
     rows.push({kind,soul:parsed.soul,record:value});
   }
   for(const object of [forum,room]) {

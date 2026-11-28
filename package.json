@@ -1,6 +1,6 @@
 {
   "name": "s3rch-website",
-  "version": "0.1.341",
+  "version": "0.1.342",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -13,7 +13,6 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "ws": "8.23.0",
     "@azure/identity": "^4.14.1",
     "@azure/storage-blob": "^12.34.0",
     "@coinbase/wallet-sdk": "^4.4.0",
@@ -27,21 +26,22 @@
     "@peculiar/webcrypto": "^2.0.0",
     "@tanstack/react-query": "^5.107.1",
     "@walletconnect/ethereum-provider": "^2.26.0",
+    "acl-sea-device-authority": "file:vendor/pairing/acl-sea-device-authority-0.0.0.tgz",
+    "auth-sea-relay": "file:vendor/pairing/auth-sea-relay-0.0.0.tgz",
     "gun": "^0.2020.1241",
     "hls.js": "1.7.4",
     "jose": "^6.2.17",
     "next": "^16.4.6",
     "react": "^19",
     "react-dom": "^19",
+    "sea-device-link": "file:vendor/pairing/sea-device-link-0.0.0.tgz",
+    "sea-device-link-ui": "file:vendor/pairing/sea-device-link-ui-0.0.0.tgz",
     "siwe": "^3.0.0",
-    "sociacl-ids": "file:vendor/pairing/sociacl-ids-0.11.1.tgz",
+    "sociacl-ids": "file:vendor/pairing/sociacl-ids-0.11.3.tgz",
     "undici": "7.30.2",
     "viem": "^2.57.19",
     "wagmi": "^3.7.11",
-    "sea-device-link": "file:vendor/pairing/sea-device-link-0.0.0.tgz",
-    "auth-sea-relay": "file:vendor/pairing/auth-sea-relay-0.0.0.tgz",
-    "acl-sea-device-authority": "file:vendor/pairing/acl-sea-device-authority-0.0.0.tgz",
-    "sea-device-link-ui": "file:vendor/pairing/sea-device-link-ui-0.0.0.tgz"
+    "ws": "8.23.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",

@@ -47,13 +47,14 @@ test("login proof from another browser cannot establish a session", async () => 
 
 test("composed service admits the proven cookie key and still denies missing forum authority", async () => {
   const { createSquadHttpServices } = await import("../squad-http-services");
-  const { p256 } = await import("@noble/curves/nist.js");
   const { parseForumAuthority } = await import("./forum-authority-records");
+  const { ownerSignRow } = await import("./forum-owner-chain");
   const pair = await sea.pair(), at = 1700000060;
   const squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"b".repeat(32)}`, label: "Integrated" };
   const record = { object: squad.forumId, owner: pair.pub, issuedAt: at - 1, sig: "pending" };
   const parsed = parseForumAuthority("object", record)!;
-  record.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(pair.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+  const priv = Buffer.from(pair.priv, "base64url");
+  record.sig = ownerSignRow(priv, pair.pub, "sociacl-object-v2", parsed.bytes, pair.pub)!;
   let present = true, used = false;
   const services = createSquadHttpServices({ origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => at,
     config: FORUM_AUTHORITY_CONFIG,

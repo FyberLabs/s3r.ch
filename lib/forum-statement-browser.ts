@@ -1,6 +1,7 @@
 import type { SeaPair } from "./identity/sea";
 import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRowWebCrypto } from "./identity/forum-authority-sign";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
 import type { ForumAuthorityReader } from "./forum-authority-source";
 import type { LiveSquadSpec } from "./squad-view";
@@ -41,8 +42,7 @@ export async function admitBrowserStatement(input: {
     current();
     const parsed = parseForumAuthority(kind, { ...fields, sig: "pending" });
     if (!parsed) throw Error("Invalid statement grant");
-    const bytes = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new Uint8Array(parsed.bytes)));
-    const sig = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const sig = await signForumAuthorityRowWebCrypto(kind, { ...fields, sig: "pending" }, key, pair.pub);
     return { kind, soul: parsed.soul, record: { ...fields, sig } };
   };
   // Stable rows on retry, including after an uncertain HTTP response. Reader

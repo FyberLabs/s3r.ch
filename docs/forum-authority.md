@@ -41,10 +41,20 @@ bad record/address, bad proof and retired-key rejection.
 ## Admission and Check
 
 Ownership requires a signed object record whose minted ID embeds its owner.
-Ownership is revalidated against authenticated current history for every refresh.
-Live grants must be signed by the key valid at issuance and still current now.
-Retired-key cancellation remains effective only with a matching timestamp witness
-under the historical issuance key. A witnessed retired-key live grant is rejected.
+Row proofs and owner-chain resolution are delegated to vendored `sociacl-ids`
+(`resolveOwnerChain`, `verifyOwnerObjectRecord`, `verifyOwnerSeeGrant`,
+`verifyOwnerPostGrant`, `verifyOwnerRowSignOff`, and `verifyOwnerSignOff` for
+owner-rotate rows only). s3r.ch does not reimplement rotation, witness ACL, or
+parallel row verifiers; every verifier result is checked via `.ok`.
+
+Ownership is revalidated against authenticated owner-rotate history for every
+refresh. Live grants and group rows must be signed with owner sign-off v1 bytes
+under the key valid at issuance and still current now. Retired-key live grants
+and rows are rejected.
+
+Each forum owner's highest verified owner-chain tip (`minSeq` / `headId`) is
+retained across successful refreshes. A withheld-suffix rollback or truncated
+history below that floor fails closed.
 
 Direct grants merge deterministically by signed HAM state, then cancellation,
 then canonical signing bytes. See and post are separate. Group membership requires
@@ -84,6 +94,7 @@ Status, chat and needs do not mint grants.
 
 ## Contract and tests
 
+Runtime `sociacl-ids` is vendored from release `ids-v0.11.3` (merge `a938403`).
 Wire fields and signing bytes are copied/retyped from FyberLabs/SociACL commit
 `b7f9bc59e800fef8420c9ced8040c925ef7ceac7`,
 `typescript/ids/src/records.js` and `typescript/src/group.js`, with the forum

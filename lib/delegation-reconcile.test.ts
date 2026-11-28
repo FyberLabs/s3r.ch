@@ -74,9 +74,10 @@ test("an agent's ownership cannot be revoked by canceling grants", async () => {
 });
 test("forged evidence and incomplete history never establish cancellation", async () => {
   const h = await harness(), original = h.snapshot;
-  h.snapshot = { ...original, rows: [...original.rows, { ...h.records[0], record: { ...(h.records[0].record as object), sig: "forged" } }] };
+  h.snapshot = { ...original, rows: original.rows.map(row => row === h.records[0]
+    ? { ...row, record: { ...(row.record as object), sig: "forged" } } : row) };
   assert.deepEqual(await h.reconciler.reconcile(operationId), { ok: false, reason: "unverified-authority" });
-  h.snapshot = { ...original, history: { ...original.history, completeThrough: at - 1 } };
+  h.snapshot = { ...original, completeThrough: at - 1, history: { ...original.history, completeThrough: at - 1 } };
   assert.deepEqual(await h.reconciler.reconcile(operationId), { ok: false, reason: "unverified-authority" });
 });
 test("clock expiry during final storage verification invalidates the result", async () => {
@@ -214,7 +215,7 @@ for (const missing of ["cancellation", "ownership", "history", "old-access"] as 
     const r = await reassignmentHarness(); unpublish(r);
     if (missing === "cancellation") r.h.snapshot = { ...r.h.snapshot, rows: r.h.snapshot.rows.filter(row => row !== r.h.records[0]) };
     if (missing === "ownership") r.h.snapshot = { ...r.h.snapshot, rows: r.h.snapshot.rows.filter(row => row.kind !== "object") };
-    if (missing === "history") r.h.snapshot = { ...r.h.snapshot, history: { ...r.h.snapshot.history, completeThrough: at - 1 } };
+    if (missing === "history") r.h.snapshot = { ...r.h.snapshot, completeThrough: at - 1, history: { ...r.h.snapshot.history, completeThrough: at - 1 } };
     if (missing === "old-access") r.h.snapshot = { ...r.h.snapshot, rows: [...r.h.snapshot.rows, ...group()] };
     assert.equal((await r.reconciler.preflightReplacement(operationId, replacement)).ok, false);
   });
@@ -301,7 +302,7 @@ test("cancellation preflight requires ownership and current complete history", a
   const original = h.snapshot;
   h.snapshot = { ...original, rows: original.rows.filter(row => row.kind !== "object") };
   assert.equal((await h.reconciler.preflightCancellation(operationId)).ok, false);
-  h.snapshot = { ...original, history: { ...original.history, completeThrough: at - 1 } };
+  h.snapshot = { ...original, completeThrough: at - 1, history: { ...original.history, completeThrough: at - 1 } };
   assert.equal((await h.reconciler.preflightCancellation(operationId)).ok, false);
 });
 test("cancellation preflight rejects storage loss and an expired evaluation", async () => {

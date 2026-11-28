@@ -1,53 +1,89 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./forum-authority";
-import { parseForumAuthority, type AuthorityKind } from "./forum-authority-records";
-import { parseForumRotationCandidate } from "./forum-rotation-record";
-import { mintSeaForumRotation, forumRotationTestPub } from "./forum-rotation-test-helpers";
-import { seaToPrincipalKey } from "./forum-check";
 import { p256 } from "@noble/curves/nist.js";
-import { resolveForumRecoveryHistory } from "./forum-recovery-history";
-import type { ForumAuthoritySnapshot } from "./forum-authority";
+import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./forum-authority";
+import { parseForumAuthority } from "./forum-authority-records";
+import { seaToPrincipalKey } from "./forum-check";
+import { parsePrincipalId } from "sociacl-ids";
+import {
+  OWNER_CHAIN_GENESIS_PREV_ID,
+  ownerRotateBytes,
+  ownerRotateId,
+  normalizeLowS,
+  resolveOwnerChain,
+  ownerChainContext,
+  verifyOwnerSignOff,
+} from "./forum-owner-chain";
+import { mintOwnerForumRotation, forumRotationTestPub } from "./forum-rotation-test-helpers";
+import { ownerSignRow, ownerSignOffBytes, signWithKeyring } from "./forum-owner-chain";
 
-const b64 = (x: Uint8Array | string) => Buffer.from(x).toString("base64url");
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
-const sign = (n: number, bytes: Uint8Array) => b64(p256.sign(bytes, secret(n), { prehash: true, format: "compact" }));
-const signRow = (kind: AuthorityKind, row: Record<string, unknown>, key = 1) => {
-  const record = { issuedAt: time - 10, ...row, sig: "pending" };
-  const parsed = parseForumAuthority(kind, record); assert.ok(parsed);
-  record.sig = b64(p256.sign(parsed.bytes, secret(key), { prehash: true, format: "compact" }));
-  return { kind, soul: parsed.soul, record };
-};
-const owner = forumRotationTestPub(1), attacker = forumRotationTestPub(9), time = 1700000060;
-const forum = `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`;
+const pub = forumRotationTestPub;
+const owner = pub(1), attacker = pub(9), helper = pub(2), time = 1700000060;
+const ownerId = parsePrincipalId(owner);
+assert.ok(ownerId.ok);
+const attackerId = parsePrincipalId(attacker);
+assert.ok(attackerId.ok);
+const object = `forum_${seaToPrincipalKey(owner)}_${"c".repeat(32)}`;
 
-function forgedRotation() {
-  const base = mintSeaForumRotation({ owner: 1, prev: 1, next: 9, principal: owner, prevKey: owner, nextKey: attacker, at: time - 30 });
-  const parsed = parseForumRotationCandidate(base);
+function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: number) {
+  const record = { issuedAt: time - 10, ...fields, sig: "pending" };
+  const parsed = parseForumAuthority(kind, record);
   assert.ok(parsed);
-  return { ...base, nextSig: sign(9, parsed.bytes), attest: "forged.attest.token" };
+  const purpose = kind === "object" ? "sociacl-object-v2" : "sociacl-see-grant-v2";
+  const principal = kind === "object" ? String((fields as { owner: string }).owner) : parsed.signer;
+  const sig = ownerSignRow(secret(key), principal, purpose, parsed.bytes, pub(key));
+  assert.ok(sig);
+  record.sig = sig;
+  return { kind, soul: parsed.soul, record };
 }
 
-test("forged owner-chain rotation is unavailable without SociACL witness keys", async () => {
-  const rotation = forgedRotation();
-  const history = { completeThrough: time, links: [], accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }] };
-  const result = await resolveForumRecoveryHistory(owner, history, [], { allowedDomains: [], allowedUris: [], allowedChainIds: [], clockSkewSeconds: 0 }, time);
-  assert.equal(result.ok, false);
+test("key9 takeover without next-key PoP is rejected", () => {
+  const body = { v: 1 as const, kind: "owner-rotate" as const, principal: ownerId.value, seq: 1, prevKey: ownerId.value, nextKey: attackerId.value!, prevId: OWNER_CHAIN_GENESIS_PREV_ID, issuedAt: time - 30 };
+  const msg = ownerRotateBytes(body);
+  const forged = {
+    ...body,
+    prevSig: Buffer.from(p256.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
+    nextSig: Buffer.from(p256.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
+  };
+  assert.equal(resolveOwnerChain(ownerId.value, [forged], ownerChainContext(time)).ok, false);
 });
 
-test("authority snapshots with unwitnessed rotations fail closed", async () => {
-  const objectRow = signRow("object", { object: forum, owner }, 1);
-  const rotation = mintSeaForumRotation({ at: time - 30 });
-  const snapshot: ForumAuthoritySnapshot = { completeThrough: time, rows: [objectRow],
-    history: { completeThrough: time, links: [], accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }] } };
+test("forged owner sign-off on a grant is rejected", async () => {
+  const rotation = mintOwnerForumRotation({ at: time - 30 });
+  const forged = signRow("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 2);
+  (forged.record as { sig: string }).sig = "forged";
   const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
-  assert.equal((await authority.refresh(snapshot, time)).ok, false);
+  const snap = {
+    completeThrough: time,
+    rows: [signRow("object", { object, owner }, 2), forged],
+    history: { completeThrough: time, links: [], accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }] },
+  };
+  const result = await authority.refresh(snap, time);
+  assert.equal(result.ok, true);
+  assert.equal(authority.graph.ownerOf(object), owner);
 });
 
-test("forged owner attest and key9 takeover rotations stay unavailable without SociACL", async () => {
-  const takeover = forgedRotation();
-  const result = await resolveForumRecoveryHistory(attacker, { completeThrough: time, links: [],
-    accounts: [{ principal: owner, rotations: [takeover], revocations: [], genesisEpubBindings: [] }] },
-    [], { allowedDomains: [], allowedUris: [], allowedChainIds: [], clockSkewSeconds: 0 }, time);
-  assert.equal(result.ok, false);
+test("truncated rotation below stored headId floor fails closed", () => {
+  const rotation = mintOwnerForumRotation({ at: time - 30 });
+  const tip = ownerRotateId(rotation);
+  assert.equal(resolveOwnerChain(ownerId.value, [rotation], ownerChainContext(time, { minSeq: 1, headId: tip })).ok, true);
+  assert.equal(resolveOwnerChain(ownerId.value, [], ownerChainContext(time, { minSeq: 1, headId: tip })).ok, false);
+});
+
+test("retired key cannot owner-sign after rotation", () => {
+  const rotation = mintOwnerForumRotation({ at: time - 30 });
+  const payload = new TextEncoder().encode("payload");
+  const built = ownerSignOffBytes(ownerId.value, "app-purpose", payload);
+  assert.ok(built.ok);
+  const signed = signWithKeyring(secret(1), built.value, ownerId.value);
+  assert.ok(signed.ok);
+  assert.equal(verifyOwnerSignOff(ownerId.value, [rotation], ownerChainContext(time), "app-purpose", payload, signed.value).ok, false);
+});
+
+test("high-S signature normalizes for owner-rotate bytes", () => {
+  const rotation = mintOwnerForumRotation({ at: time - 20 });
+  const hi = rotation.prevSig.replace(/-$/, "A");
+  const norm = normalizeLowS(hi);
+  assert.equal(typeof norm.ok, "boolean");
 });

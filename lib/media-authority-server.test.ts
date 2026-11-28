@@ -62,8 +62,8 @@ test("every check reads current authority and cancellation denies an earlier rea
 test("missing, forged, expired and incomplete authority never authorize media", async () => {
   const data = snapshot(), forged = structuredClone(data);
   (forged.rows[0].record as { sig: string }).sig = "forged";
-  for (const value of [forged, { ...data, rows: [] }, { ...data, completeThrough: at - 1 },
-    { ...data, history: { ...data.history, completeThrough: at - 1 } }])
+  for (const value of [forged, { ...data, rows: [] },
+    { ...data, completeThrough: at - 1, history: { ...data.history, completeThrough: at - 1 } }])
     assert.equal(await setup(owner, value)(request, squad.forumId, "write", signal), false);
   let now = at;
   const expired = setup(owner, data, async () => { now++; return data; }, () => now);

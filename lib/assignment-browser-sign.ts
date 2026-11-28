@@ -3,7 +3,8 @@
 import type { SeaPair } from "./identity/sea";
 import { createForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
-import { parseForumAuthority } from "./identity/forum-authority-records";
+import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRowWebCrypto } from "./identity/forum-authority-sign";
 import { assignmentCancellationIntents, assignmentReplacementIntents, type AssignmentSigningIntent } from "./assignment-signing-plan";
 import { verifyAssignmentSignedMaterial } from "./assignment-signed-material";
 import type { ForumAuthorityReader } from "./forum-authority-source";
@@ -12,7 +13,6 @@ import type { AssignmentScope } from "./assignment-client";
 type Plan = Awaited<ReturnType<ReturnType<typeof createDelegationRuntime>["plan"]>>;
 export type AssignmentSigningRequest = AssignmentScope & { operationId: string; replacement: string; revision: number };
 export type AssignmentSigningApproval = Readonly<AssignmentSigningRequest & { previous: string; destinations: readonly string[]; groupMemberships: readonly string[] }>;
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 export async function signBrowserAssignment(input: {
   plan: unknown; requested: AssignmentSigningRequest; pair: SeaPair; config: ForumAuthorityConfig;
   read: ForumAuthorityReader; signal: AbortSignal; approve: (preview: AssignmentSigningApproval) => Promise<boolean>;
@@ -73,7 +73,7 @@ export async function signBrowserAssignment(input: {
     for (const intent of intents) {
       input.signal.throwIfAborted();
       const parsed = parseForumAuthority(intent.kind, { ...intent.fields, sig: "pending" })!;
-      const sig = b64(new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new Uint8Array(parsed.bytes))));
+      const sig = await signForumAuthorityRowWebCrypto(intent.kind as AuthorityKind, { ...intent.fields, sig: "pending" }, key, pair.pub);
       rows.push({ kind: intent.kind, soul: intent.soul, record: { ...intent.fields, sig } });
     }
     return rows;

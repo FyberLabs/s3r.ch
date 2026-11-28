@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./forum-authority";
-import { mintSeaForumRotation } from "./forum-rotation-test-helpers";
+import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind } from "./forum-authority-records";
+import { POST_DOMAIN } from "sociacl-ids";
+import { ownerSignRow } from "./forum-owner-chain";
 import { seaToPrincipalKey, type ForumNeed } from "./forum-check";
 import { checkSee, checkForumSee } from "./check";
 import { publishForumAuthorized } from "../forum-authorized-publish";
@@ -22,10 +24,21 @@ const id = (kind: string, n = 1, tail = "1") => `${kind}_${seaToPrincipalKey(pub
 const object = id("need"), forum = id("forum"), setId = id("set");
 const config = FORUM_AUTHORITY_CONFIG;
 const time = 1700000060;
+const ROW_PURPOSE: Record<AuthorityKind, string> = {
+  object: "sociacl-object-v2",
+  see: "sociacl-see-grant-v2",
+  post: POST_DOMAIN,
+  membership: "sociacl-membership-assent-v2",
+  "object-set": "sociacl-object-set-v2",
+  cancel: "sociacl-cancel-v2",
+};
 const sign = (kind: AuthorityKind, row: Record<string, unknown>, key = 1): ForumAuthoritySnapshot["rows"][number] => {
   const r = { issuedAt: time - 10, ...row, sig: "pending" };
   const p = parseForumAuthority(kind, r); assert.ok(p);
-  r.sig = b64(p256.sign(p.bytes, secret(key), { prehash: true, format: "compact" }));
+  const signingPrincipal = kind === "object" ? String((row as { owner: string }).owner) : p.signer;
+  const sig = ownerSignRow(secret(key), signingPrincipal, ROW_PURPOSE[kind], p.bytes, pub(key));
+  assert.ok(sig, kind);
+  r.sig = sig;
   return { kind, soul: p.soul, record: r };
 };
 const owned = (target = object, key = 1) => sign("object", { object: target, owner: pub(key) }, key);
@@ -43,8 +56,7 @@ const snapshot = (rows: ForumAuthoritySnapshot["rows"], at = time): ForumAuthori
 const need: ForumNeed = { id: object, forumId: forum, subject: outsider, body: "need", stated: 1, severity: "need", ts: time, hamState: 1 };
 const offerInput = { writer: helper, need, body: "help", now: time, entropy: "f".repeat(32) };
 
-const rotationHistoryDeferred = new Set(["forum-witnessed-retired-cancel-applies"]);
-for (const c of vectors.cases) (rotationHistoryDeferred.has(c.name) ? test.skip : test)(`upstream forum admission: ${c.name}`, async () => {
+for (const c of vectors.cases) test(`upstream forum admission: ${c.name}`, async () => {
   type Step = { op: string; row?: unknown; record?: unknown; rotations?: string; object?: string; accessor?: string; allowed?: boolean; reason?: string };
   const a = createForumAuthority(config, () => time), rows: ForumAuthoritySnapshot["rows"][number][] = [];
   const rotations = new Map<string, unknown[]>();
@@ -170,7 +182,7 @@ test("Squad uses the isolated provider, not legacy ACL hydration or implicit cha
 
 import { recoveryId } from "./forum-recovery-records";
 const rotatedSnapshot = (rows: ForumAuthoritySnapshot["rows"]): ForumAuthoritySnapshot => {
-  const rotation = mintSeaForumRotation({ at: time - 30 });
+  const rotation = mintOwnerForumRotation({ at: time - 30 });
   return { ...snapshot(rows), history: { completeThrough: time, links: [], accounts: [owner, helper].map(principal => ({
     principal, rotations: principal === owner ? [rotation] : [], revocations: [], genesisEpubBindings: [] })) } };
 };
@@ -182,30 +194,26 @@ async function attest(row: ForumAuthoritySnapshot["rows"][number], signingKey = 
   return { row: { ...row, record: { ...(row.record as object), attest: token } } };
 }
 
-test("snapshots with owner rotations are unavailable until sociacl-ids owner-chain verification", async () => {
+test("after owner key rotation, retired-key grants reject and current-key grants accept", async () => {
   const a = createForumAuthority(config, () => time);
-  const currentObject = sign("object", { object, owner }, 1);
-  const newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 1);
-  assert.equal((await a.refresh(rotatedSnapshot([currentObject, newGrant]), time)).ok, false);
-  assert.equal(a.graph.ownerOf(object), undefined);
-});
-
-test("snapshots carrying unwitnessed owner rotations never admit grants", async () => {
-  const a = createForumAuthority(config, () => time);
-  const newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 1);
-  assert.equal((await a.refresh(rotatedSnapshot([owned(), newGrant]), time)).ok, false);
+  const currentObject = sign("object", { object, owner }, 2);
+  const newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 2);
+  const oldGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100, issuedAt: time - 40 }, 1);
+  assert.ok((await a.refresh(rotatedSnapshot([currentObject, newGrant]), time)).ok);
+  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
+  await a.refresh(rotatedSnapshot([currentObject, oldGrant]), time);
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
 });
 
-test.skip("missing recovery evidence denies ownership and forged witness cannot preserve an old cancellation", async () => {
+test("missing recovery evidence denies ownership and forged witness cannot preserve an old cancellation", async () => {
   const a = createForumAuthority(config, () => time);
   const input = rotatedSnapshot([sign("object", { object, owner }, 2)]);
   // A witnessed transition with missing authorizer evidence must not emit a key.
-  const gap = vectors.context.rotationSets.rotated[0];
-  const missing = { ...input, history: { ...input.history, accounts: input.history.accounts.map(a => a.principal === owner ? { ...a, rotations: [gap], revocations: [null] } : a), links: [] } };
+  const gap = { ...vectors.context.rotationSets.rotated[0], nextSig: "forged" };
+  const missing = { ...input, history: { ...input.history, accounts: input.history.accounts.map(a => a.principal === owner ? { ...a, rotations: [gap] } : a), links: [] } };
   assert.equal((await a.refresh(missing, time)).ok, false);
   assert.equal(a.graph.ownerOf(object), undefined);
-  const forged = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 99, from: 0, until: time + 100, issuedAt: time - 40, attest: "forged" });
+  const forged = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 99, from: 0, until: time + 100, issuedAt: time - 40, sig: "forged" });
   const good = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: 0, until: time + 100 }, 2);
   await a.refresh(rotatedSnapshot([sign("object", { object, owner }, 2), good, forged]), time);
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
@@ -378,7 +386,7 @@ test("drawer key lookup requires authenticated delegate history and current eval
   assert.deepEqual(a.graph.ownedObjects(owner), []);
 });
 
-test.skip("a key shared by two authenticated principals has no inferred publication identity", async () => {
+test("a key shared by two authenticated principals has no inferred publication identity", async () => {
   const a = createForumAuthority(config, () => time);
   const rows = [sign("object", { object, owner }, 2),
     sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: 0, until: time + 100 }, 2)];
@@ -422,7 +430,7 @@ test("polled source admits signed authority and withdraws it on a failed next re
   stop();
 });
 
-test.skip("retained retired ownership is excluded while reissued current ownership resolves", async () => {
+test("retained retired ownership is excluded while reissued current ownership resolves", async () => {
   const a = createForumAuthority(config, () => time);
   const oldObject = sign("object", { object, owner, issuedAt: time - 40 });
   const currentObject = sign("object", { object, owner }, 2);
