@@ -42,8 +42,8 @@ bad record/address, bad proof and retired-key rejection.
 
 Ownership requires a signed object record whose minted ID embeds its owner.
 Row proofs and owner-chain resolution are delegated to vendored `sociacl-ids`
-(`resolveOwnerChain`, `verifyOwnerObjectRecord`, `verifyOwnerSeeGrant`,
-`verifyOwnerPostGrant`, `verifyOwnerRowSignOff`, and `verifyOwnerSignOff` for
+(`sociacl-ids/owner-chain`: `resolveOwnerChain`, typed grant/group row verifiers with
+`claimedWriterKey`, `verifyOwnerCurrentKeyRowSignOff`, and `verifyOwnerSignOff` for
 owner-rotate rows only). s3r.ch does not reimplement rotation, witness ACL, or
 parallel row verifiers; every verifier result is checked via `.ok`.
 
@@ -52,12 +52,14 @@ refresh. Live grants and group rows must be signed with owner sign-off v1 bytes
 under the key valid at issuance and still current now. Retired-key live grants
 and rows are rejected.
 
-Each forum owner's verified owner-chain floor (`minSeq` / `headId`) is retained
-across successful refreshes in Postgres (`docs/schemas/forum-owner-chain-floor.sql`);
-the snapshot source never writes that table. Admission requires the resolved chain
-to contain the stored head at the stored sequence (not a stale suffix). A
-withheld-suffix rollback, truncated history below the floor, or a missing floor
-for an already-seen owner fails closed.
+Each forum owner's verified owner-chain floor (`minSeq`, `headSeq`, anchor `headId`)
+is retained across successful refreshes in Postgres (`docs/schemas/forum-owner-chain-floor.sql`);
+the snapshot source never writes that table. After each successful refresh, `admit`
+uses SociACL `advanceOwnerChainFloor` so the stored anchor extends only when the
+resolved chain contains the prior head at the prior sequence (not a stale suffix).
+Edge admission rejects authority rows when the caller has no rotation history but
+a non-genesis floor is stored. A withheld-suffix rollback, truncated history below
+the floor, or a missing floor for an already-seen owner fails closed.
 
 Direct grants merge deterministically by signed HAM state, then cancellation,
 then canonical signing bytes. See and post are separate. Group membership requires
@@ -97,7 +99,7 @@ Status, chat and needs do not mint grants.
 
 ## Contract and tests
 
-Runtime `sociacl-ids` is vendored from release `ids-v0.11.3` (merge `a938403`).
+Runtime `sociacl-ids` is vendored from release `ids-v0.11.5` (merge `aa9fb9e`, #236).
 Wire fields and signing bytes are copied/retyped from FyberLabs/SociACL commit
 `b7f9bc59e800fef8420c9ced8040c925ef7ceac7`,
 `typescript/ids/src/records.js` and `typescript/src/group.js`, with the forum

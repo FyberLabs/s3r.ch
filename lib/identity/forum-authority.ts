@@ -7,14 +7,15 @@ import {
   type ForumOwnerChainFloorStore,
   createMemoryForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor";
-import { FORUM_OWNER_ROW_PURPOSE } from "./forum-authority-domains";
 import {
   ownerChainContext,
   resolveForumOwnerAccount,
   verifyOwnerObjectRecord,
   verifyOwnerPostGrant,
-  verifyOwnerRowSignOffFor,
   verifyOwnerSeeGrant,
+  verifyOwnerMembershipAssent,
+  verifyOwnerObjectSetRow,
+  verifyOwnerGroupCancel,
 } from "./forum-owner-chain";
 
 import { parseForumAuthority, objectPrincipal, directGrantSoul, membershipRecordSoul,
@@ -203,13 +204,19 @@ export function createForumAuthority(
           if (!entry) continue;
           const { p, index } = entry, r = p.row;
           const rotations = accountRotations.get(p.signer) ?? [];
+          const floor = floorStore.get(p.signer) ?? null;
+          if (rotations.length === 0 && floor && (floor.minSeq > 0 || floor.headSeq > 0)) {
+            diagnostics.push({ index, reason: "bad-proof" });
+            continue;
+          }
           const ctx = ctxFor(p.signer);
           const verified = p.kind === "object" ? verifyOwnerObjectRecord(r, rotations, ctx)
             : p.kind === "see" ? verifyOwnerSeeGrant(r, rotations, ctx)
             : p.kind === "post" ? verifyOwnerPostGrant(r, rotations, ctx)
-            : p.kind === "membership" || p.kind === "object-set" || p.kind === "cancel"
-              ? verifyOwnerRowSignOffFor(p.signer, rotations, ctx, FORUM_OWNER_ROW_PURPOSE[p.kind], p.bytes, r.sig)
-              : null;
+            : p.kind === "membership" ? verifyOwnerMembershipAssent(r, rotations, ctx)
+            : p.kind === "object-set" ? verifyOwnerObjectSetRow(r, rotations, ctx)
+            : p.kind === "cancel" ? verifyOwnerGroupCancel(r, rotations, ctx)
+            : null;
           if (!verified?.ok) {
             diagnostics.push({ index, reason: verified && "reason" in verified && verified.reason === "retired-key" ? "retired-key" : "bad-proof" });
             continue;
@@ -248,7 +255,7 @@ export function createForumAuthority(
         for (const [principal, account] of ownerAccounts) {
           if (!account.ok) continue;
           const rotations = accountRotations.get(principal) ?? [];
-          if (!floorStore.admit(principal, account.floor, rotations)) return fail("missing-history");
+          if (!floorStore.admit(principal, rotations, at)) return fail("missing-history");
         }
         state = {
           at, owners, rows: admitted, cancels, resolver, principals,

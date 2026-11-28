@@ -1,5 +1,11 @@
 /** P-256 wire contracts copied/retyped from SociACL b7f9bc59
  * typescript/ids/src/records.js and typescript/src/group.js. No admission here. */
+import { POST_DOMAIN } from "sociacl-ids";
+import {
+  GROUP_CANCEL_DOMAIN,
+  MEMBERSHIP_ASSENT_DOMAIN,
+  OWNER_OBJECT_SET_DOMAIN,
+} from "sociacl-ids/owner-chain";
 import { grantSoul } from "./acl-souls";
 import { seaToPrincipalKey, seaFromPrincipalKey } from "./forum-check";
 import { parseForumObjectRecord } from "./forum-object-record";
@@ -99,4 +105,14 @@ export function parseForumAuthority(kind: AuthorityKind, input: unknown): Parsed
       bytes: recoveryBytes([domain, row.kind, row.rowSoul, row.cancelId, String(row.issuedAt), String(prior.length), ...prior]) };
   }
   return null;
+}
+
+/** SociACL owner sign-off purpose for a parsed row kind (object/see wire domains are record-format constants). */
+export function forumAuthorityRowPurpose(kind: AuthorityKind): string {
+  if (kind === "post") return POST_DOMAIN;
+  if (kind === "membership") return MEMBERSHIP_ASSENT_DOMAIN;
+  if (kind === "object-set") return OWNER_OBJECT_SET_DOMAIN;
+  if (kind === "cancel") return GROUP_CANCEL_DOMAIN;
+  if (kind === "object") return "sociacl-object-v2";
+  return "sociacl-see-grant-v2";
 }

@@ -4,8 +4,7 @@ import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./forum-authority";
 import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
-import { parseForumAuthority, type AuthorityKind } from "./forum-authority-records";
-import { POST_DOMAIN } from "sociacl-ids";
+import { parseForumAuthority, type AuthorityKind, forumAuthorityRowPurpose } from "./forum-authority-records";
 import { ownerSignRow } from "./forum-owner-chain";
 import { seaToPrincipalKey, type ForumNeed } from "./forum-check";
 import { checkSee, checkForumSee } from "./check";
@@ -24,19 +23,11 @@ const id = (kind: string, n = 1, tail = "1") => `${kind}_${seaToPrincipalKey(pub
 const object = id("need"), forum = id("forum"), setId = id("set");
 const config = FORUM_AUTHORITY_CONFIG;
 const time = 1700000060;
-const ROW_PURPOSE: Record<AuthorityKind, string> = {
-  object: "sociacl-object-v2",
-  see: "sociacl-see-grant-v2",
-  post: POST_DOMAIN,
-  membership: "sociacl-membership-assent-v2",
-  "object-set": "sociacl-object-set-v2",
-  cancel: "sociacl-cancel-v2",
-};
 const sign = (kind: AuthorityKind, row: Record<string, unknown>, key = 1): ForumAuthoritySnapshot["rows"][number] => {
   const r = { issuedAt: time - 10, ...row, sig: "pending" };
   const p = parseForumAuthority(kind, r); assert.ok(p);
   const signingPrincipal = kind === "object" ? String((row as { owner: string }).owner) : p.signer;
-  const sig = ownerSignRow(secret(key), signingPrincipal, ROW_PURPOSE[kind], p.bytes, pub(key));
+  const sig = ownerSignRow(secret(key), signingPrincipal, forumAuthorityRowPurpose(kind), p.bytes, pub(key));
   assert.ok(sig, kind);
   r.sig = sig;
   return { kind, soul: p.soul, record: r };

@@ -69,8 +69,9 @@ test("forged owner sign-off on a grant is rejected", async () => {
 test("truncated rotation below stored headId floor fails closed", async () => {
   const rotation = mintOwnerForumRotation({ at: time - 30 });
   const tip = ownerRotateId(rotation);
-  assert.equal(resolveOwnerChain(ownerId.value, [rotation], ownerChainContext(time, { minSeq: 1, headId: tip })).ok, true);
-  assert.equal(resolveOwnerChain(ownerId.value, [], ownerChainContext(time, { minSeq: 1, headId: tip })).ok, false);
+  const floor = { minSeq: 1, headSeq: 1, headId: tip };
+  assert.equal(resolveOwnerChain(ownerId.value, [rotation], ownerChainContext(time, floor)).ok, true);
+  assert.equal(resolveOwnerChain(ownerId.value, [], ownerChainContext(time, floor)).ok, false);
   const { createMemoryForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor");
   const floorStore = createMemoryForumOwnerChainFloorStore();
   const liveObject = signRow("object", { object, owner }, 2);
@@ -104,8 +105,14 @@ test("high-S grant signatures fail closed and low-S verify accepts", async () =>
   const high = Buffer.from(p256.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
   const low = normalizeLowS(high);
   assert.ok(low.ok);
-  const { verifyOwnerRowSignOffFor } = await import("./forum-owner-chain");
+  const { verifyOwnerCurrentKeyRowSignOff } = await import("./forum-owner-chain");
   const ctx = ownerChainContext(time);
-  assert.equal(verifyOwnerRowSignOffFor(owner, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, high).ok, false);
-  assert.equal(verifyOwnerRowSignOffFor(owner, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, low.value!).ok, true);
+  assert.equal(
+    verifyOwnerCurrentKeyRowSignOff(ownerId.value, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, high, ownerId.value).ok,
+    false,
+  );
+  assert.equal(
+    verifyOwnerCurrentKeyRowSignOff(ownerId.value, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, low.value!, ownerId.value).ok,
+    true,
+  );
 });
