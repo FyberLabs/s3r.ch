@@ -1,12 +1,12 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import type { Pool } from "pg";
 
-const migrationsDir = new URL("../../migrations/", import.meta.url);
+const migrationsDir = join(process.cwd(), "migrations");
 
 /** Apply numbered SQL migrations in migrations/*.sql once per database. */
 export async function migrateForumOwnerChainFloorSchema(pool: Pool): Promise<void> {
-  const files = readdirSync(fileURLToPath(migrationsDir))
+  const files = readdirSync(migrationsDir)
     .filter(name => /^\d+_.+\.sql$/.test(name))
     .sort((a, b) => a.localeCompare(b, "en"));
   const client = await pool.connect();
@@ -25,7 +25,7 @@ export async function migrateForumOwnerChainFloorSchema(pool: Pool): Promise<voi
         applied = false;
       }
       if (applied) continue;
-      const sql = readFileSync(fileURLToPath(new URL(file, migrationsDir)), "utf8");
+      const sql = readFileSync(join(migrationsDir, file), "utf8");
       await client.query(sql);
       await client.query(
         "INSERT INTO forum_owner_chain_schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",
