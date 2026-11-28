@@ -13,6 +13,7 @@ import { createAssignmentJournal } from "../lib/delegation-journal";
 import { createDelegationRuntime } from "../lib/delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "../lib/identity/forum-authority-records";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "../lib/identity/forum-authority";
+import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
 import { signForumRecord } from "../lib/forum-sign";
 
@@ -62,10 +63,15 @@ async function main() {
   const config = FORUM_AUTHORITY_CONFIG;
   const history = async (at: number) => ({ completeThrough: at, links: [], accounts: identities.map(i => ({ principal: i.pub, rotations: [], revocations: [], genesisEpubBindings: [] })) });
   function sign(kind: AuthorityKind, fields: Record<string, unknown>) {
-    const record = { ...fields, sig: "pending" }, parsed = parseForumAuthority(kind, record); if (!parsed) throw Error("invalid signed row");
-    const identity = identities.find(i => i.pub === parsed.signer); if (!identity) throw Error("uncontrolled signer");
-    record.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(identity.secret, "hex"), { prehash: true, format: "compact" })).toString("base64url");
-    signatures++; return { kind, soul: parsed.soul, record };
+    const record = { ...fields, sig: "pending" };
+    const parsed = parseForumAuthority(kind, record);
+    if (!parsed) throw Error("invalid signed row");
+    const signer = kind === "object" ? String(fields.owner) : parsed.signer;
+    const identity = identities.find(i => i.pub === signer);
+    if (!identity) throw Error("uncontrolled signer");
+    record.sig = signForumAuthorityRow(kind, record, Buffer.from(identity.secret, "hex"), identity.pub);
+    signatures++;
+    return { kind, soul: parsed.soul, record };
   }
   const journal = createAssignmentJournal(store("journal"));
   if (!await store("journal").read()) {

@@ -15,7 +15,8 @@ export type StartupWalletSource = Readonly<{
   read(wallet: string, at: number, signal: AbortSignal): Promise<ForumRecoverySnapshot | null>;
 }>;
 export type StartupWalletTrust = Readonly<{
-  keys: readonly ForumWitnessKey[]; policy: ForumSiwePolicy; pinnedIssuers: readonly string[];
+  keys: readonly ForumWitnessKey[];
+  policy: ForumSiwePolicy;
 }>;
 export type StartupWalletResolution =
   | Readonly<{ ok: true; binding: Readonly<{ wallet: string; principal: string; sea_public_key: string; evaluated_at: number }> }>

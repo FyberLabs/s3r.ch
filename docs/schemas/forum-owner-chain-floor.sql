@@ -1,5 +1,6 @@
--- Owning-schema durable owner-chain floor for forum authority (#749).
--- The ACL snapshot source must not write this table; only the forum authority service may.
+-- Reference schema for the optional hyperme.sh Postgres adapter (#749).
+-- Applied migration: migrations/001_forum_owner_chain_floor.sql
+-- Default s3r.ch uses lib/identity/forum-owner-chain-floor-local.ts, not Postgres.
 
 CREATE TABLE IF NOT EXISTS forum_owner_chain_floor (
   principal TEXT PRIMARY KEY,

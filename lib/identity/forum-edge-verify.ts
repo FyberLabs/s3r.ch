@@ -1,5 +1,5 @@
 import type { ForumAuthoritySnapshot } from "./forum-authority";
-import { ownerChainContext, parsePrincipalId, verifyOwnerCurrentKeyRowSignOff } from "./forum-owner-chain";
+import { ownerChainContext, parsePrincipalId } from "./forum-owner-chain";
 import type { ForumOwnerChainFloor } from "./forum-owner-chain";
 import {
   verifyOwnerObjectRecord,
@@ -10,7 +10,7 @@ import {
   verifyOwnerGroupCancel,
 } from "sociacl-ids/owner-chain";
 import type { AuthorityKind } from "./forum-authority-records";
-import { forumAuthorityRowPurpose, parseForumAuthority } from "./forum-authority-records";
+import { parseForumAuthority } from "./forum-authority-records";
 
 export type ForumRowEdgeContext = Readonly<{
   at: number;
@@ -46,16 +46,7 @@ export function verifyForumAuthorityRowAtEdge(
     : kind === "object-set" ? verifyOwnerObjectSetRow(record, rotations, chainCtx, claimed)
     : kind === "cancel" ? verifyOwnerGroupCancel(record, rotations, chainCtx, claimed)
     : null;
-  if (!verified?.ok) {
-    const purpose = forumAuthorityRowPurpose(kind);
-    const principal = parsePrincipalId(kind === "object" ? String(record.owner) : parsed.signer);
-    if (!principal.ok) return false;
-    const fallback = verifyOwnerCurrentKeyRowSignOff(
-      principal.value, rotations, chainCtx, purpose, parsed.bytes, record.sig, claimed,
-    );
-    if (!fallback.ok) return false;
-    return fallback.value.key === ctx.writerKey;
-  }
+  if (!verified?.ok) return false;
   return verified.value.key === ctx.writerKey;
 }
 

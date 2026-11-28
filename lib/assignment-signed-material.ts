@@ -1,4 +1,5 @@
 import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
 import type { AssignmentSigningIntent } from "./assignment-signing-plan";
@@ -41,8 +42,9 @@ export function verifyAssignmentSignedMaterial(value: unknown, expected: {
           parsed.bytes.some((byte, index) => byte !== planned.bytes[index])) throw Error("Signed assignment changed");
       const key = graph.writerKey(parsed.signer, parsed.row.issuedAt, at);
       const rotations = graph.signerRotations(parsed.signer, at);
+      const floor = resolveForumOwnerChainFloorStore().get(parsed.signer);
       if (!key || !rotations || !verifyForumAuthorityRowAtEdge(row.kind, row.record as Record<string, unknown>, {
-        at, rotations, writerKey: key,
+        at, rotations, writerKey: key, floor,
       })) throw Error("Invalid assignment signature");
     }
   }

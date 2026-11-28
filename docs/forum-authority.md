@@ -53,13 +53,22 @@ under the key valid at issuance and still current now. Retired-key live grants
 and rows are rejected.
 
 Each forum owner's verified owner-chain floor (`minSeq`, `headSeq`, anchor `headId`)
-is retained across successful refreshes in Postgres (`docs/schemas/forum-owner-chain-floor.sql`);
-the snapshot source never writes that table. After each successful refresh, `admit`
-uses SociACL `advanceOwnerChainFloor` so the stored anchor extends only when the
-resolved chain contains the prior head at the prior sequence (not a stale suffix).
-Edge admission rejects authority rows when the caller has no rotation history but
-a non-genesis floor is stored. A withheld-suffix rollback, truncated history below
-the floor, or a missing floor for an already-seen owner fails closed.
+is retained across successful refreshes in a process-wide `ForumOwnerChainFloorStore`
+(`lib/identity/forum-owner-chain-floor.ts`). The default s3r.ch adapter keeps a
+local durable high-water file (beside `GUN_FILE` / `data/owner-chain-floors.json`)
+with an optional Gun mirror for replication. Gun and other peer-writable copies are
+**not trusted**: CAS only advances on the local high-water, and a rolled-back or
+forged Gun floor never lowers the stored floor. hyperme.sh may optionally select the
+Postgres adapter via `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` and
+`migrations/001_forum_owner_chain_floor.sql`; s3r.ch builds and tests without
+Postgres on the default path.
+
+After each successful refresh, `advance` uses SociACL `advanceOwnerChainFloor` so
+the stored anchor extends only when the resolved chain contains the prior head at
+the prior sequence (not a stale suffix). Edge admission passes the stored floor into
+`verifyForumAuthorityRowAtEdge` and rejects rows when the caller has no rotation
+history but a non-genesis floor is stored. A withheld-suffix rollback, truncated
+history below the floor, or a missing floor for an already-seen owner fails closed.
 
 Direct grants merge deterministically by signed HAM state, then cancellation,
 then canonical signing bytes. See and post are separate. Group membership requires

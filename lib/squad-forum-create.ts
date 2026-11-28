@@ -8,6 +8,7 @@ import type { LiveSquadSpec } from "./squad-view";
 import { squadView } from "./squad-view";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 
 const labelPattern = /^[^\x00-\x1f\x7f]{1,80}$/;
@@ -64,6 +65,7 @@ export function verifySquadBootstrapRows(
       owner,
       at,
       writerKey,
+      resolveForumOwnerChainFloorStore().get(owner),
     );
     if (!verifyForumAuthorityRowAtEdge(parsed.kind, parsed.row, edge)) return false;
     switch (parsed.kind) {
@@ -149,7 +151,13 @@ export function createSquadForumHandler(
       const body = parseSquadCreateRequest(await request.json().catch(() => null));
       if (!body) return reply(400, { error: "request" });
       const at = clock();
-      const spec = await createSquadForum({ owner: session.key, body, source, clock: () => at });
+      const held = await source.read(at, AbortSignal.timeout(5000));
+      const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
+      const refreshed = await authority.refresh(held.snapshot, at);
+      if (!refreshed.ok) return reply(503, { error: "unavailable" });
+      const owner = authority.graph.principalForKey(session.key, at);
+      if (!owner || authority.graph.writerKey(owner, at, at) !== session.key) return reply(403, { error: "not-enrolled" });
+      const spec = await createSquadForum({ owner, body, source, clock: () => at });
       return Response.json({ squad: spec }, { status: 201, headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       if (error instanceof SquadCreateError) {
