@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { createRequire } from "node:module";
-import { p256 } from "@noble/curves/nist.js";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import { createBotStatementAdmission } from "../lib/forum-bot-statement-admission";
 import { FORUM_AUTHORITY_CONFIG } from "../lib/identity/forum-authority";
 import { parseForumAuthority } from "../lib/identity/forum-authority-records";
+import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
 import type { SeaPair } from "../lib/identity/sea";
 if (process.env.GITHUB_ACTIONS !== "true") throw Error("Forum browser contracts run in CI only");
@@ -18,7 +18,8 @@ const at = 1700000060, config = FORUM_AUTHORITY_CONFIG;
 const squad = { owner: owner.pub, forumId: `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`, label: "Browser fixture" };
 const sign = (kind: "object" | "see" | "post", fields: Record<string, unknown>) => {
   const row = { ...fields, issuedAt: at - 10, sig: "pending" }, parsed = parseForumAuthority(kind, row)!;
-  row.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(owner.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+  const secret = Buffer.from(owner.priv, "base64url");
+  row.sig = signForumAuthorityRow(kind, row, secret, owner.pub);
   return { kind, soul: parsed.soul, record: row };
 };
 const rows = [sign("object", { object: squad.forumId, owner: owner.pub }), ...(["see", "post"] as const).map(kind => sign(kind,
