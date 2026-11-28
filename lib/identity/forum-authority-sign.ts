@@ -1,5 +1,5 @@
 import { parsePrincipalId } from "sociacl-ids";
-import { normalizeLowS, ownerSignOffBytes, signWithKeyring } from "sociacl-ids/records";
+import { normalizeLowS, ownerSignOffBytes, signWithKeyring } from "./sociacl-owner-chain-imports";
 import { parseForumAuthority, type AuthorityKind } from "./forum-authority-records";
 import { FORUM_OWNER_ROW_PURPOSE } from "./forum-authority-domains";
 import { ownerSignOffBytes as ownerSignOffBytesLocal, normalizeLowS as normalizeLowSLocal } from "./forum-owner-chain";

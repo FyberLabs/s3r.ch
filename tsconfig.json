@@ -14,11 +14,7 @@
     "jsx": "react-jsx",
     "incremental": true,
     "plugins": [{ "name": "next" }],
-    "paths": {
-      "@/*": ["./*"],
-      "sociacl-ids/records": ["./node_modules/sociacl-ids/dist/records.js"],
-      "sociacl-ids/owner-chain-core": ["./node_modules/sociacl-ids/dist/owner-chain-core.js"]
-    }
+    "paths": { "@/*": ["./*"] }
   },
   "include": [
     "next-env.d.ts",

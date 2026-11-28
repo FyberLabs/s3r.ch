@@ -13,8 +13,8 @@ import {
   verifyOwnerSeeGrant,
   verifyOwnerPostGrant,
   verifyOwnerSignOff,
-} from "sociacl-ids/records";
-import { verifyOwnerRowSignOff } from "sociacl-ids/owner-chain-core";
+  verifyOwnerRowSignOff,
+} from "./sociacl-owner-chain-imports";
 import type { AuthenticatedForumHistory } from "./forum-history-adapter";
 
 export {
@@ -55,7 +55,7 @@ export function resolveForumOwnerAccount(
   const history: AuthenticatedForumHistory = Object.freeze({
     owner: principal,
     evaluatedAt: at,
-    rotations: Object.freeze(result.value.rotations.map(r => Object.freeze({
+    rotations: Object.freeze(result.value.rotations.map((r: { seq: number; prevKey: string; nextKey: string; issuedAt: number }) => Object.freeze({
       seq: r.seq, prevKey: r.prevKey, nextKey: r.nextKey, issuedAt: r.issuedAt,
     }))),
   });
