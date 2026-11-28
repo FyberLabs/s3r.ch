@@ -67,6 +67,15 @@ test("OIDC fresh login binds nonce, tenant, authentication time and issuer-confi
     { sub: "another-person" }, { iss: "https://other.example" }, { aud: "another-client" }, { aud: ["site", "another-client"] }, { azp: "another-client" }])
     assert.equal(await h.sessions.exchangeLinked(challenge, await h.proof(challenge, override)), null);
 });
+test("a configured OIDC provider can prove possession but cannot sign a SEA account link", async () => {
+  const h = await linkedSessionFixture("oidc");
+  const challenge = await h.sessions.linkedChallenge(h.credential);
+  assert.ok(challenge);
+  const proof = await h.proof(challenge);
+  await h.signAsProvider();
+  assert.equal(await h.sessions.exchangeLinked(challenge, proof), null);
+  assert.equal(h.used.size, 0);
+});
 test("linked HTTP challenge is same-origin and cookie-bound; hosted source absence refuses without IO", async () => {
   const h = await linkedSessionFixture("wallet"), handlers = createSeaSessionHandlers({ origin, sessions: h.sessions });
   const req = (body: unknown, cookie = "", site = origin) => new Request(origin + "/api/identity/sea/linked-challenge", {

@@ -2,97 +2,109 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import wallet from "./vectors/forum-wallet-link.json";
 import witnesses from "./vectors/forum-witness.json";
-import revoke from "./vectors/forum-revoke.json";
+import { linkedCredentialFixture } from "../../scripts/fixtures/linked-session";
+import { ownerAccount, ownerKey, signOwnerCredential } from "./fixtures/owner-credential";
 import { createStartupWalletResolver, type StartupWalletSource } from "./startup-wallet-resolution";
-import type { ForumRecoverySnapshot } from "./forum-recovery-history";
-import type { ForumWitnessKey } from "./forum-witness-verification";
-const link = wallet.wallet.input;
-const at = link.issuedAt + 10000;
-const trust = { keys: witnesses.keys as ForumWitnessKey[], policy: { allowedDomains: ["s3r.ch"], allowedUris: ["https://s3r.ch/identity/link"], allowedChainIds: ["1"] }, pinnedIssuers: [] as const };
-const snapshot = (links: unknown[] = [link]): ForumRecoverySnapshot => ({ completeThrough: at, links,
-  accounts: [{ principal: link.principal, rotations: [], genesisEpubBindings: [], revocations: [] }] });
-const resolve = (value: ForumRecoverySnapshot | null, address = link.address) => createStartupWalletResolver({ read: async () => value }, trust, () => at)(address);
+import type { OwnerCredentialSnapshot } from "./owner-credential-resolution";
 
-test("unique verified binding exports only public fields and performs one read", async () => {
+const at = 200;
+const policy = { allowedDomains: ["s3r.ch"], allowedUris: ["https://s3r.ch/identity/link"], allowedChainIds: ["1"] };
+async function fixture() {
+  const { credential, link, id, principal } = await linkedCredentialFixture("wallet");
+  if (credential.kind !== "wallet") throw Error("Expected wallet");
+  const account = ownerAccount(101);
+  const snapshot = { completeThrough: at, links: [link], accounts: [account] };
+  const resolve = (value: OwnerCredentialSnapshot | null) =>
+    createStartupWalletResolver({ read: async () => value }, policy, () => at)(credential.address);
+  return { address: credential.address, link, id, principal, account, snapshot, resolve };
+}
+
+test("unique owner-signed wallet binding exports only public fields and performs one read", async () => {
+  const h = await fixture();
   let reads = 0;
-  const source: StartupWalletSource = { read: async (address, now) => { reads++; assert.equal(address, link.address); assert.equal(now, at); return snapshot([link, structuredClone(link)]); } };
-  assert.deepEqual(await createStartupWalletResolver(source, trust, () => at)(link.address), { ok: true,
-    binding: { wallet: link.address, principal: link.principal, sea_public_key: link.principal, evaluated_at: at } });
+  const source: StartupWalletSource = { read: async (address, now) => {
+    reads++;
+    assert.equal(address, h.address);
+    assert.equal(now, at);
+    return { ...h.snapshot, links: [h.link, structuredClone(h.link)] };
+  } };
+  assert.deepEqual(await createStartupWalletResolver(source, policy, () => at)(h.address), { ok: true,
+    binding: { wallet: h.address, principal: h.principal, sea_public_key: h.principal, evaluated_at: at } });
   assert.equal(reads, 1);
 });
 
-test("missing source, empty candidates, missing history, forged and revoked evidence refuse", async () => {
-  assert.deepEqual(await createStartupWalletResolver(null, trust, () => at)(link.address), { ok: false, reason: "source-unavailable" });
-  assert.deepEqual(await resolve(null), { ok: false, reason: "source-unavailable" });
-  assert.deepEqual(await resolve(snapshot([])), { ok: false, reason: "no-account" });
-  assert.deepEqual(await resolve({ ...snapshot(), accounts: [] }), { ok: false, reason: "missing-history" });
-  assert.deepEqual(await resolve(snapshot([{ ...link, keySig: "forged" }])), { ok: false, reason: "invalid-evidence" });
-  const base = snapshot(); const revoked = { ...base, accounts: [{ ...base.accounts[0], revocations: [revoke.revoke.input] }] };
-  assert.deepEqual(await resolve(revoked), { ok: false, reason: "no-account" });
+test("deployment witnesses cannot authenticate a startup wallet binding", async () => {
+  const link = wallet.wallet.input;
+  const source: StartupWalletSource = { read: async () => ({ completeThrough: link.issuedAt,
+    accounts: [{ ...ownerAccount(101), principal: link.principal }], links: [link] }) };
+  const legacyPolicy = { ...policy, keys: witnesses.keys, pinnedIssuers: ["https://id.example"] };
+  const resolve = createStartupWalletResolver(source, legacyPolicy, () => link.issuedAt);
+  assert.deepEqual(await resolve(link.address), { ok: false, reason: "invalid-evidence" });
 });
 
-test("stale, oversized, malformed and conflicting histories refuse", async () => {
-  assert.deepEqual(await resolve({ ...snapshot(), completeThrough: at - 1 }), { ok: false, reason: "stale" });
-  assert.deepEqual(await resolve(snapshot(new Array(1025).fill(link))), { ok: false, reason: "invalid-evidence" });
-  assert.deepEqual(await resolve(snapshot([null])), { ok: false, reason: "invalid-evidence" });
-  const conflicting = snapshot();
-  assert.deepEqual(await resolve({ ...conflicting, accounts: [...conflicting.accounts, ...conflicting.accounts] }), { ok: false, reason: "missing-history" });
+test("rotation requires current owner sign-off and a complete checkpointed chain", async () => {
+  const h = await fixture();
+  const account = ownerAccount(101, { signer: 102, at: 150 });
+  const { link: retained } = await linkedCredentialFixture("wallet", 101, 100, 102);
+  const snapshot = { ...h.snapshot, accounts: [account] };
+  assert.deepEqual(await h.resolve(snapshot), { ok: false, reason: "no-account" });
+  assert.deepEqual(await h.resolve({ ...snapshot, links: [retained] }), { ok: true,
+    binding: { wallet: h.address, principal: h.principal, sea_public_key: ownerKey(102), evaluated_at: at } });
+  for (const rotations of [[], [{ ...account.rotations[0], prevSig: account.rotations[0].nextSig }], [{ kind: "rotate" }]]) {
+    assert.deepEqual(await h.resolve({ ...snapshot, links: [retained], accounts: [{ ...account, rotations }] }),
+      { ok: false, reason: "missing-history" });
+  }
+  const revoke = { v: 1 as const, kind: "revoke" as const, principal: h.principal, linkId: h.id, issuedAt: 120 };
+  assert.deepEqual(await h.resolve({ ...snapshot, links: [retained],
+    accounts: [{ ...account, revocations: [{ ...revoke, ownerSig: signOwnerCredential(revoke, 101) }] }] }),
+  { ok: false, reason: "no-account" });
+});
+
+test("missing, stale, oversized, ambiguous and invalid evidence refuse", async () => {
+  const h = await fixture();
+  const { link: newer } = await linkedCredentialFixture("wallet", 102, 101);
+  const cases: [OwnerCredentialSnapshot | null, string][] = [
+    [null, "source-unavailable"],
+    [{ ...h.snapshot, links: [] }, "no-account"],
+    [{ ...h.snapshot, accounts: [] }, "missing-history"],
+    [{ ...h.snapshot, completeThrough: at - 1 }, "stale"],
+    [{ ...h.snapshot, links: new Array(129).fill(h.link) }, "invalid-evidence"],
+    [{ ...h.snapshot, links: [null] }, "invalid-evidence"],
+    [{ ...h.snapshot, links: [{ ...h.link, ownerSig: "forged" }] }, "invalid-evidence"],
+    [{ ...h.snapshot, links: [{ ...h.link, siwe: { message: "", signature: "" } }] }, "invalid-evidence"],
+    [{ ...h.snapshot, accounts: [h.account, h.account] }, "missing-history"],
+    [{ ...h.snapshot, links: [h.link, newer], accounts: [h.account, ownerAccount(102)] }, "multiple-accounts"],
+  ];
+  for (const [snapshot, reason] of cases) assert.deepEqual(await h.resolve(snapshot), { ok: false, reason });
   let now = at;
-  const resolver = createStartupWalletResolver({ read: async () => { now++; return snapshot(); } }, trust, () => now);
-  assert.deepEqual(await resolver(link.address), { ok: false, reason: "stale" });
+  const resolve = createStartupWalletResolver({ read: async () => { now++; return h.snapshot; } }, policy, () => now);
+  assert.deepEqual(await resolve(h.address), { ok: false, reason: "stale" });
 });
 
-test("abort, source errors and invalid address expose no source details", async () => {
-  const source = { read: async () => { throw Error("sensitive source internals"); } };
-  const resolver = createStartupWalletResolver(source, trust, () => at);
-  assert.deepEqual(await resolver(link.address), { ok: false, reason: "source-unavailable" });
-  assert.deepEqual(await resolver("not-a-wallet"), { ok: false, reason: "bad-input" });
-  assert.deepEqual(await resolver(link.address, AbortSignal.abort()), { ok: false, reason: "source-unavailable" });
+test("abort, source errors and invalid addresses expose no source details", async () => {
+  const { address } = await fixture();
+  const resolve = createStartupWalletResolver({ read: async () => { throw Error("private source error"); } }, policy, () => at);
+  assert.deepEqual(await resolve(address), { ok: false, reason: "source-unavailable" });
+  assert.deepEqual(await resolve("not-a-wallet"), { ok: false, reason: "bad-input" });
+  assert.deepEqual(await resolve(address, AbortSignal.abort()), { ok: false, reason: "source-unavailable" });
+  assert.deepEqual(await createStartupWalletResolver(null, policy, () => at)(address), { ok: false, reason: "source-unavailable" });
 });
-
-test("two eligible accounts refuse even when one link is newer", async () => {
-  const { p256 } = await import("@noble/curves/nist.js");
-  const { privateKeyToAccount } = await import("viem/accounts");
-  const { createHash } = await import("node:crypto");
-  const { parseForumWalletLinkRecord } = await import("./forum-wallet-link-record");
-  const account = privateKeyToAccount(("0x" + "0".repeat(63) + "4") as `0x${string}`);
-  const secret = new Uint8Array(32); secret[31] = 2;
-  const witnessSecret = new Uint8Array(32); witnessSecret[31] = 7;
-  const pub = p256.getPublicKey(witnessSecret, false);
-  const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
-  const witnessKey: ForumWitnessKey = { kid: "test", kty: "EC", crv: "P-256", x: b64(pub.slice(1,33)), y: b64(pub.slice(33)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
-  const row = structuredClone(link); row.nonce = "newerNonce123"; row.issuedAt++;
-  const identity = p256.getPublicKey(secret, false);
-  row.principal = b64(identity.slice(1,33)) + "." + b64(identity.slice(33));
-  const bytes = parseForumWalletLinkRecord(row)!.bytes;
-  const id = createHash("sha256").update(bytes).digest("hex");
-  row.keySig = b64(p256.sign(bytes, secret, { prehash: true, format: "compact" }));
-  row.siwe.message = link.siwe.message.replace(wallet.wallet.linkId, id).replace(link.nonce, row.nonce).replace("2023-11-14T22:13:20Z", new Date(row.issuedAt * 1000).toISOString().replace(".000Z", "Z"));
-  row.siwe.signature = await account.signMessage({ message: row.siwe.message });
-  const msg = b64(JSON.stringify({ alg: "ES256", kid: "test" })) + "." + b64(JSON.stringify({ typ: "sociacl-wallet-attest-v1", principal: row.principal, linkId: id, iat: row.issuedAt, exp: row.issuedAt + 600 }));
-  row.attest = msg + "." + b64(p256.sign(new TextEncoder().encode(msg), witnessSecret, { prehash: true, format: "compact" }));
-  const value = snapshot([link, row]);
-  const full = { ...value, accounts: [...value.accounts, { principal: row.principal, rotations: [], genesisEpubBindings: [], revocations: [] }] };
-  const resolver = createStartupWalletResolver({ read: async () => full }, { ...trust, keys: [...trust.keys, witnessKey] }, () => at);
-  assert.deepEqual(await resolver(link.address), { ok: false, reason: "multiple-accounts" });
-});
-
 
 test("source cancellation bounds a source that never settles", async () => {
-  const controller = new AbortController();
+  const { address } = await fixture(), controller = new AbortController();
   let started = false;
-  const resolver = createStartupWalletResolver({ read: async () => { started = true; return new Promise(() => {}); } }, trust, () => at);
-  const result = resolver(link.address, controller.signal);
+  const resolve = createStartupWalletResolver({ read: async () => { started = true; return new Promise(() => {}); } }, policy, () => at);
+  const result = resolve(address, controller.signal);
   await Promise.resolve();
   assert.equal(started, true);
   controller.abort();
   assert.deepEqual(await result, { ok: false, reason: "source-unavailable" });
 });
 
-test("trust policy mutation after construction cannot authorize a link", async () => {
-  const policy = structuredClone(trust);
-  policy.policy.allowedDomains = ["different.example"];
-  const resolver = createStartupWalletResolver({ read: async () => snapshot() }, policy, () => at);
-  policy.policy.allowedDomains = ["s3r.ch"];
-  assert.deepEqual(await resolver(link.address), { ok: false, reason: "invalid-evidence" });
+test("wallet policy mutation after construction cannot authorize a link", async () => {
+  const h = await fixture();
+  const invalid = { ...policy, allowedDomains: ["different.example"] };
+  const resolve = createStartupWalletResolver({ read: async () => h.snapshot }, invalid, () => at);
+  invalid.allowedDomains = policy.allowedDomains;
+  assert.deepEqual(await resolve(h.address), { ok: false, reason: "invalid-evidence" });
 });

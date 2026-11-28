@@ -18,7 +18,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_RECOVERY_STORE_ENABLED` | no | unset | no | Explicitly enable person-authenticated recovery ciphertext reads and signed puts. |
 | `S3RCH_EXPERIMENTS_ENABLED` | no | unset | no | Set to 1 to enable the optional landing experiment. Withdrawal remains available after disabling. |
 | `S3RCH_LINKED_OIDC_CONFIG_FILE` | for linked OIDC proof | unset | yes | Absolute owner-only Auth broker configuration; requires matching existing-person provider and complete linked identity source. |
-| `S3RCH_LINKED_IDENTITY_CONFIG_FILE` | for linked identity | unset | yes | Absolute owner-only complete-source and witness-trust file; missing leaves linked login unavailable. |
+| `S3RCH_LINKED_IDENTITY_CONFIG_FILE` | for linked identity | unset | yes | Absolute owner-only file for the complete ACL source and credential proof settings. Missing leaves linked login unavailable. |
 | `S3RCH_EXPERIMENT_ORIGIN` | for experiments | unset | no | Exact canonical HTTPS site origin. |
 | `S3RCH_EXPERIMENT_TENANT` | for experiments | unset | no | Nonzero tenant UUID for private experiment records. |
 | `S3RCH_EXPERIMENT_SECRET` | for experiments | unset | yes | Separate random 32-byte experiment root, encoded as 64 lowercase hex characters. |
@@ -344,19 +344,19 @@ See [device transfer](device-transfer.md) for storage and acceptance boundaries.
 `S3RCH_LINKED_IDENTITY_CONFIG_FILE` is optional and absent by default. It points
 to an absolute owner-only, single-link regular file (at most 64 KiB). The file
 uses compact recursively sorted-key JSON plus a final newline. Its exact fields
-are `version: 1`, `origin` (this deployment's canonical HTTPS origin), `source`,
-`trust`, `walletChainIds`, and `oidc`.
+are `version: 2`, `origin` (this deployment's canonical HTTPS origin), `source`,
+`walletChainIds` and `oidc`.
 
 `source` contains `origin` (ACL HTTPS origin), `tenant`, `source` (the configured
-whole authority UUID), and `apiKey` for its private service subject. `trust` holds
-locally configured `jwks`, SIWE `policy`, and `pinnedIss` array. `oidc` is an array
-of exact `issuer`, `clientId`, `tenant`, `tenantClaim`, `jwks` records. Provider
-verification uses those local keys; neither ACL response keys nor browser data can
-install witness trust. Duplicate issuer/tenant bindings refuse configuration.
+whole authority UUID), and `apiKey` for its private service subject. `oidc` is an
+array of exact `issuer`, `clientId`, `tenant`, `tenantClaim`, `jwks` records.
+The provider keys verify fresh ID tokens. Current SEA owner sign-off establishes
+the link to an account. Duplicate issuer/tenant bindings and files containing
+deployment witness trust are rejected.
 
-This wires ACL #189's complete credential domain into the existing linked SEA
-challenge/exchange issuer. It is not an owner-only history export and does not
-create identities. Missing configuration keeps linked login unavailable. Source
+This requires the [owner-chain credential source](linked-session-admission.md#owner-chain-evidence)
+from ACL for the existing linked SEA challenge/exchange issuer. ACL #189's
+version 1 response is refused. Missing configuration keeps linked login unavailable. Source
 scope, complete histories, candidate inclusion, revocations and current keys are
 checked again by shared SociACL helpers. Responses cannot omit a candidate present
 in the complete history or replace configured witness keys. The existing replay

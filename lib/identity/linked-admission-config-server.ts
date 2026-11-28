@@ -4,7 +4,6 @@ import { isAbsolute } from "node:path";
 import { createLocalJWKSet, type JSONWebKeySet } from "jose";
 import { createAclCredentialSource, type AclCredentialConfig } from "./acl-credential-source-server";
 import { createLinkedSessionAdmission } from "./linked-session-admission";
-import type { DelegationTrust } from "./acl-delegation-source-server";
 
 const object = (v: unknown): Record<string, unknown> => {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw Error("Invalid linked identity configuration");
@@ -20,7 +19,8 @@ const strings = (v: unknown, max: number): string[] => {
 const canonical = (v: unknown): string => Array.isArray(v) ? `[${v.map(canonical).join(",")}]` :
   v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical((v as Record<string,unknown>)[k])}`).join(",")}}` : JSON.stringify(v);
 
-/** Protected operator configuration supplies trust and the complete source.
+/** Protected operator configuration supplies the complete ACL source and
+ * the providers that can verify fresh credential possession.
  * An absent file setting performs no IO and leaves linked login unavailable. */
 export async function configuredLinkedAdmission(origin: string, env: Readonly<Record<string, string | undefined>>,
   fetcher: typeof fetch = fetch, clock = () => Math.floor(Date.now() / 1000)) {
@@ -43,11 +43,9 @@ export async function configuredLinkedAdmission(origin: string, env: Readonly<Re
   } finally { await file.close(); }
   const config = object(JSON.parse(raw));
   if (canonical(config) + "\n" !== raw) throw Error("Noncanonical linked identity configuration");
-  fields(config, "oidc,origin,source,trust,version,walletChainIds");
-  if (config.version !== 1 || config.origin !== origin) throw Error("Foreign linked identity configuration");
-  const supplied = object(config.trust); fields(supplied, "jwks,pinnedIss,policy");
-  const trust = { jwks: object(supplied.jwks), policy: object(supplied.policy), pinnedIss: new Set(strings(supplied.pinnedIss, 16)) } as unknown as DelegationTrust;
-  const source = createAclCredentialSource(object(config.source) as AclCredentialConfig, trust, fetcher, clock);
+  fields(config, "oidc,origin,source,version,walletChainIds");
+  if (config.version !== 2 || config.origin !== origin) throw Error("Foreign linked identity configuration");
+  const source = createAclCredentialSource(object(config.source) as AclCredentialConfig, fetcher, clock);
   if (!Array.isArray(config.oidc) || config.oidc.length > 16) throw Error("Invalid linked providers");
   const oidc = config.oidc.map(raw => {
     const row = object(raw); fields(row, "clientId,issuer,jwks,tenant,tenantClaim");

@@ -144,7 +144,7 @@ that consumer migration remains tracked by #277 and #281.
 
 `forum-key-signature.ts` and `forum-witness-json.ts` now adapt the public
 `sociacl-ids` implementation instead of copying its signature and JSON parsers.
-The exact qualified test tarball is recorded in `docs/sociacl-runtime.json` and
+The exact SociACL runtime tarball is recorded in `docs/sociacl-runtime.json` and
 locked by npm integrity. Its manifest digest, successful source CI and GitHub
 build attestation were verified before adoption. This is a build dependency;
 running TEST services continue to follow their moving channel.

@@ -1,7 +1,8 @@
 # Signed-link session admission (#444)
 
-`lib/identity/linked-session-admission.ts` consumes the locked `sociacl-ids`
-wallet/OIDC signed-link and recovery-history contract. It is verification-only.
+`lib/identity/linked-session-admission.ts` uses `sociacl-ids` 0.11.3 to resolve
+the owner chain and verify the current owner's sign-off on a wallet or OIDC
+link. It is verification-only.
 `createIdentitySessions` remains the sole issuer and uses the existing atomic
 identity replay store. No link, rotation, key, account or enrollment is written.
 
@@ -10,9 +11,11 @@ It contains no SEA identity or link ID and performs no authority lookup before p
 and browser HttpOnly challenge cookie. Wallet proof uses the existing SociACL
 SIWE wire: the statement hashes the opaque challenge, the nonce is its `jti`,
 and URI is the issuer origin plus `/api/identity/sea/linked-exchange`. OIDC proof
-uses a pinned issuer and key resolver, exact audience, tenant claim and subject,
-challenge nonce and `auth_time` no earlier than the challenge. Email and display
-names are never account selectors. Multiple eligible accounts fail closed.
+checks the configured provider and its key, exact audience, tenant claim and
+subject, challenge nonce and `auth_time` no earlier than the challenge. This
+proof establishes possession of the linked credential. The SEA owner's
+signature establishes the account link. Email and display names are never
+account selectors. Multiple eligible accounts fail closed.
 
 After credential proof, exchange resolves the link/current key and rechecks that
 same selection before and after replay consumption
@@ -24,14 +27,17 @@ proof. Failed admission issues no session and never creates an identity.
 
 Hosted routes return `503 linked-identity-unavailable` by default. No request field enables trust. The protected deployment adapter must provide the
 complete credential candidate index and all authenticated current histories and
-revocations through each requested instant. Its history callback must derive from
-successful owning resolution; clients cannot assert a `completeThrough` value.
+revocations through each requested instant. ACL supplies independent
+checkpoints and the complete read. Client evidence cannot supply those facts.
 Up to 128 candidate rows and 1024 revocations are admitted; incomplete or larger
 sources deny instead of truncating. Requests time out after five seconds.
 
-The complete ACL credential source and protected HTTP adapter are implemented
-by ACL #189 and s3r.ch #587. Deployment uses the owner-only
+The protected HTTP adapter uses the owner-only
 `S3RCH_LINKED_IDENTITY_CONFIG_FILE`; absence leaves admission unavailable.
+Hosted linked login requires an ACL source that serves the owner-chain
+response below. ACL #189's version 1 returns witnessed histories and is
+refused. The ACL owner must implement and qualify the replacement before
+this consumer can be activated.
 The #440 read-only resolver and #464 local link export still cannot substitute
 for complete credential authority. Auth #69 and s3r.ch #593/#594 implement the
 fresh OIDC proof and browser callback path described below. Startup metadata
@@ -50,6 +56,38 @@ key. Lost-key recovery needs the shared recovery policy and authenticated rotati
 publication contract. No new key or implicit merge is an acceptable fallback.
 Issued sessions prove recent authentication; object access still requires Check.
 
+## Owner-chain evidence
+
+This is the s3r.ch consumer contract proposed for the ACL-owned replacement.
+The request to `POST /api/v1/acl/sociacl/credential-source/read` carries
+`version: 2`, `credential` and `evaluatedAt`. The private source response
+contains exactly `version: 2`, `tenant`, `source`, `authorityDigest` and
+`snapshot`. The consumer matches the tenant, source and credential. Both
+`snapshot.completeThrough` and `snapshot.history.completeThrough` equal
+`evaluatedAt`. The snapshot also contains `credential`, all matching `links`,
+all `revocations` and `history`. History contains `accounts` and all domain
+`links`. The two copies of matching links and revocations must agree.
+
+Each account has `principal`, `rotations`, `minSeq`, `headId` and
+`revocations`. ACL obtains the checkpoint independently of the history
+records and reads both under the same complete-source lock. For a genesis
+account, `minSeq` is zero and `headId` is the SociACL genesis head. SociACL
+checks the full `owner-rotate` chain against this checkpoint. ACL still owns
+exclusive enrollment and checks possession of the credential when admitting
+an account link.
+
+Links and revocations use the SociACL v1 unsigned wallet, OIDC and revoke
+fields and canonical `signingBytes`. Add `ownerSig` using SociACL owner
+sign-off with purpose `linked-credential` for links and
+`linked-credential-revoke` for revocations. Wallet links also carry `siwe`
+over the canonical link bytes for the site's `/identity/link` URI. The current
+SEA key signs eligible links. After rotation, the successor can sign an
+existing link again without changing its link ID. Revocations are verified
+against the authenticated chain at their `issuedAt` and continue to apply
+after rotation. The latest link for an account cannot fall back to an older
+one after revocation. Invalid signatures, incomplete chains and ambiguous
+selection refuse the lookup.
+
 ## Isolated scheduled browser scenario
 
 Command: `npx tsx scripts/test-linked-session-browser.ts`, only in scheduled CI.
@@ -59,7 +97,7 @@ HTTP handlers and issuer run against these **named substitutions**:
 
 - Synthetic signed wallet/OIDC links and a complete single-account, unrotated
   history supplied by `scripts/fixtures/linked-session.ts`.
-- Synthetic wallet signer and pinned OIDC signing key, replacing real providers.
+- Synthetic wallet signer and OIDC signing key, replacing real providers.
 - In-memory atomic replay map, replacing the deployed tenant replay store.
 
 Readiness is a successful browser challenge with the HttpOnly cookie. Cases are
@@ -102,10 +140,9 @@ Chromium, first exercises an unconfigured route with zero signing calls, then
 admits against a synthetic source and signer. It does not test a real wallet
 extension or establish deployed readiness. Reader cases remain unregistered.
 
-The protected HTTP adapter additionally limits native verification to 32 rotations
-and revocations per account, 128 domain links and 4096 work units, with monotonic
-deadline checks at account and recursive-history boundaries. Larger domains fail
-closed; records are never truncated. Revocation comparison ignores JSON key order.
+The consumer limits verification to 32 rotations and revocations per account,
+128 domain links and 4096 work units. Larger domains fail closed. Candidate
+and revocation comparison ignores JSON key order.
 
 ## Auth-owned fresh OIDC proof consumer
 
