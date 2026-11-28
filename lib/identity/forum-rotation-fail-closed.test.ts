@@ -105,14 +105,12 @@ test("high-S grant signatures fail closed and low-S verify accepts", async () =>
   const high = Buffer.from(p256.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
   const low = normalizeLowS(high);
   assert.ok(low.ok);
-  const { verifyOwnerCurrentKeyRowSignOff } = await import("./forum-owner-chain");
+  const currentKey = parsePrincipalId(pub(2));
+  assert.ok(currentKey.ok);
+  const { verifyOwnerSeeGrant } = await import("./forum-owner-chain");
   const ctx = ownerChainContext(time);
-  assert.equal(
-    verifyOwnerCurrentKeyRowSignOff(ownerId.value, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, high, ownerId.value).ok,
-    false,
-  );
-  assert.equal(
-    verifyOwnerCurrentKeyRowSignOff(ownerId.value, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, low.value!, ownerId.value).ok,
-    true,
-  );
+  const seeRow = { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100, issuedAt: time - 10, sig: high };
+  const seeLow = { ...seeRow, sig: low.value! };
+  assert.equal(verifyOwnerSeeGrant(seeRow, [rotation], ctx, currentKey.value).ok, false);
+  assert.equal(verifyOwnerSeeGrant(seeLow, [rotation], ctx, currentKey.value).ok, true);
 });

@@ -12,5 +12,6 @@ export function forumOwnerChainFloorStoreFromPostgres(
   for (const row of rows) {
     floors.set(row.principal, Object.freeze({ minSeq: row.minSeq, headSeq: row.headSeq, headId: row.headId }));
   }
-  return createMemoryForumOwnerChainFloorStore({ floors, known: new Set(knownPrincipals) });
+  const floorRequired = new Set(knownPrincipals.filter(principal => !floors.has(principal)));
+  return createMemoryForumOwnerChainFloorStore({ floors, floorRequired });
 }

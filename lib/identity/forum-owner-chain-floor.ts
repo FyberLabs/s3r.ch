@@ -14,15 +14,16 @@ export interface ForumOwnerChainFloorStore {
 export function createMemoryForumOwnerChainFloorStore(
   initial?: Readonly<{
     floors?: ReadonlyMap<string, ForumOwnerChainFloor>;
-    known?: ReadonlySet<string>;
+    /** Owners recorded in Postgres as known without a floor row — admission must fail closed. */
+    floorRequired?: ReadonlySet<string>;
   }>,
 ): ForumOwnerChainFloorStore {
   const floors = new Map<string, ForumOwnerChainFloor>(initial?.floors);
-  const known = new Set<string>(initial?.known ?? [...floors.keys()]);
+  const floorRequired = new Set<string>(initial?.floorRequired);
   return {
     get: principal => floors.get(principal),
-    hasKnown: principal => known.has(principal),
-    requireFloor: principal => known.has(principal) && !floors.has(principal),
+    hasKnown: principal => floors.has(principal) || floorRequired.has(principal),
+    requireFloor: principal => floorRequired.has(principal) && !floors.has(principal),
     admit(principal, rotations, at) {
       const id = parsePrincipalId(principal);
       if (!id.ok) return false;
@@ -30,8 +31,8 @@ export function createMemoryForumOwnerChainFloorStore(
       const ctx = ownerChainContext(at, stored);
       const advanced = advanceOwnerChainFloor(stored, id.value, rotations, ctx);
       if (!advanced.ok) return false;
-      known.add(principal);
       if (advanced.value) floors.set(principal, advanced.value);
+      floorRequired.delete(principal);
       return true;
     },
   };

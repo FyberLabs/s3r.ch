@@ -206,9 +206,10 @@ test("unwitnessed owner-chain rotation keeps authority unavailable and clears de
   const h = await setup([owned()]);
   h.setViewer(owner);
   await h.send(record({ writer: owner }), { key: owner }); assert.equal(h.c.rows().length, 1);
+  const broken = { ...mintOwnerForumRotation({ at: time - 30 }), nextSig: "forged" };
   const rotated = { ...snapshot([owned(child, 2)]), history: { completeThrough: time, links: [],
     accounts: [{ principal: owner,
-      rotations: [mintOwnerForumRotation({ at: time - 30 })], revocations: [], genesisEpubBindings: [] }] } };
+      rotations: [broken], revocations: [], genesisEpubBindings: [] }] } };
   assert.equal((await h.authority.refresh(rotated, time)).ok, false);
   h.c.dispose();
 });
