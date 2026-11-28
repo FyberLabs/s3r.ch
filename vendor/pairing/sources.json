@@ -20,7 +20,7 @@
     {
       "name": "sociacl-ids",
       "repository": "FyberLabs/SociACL",
-      "revision": "aa9fb9e",
+      "revision": "aa9fb9e034cf60aedb3a62621107526b2fedb18e",
       "path": "typescript/ids",
       "file": "sociacl-ids-0.11.5.tgz",
       "sha256": "9b8e67b878d56d12b5dc1f4066fb0c7898fb618bf9822aef002b8d39d72a9b79"
