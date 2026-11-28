@@ -2,7 +2,7 @@
  * source substitute for unavailable hosted authority; never deployed. */
 import { privateKeyToAccount } from "viem/accounts";
 import { decodeJwt, importJWK, SignJWT } from "jose";
-import { parseEip55, parseOidcCredential, type UnsignedRecord } from "sociacl-ids";
+import { parseEip55, parseOidcCredential, type UnsignedRecord } from "sociacl-ids-owner-chain";
 import { ownerAccount, ownerCredentialBytes, ownerCredentialId, ownerKey, signOwnerCredential } from "../../lib/identity/fixtures/owner-credential";
 import { recoveryId } from "../../lib/identity/forum-recovery-records";
 import { createLinkedSessionAdmission, type LinkedCredential, type LinkedSessionSource } from "../../lib/identity/linked-session-admission";

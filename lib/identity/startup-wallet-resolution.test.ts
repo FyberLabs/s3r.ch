@@ -81,6 +81,16 @@ test("missing, stale, oversized, ambiguous and invalid evidence refuse", async (
   assert.deepEqual(await resolve(h.address), { ok: false, reason: "stale" });
 });
 
+test("revoking the latest wallet link does not restore an older link", async () => {
+  const h = await fixture();
+  const { link: newer, id } = await linkedCredentialFixture("wallet", 101, 101);
+  const revoke = { v: 1 as const, kind: "revoke" as const, principal: h.principal, linkId: id, issuedAt: at };
+  const result = await h.resolve({ ...h.snapshot, links: [h.link, newer], accounts: [{
+    ...h.account, revocations: [{ ...revoke, ownerSig: signOwnerCredential(revoke, 101) }]
+  }] });
+  assert.deepEqual(result, { ok: false, reason: "no-account" });
+});
+
 test("abort, source errors and invalid addresses expose no source details", async () => {
   const { address } = await fixture();
   const resolve = createStartupWalletResolver({ read: async () => { throw Error("private source error"); } }, policy, () => at);

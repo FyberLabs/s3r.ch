@@ -6,6 +6,10 @@ link. It is verification-only.
 `createIdentitySessions` remains the sole issuer and uses the existing atomic
 identity replay store. No link, rotation, key, account or enrollment is written.
 
+The verified 0.11.3 bundle is installed as `sociacl-ids-owner-chain`. The
+vendor manifest records its release, revision and digest. The ACL
+device-transfer SDK still declares an exact peer dependency on 0.11.1.
+
 A linked challenge binds the exact credential and an independent random subject.
 It contains no SEA identity or link ID and performs no authority lookup before proof. It expires after 60 seconds and is bound to the issuer origin, replay domain
 and browser HttpOnly challenge cookie. Wallet proof uses the existing SociACL

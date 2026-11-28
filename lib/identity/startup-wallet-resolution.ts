@@ -1,4 +1,4 @@
-import { parseEip55 } from "sociacl-ids";
+import { parseEip55 } from "sociacl-ids-owner-chain";
 import { resolveOwnerCredential, type OwnerCredentialSnapshot } from "./owner-credential-resolution";
 import type { ForumSiwePolicy } from "./forum-siwe";
 

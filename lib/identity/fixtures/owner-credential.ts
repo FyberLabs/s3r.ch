@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { p256 } from "@noble/curves/nist.js";
-import * as ids from "sociacl-ids";
+import * as ids from "sociacl-ids-owner-chain";
 import { credentialLinkPurpose, credentialRevocationPurpose } from "../owner-credential-resolution";
 
 // 0.11.3 ships these runtime exports, including owner-chain-core.d.ts, but the

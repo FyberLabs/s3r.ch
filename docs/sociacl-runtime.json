@@ -1,12 +1,12 @@
 {
-  "assetUrl": "https://github.com/FyberLabs/SociACL/releases/download/ids-v0.11.3/sociacl-ids-0.11.3.tgz",
-  "channel": "prod",
-  "file": "sociacl-ids-0.11.3.tgz",
+  "assetUrl": "https://github.com/FyberLabs/SociACL/releases/download/ids-test-6f9d487c1016d2db521f713b5d527c7a2baf2d85/sociacl-ids-0.11.1.tgz",
+  "channel": "test",
+  "file": "sociacl-ids-0.11.1.tgz",
   "package": "sociacl-ids",
   "repository": "FyberLabs/SociACL",
-  "revision": "a938403ffe7f48625ca1a4bd964ae3b40be546fb",
+  "revision": "6f9d487c1016d2db521f713b5d527c7a2baf2d85",
   "schema": 1,
-  "sha256": "2ffecc90fd4cea7cc2a3954d889fc053d2503408a81ecb742fd9188e1ce99927",
-  "test_run_id": "46155242597",
-  "version": "0.11.3"
+  "sha256": "f5d5d5f01add03056ca0905cb9ae79361a46f561b36febb2d87e1f2e4ae56fba",
+  "test_run_id": "43686066023",
+  "version": "0.11.1"
 }

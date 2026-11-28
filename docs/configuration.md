@@ -90,7 +90,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | --- | --- | --- | --- | --- |
 | `S3RCH_SESSION_SIGNING_KEY` | yes in production | development fallback when unset and not production | yes | HMAC key for session and nonce cookies until asymmetric session tokens land. Minimum 32 characters. |
 | `S3RCH_MEDIA_SIGNING_KEY` | yes in production | development fallback when unset and not production | yes | Separate HMAC key for public feed media and conversation ticket signing. Minimum 32 characters. |
-| `S3RCH_SERVICE_CREDENTIAL` | for ACL backend | unset | yes | Single infrastructure credential for ACL statement reads/writes and identity replay consume. Replaces the retired per-hop API keys. |
+| `S3RCH_SERVICE_CREDENTIAL` | for ACL backend | unset | yes | Shared infrastructure credential for ACL statements, credential-source reads and identity replay. |
 | `S3RCH_SITE_ORIGIN` | optional | unset | no | Canonical HTTPS site origin for session CORS and browser clients. When unset, the app infers it from `S3RCH_GUN_HEALTH_URL` (peer health URL host) or `S3RCH_RELEASE_COLOR` (`test` → `https://test.s3r.ch`, production aliases → `https://s3r.ch`). This does not enable a site-wide forum witness policy. |
 
 ### Public feed storage migration
@@ -347,9 +347,9 @@ uses compact recursively sorted-key JSON plus a final newline. Its exact fields
 are `version: 2`, `origin` (this deployment's canonical HTTPS origin), `source`,
 `walletChainIds` and `oidc`.
 
-`source` contains `origin` (ACL HTTPS origin), `tenant`, `source` (the configured
-whole authority UUID), and `apiKey` for its private service subject. `oidc` is an
-array of exact `issuer`, `clientId`, `tenant`, `tenantClaim`, `jwks` records.
+`source` contains `origin` (ACL HTTPS origin), `tenant` and `source` (the configured
+whole authority UUID). `S3RCH_SERVICE_CREDENTIAL` authenticates the request to ACL.
+`oidc` is an array of exact `issuer`, `clientId`, `tenant`, `tenantClaim`, `jwks` records.
 The provider keys verify fresh ID tokens. Current SEA owner sign-off establishes
 the link to an account. Duplicate issuer/tenant bindings and files containing
 deployment witness trust are rejected.

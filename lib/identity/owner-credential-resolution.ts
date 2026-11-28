@@ -1,5 +1,5 @@
 import { linkId, parseEip55, parseOidcCredential, parsePrincipalId, resolveOwnerChain,
-  signingBytes, verifyOwnerSignOff, type PrincipalId, type UnsignedRecord } from "sociacl-ids";
+  signingBytes, verifyOwnerSignOff, type PrincipalId, type UnsignedRecord } from "sociacl-ids-owner-chain";
 import { verifyForumSiwe, type ForumSiwePolicy } from "./forum-siwe";
 
 export type LinkedCredential = Readonly<{ kind: "wallet"; address: string }> |

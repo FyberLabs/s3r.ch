@@ -17,23 +17,25 @@ test("protected source config refuses deployment keys and pinned issuers",async(
   const h=await linkedCredentialFixture("oidc"),directory=await mkdtemp(join(tmpdir(),"linked-config-")),path=join(directory,"identity.json");
   const {credential, link, principal}=h, now=200;
   if(credential.kind!=="oidc") throw Error("Expected OIDC");
-  const source={origin:"https://acl.example",tenant:credential.tenant,source:"01234567-89ab-cdef-0123-456789abcdee",apiKey:"private-unit-key"};
+  const source={origin:"https://acl.example",tenant:credential.tenant,source:"01234567-89ab-cdef-0123-456789abcdee"};
   const config={version:2,origin:"https://s3r.ch",source,walletChainIds:[],oidc:[]};
   const history={completeThrough:now,accounts:[ownerAccount(101)],links:[link]};
   const fetcher:typeof fetch=async()=>Response.json({version:2,tenant:source.tenant,source:source.source,authorityDigest:"a".repeat(64),
     snapshot:{completeThrough:now,credential,links:[link],revocations:[],history}});
-  const env={S3RCH_LINKED_IDENTITY_CONFIG_FILE:path};
+  const env={S3RCH_LINKED_IDENTITY_CONFIG_FILE:path,S3RCH_SERVICE_CREDENTIAL:"private-unit-key"};
   try {
     await writeFile(path,canonical(config)+"\n",{mode:0o600});
     const admission=await configuredLinkedAdmission(config.origin,env,fetcher,()=>now);
     assert.equal((await admission!.resolve(credential,now))?.key,principal);
+    await assert.rejects(configuredLinkedAdmission(config.origin,{S3RCH_LINKED_IDENTITY_CONFIG_FILE:path}), /service credential/);
     await assert.rejects(configuredLinkedAdmission("https://foreign.example",env));
     await chmod(path,0o644);await assert.rejects(configuredLinkedAdmission(config.origin,env));
     await chmod(path,0o600);
     const alias=join(directory,"alias");await symlink(path,alias);
-    await assert.rejects(configuredLinkedAdmission(config.origin,{S3RCH_LINKED_IDENTITY_CONFIG_FILE:alias}));
+    await assert.rejects(configuredLinkedAdmission(config.origin,{...env,S3RCH_LINKED_IDENTITY_CONFIG_FILE:alias}));
     for(const raw of [JSON.stringify(config),canonical({...config,version:1})+"\n",
       canonical({...config,trust:{jwks:{keys:[]},pinnedIss:[credential.iss],policy:{}}})+"\n",
+      canonical({...config,source:{...source,apiKey:"retired-per-hop-key"}})+"\n",
       "x".repeat(65537),'{"version":2,"version":2}\n']) {
       await writeFile(path,raw);await assert.rejects(configuredLinkedAdmission(config.origin,env));
     }

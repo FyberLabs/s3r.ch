@@ -28,7 +28,7 @@ test('protected config binds the existing person provider and keeps service cred
  const h=await setup(),root=await mkdtemp(join(tmpdir(),'linked-oidc-config-')),path=join(root,'broker.json'),identityPath=join(root,'identity.json');
  const origin='https://s3r.ch',issuer=h.oidc.cred.iss,tenant=h.oidc.cred.tenant;
  const config={version:1,origin,authOrigin:'https://auth.example',serviceToken:'a'.repeat(43),issuer,tenant,clientId:'site',authorizationEndpoint:issuer+'/protocol/openid-connect/auth',redirectUri:origin+'/api/identity/sea/linked-oidc-callback'};
- const identity={version:2,origin,source:{origin:'https://acl.example',tenant,source:'01234567-89ab-cdef-0123-456789abcdee',apiKey:'private-unit-key'},walletChainIds:[],oidc:[{issuer,tenant,clientId:'site',tenantClaim:'tenant_id',jwks:h.trust.jwks}]};
+ const identity={version:2,origin,source:{origin:'https://acl.example',tenant,source:'01234567-89ab-cdef-0123-456789abcdee'},walletChainIds:[],oidc:[{issuer,tenant,clientId:'site',tenantClaim:'tenant_id',jwks:h.trust.jwks}]};
  const scope={sourceOrigin:origin,destinationOrigin:origin,application:'s3r.ch',tenant,audience:'device'};
  const env={S3RCH_SESSION_SIGNING_KEY:'x'.repeat(40),S3RCH_OAUTH_ISSUER:issuer,S3RCH_OAUTH_CLIENT_ID:'site',S3RCH_DEVICE_TRANSFER_CONFIG:JSON.stringify({v:1,scope,auth:'https://auth.example/auth/sea-device-link/v1/',acl:'https://acl.example/api/v1/acl/sociacl/device-transfer/',provider:'panopticon'}),S3RCH_LINKED_OIDC_CONFIG_FILE:path,S3RCH_LINKED_IDENTITY_CONFIG_FILE:identityPath,S3RCH_IDENTITY_REPLAY_BACKEND:'spanopticon',S3RCH_IDENTITY_REPLAY_ORIGIN:'https://storage.example',S3RCH_IDENTITY_REPLAY_TENANT_ID:tenant,S3RCH_SERVICE_CREDENTIAL:'private-replay-key'};
  let calls=0;

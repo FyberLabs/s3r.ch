@@ -45,7 +45,11 @@ export async function configuredLinkedAdmission(origin: string, env: Readonly<Re
   if (canonical(config) + "\n" !== raw) throw Error("Noncanonical linked identity configuration");
   fields(config, "oidc,origin,source,version,walletChainIds");
   if (config.version !== 2 || config.origin !== origin) throw Error("Foreign linked identity configuration");
-  const source = createAclCredentialSource(object(config.source) as AclCredentialConfig, fetcher, clock);
+  const sourceConfig = object(config.source);
+  fields(sourceConfig, "origin,source,tenant");
+  const apiKey = env.S3RCH_SERVICE_CREDENTIAL;
+  if (!apiKey) throw Error("Missing ACL service credential");
+  const source = createAclCredentialSource({ ...sourceConfig, apiKey } as AclCredentialConfig, fetcher, clock);
   if (!Array.isArray(config.oidc) || config.oidc.length > 16) throw Error("Invalid linked providers");
   const oidc = config.oidc.map(raw => {
     const row = object(raw); fields(row, "clientId,issuer,jwks,tenant,tenantClaim");
