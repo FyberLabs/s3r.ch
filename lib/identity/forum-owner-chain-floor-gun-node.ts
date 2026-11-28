@@ -4,9 +4,23 @@ import type { GunFloorMirror } from "./forum-owner-chain-floor-gun";
 
 const ROOT = "s3rch/owner-chain-floor";
 
+type GunRef = {
+  get: (key: string) => GunRef;
+  put: (data: unknown) => GunRef;
+  map: () => { on: (cb: (data: unknown, key: string) => void) => unknown };
+};
+
 type GlobalGun = typeof globalThis & {
   __s3rchGunFloorCache?: Map<string, ForumOwnerChainFloor>;
+  __s3rchGunFloorSubscribed?: boolean;
+  __s3rchGun?: GunRef;
 };
+
+function floorCache(): Map<string, ForumOwnerChainFloor> {
+  const g = globalThis as GlobalGun;
+  if (!g.__s3rchGunFloorCache) g.__s3rchGunFloorCache = new Map();
+  return g.__s3rchGunFloorCache;
+}
 
 function floorKey(owner: string): string | null {
   const path = seaToPrincipalKey(owner);
@@ -25,25 +39,22 @@ function parseFloor(value: unknown): ForumOwnerChainFloor | null {
   return Object.freeze({ minSeq, headSeq, headId });
 }
 
+/** Attach when Gun is initialized; never call getServerGun from floor bootstrap. */
+export function subscribeOwnerChainFloorGunMirror(gun: GunRef): void {
+  const g = globalThis as GlobalGun;
+  if (g.__s3rchGunFloorSubscribed) return;
+  g.__s3rchGunFloorSubscribed = true;
+  const cache = floorCache();
+  gun.get(ROOT).map().on((data: unknown, key: string) => {
+    if (!key || key === "_") return;
+    const floor = parseFloor(data);
+    if (floor) cache.set(key.replace(/\//g, ""), floor);
+  });
+}
+
 /** Subscribe to Gun floor hints; local JSON remains the CAS authority. */
 export function createNodeGunFloorMirror(): GunFloorMirror {
-  const g = globalThis as GlobalGun;
-  if (!g.__s3rchGunFloorCache) g.__s3rchGunFloorCache = new Map();
-  const cache = g.__s3rchGunFloorCache;
-  const attach = async () => {
-    try {
-      const { getServerGun } = await import("../gun-server");
-      const gun = getServerGun();
-      gun.get(ROOT).map().on((data: unknown, key: string) => {
-        if (!key || key === "_") return;
-        const floor = parseFloor(data);
-        if (floor) cache.set(key.replace(/\//g, ""), floor);
-      });
-    } catch {
-      /* Gun may be unavailable outside the web process */
-    }
-  };
-  void attach();
+  const cache = floorCache();
   return {
     read(owner) {
       const pathKey = seaToPrincipalKey(owner);
@@ -55,9 +66,9 @@ export function createNodeGunFloorMirror(): GunFloorMirror {
       const pathKey = seaToPrincipalKey(owner);
       if (!key || !pathKey) return;
       cache.set(pathKey, Object.freeze({ ...floor }));
-      void import("../gun-server").then(({ getServerGun }) => {
-        getServerGun().get(key).put({ v: 1, minSeq: floor.minSeq, headSeq: floor.headSeq, headId: floor.headId });
-      }).catch(() => {});
+      const gun = (globalThis as GlobalGun).__s3rchGun;
+      if (!gun) return;
+      gun.get(key).put({ v: 1, minSeq: floor.minSeq, headSeq: floor.headSeq, headId: floor.headId });
     },
   };
 }

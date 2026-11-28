@@ -97,6 +97,9 @@ export function getServerGun(server?: Server): GunRoot {
     g.__s3rchGunHydrated = true;
     hydrateGunFromStore(g.__s3rchGun, getMemoryStore());
   }
+  void import("./identity/forum-owner-chain-floor-gun-node")
+    .then(mod => mod.subscribeOwnerChainFloorGunMirror(g.__s3rchGun!))
+    .catch(() => {});
   return g.__s3rchGun;
 }
 
