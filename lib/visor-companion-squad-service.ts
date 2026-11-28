@@ -1,6 +1,6 @@
 import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
 import type { LiveSquadSpec } from "./squad-view";
 import {
@@ -76,7 +76,7 @@ export function createVisorCompanionSquadService(input: {
       const snapshot = structuredClone(await read(evaluatedAt, request.signal));
       if (!snapshot || !Array.isArray(snapshot.rows) || snapshot.rows.length > 1024 ||
           !snapshot.history || !Number.isSafeInteger(snapshot.completeThrough)) return reply(503, { error: "authority-unavailable" });
-      const authority = createForumAuthority(config, clock);
+      const authority = getProductionForumAuthority(config, clock);
       const verified = await authority.refresh(snapshot, evaluatedAt);
       if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) {
         return reply(503, { error: "authority-unavailable" });

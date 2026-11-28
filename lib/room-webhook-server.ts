@@ -3,7 +3,7 @@ import { roomWebhookCallback } from "./room-webhook-callback";
 import { createSpanopticonRecordStore } from "./spanopticon-record-store-server";
 import { StatementSourceConflict } from "./acl-statement-source-server";
 import { getSquadForumServer } from "./squad-forum-server";
-import { createForumAuthority } from "./identity/forum-authority";
+import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 import { readSeaRequestSession } from "./identity/sea-request-session";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
@@ -33,7 +33,7 @@ async function authorityFor(site: SiteAcl, room: string, signal: AbortSignal, fr
       if (error instanceof StatementSourceConflict) continue;
       throw error;
     }
-    const authority = createForumAuthority(site.config, freezeSnapshot ? () => at : clock);
+    const authority = getProductionForumAuthority(site.config, freezeSnapshot ? () => at : clock);
     const verified = await authority.refresh(snapshot, at);
     if (clock() !== at) continue;
     if (verified.ok && !roomAuthorityDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, room)) {

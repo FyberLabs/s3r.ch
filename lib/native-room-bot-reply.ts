@@ -1,5 +1,5 @@
 import { CHAT_BODY_MAX } from "./chat";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { encodeKey } from "./identity/check";
 import { isForumObjectId } from "./identity/forum-check";
@@ -27,7 +27,7 @@ export function createNativeRoomBotReply(input: {
     for (let attempt = 0; attempt < 2; attempt++) {
       const at = clock();
       const snapshot = await input.read(at, signal);
-      const authority = createForumAuthority(input.authority, clock);
+      const authority = getProductionForumAuthority(input.authority, clock);
       const verified = await authority.refresh(snapshot, at);
       if (clock() !== at) continue;
       if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, row.room) ||

@@ -1,0 +1,1 @@
+export type AuthorityKind = "object" | "see" | "post" | "membership" | "object-set" | "cancel";

@@ -1,6 +1,6 @@
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { matchesBrowserOrigin } from "./request-origin";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 /** Server dependencies only. authenticate must prove possession of the session's
  * SEA key (a wallet address or caller-supplied pubkey is not authentication).
  * read must supply a complete atomic snapshot for this provisioned namespace,
@@ -62,7 +62,7 @@ export function createForumAuthorityService(input: {
       const encoded = JSON.stringify({ version: 1, forumId: body.forumId, owner: body.owner, evaluatedAt: at, snapshot });
       if (new TextEncoder().encode(encoded).byteLength > 4 * 1024 * 1024 || !Array.isArray(snapshot.rows) || snapshot.rows.length > 1024)
         return reply(503, { error: "capacity" });
-      const authority = createForumAuthority(config, clock);
+      const authority = getProductionForumAuthority(config, clock);
       const result = await authority.refresh(snapshot, at);
       request.signal.throwIfAborted();
       const principal = authority.graph.principalForKey(key, at);

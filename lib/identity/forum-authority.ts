@@ -187,6 +187,9 @@ export function createForumAuthority(
           if (rotations === null && account.rotations !== undefined && account.rotations !== null) return fail("bad-input");
           accountRotations.set(account.principal, rotations ?? []);
         }
+        if (floor.noteOwnerRotations) {
+          for (const [principal, rotations] of accountRotations) floor.noteOwnerRotations(principal, rotations, at);
+        }
         for (const signer of signers) {
           if (!accountRotations.has(signer)) return fail("missing-history");
           if (floor.requireFloor(signer)) return fail("missing-history");

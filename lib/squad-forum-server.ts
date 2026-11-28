@@ -4,8 +4,8 @@ import type { BotStatementSource } from "./forum-bot-statement-admission";
 import { configuredIdentityReplay, type IdentityReplay } from "./identity/spanopticon-replay-server";
 import { getIdentitySecret } from "./identity/secret";
 import { resolveSiteOrigin } from "./site-origin";
-import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
-import { createForumAuthority, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority-runtime";
+import { getProductionForumAuthority, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { createForumAuthorityService } from "./forum-authority-service";
 import { createIdentityTokenVerifier } from "./identity/sea-session-verifier";
@@ -65,7 +65,7 @@ export function createSquadForumServer(
             if (error instanceof StatementSourceConflict && clock() > at) continue;
             throw error;
           }
-          const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
+          const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
           const verified = await authority.refresh(snapshot, at);
           signal.throwIfAborted();
           if (clock() > at) continue;
@@ -133,7 +133,7 @@ export async function squadForumReady(
   signal: AbortSignal,
   clock = () => Math.floor(Date.now() / 1000),
 ) {
-  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
+  const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
   for (let attempt = 0; attempt < 2; attempt++) {
     signal.throwIfAborted();
     const at = clock();

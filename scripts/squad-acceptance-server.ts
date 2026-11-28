@@ -12,7 +12,8 @@ import { p256 } from "@noble/curves/nist.js";
 import { createAssignmentJournal } from "../lib/delegation-journal";
 import { createDelegationRuntime } from "../lib/delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "../lib/identity/forum-authority-records";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "../lib/identity/forum-authority";
+import { FORUM_AUTHORITY_CONFIG } from "../lib/identity/forum-authority";
+import { getProductionForumAuthority } from "../lib/identity/forum-authority-runtime";
 import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
 import { signForumRecord } from "../lib/forum-sign";
@@ -110,7 +111,7 @@ async function main() {
       else if (action === "access") {
         let answered = false;
         for (let attempt = 0; attempt < 3; attempt++) {
-          const state = await journal.load(), at = Math.floor(Date.now() / 1000), authority = createForumAuthority(config);
+          const state = await journal.load(), at = Math.floor(Date.now() / 1000), authority = getProductionForumAuthority(config);
           const admitted = await authority.refresh({ completeThrough: at, history: await history(at), rows: state.rows }, at);
           if (Math.floor(Date.now() / 1000) !== at) continue;
           if (!admitted.ok || admitted.diagnostics.length) throw Error("unverified access evidence");

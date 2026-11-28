@@ -1,6 +1,6 @@
 import { createAclStatementSource, type AclStatementConfig } from "./acl-statement-source-server";
 import { getSquadForumServer } from "./squad-forum-server";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { createVaultScopedStore } from "./vault-scoped-store-server";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { createVaultApiService } from "./vault-api-service";
@@ -89,7 +89,7 @@ export function createVaultApiResolver(
     const session = await site.services.authenticate(request);
     if (!session) return null;
     const snapshot = await site.source.read(at, signal);
-    const authority = createForumAuthority(site.config, clock);
+    const authority = getProductionForumAuthority(site.config, clock);
     const result = await authority.refresh(snapshot, at);
     signal.throwIfAborted();
     if (!result.ok || roomAuthorityReadDiagnosticsBlock(result.diagnostics, snapshot) || clock() !== at) return null;

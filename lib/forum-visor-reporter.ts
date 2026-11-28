@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { p256 } from "@noble/curves/nist.js";
-import { createForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
@@ -131,7 +131,7 @@ export function openVisorForumReporter(configFile: string) {
     throw Error("An explicit HTTPS Gun peer is required");
   }
   const session = createBotSession({ origin: c.origin, pair, timeoutMs: 6500 });
-  const authority = createForumAuthority(c.authority);
+  const authority = getProductionForumAuthority(c.authority);
   const reader = createHttpForumAuthorityReader({ endpoint: "/api/squad/authority",
     squad: { forumId: c.forumId, owner: c.owner, label: "Visor forum" }, fetch: session.fetch });
   const refresh = createBotAuthorityRefresh({ authority, reader, signIn: session.signIn,

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { p256 } from "@noble/curves/nist.js";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./forum-authority";
-import { parseForumAuthority } from "./forum-authority-records";
+import { forumAuthorityRowPurpose, parseForumAuthority } from "./forum-authority-records";
 import { seaToPrincipalKey } from "./forum-check";
 import { parsePrincipalId } from "sociacl-ids";
 import {
@@ -30,7 +30,7 @@ function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: n
   const record = { issuedAt: time - 10, ...fields, sig: "pending" };
   const parsed = parseForumAuthority(kind, record);
   assert.ok(parsed);
-  const purpose = kind === "object" ? "sociacl-object-v2" : "sociacl-see-grant-v2";
+  const purpose = forumAuthorityRowPurpose(kind);
   const principal = kind === "object" ? String((fields as { owner: string }).owner) : parsed.signer;
   const sig = ownerSignRow(secret(key), principal, purpose, parsed.bytes, pub(key));
   assert.ok(sig);
@@ -100,7 +100,7 @@ test("high-S grant signatures fail closed and low-S verify accepts", async () =>
   const rotation = mintOwnerForumRotation({ at: time - 20 });
   const parsed = parseForumAuthority("see", { owner, object, accessor: helper, stated: 1, hamState: 1,
     from: time - 1, until: time + 100, issuedAt: time - 10, sig: "pending" })!;
-  const msg = ownerSignOffBytes(ownerId.value, "sociacl-see-grant-v2", parsed.bytes);
+  const msg = ownerSignOffBytes(ownerId.value, forumAuthorityRowPurpose("see"), parsed.bytes);
   assert.ok(msg.ok);
   const high = Buffer.from(p256.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
   const low = normalizeLowS(high);

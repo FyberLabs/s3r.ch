@@ -56,9 +56,12 @@ Each forum owner's verified owner-chain floor (`minSeq`, `headSeq`, anchor `head
 is retained across successful refreshes in a process-wide `ForumOwnerChainFloorStore`
 (`lib/identity/forum-owner-chain-floor.ts`). The default s3r.ch adapter keeps a
 local durable high-water file (beside `GUN_FILE` / `data/owner-chain-floors.json`)
-with an optional Gun mirror for replication. Gun and other peer-writable copies are
-**not trusted**: CAS only advances on the local high-water, and a rolled-back or
-forged Gun floor never lowers the stored floor. hyperme.sh may optionally select the
+with a Gun mirror (`lib/identity/forum-owner-chain-floor-gun-node.ts`, node
+`s3rch/owner-chain-floor/<principal>`). Gun and other peer-writable copies are
+**not trusted**: CAS only advances on the local JSON high-water; a rolled-back Gun
+copy never lowers the stored floor; a forged `headId` or a floor not on the resolved
+owner chain is ignored. A valid Gun hint may hydrate `get()` when local is empty, but
+only `advance()` persists. hyperme.sh may optionally select the
 Postgres adapter via `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` and
 `migrations/001_forum_owner_chain_floor.sql`; s3r.ch builds and tests without
 Postgres on the default path.

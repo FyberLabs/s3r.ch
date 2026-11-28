@@ -2,7 +2,7 @@
 import { createHash, createPublicKey, sign, verify, timingSafeEqual, type KeyObject } from "node:crypto";
 import { isIP } from "node:net";
 import { createIdentityTokenVerifier } from "./identity/sea-session-verifier";
-import { createForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority-runtime";
 import { createAclStatementSource, type AclStatementConfig } from "./acl-statement-source-server";
 import { isForumObjectId } from "./identity/forum-check";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
@@ -50,8 +50,8 @@ export function createStreamAuthority(input: {
   // Only requests queued before a read begins share that read. Later arrivals
   // get a new snapshot: neither completed snapshots nor allow decisions persist.
   type Fresh = { at: number; snapshot: Awaited<ReturnType<typeof source.read>>["snapshot"];
-    fence: string; authority: ReturnType<typeof createForumAuthority>;
-    result: Awaited<ReturnType<ReturnType<typeof createForumAuthority>["refresh"]>> };
+    fence: string; authority: ReturnType<typeof getProductionForumAuthority>;
+    result: Awaited<ReturnType<ReturnType<typeof getProductionForumAuthority>["refresh"]>> };
   type Waiting = { signal: AbortSignal; resolve(value: Fresh): void; reject(error: unknown): void };
   let waiting: Waiting[] = [], reading = false, scheduled = false;
   const schedule = () => {
@@ -72,7 +72,7 @@ export function createStreamAuthority(input: {
         signal.throwIfAborted(); const at = clock();
         try {
           const { snapshot, fence } = await source.read(at, signal);
-          const authority = createForumAuthority(policy, clock), result = await authority.refresh(snapshot, at);
+          const authority = getProductionForumAuthority(policy, clock), result = await authority.refresh(snapshot, at);
           signal.throwIfAborted();
           if (clock() !== at) continue;
           if (!result.ok) throw Error();

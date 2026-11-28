@@ -3,7 +3,7 @@ import type { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import type { createReplacementGrantOutbox } from "./delegation-replacement-grants";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { createDelegationInventory } from "./delegation-inventory";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type AuthorityKind, type ParsedAuthority } from "./identity/forum-authority-records";
 import { recoveryList, recoveryObject } from "./identity/forum-recovery-records";
 
@@ -78,7 +78,7 @@ export function createCancellationReconciler(input: {
           return fail("invalid-replacement-candidate");
         rows.push({ kind: p.kind, soul: p.soul, record: p.row });
       }
-      const authority = createForumAuthority(input.config, clock);
+      const authority = getProductionForumAuthority(input.config, clock);
       const admitted = await authority.refresh({ completeThrough: supplied.completeThrough as number,
         history: supplied.history as ForumAuthoritySnapshot["history"], rows }, at);
       if (!admitted.ok || admitted.diagnostics.length) return fail("unverified-authority");

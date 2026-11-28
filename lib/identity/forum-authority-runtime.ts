@@ -2,7 +2,16 @@ import {
   createForumAuthority,
   FORUM_AUTHORITY_CONFIG,
   type ForumAuthorityConfig,
+  type ForumAuthorityGraph,
   type ForumAuthorityHandle,
+  type ForumAuthoritySnapshot,
+} from "./forum-authority";
+
+export {
+  FORUM_AUTHORITY_CONFIG,
+  type ForumAuthorityConfig,
+  type ForumAuthorityGraph,
+  type ForumAuthoritySnapshot,
 } from "./forum-authority";
 import { type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import {
@@ -10,6 +19,7 @@ import {
   registerRuntimeForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
 import { createGunBackedForumOwnerChainFloorStore } from "./forum-owner-chain-floor-gun";
+import { createNodeGunFloorMirror } from "./forum-owner-chain-floor-gun-node";
 import { createLocalFileForumOwnerChainFloorStore, defaultForumOwnerChainFloorPath } from "./forum-owner-chain-floor-local";
 
 type Clock = () => number;
@@ -30,9 +40,8 @@ async function buildDefaultFloorStore(): Promise<ForumOwnerChainFloorStore> {
     return store;
   }
   const local = createLocalFileForumOwnerChainFloorStore(defaultForumOwnerChainFloorPath());
-  return createGunBackedForumOwnerChainFloorStore(local, {
-    read: () => null,
-  });
+  const gun = createNodeGunFloorMirror();
+  return createGunBackedForumOwnerChainFloorStore(local, gun);
 }
 
 /** Load or create the process-wide owner-chain floor store (local/Gun default; Postgres optional). */
@@ -56,7 +65,8 @@ export function bootstrapForumOwnerChainFloorStoreSync(): ForumOwnerChainFloorSt
   const url = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
   if (url) throw new Error("Postgres floor store requires bootstrapForumOwnerChainFloorStore()");
   const local = createLocalFileForumOwnerChainFloorStore(defaultForumOwnerChainFloorPath());
-  floorStore = createGunBackedForumOwnerChainFloorStore(local, { read: () => null });
+  const gun = createNodeGunFloorMirror();
+  floorStore = createGunBackedForumOwnerChainFloorStore(local, gun);
   registerRuntimeForumOwnerChainFloorStore(() => floorStore!);
   return floorStore;
 }
@@ -74,6 +84,9 @@ export function getProductionForumAuthority(
   config: ForumAuthorityConfig = FORUM_AUTHORITY_CONFIG,
   clock: Clock = () => Math.floor(Date.now() / 1000),
 ): ForumAuthorityHandle {
+  if (!floorStore && !process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim()) {
+    bootstrapForumOwnerChainFloorStoreSync();
+  }
   if (sharedAuthority && sharedConfig === config && sharedClock === clock) return sharedAuthority;
   const store = getRuntimeForumOwnerChainFloorStore();
   sharedAuthority = createForumAuthority(config, clock, store);

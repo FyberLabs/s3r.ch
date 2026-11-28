@@ -7,7 +7,7 @@ import { mintSquadForumId } from "./squad-forum-mint";
 import type { LiveSquadSpec } from "./squad-view";
 import { squadView } from "./squad-view";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 
@@ -107,7 +107,7 @@ export async function createSquadForum(input: {
   const spec = squadView({ forumId, owner: input.owner, label: input.body.label.trim() });
   const held = await input.source.read(at, AbortSignal.timeout(5000));
   const snapshot = structuredClone(held.snapshot);
-  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
+  const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
   const current = await authority.refresh(snapshot, at);
   if (!current.ok) throw new SquadCreateError("unavailable");
   const enrolled = new Set((snapshot.history?.accounts ?? []).map(a => a.principal));
@@ -152,7 +152,7 @@ export function createSquadForumHandler(
       if (!body) return reply(400, { error: "request" });
       const at = clock();
       const held = await source.read(at, AbortSignal.timeout(5000));
-      const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
+      const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
       const refreshed = await authority.refresh(held.snapshot, at);
       if (!refreshed.ok) return reply(503, { error: "unavailable" });
       const owner = authority.graph.principalForKey(session.key, at);

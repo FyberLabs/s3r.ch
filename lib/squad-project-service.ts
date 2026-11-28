@@ -1,6 +1,6 @@
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
-import { createForumAuthority, type ForumAuthorityGraph, type ForumAuthoritySnapshot, type ForumAuthorityConfig } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityGraph, type ForumAuthoritySnapshot, type ForumAuthorityConfig } from "./identity/forum-authority-runtime";
 import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { RecordConflict } from "./record-store";
@@ -65,7 +65,7 @@ export function createSquadProjectService(input: {
     const at = clock();
     const snapshot = await input.read(at, signal);
     if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024) return refuse(503, "authority");
-    const authority = createForumAuthority(input.config, clock);
+    const authority = getProductionForumAuthority(input.config, clock);
     const result = await authority.refresh(snapshot, at);
     signal.throwIfAborted();
     const graph = authority.graph;

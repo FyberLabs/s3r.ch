@@ -1,5 +1,5 @@
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
 import { parseForumAuthority, type ParsedAuthority } from "./identity/forum-authority-records";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
@@ -101,7 +101,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
       const responseSize = (value: ForumAuthoritySnapshot) => Buffer.byteLength(JSON.stringify({ version: 1,
         forumId, owner, evaluatedAt: at, snapshot: value }), "utf8");
       if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024 || responseSize(snapshot) > 4 * 1024 * 1024) return reply(507);
-      const authority = createForumAuthority(config, clock), verified = await authority.refresh(snapshot, at);
+      const authority = getProductionForumAuthority(config, clock), verified = await authority.refresh(snapshot, at);
       const principal = authority.graph.principalForKey(session.key, at);
       if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) || !principal ||
           authority.graph.ownerOf(forumId) !== owner ||
@@ -173,7 +173,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
       });
       if (new Set(owned.filter(row => row.kind === "object" && isForumObjectId((row.record as { object: string }).object, "room")).map(row => row.soul)).size > 32) return reply(507);
       if (additions.length && (owned.length > rowQuota || Buffer.byteLength(JSON.stringify(owned), "utf8") > byteQuota)) return reply(507);
-      const candidate = createForumAuthority(config, clock);
+      const candidate = getProductionForumAuthority(config, clock);
       const result = await candidate.refresh(nextSnapshot, at);
       if (!result.ok || roomAuthorityDiagnosticsBlock(result.diagnostics, nextSnapshot, candidate.graph, object) || candidate.graph.ownerOf(object) !== principal) return reply(403);
       const guard = () => { signal.throwIfAborted(); if (clock() !== at) throw Error("Statement authority expired"); };
@@ -190,7 +190,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
             const evaluatedAt = clock();
             const { snapshot } = await bounded(source.read(evaluatedAt, signal));
             if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024) return false;
-            const authority = createForumAuthority(config, clock);
+            const authority = getProductionForumAuthority(config, clock);
             const refreshed = await authority.refresh(snapshot, evaluatedAt);
             signal.throwIfAborted();
             const graph = authority.graph;

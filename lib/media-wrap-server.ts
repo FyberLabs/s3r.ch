@@ -1,5 +1,5 @@
 import { getSquadForumServer } from "./squad-forum-server";
-import { createForumAuthority } from "./identity/forum-authority";
+import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { createMediaWrapService, parseMediaReaderConfig } from "./media-wrap-service";
 import { createMediaAgentRead } from "./media-agent-read";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
@@ -71,7 +71,7 @@ function getMediaServices() {
     const session = await site.services.authenticate(request);
     if (!session) return null;
     const snapshot = await site.source.read(at, signal);
-    const authority = createForumAuthority(site.config, () => Math.floor(Date.now() / 1000));
+    const authority = getProductionForumAuthority(site.config, () => Math.floor(Date.now() / 1000));
     const result = await authority.refresh(snapshot, at);
     signal.throwIfAborted();
     if (!result.ok || result.diagnostics.length || Math.floor(Date.now() / 1000) !== at) return null;

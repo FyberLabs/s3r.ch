@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthorityGraph } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthorityGraph } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { isSeaPubkey } from "./identity/forum-check";
@@ -24,7 +24,7 @@ export function currentBotReportReaders(authority: ForumAuthorityGraph, forum: s
   return principals.filter(p => p !== principal && authority.checkForumSee(forum, p, at).allowed);
 }
 
-export function createBotAuthorityRefresh(input: { authority: ReturnType<typeof createForumAuthority>;
+export function createBotAuthorityRefresh(input: { authority: ReturnType<typeof getProductionForumAuthority>;
   reader: ReturnType<typeof createHttpForumAuthorityReader>; signIn(): Promise<boolean>;
   forum: string; principal: string; owner: string; key: string; clock?: () => number }) {
   const { authority, reader, signIn, forum, principal, owner, key } = input, clock = input.clock ?? Date.now;
@@ -80,7 +80,7 @@ export async function openForumBotRuntime(configPath: string, artifactOnly = fal
   if (principals.length > 64) throw Error("Bot reader capacity reached");
   const session = createBotSession({ origin: c.origin, pair });
   if (!await session.signIn()) throw Error("Independent bot sign-in unavailable");
-  const authority = createForumAuthority(c.authority), spec = { forumId: c.scope.forum, owner: c.owner, label: "Bot thread" };
+  const authority = getProductionForumAuthority(c.authority), spec = { forumId: c.scope.forum, owner: c.owner, label: "Bot thread" };
   const reader = createHttpForumAuthorityReader({ endpoint: c.authorityEndpoint, squad: spec, fetch: session.fetch });
   const refresh = createBotAuthorityRefresh({ authority, reader, signIn: session.signIn,
     forum: c.scope.forum, principal: c.scope.principal, owner: c.owner, key: pair.pub });

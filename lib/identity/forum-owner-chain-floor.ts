@@ -16,6 +16,8 @@ export interface ForumOwnerChainFloorStore {
   ): boolean | Promise<boolean>;
   /** Optional: record that this owner was previously admitted without a readable floor (fail closed until CAS). */
   markFloorRequired?(owner: string): void;
+  /** Optional: latest rotation history for Gun floor chain checks. */
+  noteOwnerRotations?(owner: string, rotations: readonly unknown[], at: number): void;
 }
 
 export function createMemoryForumOwnerChainFloorStore(
