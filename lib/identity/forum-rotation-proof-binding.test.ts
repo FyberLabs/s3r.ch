@@ -4,7 +4,7 @@ import rotations from "./vectors/forum-rotation-record.json";
 import witnesses from "./vectors/forum-witness.json";
 import { verifyForumRotationProofBinding } from "./forum-rotation-proof-binding";
 import { verifyForumRotationWitness } from "./forum-rotation-witness";
-import { mintSeaForumRotation } from "./forum-rotation-test-helpers";
+import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
 import type { ForumWitnessKey } from "./forum-witness-verification";
 const keys = witnesses.keys as ForumWitnessKey[];
 const v3 = rotations.accept.find(v => "nextEpub" in v.input)!.input;
@@ -39,7 +39,7 @@ test("legacy deployment witness rotations are not owner-chain proof binding", as
 });
 
 test("owner-chain proof binding stays unavailable until sociacl-ids ships witness-free API", async () => {
-  const base = mintSeaForumRotation({ at: 120 });
+  const base = mintOwnerForumRotation({ at: 120 });
   assert.equal(await verifyForumRotationProofBinding(base, base.issuedAt), null);
   assert.equal(await verifyForumRotationProofBinding({ ...base, nextSig: "forged" }, base.issuedAt), null);
 });

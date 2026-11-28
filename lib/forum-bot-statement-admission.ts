@@ -2,7 +2,8 @@ import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from
 import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type ParsedAuthority } from "./identity/forum-authority-records";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
-import { verifyForumAuthorityRowSignature } from "./identity/forum-authority-sign";
+import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
+import { forumRowEdgeContext } from "./identity/forum-edge-verify";
 import { matchesBrowserOrigin } from "./request-origin";
 import { parseForumUpdateProof, verifyForumUpdate, type VerifiedForumUpdate } from "./forum-plane-update";
 import { ArtifactRefusal } from "./squad-artifact";
@@ -124,7 +125,9 @@ export function createBotStatementAdmission(input: { origin: string; config: For
         // This endpoint admits current bot writes, never retired-key history.
         // Verify retries without adding duplicate rows to a full snapshot.
         const key = authority.graph.writerKey(principal, row.issuedAt, at);
-        if (!key || !verifyForumAuthorityRowSignature(p.kind, row, at)) return reply(403);
+        if (!key) return reply(403);
+        const edge = forumRowEdgeContext(snapshot, principal, at, key);
+        if (!verifyForumAuthorityRowAtEdge(p.kind, row, edge)) return reply(403);
         if ((p.kind === "see" || p.kind === "post") && (p.row.until > at + 3600 || (p.row.stated === 1 &&
             (!authority.graph.checkForumSee(forumId, p.row.accessor, at).allowed ||
              (p.kind === "post" && !authority.graph.checkPost(forumId, p.row.accessor, at).allowed))))) return reply(403);

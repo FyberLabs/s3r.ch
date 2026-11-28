@@ -3,7 +3,11 @@ import { createForumKeyResolver } from "./forum-history-adapter";
 import type { ForumRecoverySnapshot } from "./forum-recovery-history";
 import type { ForumKeyResolver } from "./forum-object-verification";
 import { recoveryObject, recoveryList, recoveryInteger } from "./forum-recovery-records";
-import { ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
+import {
+  type ForumOwnerChainFloorStore,
+  createMemoryForumOwnerChainFloorStore,
+} from "./forum-owner-chain-floor";
+import { FORUM_OWNER_ROW_PURPOSE } from "./forum-authority-domains";
 import {
   ownerChainContext,
   resolveForumOwnerAccount,
@@ -33,14 +37,10 @@ export type ForumAuthorityGraph = SeeGraph & {
   writerKey(principal: string, issuedAt: number, now: number): string | null;
   principalForKey(key: string, now: number): string | null;
   ownedObjects(owner: string): readonly string[];
+  signerRotations(principal: string, now: number): readonly unknown[] | null;
   checkDirectSee(object: string, accessor: string, now: number): CheckResult;
   checkForumSee(object: string, accessor: string, now: number): CheckResult;
   checkPost(object: string, accessor: string, now: number): CheckResult;
-};
-const GROUP_ROW_DOMAIN: Record<"membership" | "object-set" | "cancel", string> = {
-  membership: "sociacl-membership-assent-v2",
-  "object-set": "sociacl-object-set-v2",
-  cancel: "sociacl-cancel-v2",
 };
 type Diagnostic = Readonly<{ index: number; reason: string }>;
 const denied = (reason = "missing-authority"): CheckResult => ({ allowed: false, reason });
@@ -59,11 +59,24 @@ function wins(next: ParsedAuthority, prev: ParsedAuthority | undefined): boolean
  * checks the exact evaluation second; expiry, missing refresh and superseded
  * in-flight refreshes deny. Consumers must refresh from complete source data.
  */
-export function createForumAuthority(config: ForumAuthorityConfig = FORUM_AUTHORITY_CONFIG, clock: () => number = () => Math.floor(Date.now() / 1000)) {
+export type ForumAuthorityHandle = ReturnType<typeof createForumAuthority>;
+
+export function createForumAuthority(
+  config: ForumAuthorityConfig = FORUM_AUTHORITY_CONFIG,
+  clock: () => number = () => Math.floor(Date.now() / 1000),
+  floorStore: ForumOwnerChainFloorStore = createMemoryForumOwnerChainFloorStore(),
+) {
   void config;
   let generation = 0;
-  const ownerFloors = new ForumOwnerChainFloorStore();
-  let state: { at: number; owners: Map<string, string>; rows: Map<string, ParsedAuthority>; cancels: Map<string, Set<string>>; resolver: ForumKeyResolver; principals: readonly string[] } | null = null;
+  let state: {
+    at: number;
+    owners: Map<string, string>;
+    rows: Map<string, ParsedAuthority>;
+    cancels: Map<string, Set<string>>;
+    resolver: ForumKeyResolver;
+    principals: readonly string[];
+    accountRotations: ReadonlyMap<string, readonly unknown[]>;
+  } | null = null;
   const listeners = new Set<() => void>();
   const notify = () => { for (const fn of listeners) fn(); };
   const current = (now = clock()) => recoveryInteger(now) && state?.at === now && clock() === now ? state : null;
@@ -109,6 +122,10 @@ export function createForumAuthority(config: ForumAuthorityConfig = FORUM_AUTHOR
       const s = current(now); if (!s) return null;
       const matches = s.principals.filter(p => s.resolver(p, now, now)?.currentKey === key);
       return matches.length === 1 ? matches[0] : null;
+    },
+    signerRotations(principal: string, now: number) {
+      const s = current(now);
+      return s?.accountRotations.get(principal) ?? null;
     },
     // Legacy Check gets only verified DIRECT grants. Group access must never
     // accidentally confer direct child-write authority.
@@ -167,11 +184,12 @@ export function createForumAuthority(config: ForumAuthorityConfig = FORUM_AUTHOR
         }
         for (const signer of signers) {
           if (!accountRotations.has(signer)) return fail("missing-history");
+          if (floorStore.requireFloor(signer)) return fail("missing-history");
         }
         const ownerAccounts = new Map(principals.map(owner => [
           owner,
           accountRotations.has(owner)
-            ? resolveForumOwnerAccount(owner, accountRotations.get(owner) ?? [], at, ownerFloors.get(owner) ?? null)
+            ? resolveForumOwnerAccount(owner, accountRotations.get(owner) ?? [], at, floorStore.get(owner) ?? null)
             : Object.freeze({ ok: false as const, reason: "missing-account" }),
         ]));
         if (signers.some(p => !ownerAccounts.get(p)?.ok)) return fail("missing-history");
@@ -180,7 +198,7 @@ export function createForumAuthority(config: ForumAuthorityConfig = FORUM_AUTHOR
         const resolver = createForumKeyResolver((owner, now) => {
           const result = ownerAccounts.get(owner); return result?.ok && now === at ? result.history : null;
         });
-        const ctxFor = (owner: string) => ownerChainContext(at, ownerFloors.get(owner) ?? null);
+        const ctxFor = (owner: string) => ownerChainContext(at, floorStore.get(owner) ?? null);
         for (const entry of parsed) {
           if (!entry) continue;
           const { p, index } = entry, r = p.row;
@@ -190,7 +208,7 @@ export function createForumAuthority(config: ForumAuthorityConfig = FORUM_AUTHOR
             : p.kind === "see" ? verifyOwnerSeeGrant(r, rotations, ctx)
             : p.kind === "post" ? verifyOwnerPostGrant(r, rotations, ctx)
             : p.kind === "membership" || p.kind === "object-set" || p.kind === "cancel"
-              ? verifyOwnerRowSignOffFor(p.signer, rotations, ctx, GROUP_ROW_DOMAIN[p.kind], p.bytes, r.sig)
+              ? verifyOwnerRowSignOffFor(p.signer, rotations, ctx, FORUM_OWNER_ROW_PURPOSE[p.kind], p.bytes, r.sig)
               : null;
           if (!verified?.ok) {
             diagnostics.push({ index, reason: verified && "reason" in verified && verified.reason === "retired-key" ? "retired-key" : "bad-proof" });
@@ -228,9 +246,14 @@ export function createForumAuthority(config: ForumAuthorityConfig = FORUM_AUTHOR
         for (const p of admitted.values()) if (p.kind === "object") owners.set(p.row.object, p.row.owner);
         if (generation !== token || at !== clock()) return fail("superseded");
         for (const [principal, account] of ownerAccounts) {
-          if (account.ok && !ownerFloors.admit(principal, account.floor)) return fail("missing-history");
+          if (!account.ok) continue;
+          const rotations = accountRotations.get(principal) ?? [];
+          if (!floorStore.admit(principal, account.floor, rotations)) return fail("missing-history");
         }
-        state = { at, owners, rows: admitted, cancels, resolver, principals }; notify();
+        state = {
+          at, owners, rows: admitted, cancels, resolver, principals,
+          accountRotations: new Map(accountRotations),
+        }; notify();
         return Object.freeze({ ok: true as const, diagnostics: Object.freeze(diagnostics) });
       } catch { return fail("bad-input"); }
     },

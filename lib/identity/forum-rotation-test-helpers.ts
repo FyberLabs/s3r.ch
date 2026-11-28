@@ -45,9 +45,6 @@ export function mintOwnerForumRotation(options: {
   return row;
 }
 
-/** @deprecated Use `mintOwnerForumRotation`. Witnessed `rotate` rows are mixed-mode. */
-export const mintSeaForumRotation = mintOwnerForumRotation;
-
 export function ownerRotateChainTip(rotations: readonly ReturnType<typeof mintOwnerForumRotation>[]) {
   const last = rotations.at(-1);
   return last ? ownerRotateId(last) : OWNER_CHAIN_GENESIS_PREV_ID;

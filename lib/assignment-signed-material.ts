@@ -1,6 +1,6 @@
 import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority } from "./identity/forum-authority-records";
-import { verifyForumAuthorityRowSignature } from "./identity/forum-authority-sign";
+import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
 import type { AssignmentSigningIntent } from "./assignment-signing-plan";
 
 type Row = ForumAuthoritySnapshot["rows"][number];
@@ -27,7 +27,7 @@ export function parseAssignmentSignedMaterial(value: unknown): AssignmentSignedM
  * the claimed journal revision. No private key or signing callback is used. */
 export function verifyAssignmentSignedMaterial(value: unknown, expected: {
   issuedAt: number; cancellations: readonly AssignmentSigningIntent[]; grants: readonly AssignmentSigningIntent[];
-}, graph: Pick<ForumAuthorityGraph, "writerKey">, at: number): AssignmentSignedMaterial {
+}, graph: Pick<ForumAuthorityGraph, "writerKey" | "signerRotations">, at: number): AssignmentSignedMaterial {
   const material = parseAssignmentSignedMaterial(value);
   if (!Number.isSafeInteger(at) || material.issuedAt !== expected.issuedAt || material.issuedAt > at || at - material.issuedAt > 300)
     throw Error("Signed assignment expired");
@@ -40,7 +40,10 @@ export function verifyAssignmentSignedMaterial(value: unknown, expected: {
       if (!planned || row.kind !== intent.kind || row.soul !== intent.soul || parsed.bytes.length !== planned.bytes.length ||
           parsed.bytes.some((byte, index) => byte !== planned.bytes[index])) throw Error("Signed assignment changed");
       const key = graph.writerKey(parsed.signer, parsed.row.issuedAt, at);
-      if (!key || !verifyForumAuthorityRowSignature(row.kind, row.record as Record<string, unknown>, at, key)) throw Error("Invalid assignment signature");
+      const rotations = graph.signerRotations(parsed.signer, at);
+      if (!key || !rotations || !verifyForumAuthorityRowAtEdge(row.kind, row.record as Record<string, unknown>, {
+        at, rotations, writerKey: key,
+      })) throw Error("Invalid assignment signature");
     }
   }
   return material;

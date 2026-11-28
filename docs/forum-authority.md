@@ -52,9 +52,12 @@ refresh. Live grants and group rows must be signed with owner sign-off v1 bytes
 under the key valid at issuance and still current now. Retired-key live grants
 and rows are rejected.
 
-Each forum owner's highest verified owner-chain tip (`minSeq` / `headId`) is
-retained across successful refreshes. A withheld-suffix rollback or truncated
-history below that floor fails closed.
+Each forum owner's verified owner-chain floor (`minSeq` / `headId`) is retained
+across successful refreshes in Postgres (`docs/schemas/forum-owner-chain-floor.sql`);
+the snapshot source never writes that table. Admission requires the resolved chain
+to contain the stored head at the stored sequence (not a stale suffix). A
+withheld-suffix rollback, truncated history below the floor, or a missing floor
+for an already-seen owner fails closed.
 
 Direct grants merge deterministically by signed HAM state, then cancellation,
 then canonical signing bytes. See and post are separate. Group membership requires

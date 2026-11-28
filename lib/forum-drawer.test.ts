@@ -3,7 +3,7 @@ import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
 import { createForumDrawer, drawerSoul, parseDrawerRecord, DRAWER_LIMIT, DRAWER_PENDING_MS, type DrawerRecord, type DrawerAuthority } from "./forum-drawer";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
-import { mintSeaForumRotation } from "./identity/forum-rotation-test-helpers";
+import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey, forumAgentSoul } from "./identity/forum-check";
@@ -208,7 +208,7 @@ test("unwitnessed owner-chain rotation keeps authority unavailable and clears de
   await h.send(record({ writer: owner }), { key: owner }); assert.equal(h.c.rows().length, 1);
   const rotated = { ...snapshot([owned(child, 2)]), history: { completeThrough: time, links: [],
     accounts: [{ principal: owner,
-      rotations: [mintSeaForumRotation({ at: time - 30 })], revocations: [], genesisEpubBindings: [] }] } };
+      rotations: [mintOwnerForumRotation({ at: time - 30 })], revocations: [], genesisEpubBindings: [] }] } };
   assert.equal((await h.authority.refresh(rotated, time)).ok, false);
   h.c.dispose();
 });

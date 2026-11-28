@@ -1,13 +1,13 @@
 import { p256 } from "@noble/curves/nist.js";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
-import { verifyForumAuthorityRowSignature } from "./identity/forum-authority-sign";
+import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
+import { forumRowEdgeContext } from "./identity/forum-edge-verify";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
 import { mintSquadForumId } from "./squad-forum-mint";
 import type { LiveSquadSpec } from "./squad-view";
 import { squadView } from "./squad-view";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
-import { createForumAuthority } from "./identity/forum-authority";
-import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 
 const labelPattern = /^[^\x00-\x1f\x7f]{1,80}$/;
@@ -49,7 +49,9 @@ export function verifySquadBootstrapRows(
   owner: string,
   forumId: string,
   rows: SquadCreateRequest["rows"],
+  snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
   at: number,
+  writerKey: string,
 ): boolean {
   if (!sameEmbeddedPrincipal(owner, forumId)) return false;
   let objectOk = false, seeOk = false, postOk = false;
@@ -57,7 +59,13 @@ export function verifySquadBootstrapRows(
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
     if (!parsed || parsed.soul !== envelope.soul) return false;
     if (parsed.row.issuedAt > at) return false;
-    if (!verifyForumAuthorityRowSignature(parsed.kind, parsed.row, at)) return false;
+    const edge = forumRowEdgeContext(
+      { completeThrough: at, rows: [], history: snapshot.history as ForumAuthoritySnapshot["history"] },
+      owner,
+      at,
+      writerKey,
+    );
+    if (!verifyForumAuthorityRowAtEdge(parsed.kind, parsed.row, edge)) return false;
     switch (parsed.kind) {
       case "object": {
         const record = parsed.row;
@@ -94,7 +102,6 @@ export async function createSquadForum(input: {
   const at = clock();
   const forumId = input.body.forumId ?? mintSquadForumId(input.owner);
   if (!isForumObjectId(forumId, "forum")) throw new SquadCreateError("invalid");
-  if (!verifySquadBootstrapRows(input.owner, forumId, input.body.rows, at)) throw new SquadCreateError("bootstrap");
   const spec = squadView({ forumId, owner: input.owner, label: input.body.label.trim() });
   const held = await input.source.read(at, AbortSignal.timeout(5000));
   const snapshot = structuredClone(held.snapshot);
@@ -103,6 +110,10 @@ export async function createSquadForum(input: {
   if (!current.ok) throw new SquadCreateError("unavailable");
   const enrolled = new Set((snapshot.history?.accounts ?? []).map(a => a.principal));
   if (!enrolled.has(input.owner)) throw new SquadCreateError("not-enrolled");
+  const writerKey = authority.graph.writerKey(input.owner, at, at);
+  if (!writerKey || !verifySquadBootstrapRows(input.owner, forumId, input.body.rows, snapshot, at, writerKey)) {
+    throw new SquadCreateError("bootstrap");
+  }
   if (authority.graph.ownerOf(forumId) === input.owner) throw new SquadCreateError("exists");
   const additions = input.body.rows.map(row => ({ ...row }));
   const next = { ...snapshot, rows: [...snapshot.rows, ...additions] };

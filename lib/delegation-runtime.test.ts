@@ -352,8 +352,8 @@ test("signed material parser and verifier reject malformed, extra and mismatched
     assert.throws(() => parseAssignmentSignedMaterial(bad));
   assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [] }, graph, at), /changed/);
   assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [...plan.grants].reverse() }, graph, at), /changed/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { writerKey: () => other }, at), /signature/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { writerKey: () => null }, at), /signature/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => other }, at), /signature/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => null }, at), /signature/);
   for (const time of [NaN, at - 1, at + 301]) assert.throws(() => verifyAssignmentSignedMaterial(material, plan, graph, time), /expired/);
   assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at), /expired/);
 });

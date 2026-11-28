@@ -62,13 +62,27 @@ test("forged owner sign-off on a grant is rejected", async () => {
   const result = await authority.refresh(snap, time);
   assert.equal(result.ok, true);
   assert.equal(authority.graph.ownerOf(object), owner);
+  const { checkForumSee } = await import("./check");
+  assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
 });
 
-test("truncated rotation below stored headId floor fails closed", () => {
+test("truncated rotation below stored headId floor fails closed", async () => {
   const rotation = mintOwnerForumRotation({ at: time - 30 });
   const tip = ownerRotateId(rotation);
   assert.equal(resolveOwnerChain(ownerId.value, [rotation], ownerChainContext(time, { minSeq: 1, headId: tip })).ok, true);
   assert.equal(resolveOwnerChain(ownerId.value, [], ownerChainContext(time, { minSeq: 1, headId: tip })).ok, false);
+  const { createMemoryForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor");
+  const floorStore = createMemoryForumOwnerChainFloorStore();
+  const liveObject = signRow("object", { object, owner }, 2);
+  const snap = {
+    completeThrough: time,
+    rows: [liveObject],
+    history: { completeThrough: time, links: [], accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }] },
+  };
+  const full = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, floorStore);
+  assert.ok((await full.refresh(snap, time)).ok);
+  const truncated = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, floorStore);
+  assert.equal((await truncated.refresh({ ...snap, history: { ...snap.history, accounts: [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }] } }, time)).ok, false);
 });
 
 test("retired key cannot owner-sign after rotation", () => {
@@ -81,9 +95,17 @@ test("retired key cannot owner-sign after rotation", () => {
   assert.equal(verifyOwnerSignOff(ownerId.value, [rotation], ownerChainContext(time), "app-purpose", payload, signed.value).ok, false);
 });
 
-test("high-S signature normalizes for owner-rotate bytes", () => {
+test("high-S grant signatures fail closed and low-S verify accepts", async () => {
   const rotation = mintOwnerForumRotation({ at: time - 20 });
-  const hi = rotation.prevSig.replace(/-$/, "A");
-  const norm = normalizeLowS(hi);
-  assert.equal(typeof norm.ok, "boolean");
+  const parsed = parseForumAuthority("see", { owner, object, accessor: helper, stated: 1, hamState: 1,
+    from: time - 1, until: time + 100, issuedAt: time - 10, sig: "pending" })!;
+  const msg = ownerSignOffBytes(ownerId.value, "sociacl-see-grant-v2", parsed.bytes);
+  assert.ok(msg.ok);
+  const high = Buffer.from(p256.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
+  const low = normalizeLowS(high);
+  assert.ok(low.ok);
+  const { verifyOwnerRowSignOffFor } = await import("./forum-owner-chain");
+  const ctx = ownerChainContext(time);
+  assert.equal(verifyOwnerRowSignOffFor(owner, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, high).ok, false);
+  assert.equal(verifyOwnerRowSignOffFor(owner, [rotation], ctx, "sociacl-see-grant-v2", parsed.bytes, low.value!).ok, true);
 });
