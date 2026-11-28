@@ -46,7 +46,11 @@ export function signForumAuthorityRow(
   return sig;
 }
 
-const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
 
 /** Browser WebCrypto: owner sign-off v1 over row bytes with low-S normalization. */
 export async function signForumAuthorityRowWebCrypto(
@@ -62,7 +66,7 @@ export async function signForumAuthorityRowWebCrypto(
   const built = ownerSignOffBytes(principal.value, PURPOSE[kind], parsed.bytes);
   if (!built.ok) throw new Error(built.reason);
   const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, built.value));
-  const low = normalizeLowS(b64url(raw));
+  const low = normalizeLowS(bytesToBase64Url(raw));
   if (!low.ok) throw new Error(low.reason);
   void currentKey;
   return low.value;
