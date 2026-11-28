@@ -7,6 +7,7 @@ import { createDelegationInventory } from "./delegation-inventory";
 import { createCancellationOutbox } from "./delegation-outbox";
 import { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { recoveryId } from "./identity/forum-recovery-records";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
@@ -20,7 +21,7 @@ type Row = ForumAuthoritySnapshot["rows"][number];
 function sign(kind: AuthorityKind, fields: object, key = 1): Row {
   const record = { issuedAt: at - 10, ...fields, sig: "pending" };
   const parsed = parseForumAuthority(kind, record); assert.ok(parsed);
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret(key), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow(kind, record, secret(key), pub(key));
   return { kind, soul: parsed.soul, record };
 }
 const ownership = (target = destination) => sign("object", { owner, object: target });

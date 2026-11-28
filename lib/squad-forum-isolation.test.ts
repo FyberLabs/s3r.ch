@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
-import { p256 } from "@noble/curves/nist.js";
 import { createForumAuthority, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { createForumAuthorityService } from "./forum-authority-service";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
@@ -39,7 +39,7 @@ async function bootstrapForum(owner: SeaPair, forumId: string, at = 100) {
     const row = { issuedAt: at - 10, ...fields, sig: "pending" };
     const parsed = parseForumAuthority(kind, row);
     assert.ok(parsed);
-    row.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(owner.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+    row.sig = signForumAuthorityRow(kind, row, Buffer.from(owner.priv, "base64url"), owner.pub);
     return { kind, soul: parsed.soul, record: row };
   };
   return [
@@ -79,7 +79,7 @@ test("two owners cannot write each other's squad forums without a grant", async 
   const row = { issuedAt: 90, object, owner: ownerB.pub, sig: "pending" };
   const parsed = parseForumAuthority("object", row);
   assert.ok(parsed);
-  row.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(ownerB.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+  row.sig = signForumAuthorityRow("object", row, Buffer.from(ownerB.priv, "base64url"), ownerB.pub);
   const stmtRow = { kind: "object" as const, soul: parsed.soul, record: row };
   const bWriteA = await statementsB(new Request(origin + "/api/squad/statement", {
     method: "POST",

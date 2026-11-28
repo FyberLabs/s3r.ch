@@ -1,9 +1,9 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { p256 } from "@noble/curves/nist.js";
 import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthorityGraph } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
 import type { BotInboxScope } from "./forum-bot-inbox";
@@ -118,7 +118,7 @@ export async function openForumBotRuntime(configPath: string, artifactOnly = fal
   const signRow = (kind: AuthorityKind, record: Record<string, unknown>) => {
     const row = { ...record, sig: "pending" }, parsed = parseForumAuthority(kind, row);
     if (!parsed) throw Error("Invalid statement grant");
-    row.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(pair.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+    row.sig = signForumAuthorityRow(kind, row, Buffer.from(pair.priv, "base64url"), pair.pub);
     return { kind, soul: parsed.soul, record: row };
   };
   async function flush() {

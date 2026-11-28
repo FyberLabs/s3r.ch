@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { p256 } from "@noble/curves/nist.js";
 import { createForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
 import { createHttpForumAuthorityReader } from "./forum-authority-http";
@@ -147,7 +148,7 @@ export function openVisorForumReporter(configFile: string) {
     const record = { ...fields, sig: "pending" };
     const parsed = parseForumAuthority(kind, record);
     if (!parsed) throw Error("Invalid forum report grant");
-    record.sig = sign(parsed.bytes);
+    record.sig = signForumAuthorityRow(kind, record, Buffer.from(pair.priv, "base64url"), pair.pub);
     return { kind, soul: parsed.soul, record };
   };
   let busy = false;

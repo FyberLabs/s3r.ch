@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { p256 } from "@noble/curves/nist.js";
 import { createForumObjectStore } from "./forum-object-store";
-import { parseForumObjectRecord } from "./forum-object-record";
+import { signForumAuthorityRow } from "./forum-authority-sign";
 import type { ForumKeyResolver } from "./forum-object-verification";
 import principals from "./vectors/principal.json";
 
@@ -11,9 +10,9 @@ const rotated = principals.accept[1].input;
 const object = `status_${principals.accept[0].pathKey}_${'ab'.repeat(16)}`;
 function signed(issuedAt: number, scalar = 1) {
   const record = { object, owner, issuedAt, sig: 'placeholder' };
-  const bytes = parseForumObjectRecord(record)!.bytes;
   const secret = new Uint8Array(32); secret[31] = scalar;
-  return { ...record, sig: Buffer.from(p256.sign(bytes, secret, { prehash: true })).toString('base64url') };
+  const pubKey = principals.accept[scalar === 1 ? 0 : 1].input;
+  return { ...record, sig: signForumAuthorityRow("object", record, secret, pubKey) };
 }
 function authority() {
   let available = true;

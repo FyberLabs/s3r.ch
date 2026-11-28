@@ -1,5 +1,6 @@
 import { p256 } from "@noble/curves/nist.js";
 import { parseForumAuthority } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { forumBotFixture } from "./forum-bot-test-fixture";
@@ -87,7 +88,7 @@ test("a Mine room admits ownership only and parent revocation dominates child gr
   const cancellation = { object: s.f.forum, owner: s.f.owner.pub, accessor: s.f.b.pub,
     stated: 0, from: s.f.now() - 20, until: s.f.now() + 1000, hamState: 2, issuedAt: s.f.now(), sig: "pending" };
   const parsed = parseForumAuthority("see", cancellation)!;
-  cancellation.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(s.f.owner.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+  cancellation.sig = signForumAuthorityRow("see", cancellation, Buffer.from(s.f.owner.priv, "base64url"), s.f.owner.pub);
   const noParent = { ...shared.snapshot, rows: [...shared.snapshot.rows, { kind: "see" as const, soul: parsed.soul, record: cancellation }] };
   assert.equal((await authority.refresh(noParent, shared.at)).ok, true);
   assert.deepEqual(admission.readable([message], s.input.item.id), []);

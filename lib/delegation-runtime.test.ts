@@ -6,6 +6,7 @@ import { p256 } from "@noble/curves/nist.js";
 import { createAssignmentJournal, MAX_ASSIGNMENT_DESTINATIONS } from "./delegation-journal";
 import { createDelegationRuntime } from "./delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import type { InventoryStore } from "./delegation-inventory";
@@ -16,7 +17,7 @@ const forum = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`, destination
 const id = "a".repeat(32), config = FORUM_AUTHORITY_CONFIG;
 function sign(kind: AuthorityKind, fields: Record<string, unknown>) {
   const record = { ...fields, sig: "pending" }, parsed = parseForumAuthority(kind, record)!;
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret([owner, old, replacement, other].indexOf(parsed.signer) + 1), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow(kind, record, secret([owner, old, replacement, other].indexOf(parsed.signer) + 1), parsed.signer);
   return { kind, soul: parsed.soul, record };
 }
 function cas() {

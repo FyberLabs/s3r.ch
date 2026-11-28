@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { p256 } from "@noble/curves/nist.js";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 const secret = (n: number) => { const bytes = new Uint8Array(32); bytes[31] = n; return bytes; };
@@ -10,7 +11,7 @@ const key = (n: number) => { const bytes = p256.getPublicKey(secret(n), false); 
 const owner = key(1), time = 1700000060, forum = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`;
 function signed(kind: AuthorityKind, fields: Record<string, unknown>, n: number, issuedAt: number): ForumAuthoritySnapshot["rows"][number] {
  const record = {...fields, issuedAt, sig:"pending"}; const parsed = parseForumAuthority(kind,record); assert.ok(parsed);
- record.sig = Buffer.from(p256.sign(parsed.bytes,secret(n),{prehash:true,format:"compact"})).toString("base64url");
+ record.sig = signForumAuthorityRow(kind, record, secret(n), key(n));
  return {kind,soul:parsed.soul,record};
 }
 const old = signed("object",{object:forum,owner},1,time-40), fresh = signed("object",{object:forum,owner},1,time-10);

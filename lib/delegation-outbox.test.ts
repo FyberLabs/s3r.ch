@@ -4,6 +4,7 @@ import { p256 } from "@noble/curves/nist.js";
 import { createCancellationOutbox, type CancellationOperation, type CancellationOutboxStore } from "./delegation-outbox";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 const secret = new Uint8Array(32); secret[31] = 1;
 const key = p256.getPublicKey(secret, false);
 const owner = Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
@@ -11,7 +12,7 @@ const object = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`;
 function operation(): CancellationOperation {
   const record = { owner, object, accessor: owner, stated: 0, from: 0, until: 100, issuedAt: 10, hamState: 11, sig: "pending" };
   const parsed = parseForumAuthority("post", record)!;
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret, { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow("post", record, secret, owner);
   return { operationId: "a".repeat(32), forum: object, agent: owner, fence: "generation-1",
     cancellations: [{ kind: "post", soul: parsed.soul, recordJson: JSON.stringify(record) }] };
 }

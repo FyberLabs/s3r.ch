@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
 import { forumBotFixture } from "./forum-bot-test-fixture";
 import { signForumRecord } from "./forum-sign";
 import { createRoomChatAdmission, type SignedRoomChat } from "./room-chat-admission";
@@ -10,6 +9,7 @@ import { encodeKey } from "./identity/check";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { parseForumAuthority } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import vectors from "./identity/vectors/forum-authority.json";
 
 test("native bot replies require delegation and room post rights and reach signed room chat", async t => {
@@ -20,9 +20,7 @@ test("native bot replies require delegation and room post rights and reach signe
     const record = { object: room, owner: f.owner.pub, issuedAt: at, ...fields, sig: "pending" };
     const parsed = parseForumAuthority(kind, record);
     assert.ok(parsed);
-    record.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(f.owner.priv, "base64url"), {
-      prehash: true, format: "compact",
-    })).toString("base64url");
+    record.sig = signForumAuthorityRow(kind, record, Buffer.from(f.owner.priv, "base64url"), f.owner.pub);
     return { kind, soul: parsed.soul, record };
   }
   const grant = { accessor: f.a.pub, from: at, until: at + 60, hamState: at, stated: 1 };

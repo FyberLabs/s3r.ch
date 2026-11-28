@@ -5,6 +5,7 @@ import { createForumDrawer, drawerSoul, parseDrawerRecord, DRAWER_LIMIT, DRAWER_
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { mintSeaForumRotation } from "./identity/forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey, forumAgentSoul } from "./identity/forum-check";
 import type { FeedGun } from "../components/GunPeerProvider";
 import { readForumSignature, signForumRecord } from "./forum-sign";
@@ -20,7 +21,7 @@ type Evidence = ForumAuthoritySnapshot["rows"][number];
 function proof(kind: AuthorityKind, fields: Record<string, unknown>, key = 1): Evidence {
   const row = { issuedAt: time - 10, ...fields, sig: "pending" };
   const parsed = parseForumAuthority(kind, row); assert.ok(parsed);
-  row.sig = b64(p256.sign(parsed.bytes, secret(key), { prehash: true, format: "compact" }));
+  row.sig = signForumAuthorityRow(kind, row, secret(key), pub(key));
   return { kind, soul: parsed.soul, record: row };
 }
 const owned = (object = child, key = 1, principal = owner) => proof("object", { object, owner: principal }, key);

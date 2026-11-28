@@ -4,6 +4,7 @@ import { p256 } from "@noble/curves/nist.js";
 import { signBrowserAssignment } from "./assignment-browser-sign";
 import { assignmentCancellationIntents, assignmentReplacementIntents } from "./assignment-signing-plan";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { verifyAssignmentSignedMaterial } from "./assignment-signed-material";
@@ -14,7 +15,7 @@ const forum = `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`;
 const config = FORUM_AUTHORITY_CONFIG;
 async function fixture() {
   const sign = (kind: AuthorityKind, fields: object) => { const record = { ...fields, sig: "pending" }, parsed = parseForumAuthority(kind, record)!;
-    record.sig = Buffer.from(p256.sign(parsed.bytes, secret(parsed.signer === old.pub ? 54 : 53), { prehash: true, format: "compact" })).toString("base64url"); return { kind, soul: parsed.soul, record }; };
+    record.sig = signForumAuthorityRow(kind, record, secret(parsed.signer === old.pub ? 54 : 53), parsed.signer); return { kind, soul: parsed.soul, record }; };
   const snapshot = { completeThrough: at, history: { completeThrough: at, links: [], accounts: [owner, old, replacement].map(p => ({ principal: p.pub, rotations: [], revocations: [], genesisEpubBindings: [] })) }, rows: [
     sign("object", { owner: owner.pub, object: forum, issuedAt: at - 1 }),
     ...(["post", "see"] as const).map(kind => sign(kind, { owner: owner.pub, object: forum, accessor: old.pub, stated: 1, hamState: 1, issuedAt: at - 1, from: at - 1, until: at + 1000 })),

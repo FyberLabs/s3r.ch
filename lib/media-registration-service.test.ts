@@ -6,7 +6,7 @@ import { createMediaRegistrationStore } from "./media-registration-store";
 import { createMediaRegistrationService } from "./media-registration-service";
 import { RecordConflict, type RecordStore, type StoredRecord } from "./record-store";
 import { seaToPrincipalKey } from "./identity/forum-check";
-import { parseForumObjectRecord } from "./identity/forum-object-record";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { createMediaAuthority } from "./media-authority-server";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 
@@ -16,7 +16,7 @@ const name = "ownership-v1-" + createHash("sha256").update(owner).digest("hex");
 const object = `media_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, at = 1700000060;
 function signed(id = object, issuedAt = at - 1) {
   const row = { object: id, owner, issuedAt, sig: "pending" };
-  row.sig = Buffer.from(p256.sign(parseForumObjectRecord(row)!.bytes, secret, { prehash: true, format: "compact" })).toString("base64url");
+  row.sig = signForumAuthorityRow("object", row, secret, owner);
   return row;
 }
 const request = (body: unknown = signed(), headers: Record<string, string> = {}) => new Request("https://s3r.ch/api/media/" + object, {
@@ -102,7 +102,7 @@ test("abort cancels stalled bodies and concurrent requests are bounded", async (
   const otherSecret = new Uint8Array(32).fill(54), point = p256.getPublicKey(otherSecret, false);
   const other = Buffer.from(point.slice(1,33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url");
   const next = { object: `media_${seaToPrincipalKey(other)}_${"b".repeat(32)}`, owner: other, issuedAt: at - 1, sig: "pending" };
-  next.sig = Buffer.from(p256.sign(parseForumObjectRecord(next)!.bytes, otherSecret, { prehash: true, format: "compact" })).toString("base64url");
+  next.sig = signForumAuthorityRow("object", next, otherSecret, other);
   h.as(other);
   assert.equal((await h.service(request(next), next.object)).status, 201);
   assert.equal((await h.service(new Request(request(next), { method: "DELETE" }), next.object)).status, 204);
@@ -119,7 +119,7 @@ test("one owner's full partition cannot consume another owner's registrations", 
   const otherSecret = new Uint8Array(32).fill(54), point = p256.getPublicKey(otherSecret, false);
   const other = Buffer.from(point.slice(1,33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url");
   const next = { object: `media_${seaToPrincipalKey(other)}_${"b".repeat(32)}`, owner: other, issuedAt: at - 1, sig: "pending" };
-  next.sig = Buffer.from(p256.sign(parseForumObjectRecord(next)!.bytes, otherSecret, { prehash: true, format: "compact" })).toString("base64url");
+  next.sig = signForumAuthorityRow("object", next, otherSecret, other);
   h.as(other);
   assert.equal((await h.service(request(next), next.object)).status, 201);
   assert.deepEqual(await h.store.get(next.object, new AbortController().signal), next);

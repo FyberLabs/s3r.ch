@@ -6,6 +6,7 @@ import { forumUpdateTranscript } from "./forum-plane-update";
 import { forumBotFixture } from "./forum-bot-test-fixture";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import vectors from "./identity/vectors/forum-authority.json";
@@ -24,7 +25,7 @@ async function setup(t: test.TestContext) {
         rows.push(...additions); revision++; writes++; return true; } } });
   const sign = (kind: AuthorityKind, record: Record<string, unknown>, pair = f.b) => {
     const row = { ...record, sig: "pending" }, parsed = parseForumAuthority(kind, row)!; assert.ok(parsed);
-    row.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(pair.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+    row.sig = signForumAuthorityRow(kind, row, Buffer.from(pair.priv, "base64url"), pair.pub);
     return { kind, soul: parsed.soul, record: row };
   };
   const object = `stmt_${seaToPrincipalKey(f.b.pub)}_${randomUUID().replaceAll("-", "")}`;
@@ -118,8 +119,7 @@ test("Plane update admission verifies the bot and signed body and uses only the 
   const object = { ...(additions[0].record as object), issuedAt: signed.issuedAt, sig: "pending" };
   const parsed = parseForumAuthority("object", object);
   assert.ok(parsed);
-  object.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(f.b.priv, "base64url"),
-    { prehash: true, format: "compact" })).toString("base64url");
+  object.sig = signForumAuthorityRow("object", object, Buffer.from(f.b.priv, "base64url"), f.b.pub);
   additions[0] = { kind: "object", soul: parsed.soul, record: object };
   const snapshot = () => ({ completeThrough: f.now(), rows,
     history: { completeThrough: f.now(), links: [], accounts: [f.owner, f.a, f.b].map(pair =>
