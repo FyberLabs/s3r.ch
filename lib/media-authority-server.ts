@@ -28,7 +28,7 @@ export function createMediaAuthority(input: {
     if (registration && (!parsed || parsed.object !== object)) return false;
     const snapshot = parsed ? { ...source, rows: [...source.rows, { kind: "object" as const, soul: object, record: parsed }] } : source;
     if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024 || JSON.stringify(snapshot).length > 4 * 1024 * 1024) return false;
-    const authority = process.env.NODE_TEST_CONTEXT
+    const authority = (typeof process !== "undefined" && process.env.NODE_TEST_CONTEXT)
       ? createForumAuthority(config, clock)
       : getProductionForumAuthority(config, clock);
     const result = await authority.refresh(snapshot, at);

@@ -25,10 +25,15 @@ import { createLocalFileForumOwnerChainFloorStore, defaultForumOwnerChainFloorPa
 
 type Clock = () => number;
 
+function nodeTestWorker(): boolean {
+  return typeof process !== "undefined" && !!process.env.NODE_TEST_CONTEXT;
+}
+
 function postgresFloorConfigured(): boolean {
+  if (typeof process === "undefined") return false;
   const url = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
   if (!url) return false;
-  return !process.env.NODE_TEST_CONTEXT;
+  return !nodeTestWorker();
 }
 
 let floorStore: ForumOwnerChainFloorStore | null = null;
@@ -70,7 +75,7 @@ export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFlo
 export function bootstrapForumOwnerChainFloorStoreSync(): ForumOwnerChainFloorStore {
   if (floorStore) return floorStore;
   if (postgresFloorConfigured()) throw new Error("Postgres floor store requires bootstrapForumOwnerChainFloorStore()");
-  if (process.env.NODE_TEST_CONTEXT) {
+  if (nodeTestWorker()) {
     floorStore = createMemoryForumOwnerChainFloorStore();
     registerRuntimeForumOwnerChainFloorStore(() => floorStore!);
     return floorStore;

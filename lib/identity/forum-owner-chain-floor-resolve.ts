@@ -10,9 +10,18 @@ export function clearRuntimeForumOwnerChainFloorStoreForTests() {
   runtimeFloorStore = null;
 }
 
+function nodeTestWorker(): boolean {
+  return typeof process !== "undefined" && !!process.env.NODE_TEST_CONTEXT;
+}
+
+function browserBundle(): boolean {
+  return typeof globalThis.window !== "undefined";
+}
+
 export function resolveForumOwnerChainFloorStore(explicit?: ForumOwnerChainFloorStore): ForumOwnerChainFloorStore {
   if (explicit) return explicit;
-  if (!process.env.NODE_TEST_CONTEXT && runtimeFloorStore) {
+  if (browserBundle() || nodeTestWorker()) return createMemoryForumOwnerChainFloorStore();
+  if (runtimeFloorStore) {
     try {
       return runtimeFloorStore();
     } catch {
