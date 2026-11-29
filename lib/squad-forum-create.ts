@@ -176,7 +176,10 @@ export function createSquadForumHandler(
       try {
         raw = await readBoundedSquadCreateBody(request);
       } catch (error) {
-        if (error instanceof SquadCreateBodyError) return reply(400, { error: error.code === "too-large" ? "request" : "request" });
+        if (error instanceof SquadCreateBodyError) {
+          if (error.code === "too-large") return reply(413, { error: "too-large" });
+          return reply(400, { error: "request" });
+        }
         return reply(400, { error: "request" });
       }
       const body = parseSquadCreateRequest(raw);

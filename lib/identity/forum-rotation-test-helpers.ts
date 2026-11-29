@@ -8,7 +8,15 @@ import {
 } from "./forum-owner-chain";
 
 const b64 = (value: string | Uint8Array) => Buffer.from(value).toString("base64url");
-const secret = (n: number) => { const bytes = new Uint8Array(32); bytes[31] = n; return bytes; };
+const secret = (n: number) => {
+  const bytes = new Uint8Array(32);
+  if (n <= 255) bytes[31] = n;
+  else {
+    bytes[30] = (n >> 8) & 0xff;
+    bytes[31] = n & 0xff;
+  }
+  return bytes;
+};
 const signScalar = (msg: Uint8Array, n: number, lowS = true) =>
   b64(p256.sign(msg, secret(n), { prehash: true, lowS, format: "compact" }));
 

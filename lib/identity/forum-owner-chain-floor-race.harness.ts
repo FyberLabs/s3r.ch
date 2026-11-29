@@ -9,8 +9,13 @@ import { forumRotationTestPub, mintOwnerForumRotation } from "./forum-rotation-t
 
 /** Uniform principal key index in [min, max] for race/CAS fixtures (avoids modulo bias on random bytes). */
 export function randomOwnerKeyN(min: number, max: number): number {
-  assert.ok(Number.isInteger(min) && Number.isInteger(max) && min <= max);
+  assert.ok(Number.isInteger(min) && Number.isInteger(max) && min <= max && max <= 65_535);
   return randomInt(min, max + 1);
+}
+
+/** PG CAS fixtures: 65k distinct principal keys on a reused CI database. */
+export function randomPgRaceOwnerKeyN(): number {
+  return randomOwnerKeyN(1, 65_535);
 }
 
 export function randomRaceOwnerPub(min = 50, max = 199): string {

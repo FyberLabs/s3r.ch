@@ -7,6 +7,7 @@ import {
   expectedHonestR2Floor,
   mintOwnerChainRaceRotations,
   randomOwnerKeyN,
+  randomPgRaceOwnerKeyN,
 } from "./forum-owner-chain-floor-race.harness";
 import { createPostgresForumOwnerChainFloorStore, connectForumOwnerChainFloorPool } from "./forum-owner-chain-floor-pg";
 import { ownerSignRow } from "./forum-owner-chain";
@@ -155,7 +156,7 @@ test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pg
   const store = createPostgresForumOwnerChainFloorStore(pool);
   try {
     await store.ready;
-    const keyN = randomOwnerKeyN(30, 49);
+    const keyN = randomPgRaceOwnerKeyN();
     const pgOwner = pub(keyN);
     const rotation = mintOwnerForumRotation({ owner: keyN, prev: keyN, next: keyN + 1, at: time - 30, seq: 1 });
     const tip = ownerRotateId(rotation);
