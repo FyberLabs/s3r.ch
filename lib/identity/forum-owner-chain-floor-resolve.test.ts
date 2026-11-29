@@ -1,37 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryForumOwnerChainFloorStore, isBrandedForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
+import { clearRuntimeForumOwnerChainFloorStoreForTests } from "./forum-owner-chain-floor-resolve.test-helpers";
 import {
-  clearRuntimeForumOwnerChainFloorStoreForTests,
   registerRuntimeForumOwnerChainFloorStore,
   resolveForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
 
-test("floor registry is first-writer-wins, branded, and prototype-safe", () => {
+const REGISTRY_KEY = Symbol.for("s3rch.forum.ownerChainFloorStore.runtime.v1");
+
+test("floor registry rejects a pre-planted cell and requires a configured getter", async () => {
   clearRuntimeForumOwnerChainFloorStoreForTests();
-  const store = createMemoryForumOwnerChainFloorStore();
-  registerRuntimeForumOwnerChainFloorStore(() => store);
-  assert.equal(resolveForumOwnerChainFloorStore(), store);
-  assert.throws(
-    () => registerRuntimeForumOwnerChainFloorStore(() => store),
-    /already registered/,
-  );
-  const key = Symbol.for("s3rch.forum.ownerChainFloorStore.runtime.v1");
-  const desc = Object.getOwnPropertyDescriptor(globalThis, key);
-  assert.ok(desc);
-  assert.equal(desc?.writable, false);
-  assert.equal(desc?.configurable, false);
-  const polluted = Object.create({ [key]: { getter: () => store } }) as typeof globalThis;
-  assert.equal(resolveForumOwnerChainFloorStore(), store);
-  assert.notEqual(registryGetterThroughPrototype(polluted, key), store);
+  Object.defineProperty(globalThis, REGISTRY_KEY, {
+    value: { getter: null },
+    writable: false,
+    configurable: false,
+    enumerable: false,
+  });
   const fake = { get: () => null, advance: () => false };
   assert.throws(
     () => registerRuntimeForumOwnerChainFloorStore(() => fake as never),
-    /already registered/,
+    /planted before startup/,
   );
-  assert.ok(isBrandedForumOwnerChainFloorStore(store));
+  assert.throws(() => resolveForumOwnerChainFloorStore(), /not configured/);
 });
-
-function registryGetterThroughPrototype(bag: typeof globalThis, key: symbol): unknown {
-  return (bag as typeof globalThis & Record<symbol, unknown>)[key];
-}

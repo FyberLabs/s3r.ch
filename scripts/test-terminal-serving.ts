@@ -16,6 +16,9 @@ import { signForumRecord } from "../lib/forum-sign";
 import { seaSessionCookieNames } from "../lib/identity/sea-session-http";
 import type { SeaPair } from "../lib/identity/sea";
 async function main() {
+if (process.env.CI === "true" && !process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim()) {
+  throw new Error("CI requires S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL for Postgres floor CAS");
+}
 const sea = createRequire(path.resolve("package.json"))("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
 const pair = await sea.pair(), other = await sea.pair(), unrelated = await sea.pair(), signing = generateKeyPairSync("ed25519");

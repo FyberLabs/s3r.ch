@@ -5,7 +5,11 @@ import { isForumObjectId } from "./identity/forum-check";
 export const SQUAD_FORUM_META_TYPE = "s3rch-forum-meta-v1" as const;
 export const SQUAD_FORUM_META_SIGNOFF_PREFIX = "OSF1:";
 export const SQUAD_FORUM_META_PURPOSE = "s3rch-forum-meta-v1";
-const LABEL_PATTERN = /^[^\x00-\x1f\x7f]{1,80}$/;
+export function squadLabelWithinCap(label: string): boolean {
+  const trimmed = label.trim();
+  if (!trimmed || !/^[^\x00-\x1f\x7f]+$/.test(trimmed)) return false;
+  return [...trimmed].length <= 80;
+}
 
 export type SquadForumMetaRecord = Readonly<{
   type: typeof SQUAD_FORUM_META_TYPE;
@@ -26,7 +30,7 @@ export function parseSquadForumMetaRecord(input: unknown): SquadForumMetaRecord 
   if (row.type !== SQUAD_FORUM_META_TYPE) return null;
   if (typeof row.forumId !== "string" || !isForumObjectId(row.forumId, "forum")) return null;
   if (typeof row.owner !== "string" || !parsePrincipalId(row.owner).ok) return null;
-  if (typeof row.label !== "string" || !LABEL_PATTERN.test(row.label)) return null;
+  if (typeof row.label !== "string" || !squadLabelWithinCap(row.label)) return null;
   if (typeof row.issuedAt !== "number" || !Number.isInteger(row.issuedAt) || row.issuedAt < 0) return null;
   if (row.stated !== 1) return null;
   return Object.freeze({

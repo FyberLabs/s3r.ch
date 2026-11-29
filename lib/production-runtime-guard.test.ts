@@ -5,21 +5,27 @@ import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "..");
 
-const ALLOWED: ReadonlyArray<{ file: RegExp; reason: string }> = [
+const ALLOWED: ReadonlyArray<{ file: RegExp; reason: string; allowAllPatterns?: boolean }> = [
   { file: /forum-owner-chain-floor-resolve\.ts$/, reason: "production floor registry symbol" },
+  { file: /forum-owner-chain-floor-resolve\.test-helpers\.ts$/, reason: "floor registry test teardown" },
   { file: /terminal-runtime-config\.ts$/, reason: "terminal runtime config symbol" },
   { file: /terminal-configured-route\.ts$/, reason: "terminal router singleton" },
   { file: /terminal-run\.ts$/, reason: "terminal admission ALS symbols" },
   { file: /terminal-serving-router\.ts$/, reason: "terminal serving router" },
   { file: /dependency-health\.ts$/, reason: "integration hop diagnostics symbol" },
   { file: /faker-v7-compat\.ts$/, reason: "faker compatibility shim" },
-  { file: /gun-server\.ts$/, reason: "Azure test-origin deployment hook" },
+  { file: /gun-server\.ts$/, reason: "Azure test-origin deployment hook", allowAllPatterns: true },
 ];
 
 const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: "TEST env read", pattern: /process\.env\.[A-Z0-9_]*TEST[A-Z0-9_]*/ },
   { label: "_FOR_TESTS env read", pattern: /process\.env\.[A-Z0-9_]*_FOR_TESTS\b/ },
   { label: "CI_ env read", pattern: /process\.env\.CI_[A-Z0-9_]*/ },
+  { label: "S3RCH_SKIP_ACL", pattern: /S3RCH_SKIP_ACL/ },
+  { label: "terminal test floor hook", pattern: /s3rch\.terminal\.testFloorStore/i },
+  { label: "NODE_ENV test branch", pattern: /process\.env\.NODE_ENV\s*(?:===|==|!==|!=)\s*['"]test['"]/ },
+  { label: "indirect env index read", pattern: /process\.env\s*\[/ },
+  { label: "env destructuring", pattern: /(?:const|let)\s*\{[^}]+\}\s*=\s*process\.env/ },
   { label: "test global s3rch symbol", pattern: /Symbol\.for\(\s*['"]s3rch\.[^'"]*test/i },
 ];
 
@@ -30,9 +36,9 @@ function isProductionSource(path: string): boolean {
   return true;
 }
 
-function allowed(path: string): boolean {
+function allowed(path: string): { allowAllPatterns?: boolean } | undefined {
   const rel = relative(ROOT, path);
-  return ALLOWED.some(rule => rule.file.test(rel));
+  return ALLOWED.find(rule => rule.file.test(rel));
 }
 
 function* walk(dir: string): Generator<string> {
@@ -44,14 +50,16 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-test("production app and lib sources omit test-only env reads and test global symbols", () => {
+test("production app, lib and components omit test-only env reads and test global symbols", () => {
   const violations: string[] = [];
-  for (const root of ["lib", "app"]) {
+  for (const root of ["lib", "app", "components"]) {
     for (const file of walk(join(ROOT, root))) {
-      if (allowed(file)) continue;
+      const rule = allowed(file);
+      if (rule?.allowAllPatterns) continue;
       const source = readFileSync(file, "utf8");
-      for (const rule of FORBIDDEN) {
-        if (rule.pattern.test(source)) violations.push(`${relative(ROOT, file)}: ${rule.label}`);
+      for (const forbidden of FORBIDDEN) {
+        if (rule) continue;
+        if (forbidden.pattern.test(source)) violations.push(`${relative(ROOT, file)}: ${forbidden.label}`);
       }
     }
   }

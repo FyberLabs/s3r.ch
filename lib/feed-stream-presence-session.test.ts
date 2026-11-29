@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
+import { identitySessionWire } from "./identity/identity-session-response";
+import { parseIdentitySessionPayload } from "./identity/session-client";
+import { sessionPrincipal } from "../components/useIdentitySession";
+import { principalFromPubkey, signingKeyFromPubkey } from "./identity/session-keys";
+import { composePresence } from "./presence";
+
+test("FeedStream presence publish keeps stable principal after A→B rotation", () => {
+  const principal = forumRotationTestPub(1);
+  const currentKey = forumRotationTestPub(2);
+  const session = parseIdentitySessionPayload(identitySessionWire({
+    principal: principalFromPubkey(principal)!,
+    currentKey: signingKeyFromPubkey(currentKey)!,
+    address: "",
+    chainId: 1,
+    expiresAt: Date.now() + 60_000,
+  }));
+  assert.ok(session);
+  const presencePrincipal = sessionPrincipal(session);
+  assert.equal(presencePrincipal, principal);
+  const rotatedPrincipal = principalFromPubkey(currentKey);
+  const stablePrincipal = principalFromPubkey(principal);
+  assert.ok(rotatedPrincipal && stablePrincipal);
+  const signingEntry = composePresence({ roomId: "room-a", address: rotatedPrincipal });
+  const principalEntry = composePresence({ roomId: "room-a", address: stablePrincipal });
+  assert.ok(signingEntry && principalEntry);
+  assert.ok(signingEntry.address !== presencePrincipal);
+  assert.equal(principalEntry.address, presencePrincipal);
+});

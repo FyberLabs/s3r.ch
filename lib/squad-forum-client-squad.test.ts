@@ -7,12 +7,12 @@ import { ownerSignRow } from "./identity/forum-owner-chain";
 import { forumAuthorityRowPurpose } from "./identity/forum-authority-purpose";
 import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { seaToPrincipalKey } from "./identity/forum-check";
+import { createHarnessSquadForumMetaGraphSource } from "./squad-forum-meta-graph";
 import {
-  createMemorySquadForumMetaStore,
-  registerSquadForumMetaStore,
-  resetSquadForumMetaStoreForTests,
-} from "./squad-forum-meta-store";
-import { SQUAD_FORUM_META_TYPE } from "./squad-forum-meta";
+  parseSquadForumMetaRecord,
+  signSquadForumMetaSignOff,
+  SQUAD_FORUM_META_TYPE,
+} from "./squad-forum-meta";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 
 const time = 1700000060;
@@ -33,10 +33,22 @@ function snapshot(rows: ForumAuthoritySnapshot["rows"], accounts: ForumAuthority
   return { completeThrough: time, rows, history: { completeThrough: time, links: [], accounts } };
 }
 
-test.beforeEach(() => {
-  resetSquadForumMetaStoreForTests();
-  registerSquadForumMetaStore(createMemorySquadForumMetaStore());
-});
+function signedMetaSource(forumId: string, owner: string, label: string, key: number, nodes: Map<string, unknown>) {
+  const record = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner,
+    label,
+    issuedAt: time - 20,
+    stated: 1,
+  });
+  assert.ok(record);
+  const ownerSignOff = signSquadForumMetaSignOff(secret(key), record, pub(key));
+  assert.ok(ownerSignOff);
+  const source = createHarnessSquadForumMetaGraphSource(nodes);
+  void source.write!({ record, ownerSignOff });
+  return source;
+}
 
 test("resolveSquadForumForSession: enrolled user without forum gets create", async () => {
   const owner = pub(1);
@@ -60,18 +72,10 @@ test("resolveSquadForumForSession: member with see/post gets owner squad label f
     { principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] },
     { principal: member, rotations: [], revocations: [], genesisEpubBindings: [] },
   ]);
-  await registerSquadForumMetaStore(createMemorySquadForumMetaStore());
-  const { getSquadForumMetaStore } = await import("./squad-forum-meta-store");
-  await getSquadForumMetaStore().put({
-    type: SQUAD_FORUM_META_TYPE,
-    forumId,
-    owner,
-    label,
-    issuedAt: time - 20,
-    stated: 1,
-  });
+  const nodes = new Map<string, unknown>();
+  const metaSource = signedMetaSource(forumId, owner, label, 1, nodes);
   const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
-  const resolution = await resolveSquadForumForSession(member, snap, time, createMemoryForumOwnerChainFloorStore());
+  const resolution = await resolveSquadForumForSession(member, snap, time, createMemoryForumOwnerChainFloorStore(), metaSource);
   assert.equal(resolution.status, "ready");
   if (resolution.status !== "ready") return;
   assert.equal(resolution.squad.forumId, forumId);
@@ -90,23 +94,17 @@ test("squad bootstrap leaves object-set slot free while meta carries the label",
   ];
   assert.equal(rows.some(row => row.kind === "object-set"), false);
   const snap = snapshot(rows, [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }]);
-  const { getSquadForumMetaStore } = await import("./squad-forum-meta-store");
-  await getSquadForumMetaStore().put({
-    type: SQUAD_FORUM_META_TYPE,
-    forumId,
-    owner,
-    label,
-    issuedAt: time - 5,
-    stated: 1,
-  });
+  const nodes = new Map<string, unknown>();
+  const metaSource = signedMetaSource(forumId, owner, label, 3, nodes);
   const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
-  const first = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore());
-  const second = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore());
+  const second = createHarnessSquadForumMetaGraphSource(nodes);
+  const first = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore(), metaSource);
+  const again = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore(), second);
   assert.equal(first.status, "ready");
-  assert.equal(second.status, "ready");
-  if (first.status !== "ready" || second.status !== "ready") return;
+  assert.equal(again.status, "ready");
+  if (first.status !== "ready" || again.status !== "ready") return;
   assert.equal(first.squad.label, label);
-  assert.equal(second.squad.label, label);
+  assert.equal(again.squad.label, label);
 });
 
 test("client-config payload allows null squad for create path", async () => {

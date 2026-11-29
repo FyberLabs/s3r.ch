@@ -43,12 +43,17 @@ export function snapshotRoomChatEnvelope(input: unknown): SignedRoomChat | null 
 
 export type RoomChatReaderSession = "resolving" | "signed-out" | "active";
 
+export const ROOM_CHAT_HOLD_TIMEOUT_MS = 10_000;
+
 export function createRoomChatAdmission(input: {
   graph: Pick<ForumAuthorityGraph, "writerKey" | "principalForKey" | "checkForumSee" | "checkPost">;
   /** Current session signing key, not a wallet address or a caller-supplied principal. */
   readerKey(): SigningKey | null;
   /** Undefined uses readerKey: null means signed-out; non-null means active. */
   readerSession?(): RoomChatReaderSession;
+  /** When session is resolving, milliseconds since hold began (for deadline). */
+  readerHoldSinceMs?(): number | null;
+  holdTimeoutMs?: number;
   /** Protected namespace parent; its revocation always dominates room grants. */
   parent?: string;
   clock?: () => number;
@@ -56,10 +61,15 @@ export function createRoomChatAdmission(input: {
   const { graph } = input, clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const session = (): RoomChatReaderSession =>
     input.readerSession?.() ?? (input.readerKey() ? "active" : "signed-out");
+  const holdTimeoutMs = input.holdTimeoutMs ?? ROOM_CHAT_HOLD_TIMEOUT_MS;
   function retainAllowed(row: ChatMessage, key: string): boolean {
     if (!allowed(row, key, false)) return false;
     const mode = session();
-    if (mode === "resolving") return true;
+    if (mode === "resolving") {
+      const since = input.readerHoldSinceMs?.();
+      if (since !== null && since !== undefined && Date.now() - since > holdTimeoutMs) return false;
+      return true;
+    }
     if (mode === "signed-out") return false;
     return allowed(row, key, true);
   }

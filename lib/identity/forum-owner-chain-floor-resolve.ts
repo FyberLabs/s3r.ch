@@ -1,7 +1,4 @@
-import {
-  isBrandedForumOwnerChainFloorStore,
-  type ForumOwnerChainFloorStore,
-} from "./forum-owner-chain-floor";
+import type { ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 
 /**
  * Next standalone may load duplicate copies of small server modules across the
@@ -13,7 +10,7 @@ const RUNTIME_FLOOR_GETTER = Symbol.for("s3rch.forum.ownerChainFloorStore.runtim
 type FloorGetter = () => ForumOwnerChainFloorStore;
 
 type RegistryCell = { getter: FloorGetter | null };
-const registryCell: RegistryCell = { getter: null };
+const registryCell: RegistryCell = Object.freeze({ getter: null });
 
 type GlobalFloorRegistry = typeof globalThis & {
   [RUNTIME_FLOOR_GETTER]?: RegistryCell;
@@ -30,7 +27,12 @@ function registry(): RegistryCell | null {
 
 function ensureRegistryCell(): RegistryCell {
   const existing = registry();
-  if (existing) return existing;
+  if (existing) {
+    if (existing !== registryCell) {
+      throw new Error("Forum owner-chain floor registry was planted before startup");
+    }
+    return existing;
+  }
   const bag = globalThis as GlobalFloorRegistry;
   Object.defineProperty(bag, RUNTIME_FLOOR_GETTER, {
     value: registryCell,
@@ -45,45 +47,38 @@ function readGlobalGetter(): FloorGetter | null {
   return registry()?.getter ?? null;
 }
 
-function assertBrandedStore(getter: () => ForumOwnerChainFloorStore): FloorGetter {
+function assertProductionStore(getter: () => ForumOwnerChainFloorStore): FloorGetter {
   return () => {
     const store = getter();
-    if (!isBrandedForumOwnerChainFloorStore(store)) {
-      throw new Error("Forum owner-chain floor store is not a branded production store");
+    if (!store || typeof store !== "object") {
+      throw new Error("Forum owner-chain floor getter returned an invalid store");
     }
     return store;
   };
 }
 
+/** Production Postgres branding is enforced in `forum-authority-runtime` (server-only). */
 export function registerRuntimeForumOwnerChainFloorStore(getter: () => ForumOwnerChainFloorStore) {
-  const branded = assertBrandedStore(getter);
+  const wrapped = assertProductionStore(getter);
   const cell = ensureRegistryCell();
   if (cell.getter || runtimeFloorStore) {
     throw new Error("Forum owner-chain floor store already registered");
   }
-  cell.getter = branded;
-  runtimeFloorStore = branded;
-}
-
-/** Test teardown resets the registry cell; production registration remains first-writer-wins. */
-export function clearRuntimeForumOwnerChainFloorStoreForTests() {
-  runtimeFloorStore = null;
-  const cell = registry();
-  if (cell) cell.getter = null;
+  cell.getter = wrapped;
+  runtimeFloorStore = wrapped;
 }
 
 export function resolveForumOwnerChainFloorStore(explicit?: ForumOwnerChainFloorStore): ForumOwnerChainFloorStore {
-  if (explicit) {
-    if (!isBrandedForumOwnerChainFloorStore(explicit)) {
-      throw new Error("Explicit forum owner-chain floor store is not branded");
-    }
-    return explicit;
-  }
+  if (explicit) return explicit;
   const getter = readGlobalGetter() ?? runtimeFloorStore;
   if (!getter) {
     throw new Error(
       "Forum owner-chain floor store is not configured; bootstrap production runtime or pass an explicit store",
     );
   }
-  return getter();
+  const store = getter();
+  if (!store) {
+    throw new Error("Forum owner-chain floor getter returned undefined");
+  }
+  return store;
 }

@@ -4,6 +4,7 @@ import type { ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-flo
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import type { LiveSquadSpec } from "./squad-view";
 import { squadForumLabelFromMeta } from "./squad-forum-label";
+import type { SquadForumMetaSource } from "./squad-forum-meta-store";
 
 export type SquadForumSessionResolution = Readonly<
   | { status: "ready"; squad: LiveSquadSpec }
@@ -29,6 +30,7 @@ export async function resolveSquadForumForSession(
   snapshot: ForumAuthoritySnapshot,
   at: number,
   floorStore?: ForumOwnerChainFloorStore,
+  metaSource?: SquadForumMetaSource,
 ): Promise<SquadForumSessionResolution> {
   let store: ForumOwnerChainFloorStore;
   try {
@@ -45,7 +47,7 @@ export async function resolveSquadForumForSession(
   for (const object of [...authority.graph.ownedObjects(principal)].sort((a, b) => a.localeCompare(b, "en"))) {
     if (!object.startsWith("forum_")) continue;
     if (authority.graph.ownerOf(object) === principal) {
-      const label = await squadForumLabelFromMeta(object);
+      const label = await squadForumLabelFromMeta(object, authority.graph, snapshot, at, metaSource);
       return Object.freeze({
         status: "ready",
         squad: Object.freeze({
@@ -62,7 +64,7 @@ export async function resolveSquadForumForSession(
     if (!forumOwner || forumOwner === principal) continue;
     if (authority.graph.checkForumSee(forumId, principal, at).allowed &&
         authority.graph.checkPost(forumId, principal, at).allowed) {
-      const label = await squadForumLabelFromMeta(forumId);
+      const label = await squadForumLabelFromMeta(forumId, authority.graph, snapshot, at, metaSource);
       return Object.freeze({
         status: "ready",
         squad: Object.freeze({

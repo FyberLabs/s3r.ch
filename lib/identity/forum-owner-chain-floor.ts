@@ -17,30 +17,13 @@ export interface ForumOwnerChainFloorStore {
   ): boolean | Promise<boolean>;
 }
 
-export const FORUM_OWNER_CHAIN_FLOOR_STORE_BRAND = Symbol.for("s3rch.forum.ownerChainFloorStore.brand.v1");
-
-export function brandForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore): ForumOwnerChainFloorStore {
-  Object.defineProperty(store, FORUM_OWNER_CHAIN_FLOOR_STORE_BRAND, {
-    value: true,
-    writable: false,
-    configurable: false,
-    enumerable: false,
-  });
-  return store;
-}
-
-export function isBrandedForumOwnerChainFloorStore(value: unknown): value is ForumOwnerChainFloorStore {
-  return typeof value === "object" && value !== null &&
-    Object.prototype.hasOwnProperty.call(value, FORUM_OWNER_CHAIN_FLOOR_STORE_BRAND);
-}
-
 export function createMemoryForumOwnerChainFloorStore(
   initial?: Readonly<{
     floors?: ReadonlyMap<string, ForumOwnerChainFloor>;
   }>,
 ): ForumOwnerChainFloorStore {
   const floors = new Map<string, ForumOwnerChainFloor>(initial?.floors);
-  return brandForumOwnerChainFloorStore({
+  return {
     get: owner => floors.get(owner) ?? null,
     advance(owner, expectedPrev, next) {
       const stored = floors.get(owner) ?? null;
@@ -49,7 +32,7 @@ export function createMemoryForumOwnerChainFloorStore(
       if (!floorsEqual(stored, next)) floors.set(owner, Object.freeze({ ...next }));
       return true;
     },
-  });
+  };
 }
 
 /** Prefer `readFresh` so admission never trusts a stale replica cache. */

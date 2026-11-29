@@ -1,32 +1,33 @@
 import type { SquadForumMetaRecord } from "./squad-forum-meta";
 
-export interface SquadForumMetaStore {
-  get(forumId: string): Promise<SquadForumMetaRecord | null>;
-  put(record: SquadForumMetaRecord): Promise<void>;
+export type SquadForumMetaRow = Readonly<{
+  record: SquadForumMetaRecord;
+  ownerSignOff: string;
+}>;
+
+export interface SquadForumMetaSource {
+  read(forumId: string): Promise<SquadForumMetaRow | null>;
+  write?(row: SquadForumMetaRow): Promise<void>;
 }
 
-export function createMemorySquadForumMetaStore(initial?: ReadonlyMap<string, SquadForumMetaRecord>): SquadForumMetaStore {
-  const table = new Map(initial);
-  return {
-    async get(forumId) {
-      return table.get(forumId) ?? null;
-    },
-    async put(record) {
-      table.set(record.forumId, Object.freeze({ ...record }));
-    },
-  };
+let productionSource: SquadForumMetaSource | null = null;
+
+export function registerSquadForumMetaSource(source: SquadForumMetaSource): void {
+  if (productionSource) throw new Error("Squad forum meta source already registered");
+  productionSource = source;
 }
 
-let runtimeStore: SquadForumMetaStore = createMemorySquadForumMetaStore();
-
-export function registerSquadForumMetaStore(store: SquadForumMetaStore): void {
-  runtimeStore = store;
+export function resolveSquadForumMetaSource(explicit?: SquadForumMetaSource): SquadForumMetaSource {
+  if (explicit) return explicit;
+  if (!productionSource) {
+    throw new Error(
+      "Squad forum meta source is not configured; bootstrap production runtime or pass an explicit source",
+    );
+  }
+  return productionSource;
 }
 
-export function getSquadForumMetaStore(): SquadForumMetaStore {
-  return runtimeStore;
-}
-
-export function resetSquadForumMetaStoreForTests(): void {
-  runtimeStore = createMemorySquadForumMetaStore();
+/** Test harness: clear registered production meta source between cases. */
+export function resetSquadForumMetaSourceForTests(): void {
+  productionSource = null;
 }

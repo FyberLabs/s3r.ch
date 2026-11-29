@@ -20,6 +20,7 @@ function controller(
   config: Config,
   session: () => SigningKey | null,
   readerSession: () => RoomChatReaderSession,
+  readerHoldSinceMs: () => number | null,
 ) {
   if (!config.squad) throw new Error("Squad context required for room authority");
   const squad = config.squad;
@@ -35,6 +36,7 @@ function controller(
     parent: squad.forumId,
     readerKey: session,
     readerSession,
+    readerHoldSinceMs: readerHoldSinceMs,
   });
   const unsubscribe = browser.source.subscribe((snapshot, at) => {
     if (snapshot) void authority.refresh(snapshot, at); else authority.invalidate();
@@ -69,6 +71,12 @@ export function RoomAuthorityProvider({ children, session }: {
   const signingKeyRef = useRef<SigningKey | null>(null);
   signingKeyRef.current = signingKey ?? null;
   const observedRef = useRef(observed); observedRef.current = observed;
+  const holdSinceRef = useRef<number | null>(null);
+  if (observed === undefined && signingKey) {
+    if (holdSinceRef.current === null) holdSinceRef.current = Date.now();
+  } else {
+    holdSinceRef.current = null;
+  }
   const [current, setCurrent] = useState<Controller | null>(null), [revision, setRevision] = useState(0);
   useEffect(() => {
     setCurrent(null);
@@ -81,7 +89,7 @@ export function RoomAuthorityProvider({ children, session }: {
         if (observedRef.current === undefined) return "resolving";
         if (!signingKeyRef.current) return "signed-out";
         return "active";
-      });
+      }, () => holdSinceRef.current);
       stop = next.authority.subscribe(() => setRevision(n => n + 1));
       setCurrent(next);
     }).catch(() => { /* Missing runtime configuration never falls back to local ACL. */ });

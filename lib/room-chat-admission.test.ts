@@ -286,6 +286,32 @@ test("retained chat hides on signed-out and revoked readers but holds while reso
   assert.deepEqual(f.admission.readable([row], "room"), []);
 });
 
+test("resolving hold expires and hides retained chat", async () => {
+  const f = await fixture();
+  const row = await f.admission.compose("room", "held chat", () => f.alice);
+  assert.ok(row);
+  let holdSince = Date.now();
+  const graph = {
+    writerKey: (p: string) => (f.keys.has(p) ? p : null),
+    principalForKey: (p: string) => (f.keys.has(p) ? p : null),
+    checkForumSee: () => ({ allowed: true }),
+    checkPost: () => ({ allowed: true }),
+  } as unknown as ForumAuthorityGraph;
+  const held = createRoomChatAdmission({
+    graph,
+    readerKey: () => signingKeyFromPubkey(f.alice.pub),
+    readerSession: () => "resolving",
+    readerHoldSinceMs: () => holdSince,
+    holdTimeoutMs: 40,
+    clock: () => 100,
+  });
+  const retained = await held.receive(row, "room", encodeKey(row.id));
+  assert.ok(retained);
+  assert.deepEqual(held.readable([retained], "room"), [retained]);
+  holdSince = Date.now() - 100;
+  assert.deepEqual(held.readable([retained], "room"), []);
+});
+
 test("same-identity refresh fences and restores Mine-only receipts without replay", async () => {
  const {mineOwnerChanged}=await import("./mine-session");
  const f=await fixture(), row=await f.admission.compose("room","local only",()=>f.alice);assert.ok(row);

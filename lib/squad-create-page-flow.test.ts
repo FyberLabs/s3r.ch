@@ -7,7 +7,8 @@ import { squadPageSignerSubscription } from "./use-squad-page-signer";
 import { createSquadForumHandler } from "./squad-forum-create";
 import { squadForumBootstrapRows } from "./squad-forum-bootstrap";
 import { signSquadForumMetaSignOff, SQUAD_FORUM_META_TYPE } from "./squad-forum-meta";
-import { registerSquadForumMetaStore, createMemorySquadForumMetaStore } from "./squad-forum-meta-store";
+import { createHarnessSquadForumMetaGraphSource } from "./squad-forum-meta-graph";
+import { registerSquadForumMetaSource } from "./squad-forum-meta-store";
 import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
 import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { mintSquadForumId } from "./squad-forum-mint";
@@ -51,7 +52,8 @@ test("rotated session route fields drive page signer and create handler", async 
   forgetUnlockedMeshPair();
 
   const forumId = mintSquadForumId(principal, "d".repeat(32));
-  registerSquadForumMetaStore(createMemorySquadForumMetaStore());
+  const graphNodes = new Map<string, unknown>();
+  registerSquadForumMetaSource(createHarnessSquadForumMetaGraphSource(graphNodes));
   const label = "Page flow";
   const rows = await squadForumBootstrapRows(unlocked, time, principal, forumId);
   const metaRecord = {

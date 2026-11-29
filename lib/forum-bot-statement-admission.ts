@@ -1,7 +1,7 @@
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { readForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
-import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
+import { getRuntimeForumOwnerChainFloorStore } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type ParsedAuthority } from "./identity/forum-authority-records";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
 import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
@@ -129,7 +129,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
         const key = authority.graph.writerKey(principal, row.issuedAt, at);
         if (!key) return reply(403);
         const edge = forumRowEdgeContext(snapshot, principal, at, key,
-          await readForumOwnerChainFloor(resolveForumOwnerChainFloorStore(), principal));
+          await readForumOwnerChainFloor(getRuntimeForumOwnerChainFloorStore(), principal));
         if (!verifyForumAuthorityRowAtEdge(p.kind, row, edge)) return reply(403);
         if ((p.kind === "see" || p.kind === "post") && (p.row.until > at + 3600 || (p.row.stated === 1 &&
             (!authority.graph.checkForumSee(forumId, p.row.accessor, at).allowed ||

@@ -117,7 +117,7 @@ closed for every object; there is no unsigned fallback.
 
 Identity is the GunDB SEA pubkey. A wallet and a Panopticon OAuth subject are linked header credentials. They are not the forum principal.
 
-Squad display names are **not** SociACL `object-set` rows. An owner signs `s3rch-forum-meta-v1` metadata at soul `s3rch/forum/<forumId>/meta` with the same OSF1 owner-chain sign-off used for drawer children. SociACL continues to enforce forum ownership and grants only.
+Squad display names are **not** SociACL `object-set` rows. An owner signs `s3rch-forum-meta-v1` metadata (`label`, `issuedAt`, `stated`) with the same OSF1 owner-chain sign-off used for drawer children and publishes it to the SEA graph at soul `s3rch/forum/<forumId>/meta` — the squad's first graph record, keyed by `forumId` (the recovery unit in [hyperme-sh/visor#403](https://github.com/hyperme-sh/visor/issues/403)). Postgres is reserved for the forum owner-chain floor store only (`S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL`). Every client and server read re-verifies the OSF1 signature against the forum owner's SociACL rotation chain; missing, tampered, invalid, or retired-key metadata falls back to the default label `Squad`. A short-lived fetch cache may exist but never skips verification. SociACL continues to enforce forum ownership and grants only.
 
 Since #745, room presence and feed overlays use the SEA session **principal**, not a wallet session address. Wallet-linked presence rows are intentionally dropped; unsigned or wallet-era presence nodes are not admitted on the Squad path.
 
@@ -130,7 +130,7 @@ grants and jointly signed group membership to Squad offer and acceptance gates.
 ## Souls
 
 ```
-s3rch/forum/<forumId>/meta                                        → owner-signed squad display name (outside ACL snapshot)
+s3rch/forum/<forumId>/meta                                        → owner-signed squad display name on the graph (not in ACL snapshot rows)
 s3rch/forums/<forumId>/agents/<seaPubkey>                         → status
 s3rch/forums/<forumId>/needs/<needId>                             → need
 s3rch/forums/<forumId>/needs/<needId>/offers/<offerId>            → offer, owned by the helper

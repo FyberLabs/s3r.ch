@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseSquadCreateRequest, verifySquadBootstrapRows } from "./squad-forum-create";
-import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
+import { createMemoryForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { mintSquadForumId } from "./squad-forum-mint";
@@ -29,11 +29,11 @@ test("parseSquadCreateRequest requires client-minted forumId", () => {
 });
 
 test("verifySquadBootstrapRows requires matching forumId", async () => {
-  installTestRuntimeFloorStore();
+  const floor = createMemoryForumOwnerChainFloorStore();
   const owner = pub(1);
   const forumId = mintSquadForumId(owner);
   const rows = await squadForumBootstrapRows(pair(1), time, owner, forumId);
-  const ok = await verifySquadBootstrapRows(owner, forumId, rows, { history: { accounts: [{ principal: owner }] } }, time, owner);
+  const ok = await verifySquadBootstrapRows(owner, forumId, rows, { history: { accounts: [{ principal: owner }] } }, time, owner, floor);
   assert.equal(ok, true);
-  assert.equal(await verifySquadBootstrapRows(owner, mintSquadForumId(pub(2)), rows, { history: { accounts: [{ principal: owner }] } }, time, owner), false);
+  assert.equal(await verifySquadBootstrapRows(owner, mintSquadForumId(pub(2)), rows, { history: { accounts: [{ principal: owner }] } }, time, owner, floor), false);
 });

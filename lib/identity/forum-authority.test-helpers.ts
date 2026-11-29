@@ -6,10 +6,7 @@ import {
   type ForumAuthorityHandle,
 } from "./forum-authority";
 import { createMemoryForumOwnerChainFloorStore, type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
-import {
-  clearRuntimeForumOwnerChainFloorStoreForTests,
-  registerRuntimeForumOwnerChainFloorStore,
-} from "./forum-owner-chain-floor-resolve";
+import { clearRuntimeForumOwnerChainFloorStoreForTests } from "./forum-owner-chain-floor-resolve.test-helpers";
 import { adoptForumOwnerChainFloorStore, resetProductionForumAuthorityForTests } from "./forum-authority-runtime";
 
 export function memoryFloorStore(initial?: Parameters<typeof createMemoryForumOwnerChainFloorStore>[0]) {
