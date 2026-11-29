@@ -18,6 +18,14 @@ export function signForumAuthorityRow(
   return sig;
 }
 
+function base64UrlToBytes(value: string): Uint8Array {
+  const pad = "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = atob(value.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
 function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -39,8 +47,8 @@ export async function signForumAuthorityRowWebCrypto(
   if (!principal.ok) throw new Error("bad principal");
   const [pubX, pubY] = currentKey.split(".");
   if (!pubX || !pubY) throw new Error("bad writer key");
-  const x = Buffer.from(pubX, "base64url");
-  const y = Buffer.from(pubY, "base64url");
+  const x = base64UrlToBytes(pubX);
+  const y = base64UrlToBytes(pubY);
   const sec1 = new Uint8Array(65);
   sec1[0] = 0x04;
   sec1.set(x, 1);
