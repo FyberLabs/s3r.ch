@@ -289,7 +289,7 @@ const PROMOTION_PLAN_CONTEXT = 'site-promotion-plan';
 const PROMOTION_RECORD_CONTEXT = 'site-promotion-record';
 
 function promotionChecksum(plan) {
-  const canonical = JSON.stringify(plan, Object.keys(plan).sort());
+  const canonical = JSON.stringify(plan, Object.keys(plan).sort((a, b) => a.localeCompare(b, 'en')));
   return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
 }
 

@@ -94,7 +94,7 @@ function workflowFixture(action, options = {}) {
     test_record: testTag, trigger: 'owner', run_url: runUrl, time: '2026-11-29T20:00:00Z', digest: oldDigest };
   const laterForgery = { ...confirmed, from: '1.0.0', to: '1.2.2', time: '2026-11-30T20:00:00Z' };
   const history = options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]] : [];
-  const checksum = value => JSON.stringify(value, Object.keys(value).sort());
+  const checksum = value => JSON.stringify(value, Object.keys(value).sort((a, b) => a.localeCompare(b, 'en')));
   const status = { creator: { login: 'github-actions[bot]' }, context: 'site-promotion-record',
     state: 'success', target_url: runUrl, description: 'sha256:' + createHash('sha256').update(checksum(confirmed)).digest('hex') };
   const state = { body, claims: options.forgedHistory ? [status] : [], history, priorVersion, interrupt: options.interrupted,
