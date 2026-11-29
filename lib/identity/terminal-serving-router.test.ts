@@ -73,7 +73,10 @@ test("both SEA suites use one admission and the actual auxiliary session route",
       h.state.suite = suite; const before = h.state.admitted;
       const client = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => h.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
       assert.equal(await client.signIn(h.pair), true); assert.equal(h.state.admitted - before, 2); // challenge, exchange; no trial admission.
-      const response = await h.request("/api/identity/session"); assert.equal(response.status, 200); assert.equal((await response.json()).owner, h.pair.pub);
+      const response = await h.request("/api/identity/session"); assert.equal(response.status, 200);
+      const session = await response.json();
+      assert.equal(session.currentKey, h.pair.pub);
+      assert.equal(session.owner, h.pair.pub);
       await client.logout();
     }
     h.state.suite = "s3rch-device-transfer"; assert.equal((await h.request("/api/identity/device/authorize")).status, 302);

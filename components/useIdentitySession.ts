@@ -7,13 +7,19 @@ import { QueryClient, useQuery } from "@tanstack/react-query";
 export type IdentitySession = {
   /** Wallet that signed. Gun mesh key stays here. */
   address: string;
-  /** Sociacl owner of Gun and Check objects. A linked handle resolves here. */
+  /** Stable Sociacl principal for ACL rows and forum ownership. */
   owner: string;
+  /** Unlocked session signing key; may differ from `owner` after owner rotation. */
+  currentKey: string;
   chainId: number;
 };
 
 export function objectOwner(session: IdentitySession): string {
   return isSeaPubkey(session.owner) ? session.owner : "";
+}
+
+export function sessionSigningKey(session: IdentitySession): string {
+  return isSeaPubkey(session.currentKey) ? session.currentKey : objectOwner(session);
 }
 
 const UNRESOLVED_SESSION = Symbol("unresolved identity session");
@@ -26,11 +32,16 @@ async function refresh({ signal }: { signal: AbortSignal }) {
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Identity service unavailable.");
   const payload = await response.json();
-  if (!isSeaPubkey(payload.owner) && !payload.address) return null;
+  if (!isSeaPubkey(payload.owner) && !isSeaPubkey(payload.currentKey) && !payload.address) return null;
+  const currentKey = typeof payload.currentKey === "string" && isSeaPubkey(payload.currentKey)
+    ? payload.currentKey
+    : (isSeaPubkey(payload.owner) ? payload.owner : "");
+  const owner = isSeaPubkey(payload.owner) ? payload.owner : currentKey;
   return {
     address: typeof payload.address === "string" ? payload.address : "",
     chainId: typeof payload.chainId === "number" ? payload.chainId : 1,
-    owner: isSeaPubkey(payload.owner) ? payload.owner : "",
+    owner,
+    currentKey,
     expiresAt: typeof payload.expiresAt === "number" ? payload.expiresAt : Date.now() + 60_000,
   };
 }

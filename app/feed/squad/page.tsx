@@ -7,7 +7,7 @@ import { SquadForum } from "@/components/SquadForum";
 import { LiveSquadForum } from "@/components/LiveSquadForum";
 import { SquadCreatePanel } from "@/components/SquadCreatePanel";
 import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
-import { objectOwner, useIdentitySession } from "@/components/useIdentitySession";
+import { objectOwner, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { useSquadPageSigner } from "@/lib/use-squad-page-signer";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
 import type { LiveSquadSpec } from "@/lib/squad-view";
@@ -18,7 +18,7 @@ export default function SquadForumPage() {
   const [squad, setSquad] = useState<LiveSquadSpec | null>(null);
   const [origin, setOrigin] = useState<string | null>(null);
   const [squadAvailable, setSquadAvailable] = useState(false);
-  const pair = useSquadPageSigner(session ? objectOwner(session) : null);
+  const pair = useSquadPageSigner(session ? sessionSigningKey(session) : null);
   useEffect(() => {
     if (!session) {
       setSquadAvailable(false);
