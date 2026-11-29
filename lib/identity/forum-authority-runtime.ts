@@ -17,6 +17,7 @@ import { createMemoryForumOwnerChainFloorStore, type ForumOwnerChainFloorStore }
 import {
   clearRuntimeForumOwnerChainFloorStoreForTests,
   registerRuntimeForumOwnerChainFloorStore,
+  resolveForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
 
 type Clock = () => number;
@@ -68,6 +69,11 @@ export function adoptForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore)
 }
 
 export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {
+  try {
+    return resolveForumOwnerChainFloorStore();
+  } catch {
+    // not registered in this module copy yet
+  }
   if (floorStore) return floorStore;
   if (!serverForumAuthorityEnabled()) {
     adoptForumOwnerChainFloorStore(createMemoryForumOwnerChainFloorStore());
