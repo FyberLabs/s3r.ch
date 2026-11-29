@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applySourcePull, publishAuthoritativeFeed, getMemoryStore, getServerGun, listSnapshot } from "./gun-server";
+import { applySourcePull, publishAuthoritativeFeed, getMemoryStore, getServerGun, listSnapshot, resetServerGunForTests } from "./gun-server";
 import type { FeedItem, SourcePull } from "./feed-types";
 
 const row: FeedItem = { id: "source-post", source: "rss", kind: "post", author: "a",
@@ -75,6 +75,7 @@ test("removed bodies disappear from snapshots and Gun, including after reopening
     process.chdir(oldCwd);
     if (oldSnapshot === undefined) delete process.env.GUN_SNAPSHOT; else process.env.GUN_SNAPSHOT = oldSnapshot;
     [globals.__s3rchGun, globals.__s3rchStore, globals.__s3rchGunHydrated] = old;
+    resetServerGunForTests();
     rmSync(directory, { recursive: true, force: true });
     rmSync(directory + "." + process.pid + ".tmp", { force: true });
   }

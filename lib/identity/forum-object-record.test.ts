@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FORUM_OBJECT_RECORD_DOMAIN, FORUM_SEE_GRANT_DOMAIN } from "./forum-authority-records";
 import { parseForumObjectRecord } from "./forum-object-record";
 import vectors from "./vectors/forum-object-record.json";
 import principals from "./vectors/principal.json";
@@ -21,11 +20,11 @@ test("object records reject wrong owners, noncanonical ids, domains, and clocks"
     { object: valid.object.toUpperCase() }, { object: "claim_" + "a".repeat(64) },
     { object: valid.object.replace(/^chat_/, "post_") },
     { object: valid.object.replace(/^chat_/, "x_") },
-    { domain: FORUM_SEE_GRANT_DOMAIN },
+    { domain: "sociacl-see-grant-v2" },
     ...[NaN, Infinity, -Infinity, -0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1"].map(issuedAt => ({ issuedAt })),
     ...[undefined, null, "", "x".repeat(129), " sig", "sig\n", "get(x)", "\ud800"].map(sig => ({ sig })),
   ]) assert.equal(parseForumObjectRecord({ ...valid, ...patch }), null, JSON.stringify(patch));
-  assert.ok(parseForumObjectRecord({ ...valid, domain: FORUM_OBJECT_RECORD_DOMAIN, issuedAt: 0 }));
+  assert.ok(parseForumObjectRecord({ ...valid, issuedAt: 0 }));
   assert.ok(parseForumObjectRecord({ ...valid, issuedAt: Number.MAX_SAFE_INTEGER }));
 });
 

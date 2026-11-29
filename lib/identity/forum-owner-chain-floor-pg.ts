@@ -4,8 +4,13 @@ import type { ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import { floorsEqual, floorNeverRegresses } from "./forum-owner-chain-floor-order";
 import { migrateForumOwnerChainFloorSchema } from "./forum-owner-chain-migrate";
 
+export type ForumOwnerChainFloorPgStore = ForumOwnerChainFloorStore & {
+  ready: Promise<void>;
+  close: () => Promise<void>;
+};
+
 /** Optional hyperme.sh Postgres adapter (CAS in SQL). s3r.ch default path does not load this. */
-export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerChainFloorStore & { ready: Promise<void> } {
+export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerChainFloorPgStore {
   const cache = new Map<string, ForumOwnerChainFloor>();
   const floorRequired = new Set<string>();
   const ready = migrateForumOwnerChainFloorSchema(pool).then(async () => {
@@ -32,6 +37,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
     Object.freeze({ minSeq: row.min_seq, headSeq: row.head_seq, headId: row.head_id });
   return {
     ready,
+    close: () => pool.end(),
     get: owner => cache.get(owner) ?? null,
     requireFloor: owner => floorRequired.has(owner) && !cache.has(owner),
     markFloorRequired(owner) {
@@ -98,5 +104,11 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
 
 export async function connectForumOwnerChainFloorPool(connectionString: string): Promise<Pool> {
   const { default: pg } = await import("pg");
-  return new pg.Pool({ connectionString, max: 4 });
+  return new pg.Pool({
+    connectionString,
+    max: 4,
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 1_000,
+    allowExitOnIdle: true,
+  });
 }

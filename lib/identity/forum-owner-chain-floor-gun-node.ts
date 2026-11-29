@@ -4,15 +4,17 @@ import type { GunFloorMirror } from "./forum-owner-chain-floor-gun";
 
 const ROOT = "s3rch/owner-chain-floor";
 
+type GunMap = { on: (cb: (data: unknown, key: string) => void) => unknown; off?: (cb: (data: unknown, key: string) => void) => unknown };
+
 type GunRef = {
   get: (key: string) => GunRef;
   put: (data: unknown) => GunRef;
-  map: () => { on: (cb: (data: unknown, key: string) => void) => unknown };
+  map?: () => GunMap;
 };
 
 type GlobalGun = typeof globalThis & {
   __s3rchGunFloorCache?: Map<string, ForumOwnerChainFloor>;
-  __s3rchGunFloorSubscribed?: boolean;
+  __s3rchGunFloorUnsubscribe?: () => void;
   __s3rchGun?: GunRef;
 };
 
@@ -42,14 +44,27 @@ function parseFloor(value: unknown): ForumOwnerChainFloor | null {
 /** Attach when Gun is initialized; never call getServerGun from floor bootstrap. */
 export function subscribeOwnerChainFloorGunMirror(gun: GunRef): void {
   const g = globalThis as GlobalGun;
-  if (g.__s3rchGunFloorSubscribed) return;
-  g.__s3rchGunFloorSubscribed = true;
+  if (g.__s3rchGunFloorUnsubscribe) return;
+  if (typeof gun.get !== "function") return;
+  const mapped = gun.get(ROOT).map?.();
+  if (!mapped || typeof mapped.on !== "function") return;
   const cache = floorCache();
-  gun.get(ROOT).map().on((data: unknown, key: string) => {
+  const onData = (data: unknown, key: string) => {
     if (!key || key === "_") return;
     const floor = parseFloor(data);
     if (floor) cache.set(key.replace(/\//g, ""), floor);
-  });
+  };
+  mapped.on(onData);
+  g.__s3rchGunFloorUnsubscribe = () => {
+    mapped.off?.(onData);
+    delete g.__s3rchGunFloorUnsubscribe;
+  };
+}
+
+export function resetOwnerChainFloorGunMirrorForTests(): void {
+  const g = globalThis as GlobalGun;
+  g.__s3rchGunFloorUnsubscribe?.();
+  g.__s3rchGunFloorCache?.clear();
 }
 
 /** Subscribe to Gun floor hints; local JSON remains the CAS authority. */
@@ -67,7 +82,7 @@ export function createNodeGunFloorMirror(): GunFloorMirror {
       if (!key || !pathKey) return;
       cache.set(pathKey, Object.freeze({ ...floor }));
       const gun = (globalThis as GlobalGun).__s3rchGun;
-      if (!gun) return;
+      if (!gun?.get) return;
       gun.get(key).put({ v: 1, minSeq: floor.minSeq, headSeq: floor.headSeq, headId: floor.headId });
     },
   };

@@ -30,9 +30,8 @@ function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: n
   const record = { issuedAt: time - 10, ...fields, sig: "pending" };
   const parsed = parseForumAuthority(kind, record);
   assert.ok(parsed);
-  const purpose = forumAuthorityRowPurpose(kind);
   const principal = kind === "object" ? String((fields as { owner: string }).owner) : parsed.signer;
-  const sig = ownerSignRow(secret(key), principal, purpose, parsed.bytes, pub(key));
+  const sig = ownerSignRow(secret(key), principal, forumAuthorityRowPurpose(kind, parsed.bytes), parsed.bytes, pub(key));
   assert.ok(sig);
   record.sig = sig;
   return { kind, soul: parsed.soul, record };
@@ -100,7 +99,7 @@ test("high-S grant signatures fail closed and low-S verify accepts", async () =>
   const rotation = mintOwnerForumRotation({ at: time - 20 });
   const parsed = parseForumAuthority("see", { owner, object, accessor: helper, stated: 1, hamState: 1,
     from: time - 1, until: time + 100, issuedAt: time - 10, sig: "pending" })!;
-  const msg = ownerSignOffBytes(ownerId.value, forumAuthorityRowPurpose("see"), parsed.bytes);
+  const msg = ownerSignOffBytes(ownerId.value, forumAuthorityRowPurpose("see", parsed.bytes), parsed.bytes);
   assert.ok(msg.ok);
   const high = Buffer.from(p256.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
   const low = normalizeLowS(high);

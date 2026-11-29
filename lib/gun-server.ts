@@ -92,15 +92,25 @@ export function getServerGun(server?: Server): GunRoot {
     } else {
       console.log("[s3r.ch] Gun file graph ready at", gunFilePath());
     }
+    void import("./identity/forum-owner-chain-floor-gun-node")
+      .then(mod => mod.subscribeOwnerChainFloorGunMirror(g.__s3rchGun!))
+      .catch(() => {});
   }
   if (!g.__s3rchGunHydrated) {
     g.__s3rchGunHydrated = true;
     hydrateGunFromStore(g.__s3rchGun, getMemoryStore());
   }
-  void import("./identity/forum-owner-chain-floor-gun-node")
-    .then(mod => mod.subscribeOwnerChainFloorGunMirror(g.__s3rchGun!))
-    .catch(() => {});
   return g.__s3rchGun;
+}
+
+/** Release Gun test doubles so the Node test runner can exit. */
+export function resetServerGunForTests(): void {
+  const g = globalThis as GlobalGun & { __s3rchGunHydrated?: boolean };
+  delete g.__s3rchGun;
+  delete g.__s3rchGunHydrated;
+  void import("./identity/forum-owner-chain-floor-gun-node")
+    .then(mod => mod.resetOwnerChainFloorGunMirrorForTests())
+    .catch(() => {});
 }
 
 export function attachGunWeb(server: Server): GunRoot {

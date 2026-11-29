@@ -13,7 +13,7 @@ export function signForumAuthorityRow(
   const parsed = parseForumAuthority(kind, row);
   if (!parsed) throw new Error(`invalid ${kind} row`);
   const principal = kind === "object" ? String(row.owner) : parsed.signer;
-  const sig = ownerSignRow(secret, principal, forumAuthorityRowPurpose(kind), parsed.bytes, currentKey);
+  const sig = ownerSignRow(secret, principal, forumAuthorityRowPurpose(kind, parsed.bytes), parsed.bytes, currentKey);
   if (!sig) throw new Error(`sign failed for ${kind}`);
   return sig;
 }
@@ -47,7 +47,7 @@ export async function signForumAuthorityRowWebCrypto(
   sec1.set(y, 33);
   const derived = principalFromSec1(sec1);
   if (!derived.ok || derived.value !== writer.value) throw new Error("signing key does not match currentKey");
-  const built = ownerSignOffBytes(principal.value, forumAuthorityRowPurpose(kind), parsed.bytes);
+  const built = ownerSignOffBytes(principal.value, forumAuthorityRowPurpose(kind, parsed.bytes), parsed.bytes);
   if (!built.ok) throw new Error(built.reason);
   const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, built.value));
   const low = normalizeLowS(bytesToBase64Url(raw));

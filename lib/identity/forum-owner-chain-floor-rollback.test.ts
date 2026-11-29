@@ -30,7 +30,7 @@ function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: n
   const parsed = parseForumAuthority(kind, record);
   assert.ok(parsed);
   const principal = kind === "object" ? String((fields as { owner: string }).owner) : parsed.signer;
-  record.sig = ownerSignRow(secret(key), principal, forumAuthorityRowPurpose(kind), parsed.bytes, pub(key))!;
+  record.sig = ownerSignRow(secret(key), principal, forumAuthorityRowPurpose(kind, parsed.bytes), parsed.bytes, pub(key))!;
   return { kind, soul: parsed.soul, record };
 }
 
@@ -129,41 +129,45 @@ test("gun mirror: forged remote headId is ignored", async () => {
 
 const pgUrl = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
 
-test("postgres store: truncated rotation fails closed", { skip: !pgUrl && !process.env.CI, todo: "Set S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL locally to exercise Postgres" }, async () => {
-  if (!pgUrl) return;
-  const pool = await connectForumOwnerChainFloorPool(pgUrl);
+test("postgres store: truncated rotation fails closed", { skip: !pgUrl, timeout: 60_000 }, async () => {
+  const pool = await connectForumOwnerChainFloorPool(pgUrl!);
   const store = createPostgresForumOwnerChainFloorStore(pool);
-  await store.ready;
-  const rotation = mintOwnerForumRotation({ at: time - 30 });
-  const object = `forum_${seaToPrincipalKey(owner)}_${"c".repeat(32)}`;
-  const snap = {
-    completeThrough: time,
-    rows: [signRow("object", { object, owner }, 2)],
-    history: { completeThrough: time, links: [], accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }] },
-  };
-  const a = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, store);
-  assert.ok((await a.refresh(snap, time)).ok);
-  const b = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, store);
-  assert.equal((await b.refresh({
-    ...snap,
-    history: { ...snap.history, accounts: [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }] },
-  }, time)).ok, false);
-  await pool.end();
+  try {
+    await store.ready;
+    const rotation = mintOwnerForumRotation({ at: time - 30 });
+    const object = `forum_${seaToPrincipalKey(owner)}_${"c".repeat(32)}`;
+    const snap = {
+      completeThrough: time,
+      rows: [signRow("object", { object, owner }, 2)],
+      history: { completeThrough: time, links: [], accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }] },
+    };
+    const a = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, store);
+    assert.ok((await a.refresh(snap, time)).ok);
+    const b = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, store);
+    assert.equal((await b.refresh({
+      ...snap,
+      history: { ...snap.history, accounts: [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }] },
+    }, time)).ok, false);
+  } finally {
+    await store.close();
+  }
 });
 
-test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pgUrl && !process.env.CI, todo: "Set S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL locally to exercise Postgres" }, async () => {
-  if (!pgUrl) return;
-  const pool = await connectForumOwnerChainFloorPool(pgUrl);
+test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pgUrl, timeout: 60_000 }, async () => {
+  const pool = await connectForumOwnerChainFloorPool(pgUrl!);
   const store = createPostgresForumOwnerChainFloorStore(pool);
-  await store.ready;
-  const rotation = mintOwnerForumRotation({ at: time - 30 });
-  const tip = ownerRotateId(rotation);
-  const next = { minSeq: 1, headSeq: 1, headId: tip };
-  const [a, b] = await Promise.all([store.advance(owner, null, next), store.advance(owner, null, next)]);
-  assert.equal(a !== b, true);
-  assert.equal(a || b, true);
-  assert.deepEqual(store.get(owner), next);
-  const stale = await store.advance(owner, null, next);
-  assert.equal(stale, false);
-  await pool.end();
+  try {
+    await store.ready;
+    const rotation = mintOwnerForumRotation({ at: time - 30 });
+    const tip = ownerRotateId(rotation);
+    const next = { minSeq: 1, headSeq: 1, headId: tip };
+    const [a, b] = await Promise.all([store.advance(owner, null, next), store.advance(owner, null, next)]);
+    assert.equal(a !== b, true);
+    assert.equal(a || b, true);
+    assert.deepEqual(store.get(owner), next);
+    const stale = await store.advance(owner, null, next);
+    assert.equal(stale, false);
+  } finally {
+    await store.close();
+  }
 });

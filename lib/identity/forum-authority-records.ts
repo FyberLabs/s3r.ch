@@ -10,7 +10,7 @@ import { seaToPrincipalKey, seaFromPrincipalKey } from "./forum-check";
 import { parseForumObjectRecord } from "./forum-object-record";
 
 export type { AuthorityKind } from "./forum-authority-kinds";
-export { forumAuthorityRowPurpose, FORUM_OBJECT_RECORD_DOMAIN, FORUM_SEE_GRANT_DOMAIN } from "./forum-authority-domains";
+export { forumAuthorityRowPurpose, wirePurposeFromAuthorityBytes, SOCIACL_IDS_MISSING_DOMAIN_EXPORTS } from "./forum-authority-purpose";
 import type { AuthorityKind } from "./forum-authority-kinds";
 
 export type GroupPredicate = "same-group" | "named-circle";

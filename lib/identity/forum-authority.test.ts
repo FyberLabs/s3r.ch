@@ -27,7 +27,7 @@ const sign = (kind: AuthorityKind, row: Record<string, unknown>, key = 1): Forum
   const r = { issuedAt: time - 10, ...row, sig: "pending" };
   const p = parseForumAuthority(kind, r); assert.ok(p);
   const signingPrincipal = kind === "object" ? String((row as { owner: string }).owner) : p.signer;
-  const sig = ownerSignRow(secret(key), signingPrincipal, forumAuthorityRowPurpose(kind), p.bytes, pub(key));
+  const sig = ownerSignRow(secret(key), signingPrincipal, forumAuthorityRowPurpose(kind, p.bytes), p.bytes, pub(key));
   assert.ok(sig, kind);
   r.sig = sig;
   return { kind, soul: p.soul, record: r };
