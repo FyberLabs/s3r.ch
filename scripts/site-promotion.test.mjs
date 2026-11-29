@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,18 +78,26 @@ function workflowFixture(action, options = {}) {
     ...(options.badVersionTag && { [`${acr}:${version}`]: 'sha256:' + 'e'.repeat(64) }),
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
-  const priorVersion = options.forgedPending ? '1.3.0' : '1.2.2';
-  if (options.interrupted === 'legacy' || options.forgedPending) {
+  const priorVersion = options.forgedPending || options.forgedHistory ? '1.3.0' : '1.2.2';
+  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory) {
     for (const registry of [image, acr]) {
       artifacts[`${registry}:prod`] = oldDigest;
       artifacts[`${registry}:${priorVersion}`] = oldDigest;
+      if (options.forgedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
     }
   }
   const runUrl = `https://github.com/${repository}/actions/runs/456`;
   const forged = { pointer: 'prod', from: '1.0.0', to: version, previous_digest: oldDigest, digest,
     time: '2026-11-29T20:00:00Z', run_url: runUrl };
   const body = options.forgedPending ? `Release notes\n<!-- hypermesh-promotion-pending ${JSON.stringify(forged)} -->\n` : 'Release notes';
-  const state = { body, claims: [], priorVersion, interrupt: options.interrupted,
+  const confirmed = { pointer: 'prod', from: '1.2.2', to: '1.3.0', source_sha: revision,
+    test_record: testTag, trigger: 'owner', run_url: runUrl, time: '2026-11-29T20:00:00Z', digest: oldDigest };
+  const laterForgery = { ...confirmed, from: '1.0.0', to: '1.2.2', time: '2026-11-30T20:00:00Z' };
+  const history = options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]] : [];
+  const checksum = value => JSON.stringify(value, Object.keys(value).sort());
+  const status = { creator: { login: 'github-actions[bot]' }, context: 'site-promotion-record',
+    state: 'success', target_url: runUrl, description: 'sha256:' + createHash('sha256').update(checksum(confirmed)).digest('hex') };
+  const state = { body, claims: options.forgedHistory ? [status] : [], history, priorVersion, interrupt: options.interrupted,
     oldVersion: options.interrupted === 'legacy' || options.forgedPending, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
@@ -136,6 +145,8 @@ if (path.basename(process.argv[1]) === 'docker') {
     if (selector.includes('select(.draft') && state.draftTag && selector.includes(state.draftTag)) {
       reply({ draft: true, prerelease: true, tag_name: state.draftTag,
         target_commitish: state.revision, author: { login: 'github-actions[bot]' } });
+    } else if (state.history.length) {
+      process.stdout.write(state.history.map(row => JSON.stringify(row)).join('\\n'));
     } else if (state.oldVersion) reply(['v' + state.priorVersion, 'Previous version']);
   } else if (b.includes('/compare/')) {
     reply({ status: state.divergent ? 'diverged' : 'ahead',
@@ -262,6 +273,15 @@ test('version publication resumes a candidate draft without promoting it', () =>
 
 test('an edited pending note cannot authorize a production downgrade', () => {
   const result = workflowFixture('promote', { forgedPending: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /rollback requires a new higher patch/);
+  assert.deepEqual(result.state.copies, []);
+  assert.equal(result.state.notes, null);
+});
+
+
+test('an unverified newer-dated note cannot conceal the actual promoted version', () => {
+  const result = workflowFixture('promote', { forgedHistory: true });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /rollback requires a new higher patch/);
   assert.deepEqual(result.state.copies, []);

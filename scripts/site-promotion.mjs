@@ -285,33 +285,35 @@ function putPending(body, state) {
   return `${body.replace(PENDING, '').trimEnd()}\n\n<!-- hypermesh-promotion-pending ${JSON.stringify(state)} -->\n`;
 }
 
-const PROMOTION_STATUS_CONTEXT = 'site-promotion-plan';
+const PROMOTION_PLAN_CONTEXT = 'site-promotion-plan';
+const PROMOTION_RECORD_CONTEXT = 'site-promotion-record';
 
 function promotionChecksum(plan) {
-  return `sha256:${createHash('sha256').update(JSON.stringify(plan)).digest('hex')}`;
+  const canonical = JSON.stringify(plan, Object.keys(plan).sort());
+  return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
 }
 
-function publishPromotionPlan(config, revision, plan) {
+function publishPromotionStatus(config, revision, record, context) {
   command('gh', ['api', '-X', 'POST', `repos/${config.repository}/statuses/${revision}`,
-    '-f', 'state=success', '-f', `context=${PROMOTION_STATUS_CONTEXT}`,
-    '-f', `target_url=${plan.run_url}`, '-f', `description=${promotionChecksum(plan)}`]);
+    '-f', 'state=success', '-f', `context=${context}`,
+    '-f', `target_url=${record.run_url}`, '-f', `description=${promotionChecksum(record)}`]);
 }
 
-function authenticatedPending(config, revision, pending) {
+function authenticatedPromotionStatus(config, revision, record, context) {
   const prefix = `https://github.com/${config.repository}/actions/runs/`;
-  if (typeof pending?.run_url !== 'string' || !pending.run_url.startsWith(prefix)) return null;
-  const runId = pending.run_url.slice(prefix.length);
+  if (!SHA.test(revision) || typeof record?.run_url !== 'string' || !record.run_url.startsWith(prefix)) return null;
+  const runId = record.run_url.slice(prefix.length);
   if (!RUN.test(runId)) return null;
   const pages = JSON.parse(command('gh', ['api', '--paginate', '--slurp',
     `repos/${config.repository}/commits/${revision}/statuses?per_page=100`]));
-  const checksum = promotionChecksum(pending);
+  const checksum = promotionChecksum(record);
   if (!pages.flat().some(status => status.creator?.login === 'github-actions[bot]' &&
-      status.context === PROMOTION_STATUS_CONTEXT && status.state === 'success' &&
-      status.target_url === pending.run_url && status.description === checksum)) return null;
+      status.context === context && status.state === 'success' &&
+      status.target_url === record.run_url && status.description === checksum)) return null;
   const run = github(`repos/${config.repository}/actions/runs/${runId}`);
   if (String(run.id) !== runId || run.event !== 'workflow_dispatch' || run.head_branch !== config.defaultBranch ||
       run.path?.split('@')[0] !== WORKFLOWS + (config.promotionWorkflow ?? 'promote.yml')) return null;
-  return pending;
+  return record;
 }
 
 function promote(config, env, release, registries, manifest, version) {
@@ -322,8 +324,8 @@ function promote(config, env, release, registries, manifest, version) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(trigger) || !RUN.test(env.GITHUB_RUN_ID)) throw Error('Unexpected promotion actor or run');
 
   const body = release.body ?? '';
-  const pending = authenticatedPending(config, manifest.revision, readPending(body));
-  const previous = priorVersion(config.repository, registries, pointer, version, manifest.digest, pending);
+  const pending = authenticatedPromotionStatus(config, manifest.revision, readPending(body), PROMOTION_PLAN_CONTEXT);
+  const previous = priorVersion(config, registries, pointer, version, manifest.digest, pending);
   if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
   const runUrl = `https://github.com/${config.repository}/actions/runs/${env.GITHUB_RUN_ID}`;
   const time = new Date().toISOString();
@@ -333,7 +335,7 @@ function promote(config, env, release, registries, manifest, version) {
   // Keep the original transition across retries, without exposing a complete
   // promotion note to Infra before both registries have been checked.
   const edit = ['release', 'edit', manifest.tag, '--repo', config.repository];
-  publishPromotionPlan(config, manifest.revision, state);
+  publishPromotionStatus(config, manifest.revision, state, PROMOTION_PLAN_CONTEXT);
   command('gh', [...edit, '--notes', putPending(body, state)]);
 
   for (const alias of aliases) {
@@ -347,10 +349,10 @@ function promote(config, env, release, registries, manifest, version) {
     }
   }
 
-  const notes = promotionNotes(body.replace(PENDING, ''), {
-    pointer, from: previous.version, to: version, source_sha: manifest.revision, test_record: `test-${manifest.revision}`,
-    trigger, run_url: runUrl, time, digest: manifest.digest,
-  });
+  const record = { pointer, from: previous.version, to: version, source_sha: manifest.revision,
+    test_record: `test-${manifest.revision}`, trigger, run_url: runUrl, time, digest: manifest.digest };
+  const notes = promotionNotes(body.replace(PENDING, ''), record);
+  publishPromotionStatus(config, manifest.revision, record, PROMOTION_RECORD_CONTEXT);
   command('gh', [...edit, '--notes', notes, '--prerelease=false', '--latest=false']);
 }
 
@@ -363,20 +365,22 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function priorVersion(repository, registries, pointer, version, targetDigest, pending) {
+function priorVersion(config, registries, pointer, version, targetDigest, pending) {
   const digests = registries.map(image => artifactDigest(`${image}:${pointer}`, true));
   if (digests.every(digest => !digest) && !pending) return { version, digest: null };
-  const releases = command('gh', ['api', '--paginate', `repos/${repository}/releases?per_page=100`,
+  const releases = command('gh', ['api', '--paginate', `repos/${config.repository}/releases?per_page=100`,
     '--jq', '.[] | select(.draft == false and .prerelease == false) | [.tag_name, .body] | @json'])
     .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
   const records = releases.flatMap(([tag, body]) => [...(body ?? '').matchAll(/```hypermesh-promotion\n([\s\S]*?)\n```/g)]
     .map(match => Object.fromEntries(match[1].split('\n').map(line => line.split(/: (.*)/s, 2))))
     .filter(record => record.pointer === pointer && VERSION.test(record.to) && tag === `v${record.to}`));
   records.sort((a, b) => String(b.time).localeCompare(String(a.time)));
+  const authenticated = note => authenticatedPromotionStatus(config, note.source_sha, note, PROMOTION_RECORD_CONTEXT);
+  const latest = pending ? records.find(authenticated) : null;
 
   if (pending?.pointer === pointer && pending.to === version && pending.digest === targetDigest &&
       VERSION.test(pending.from) && (pending.previous_digest === null || DIGEST.test(pending.previous_digest)) &&
-      (!records.length || pending.time >= records[0].time) &&
+      (!latest || pending.time >= latest.time) &&
       digests.every(digest => digest === null || digest === pending.previous_digest || digest === targetDigest)) {
     return { version: pending.from, digest: pending.previous_digest };
   }
@@ -387,7 +391,9 @@ function priorVersion(repository, registries, pointer, version, targetDigest, pe
   if (!current) return { version, digest: null };
   const matchesDigest = candidate => registries.some(image => artifactDigest(`${image}:${candidate}`, true) === current);
   for (const record of records) {
-    if (record.digest === current && matchesDigest(record.to)) return { version: record.to, digest: current };
+    if (record.digest === current && matchesDigest(record.to) && authenticated(record)) {
+      return { version: record.to, digest: current };
+    }
   }
   const candidates = releases.map(([tag]) => tag.slice(1)).filter(candidate => VERSION.test(candidate) &&
     (pointer === 'prod' || candidate.startsWith(`${pointer}.`)));

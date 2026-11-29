@@ -6,7 +6,9 @@ prerelease. Production promotion runs
 from the default branch against an existing TEST-passed version. It checks both
 registries, moves the selected pointer and `latest`, and appends the
 `hypermesh-promotion` record before making the candidate a stable release.
-A rollback uses a new higher patch of a previously qualified image.
+A rollback uses a new higher patch of a previously qualified image. The
+workflow checks pending and completed promotion records against checksums
+published by the owner workflow on the selected source commit.
 
 Use the selected version from the production promotion record. With access to
 this repository and the image registries, run:
