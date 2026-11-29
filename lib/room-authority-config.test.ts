@@ -21,3 +21,17 @@ test("room authority config loader rejects stale pilot endpoints", async () => {
   assert.equal(loaded?.authorityEndpoint, "/api/squad/authority");
   assert.equal(loaded?.statementEndpoint, "/api/squad/statement");
 });
+
+test("room authority starts from squad forum client config", async () => {
+  const { squadForumClientConfig } = await import("./squad-forum-client-config");
+  const { loadRoomAuthorityConfig } = await import("./room-authority-config");
+  const squad = { forumId: "forum_fixture_owner_a", owner: "x.y", label: "Fixture" };
+  const payload = squadForumClientConfig("https://s3r.ch", squad);
+  const fetcher = async (url: string) => new Response(JSON.stringify({ config: payload }), {
+    status: url.endsWith("/api/squad/client-config") ? 200 : 404,
+    headers: { "content-type": "application/json" },
+  });
+  const loaded = await loadRoomAuthorityConfig(fetcher as typeof fetch);
+  assert.equal(loaded?.squad.forumId, squad.forumId);
+  assert.equal(loaded?.origin, "https://s3r.ch");
+});

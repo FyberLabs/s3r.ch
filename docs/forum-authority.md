@@ -54,17 +54,12 @@ and rows are rejected.
 
 Each forum owner's verified owner-chain floor (`minSeq`, `headSeq`, anchor `headId`)
 is retained across successful refreshes in a process-wide `ForumOwnerChainFloorStore`
-(`lib/identity/forum-owner-chain-floor.ts`). The default s3r.ch adapter keeps a
-local durable high-water file (beside `GUN_FILE` / `data/owner-chain-floors.json`)
-with a Gun mirror (`lib/identity/forum-owner-chain-floor-gun-node.ts`, node
-`s3rch/owner-chain-floor/<principal>`). Gun and other peer-writable copies are
-**not trusted**: CAS only advances on the local JSON high-water; a rolled-back Gun
-copy never lowers the stored floor; a forged `headId` or a floor not on the resolved
-owner chain is ignored. A valid Gun hint may hydrate `get()` when local is empty, but
-only `advance()` persists. hyperme.sh may optionally select the
-Postgres adapter via `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` and
-`migrations/001_forum_owner_chain_floor.sql`; s3r.ch builds and tests without
-Postgres on the default path.
+(`lib/identity/forum-owner-chain-floor.ts`). When `S3RCH_AUTHORITY_BACKEND=acl`,
+the web process requires a durable shared CAS adapter
+(`S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` today; Azure Blob/Table with ETag CAS
+is a planned alternative). Gun and local JSON are not in the server trust path.
+Schema: `migrations/001_forum_owner_chain_floor.sql`. Unit tests use in-memory
+adapters via `forum-authority.test-helpers.ts`.
 
 After each successful refresh, `advance` uses SociACL `advanceOwnerChainFloor` so
 the stored anchor extends only when the resolved chain contains the prior head at

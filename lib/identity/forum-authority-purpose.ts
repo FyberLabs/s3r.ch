@@ -1,15 +1,9 @@
 /** Domain/purpose for owner sign-off comes from SociACL wire bytes, not local string constants. */
-import { POST_DOMAIN } from "sociacl-ids";
-import {
-  GROUP_CANCEL_DOMAIN,
-  MEMBERSHIP_ASSENT_DOMAIN,
-  OWNER_OBJECT_SET_DOMAIN,
-} from "sociacl-ids/owner-chain";
 import type { AuthorityKind } from "./forum-authority-kinds";
 
-/** sociacl-ids 0.11.5 does not export SEE_DOMAIN / OBJECT_DOMAIN (only POST_DOMAIN and owner-chain domains). */
+/** sociacl-ids 0.11.6 should add typed signOwnerObjectRecord, signOwnerSeeGrant, and signOwnerPostGrant signers. */
 export const SOCIACL_IDS_MISSING_DOMAIN_EXPORTS =
-  "sociacl-ids 0.11.6 should export SEE_DOMAIN and OBJECT_DOMAIN (see records.js) like POST_DOMAIN";
+  "sociacl-ids 0.11.6 should export signOwnerObjectRecord, signOwnerSeeGrant, and signOwnerPostGrant (typed row signers)";
 
 /** Read the length-prefixed purpose/domain from SociACL signing bytes (first lp field). */
 export function wirePurposeFromAuthorityBytes(bytes: Uint8Array): string | null {
@@ -24,13 +18,9 @@ export function wirePurposeFromAuthorityBytes(bytes: Uint8Array): string | null 
   }
 }
 
-/** Owner sign-off purpose for a parsed row; prefers wire bytes over kind mapping. */
+/** Owner sign-off purpose for a parsed row; uses SociACL wire bytes only. */
 export function forumAuthorityRowPurpose(kind: AuthorityKind, bytes: Uint8Array): string {
   const fromWire = wirePurposeFromAuthorityBytes(bytes);
   if (fromWire) return fromWire;
-  if (kind === "post") return POST_DOMAIN;
-  if (kind === "membership") return MEMBERSHIP_ASSENT_DOMAIN;
-  if (kind === "object-set") return OWNER_OBJECT_SET_DOMAIN;
-  if (kind === "cancel") return GROUP_CANCEL_DOMAIN;
   throw new Error(`${SOCIACL_IDS_MISSING_DOMAIN_EXPORTS}; cannot sign ${kind} without parsed bytes`);
 }

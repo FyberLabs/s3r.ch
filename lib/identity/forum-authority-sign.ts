@@ -58,6 +58,16 @@ export async function signForumAuthorityRowWebCrypto(
   const built = ownerSignOffBytes(principal.value, forumAuthorityRowPurpose(kind, parsed.bytes), parsed.bytes);
   if (!built.ok) throw new Error(built.reason);
   const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, built.value));
+  const pubKey = await crypto.subtle.importKey(
+    "jwk",
+    { kty: "EC", crv: "P-256", x: pubX, y: pubY },
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["verify"],
+  );
+  if (!await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pubKey, raw, built.value)) {
+    throw new Error("signing key does not match currentKey");
+  }
   const low = normalizeLowS(bytesToBase64Url(raw));
   if (!low.ok) throw new Error(low.reason);
   return low.value;

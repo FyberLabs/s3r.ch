@@ -12,6 +12,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const { parseForumAuthority } = require("../lib/identity/forum-authority-records.ts");
+const { wirePurposeFromAuthorityBytes } = require("../lib/identity/forum-authority-purpose.ts");
 
 const path = new URL("../lib/identity/vectors/forum-authority.json", import.meta.url);
 const vectors = JSON.parse(readFileSync(path, "utf8"));
@@ -44,14 +45,6 @@ vectors.context.rotationSets.rotated = [{
 }];
 
 const opKind = { put: "object", admit: "see", "admit-member": "membership", "admit-object-set": "object-set", "admit-cancel": "cancel" };
-const purpose = {
-  object: "sociacl-object-v2",
-  see: "sociacl-see-grant-v2",
-  post: "sociacl-post-grant-v2",
-  membership: "sociacl-membership-assent-v2",
-  "object-set": "sociacl-object-set-v2",
-  cancel: "sociacl-cancel-v2",
-};
 
 for (const c of vectors.cases) {
   for (const step of c.steps) {
@@ -66,7 +59,9 @@ for (const c of vectors.cases) {
       ? (row.role === "member" ? 2 : 1)
       : rotated || row.issuedAt >= atRotate ? 2 : 1;
     const principal = parsed.signer;
-    row.sig = ownerSign(signingScalar, principal, purpose[kind], parsed.bytes);
+    const purpose = wirePurposeFromAuthorityBytes(parsed.bytes);
+    if (!purpose) throw Error(`missing wire purpose for ${c.name} ${step.op}`);
+    row.sig = ownerSign(signingScalar, principal, purpose, parsed.bytes);
   }
 }
 

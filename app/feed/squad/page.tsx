@@ -42,9 +42,10 @@ export default function SquadForumPage() {
         return response.json();
       })
       .then(body => {
-        if (body?.config?.origin) {
+        if (body?.config?.origin && body?.config?.squad?.forumId && body?.config?.squad?.owner) {
           setSquadAvailable(true);
           setOrigin(body.config.origin);
+          setSquad(body.config.squad);
         } else {
           setSquadAvailable(false);
           setOrigin(null);
@@ -56,7 +57,7 @@ export default function SquadForumPage() {
       });
   }, [session]);
 
-  const client = origin ? squadForumClientConfig(origin) : null;
+  const client = origin && squad ? squadForumClientConfig(origin, squad) : null;
 
   return (
     <ForumAuthorityProvider>

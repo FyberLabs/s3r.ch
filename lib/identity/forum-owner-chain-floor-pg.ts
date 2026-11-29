@@ -11,8 +11,19 @@ export type ForumOwnerChainFloorPgStore = ForumOwnerChainFloorStore & {
 
 /** Optional hyperme.sh Postgres adapter (CAS in SQL). s3r.ch default path does not load this. */
 export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerChainFloorPgStore {
-  const cache = new Map<string, ForumOwnerChainFloor>();
+  const cache = new Map<string, ForumOwnerChainFloor | null>();
   const floorRequired = new Set<string>();
+  const rowToFloor = (row: { min_seq: number; head_seq: number; head_id: string }): ForumOwnerChainFloor =>
+    Object.freeze({ minSeq: row.min_seq, headSeq: row.head_seq, headId: row.head_id });
+  const loadPrincipal = async (owner: string, forUpdate = false): Promise<ForumOwnerChainFloor | null> => {
+    const sql = forUpdate
+      ? "SELECT min_seq, head_seq, head_id FROM forum_owner_chain_floor WHERE principal = $1 FOR UPDATE"
+      : "SELECT min_seq, head_seq, head_id FROM forum_owner_chain_floor WHERE principal = $1";
+    const locked = await pool.query<{ min_seq: number; head_seq: number; head_id: string }>(sql, [owner]);
+    const stored: ForumOwnerChainFloor | null = locked.rows[0] ? rowToFloor(locked.rows[0]) : null;
+    cache.set(owner, stored);
+    return stored;
+  };
   const ready = migrateForumOwnerChainFloorSchema(pool).then(async () => {
     const [floors, required] = await Promise.all([
       pool.query<{ principal: string; min_seq: number; head_seq: number; head_id: string }>(
@@ -33,15 +44,14 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
       if (!cache.has(row.principal)) floorRequired.add(row.principal);
     }
   });
-  const rowToFloor = (row: { min_seq: number; head_seq: number; head_id: string }): ForumOwnerChainFloor =>
-    Object.freeze({ minSeq: row.min_seq, headSeq: row.head_seq, headId: row.head_id });
   return {
     ready,
     close: () => pool.end(),
     get: owner => cache.get(owner) ?? null,
-    requireFloor: owner => floorRequired.has(owner) && !cache.has(owner),
+    readFresh: owner => ready.then(() => loadPrincipal(owner, false)),
+    requireFloor: owner => floorRequired.has(owner) && cache.get(owner) == null,
     markFloorRequired(owner) {
-      if (!cache.has(owner)) floorRequired.add(owner);
+      if (cache.get(owner) == null) floorRequired.add(owner);
     },
     async advance(owner, expectedPrev, next) {
       await ready;
@@ -55,12 +65,14 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
         );
         const stored: ForumOwnerChainFloor | null = locked.rows[0] ? rowToFloor(locked.rows[0]) : null;
         if (!floorsEqual(stored, expectedPrev)) {
+          cache.set(owner, stored);
           await client.query("ROLLBACK");
           return false;
         }
         if (floorsEqual(stored, next)) {
           await client.query("DELETE FROM forum_owner_chain_floor_required WHERE principal = $1", [owner]);
           floorRequired.delete(owner);
+          cache.set(owner, next);
           await client.query("COMMIT");
           return true;
         }
@@ -72,6 +84,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
             [owner, next.minSeq, next.headSeq, next.headId, stored.minSeq, stored.headSeq, stored.headId],
           );
           if ((updated.rowCount ?? 0) !== 1) {
+            await loadPrincipal(owner, false);
             await client.query("ROLLBACK");
             return false;
           }
@@ -83,6 +96,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
             [owner, next.minSeq, next.headSeq, next.headId],
           );
           if ((inserted.rowCount ?? 0) !== 1) {
+            await loadPrincipal(owner, false);
             await client.query("ROLLBACK");
             return false;
           }

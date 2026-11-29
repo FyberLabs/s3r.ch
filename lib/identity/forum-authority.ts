@@ -10,6 +10,7 @@ import {
 import { resolveForumOwnerChainFloorStore } from "./forum-owner-chain-floor-resolve";
 import {
   ownerChainContext,
+  type ForumOwnerChainFloor,
   resolveForumOwnerAccount,
   verifyOwnerObjectRecord,
   verifyOwnerPostGrant,
@@ -190,6 +191,13 @@ export function createForumAuthority(
         if (floor.noteOwnerRotations) {
           for (const [principal, rotations] of accountRotations) floor.noteOwnerRotations(principal, rotations, at);
         }
+        const floorByOwner = new Map<string, ForumOwnerChainFloor | null>();
+        for (const principal of signers) {
+          floorByOwner.set(principal, floor.readFresh
+            ? await floor.readFresh(principal)
+            : floor.get(principal));
+        }
+        const ownerFloorAt = (owner: string) => floorByOwner.get(owner) ?? floor.get(owner);
         for (const signer of signers) {
           if (!accountRotations.has(signer)) return fail("missing-history");
           if (floor.requireFloor(signer)) return fail("missing-history");
@@ -197,7 +205,7 @@ export function createForumAuthority(
         const ownerAccounts = new Map(principals.map(owner => [
           owner,
           accountRotations.has(owner)
-            ? resolveForumOwnerAccount(owner, accountRotations.get(owner) ?? [], at, floor.get(owner))
+            ? resolveForumOwnerAccount(owner, accountRotations.get(owner) ?? [], at, ownerFloorAt(owner))
             : Object.freeze({ ok: false as const, reason: "missing-account" }),
         ]));
         if (signers.some(p => !ownerAccounts.get(p)?.ok)) return fail("missing-history");
@@ -206,12 +214,12 @@ export function createForumAuthority(
         const resolver = createForumKeyResolver((owner, now) => {
           const result = ownerAccounts.get(owner); return result?.ok && now === at ? result.history : null;
         });
-        const ctxFor = (owner: string) => ownerChainContext(at, floor.get(owner));
+        const ctxFor = (owner: string) => ownerChainContext(at, ownerFloorAt(owner));
         for (const entry of parsed) {
           if (!entry) continue;
           const { p, index } = entry, r = p.row;
           const rotations = accountRotations.get(p.signer) ?? [];
-          const ownerFloor = floor.get(p.signer);
+          const ownerFloor = ownerFloorAt(p.signer);
           if (rotations.length === 0 && ownerFloor && (ownerFloor.minSeq > 0 || ownerFloor.headSeq > 0)) {
             diagnostics.push({ index, reason: "bad-proof" });
             continue;
@@ -258,12 +266,13 @@ export function createForumAuthority(
         };
         for (const id of priorById.keys()) if (!visit(id)) return fail("cyclic-cancellation-history");
         for (const p of admitted.values()) if (p.kind === "object") owners.set(p.row.object, p.row.owner);
-        if (generation !== token || at !== clock()) return fail("superseded");
         for (const [principal, account] of ownerAccounts) {
           if (!account.ok) continue;
           const rotations = accountRotations.get(principal) ?? [];
           if (!(await persistOwnerChainFloor(floor, principal, rotations, at))) return fail("missing-history");
+          if (generation !== token || at !== clock()) return fail("superseded");
         }
+        if (generation !== token || at !== clock()) return fail("superseded");
         state = {
           at, owners, rows: admitted, cancels, resolver, principals,
           accountRotations: new Map(accountRotations),

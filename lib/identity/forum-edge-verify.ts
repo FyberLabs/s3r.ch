@@ -67,11 +67,13 @@ export function forumRowEdgeContext(
   floor?: ForumOwnerChainFloor | null,
 ): ForumRowEdgeContext {
   const rotations = rotationsForPrincipal(snapshot, principal);
+  const stored = floor ?? null;
+  const nonGenesisFloor = Boolean(stored && (stored.minSeq > 0 || stored.headSeq > 0));
   return Object.freeze({
     at,
     rotations,
-    floor: floor ?? null,
+    floor: stored,
     writerKey,
-    requireRotations: rotations.length > 0,
+    requireRotations: rotations.length > 0 || nonGenesisFloor,
   });
 }

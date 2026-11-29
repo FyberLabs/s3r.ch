@@ -14,11 +14,13 @@ import { createDelegationRuntime } from "../lib/delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "../lib/identity/forum-authority-records";
 import { FORUM_AUTHORITY_CONFIG } from "../lib/identity/forum-authority";
 import { getProductionForumAuthority } from "../lib/identity/forum-authority-runtime";
+import { installTestRuntimeFloorStore } from "../lib/identity/forum-authority.test-helpers";
 import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
 import { signForumRecord } from "../lib/forum-sign";
 
 async function main() {
+  installTestRuntimeFloorStore();
   const directory = process.argv[2]; if (!directory) throw Error("Private state directory required");
   mkdirSync(directory, { recursive: true, mode: 0o700 }); chmodSync(directory, 0o700);
   const path = resolve(directory, "credentials.json");

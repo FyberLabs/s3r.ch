@@ -7,6 +7,8 @@ export type { ForumOwnerChainFloor };
 
 export interface ForumOwnerChainFloorStore {
   get(owner: string): ForumOwnerChainFloor | null;
+  /** When implemented, reads the current floor from the durable store (bypassing replica cache). */
+  readFresh?(owner: string): Promise<ForumOwnerChainFloor | null>;
   requireFloor(owner: string): boolean;
   /** Compare-and-set: succeeds only when the stored floor matches `expectedPrev` and `next` does not regress. */
   advance(
@@ -45,23 +47,30 @@ export function createMemoryForumOwnerChainFloorStore(
   };
 }
 
+async function floorForPersist(store: ForumOwnerChainFloorStore, owner: string) {
+  if (store.readFresh) return store.readFresh(owner);
+  return store.get(owner);
+}
+
 /** Persist the advanced floor after SociACL resolution (authority refresh tail). */
-export function persistOwnerChainFloor(
+export async function persistOwnerChainFloor(
   store: ForumOwnerChainFloorStore,
   owner: string,
   rotations: readonly unknown[],
   at: number,
-): boolean | Promise<boolean> {
-  const stored = store.get(owner);
+): Promise<boolean> {
+  const stored = await floorForPersist(store, owner);
   const id = parsePrincipalId(owner);
   if (!id.ok) return false;
   const advanced = advanceOwnerChainFloor(stored, id.value, rotations, ownerChainContext(at, stored));
   if (!advanced.ok) return false;
   if (!advanced.value) {
-    if (stored) return store.advance(owner, stored, stored);
-    return true;
+    if (stored) return Boolean(await store.advance(owner, stored, stored));
+    const fresh = await floorForPersist(store, owner);
+    return fresh === null;
   }
-  return store.advance(owner, stored, advanced.value);
+  const current = await floorForPersist(store, owner);
+  return Boolean(await store.advance(owner, current, advanced.value));
 }
 
 let defaultFloorStore: ForumOwnerChainFloorStore | null = null;

@@ -3,8 +3,8 @@ import {
   FORUM_AUTHORITY_CONFIG,
   type ForumAuthorityConfig,
   type ForumAuthorityGraph,
-  type ForumAuthorityHandle,
   type ForumAuthoritySnapshot,
+  type ForumAuthorityHandle,
 } from "./forum-authority";
 
 export {
@@ -13,17 +13,17 @@ export {
   type ForumAuthorityGraph,
   type ForumAuthoritySnapshot,
 } from "./forum-authority";
-import { type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
+import { createMemoryForumOwnerChainFloorStore, type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import {
   clearRuntimeForumOwnerChainFloorStoreForTests,
   registerRuntimeForumOwnerChainFloorStore,
-  resolveForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
-import { createGunBackedForumOwnerChainFloorStore } from "./forum-owner-chain-floor-gun";
-import { createNodeGunFloorMirror } from "./forum-owner-chain-floor-gun-node";
-import { createLocalFileForumOwnerChainFloorStore, defaultForumOwnerChainFloorPath } from "./forum-owner-chain-floor-local";
 
 type Clock = () => number;
+
+function serverForumAuthorityEnabled(): boolean {
+  return process.env.S3RCH_AUTHORITY_BACKEND === "acl";
+}
 
 function postgresFloorConfigured(): boolean {
   if (typeof process === "undefined") return false;
@@ -33,29 +33,30 @@ function postgresFloorConfigured(): boolean {
 
 let floorStore: ForumOwnerChainFloorStore | null = null;
 let floorBootstrap: Promise<ForumOwnerChainFloorStore> | null = null;
-let sharedAuthority: ForumAuthorityHandle | null = null;
-let sharedConfig: ForumAuthorityConfig | null = null;
-let sharedClock: Clock | null = null;
 
-async function buildDefaultFloorStore(): Promise<ForumOwnerChainFloorStore> {
-  const url = postgresFloorConfigured() ? process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL!.trim() : "";
-  if (url) {
-    const { connectForumOwnerChainFloorPool, createPostgresForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-pg");
-    const pool = await connectForumOwnerChainFloorPool(url);
-    const store = createPostgresForumOwnerChainFloorStore(pool);
-    await store.ready;
-    return store;
+async function buildProductionFloorStore(): Promise<ForumOwnerChainFloorStore> {
+  if (!serverForumAuthorityEnabled()) {
+    throw new Error("Forum owner-chain floor store is required when S3RCH_AUTHORITY_BACKEND=acl");
   }
-  const local = createLocalFileForumOwnerChainFloorStore(defaultForumOwnerChainFloorPath());
-  const gun = createNodeGunFloorMirror();
-  return createGunBackedForumOwnerChainFloorStore(local, gun);
+  const url = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
+  if (!url) {
+    throw new Error(
+      "S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL is required for server forum authority (durable shared CAS store)",
+    );
+  }
+  const { connectForumOwnerChainFloorPool, createPostgresForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-pg");
+  const pool = await connectForumOwnerChainFloorPool(url);
+  const store = createPostgresForumOwnerChainFloorStore(pool);
+  await store.ready;
+  return store;
 }
 
-/** Load or create the process-wide owner-chain floor store (local/Gun default; Postgres optional). */
-export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFloorStore> {
+/** Load the process-wide owner-chain floor store when ACL server authority is enabled. */
+export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFloorStore | null> {
+  if (!serverForumAuthorityEnabled()) return Promise.resolve(null);
   if (floorStore) return Promise.resolve(floorStore);
   if (floorBootstrap) return floorBootstrap;
-  floorBootstrap = buildDefaultFloorStore().then(store => {
+  floorBootstrap = buildProductionFloorStore().then(store => {
     floorStore = store;
     registerRuntimeForumOwnerChainFloorStore(() => {
       if (!floorStore) throw new Error("Forum owner-chain floor store is not initialized");
@@ -66,51 +67,31 @@ export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFlo
   return floorBootstrap;
 }
 
-/** Synchronous bootstrap for local file + Gun (no Postgres). Used when async startup is unavailable. */
-/** Adopt a provisioned floor store for this process (production bootstrap or explicit test wiring). */
+/** Adopt a provisioned floor store for this process (explicit test wiring). */
 export function adoptForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore): void {
   floorStore = store;
   registerRuntimeForumOwnerChainFloorStore(() => store);
 }
 
-export function bootstrapForumOwnerChainFloorStoreSync(): ForumOwnerChainFloorStore {
-  if (floorStore) return floorStore;
-  if (postgresFloorConfigured()) throw new Error("Postgres floor store requires bootstrapForumOwnerChainFloorStore()");
-  const local = createLocalFileForumOwnerChainFloorStore(defaultForumOwnerChainFloorPath());
-  const gun = createNodeGunFloorMirror();
-  floorStore = createGunBackedForumOwnerChainFloorStore(local, gun);
-  registerRuntimeForumOwnerChainFloorStore(() => floorStore!);
-  return floorStore;
-}
-
 export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {
   if (floorStore) return floorStore;
-  if (postgresFloorConfigured()) {
-    throw new Error("Forum owner-chain floor store is not initialized; call bootstrapForumOwnerChainFloorStore()");
+  if (!serverForumAuthorityEnabled()) {
+    adoptForumOwnerChainFloorStore(createMemoryForumOwnerChainFloorStore());
+    return floorStore!;
   }
-  return resolveForumOwnerChainFloorStore();
+  throw new Error("Forum owner-chain floor store is not initialized; call bootstrapForumOwnerChainFloorStore() or adoptForumOwnerChainFloorStore()");
 }
 
-/** Shared production forum authority (one graph + floor store per process). */
+/** Production forum authority: one graph per call; only the floor store is shared. */
 export function getProductionForumAuthority(
   config: ForumAuthorityConfig = FORUM_AUTHORITY_CONFIG,
   clock: Clock = () => Math.floor(Date.now() / 1000),
 ): ForumAuthorityHandle {
-  if (!floorStore && !postgresFloorConfigured()) {
-    bootstrapForumOwnerChainFloorStoreSync();
-  }
-  if (sharedAuthority && sharedConfig === config && sharedClock === clock) return sharedAuthority;
   const store = getRuntimeForumOwnerChainFloorStore();
-  sharedAuthority = createForumAuthority(config, clock, store);
-  sharedConfig = config;
-  sharedClock = clock;
-  return sharedAuthority;
+  return createForumAuthority(config, clock, store);
 }
 
 export function resetProductionForumAuthorityForTests() {
-  sharedAuthority = null;
-  sharedConfig = null;
-  sharedClock = null;
   floorStore = null;
   floorBootstrap = null;
   clearRuntimeForumOwnerChainFloorStoreForTests();

@@ -434,6 +434,35 @@ test("retained retired ownership is excluded while reissued current ownership re
   assert.ok(onlyRetired.ok); assert.equal(a.graph.ownerOf(object), undefined);
 });
 
+test("parallel forum refreshes do not share mutable authority state", async () => {
+  const { memoryFloorStore, createTestForumAuthority: testAuthority } = await import("./forum-authority.test-helpers");
+  const floor = memoryFloorStore();
+  const clock = () => time;
+  const forumA = id("forum", 10, "a");
+  const forumB = id("forum", 11, "b");
+  const ownerA = pub(10);
+  const ownerB = pub(11);
+  const snap = (rows: ForumAuthoritySnapshot["rows"], principal: string): ForumAuthoritySnapshot => ({
+    completeThrough: time,
+    rows,
+    history: {
+      completeThrough: time,
+      links: [],
+      accounts: [{ principal, rotations: [], revocations: [], genesisEpubBindings: [] }],
+    },
+  });
+  const snapA = snap([sign("object", { object: forumA, owner: ownerA }, 10)], ownerA);
+  const snapB = snap([sign("object", { object: forumB, owner: ownerB }, 11)], ownerB);
+  const a = testAuthority(config, clock, floor);
+  const b = testAuthority(config, clock, floor);
+  const [ra, rb] = await Promise.all([a.refresh(snapA, time), b.refresh(snapB, time)]);
+  assert.ok(ra.ok && rb.ok);
+  assert.equal(a.graph.ownerOf(forumA), ownerA);
+  assert.equal(a.graph.ownerOf(forumB), undefined);
+  assert.equal(b.graph.ownerOf(forumB), ownerB);
+  assert.equal(b.graph.ownerOf(forumA), undefined);
+});
+
 test("report hops require separate destination admission and lose access on signed cancellation", async () => {
   const reader = pub(55), ownerId = pub(54);
   const destination = (tail: string) => ({ owner: ownerId, forumId: id("forum", 54, tail), label: tail });

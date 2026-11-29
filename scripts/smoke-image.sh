@@ -102,6 +102,9 @@ fi
 
 docker exec "$name" node -e 'const fs = require("node:fs"); if (fs.existsSync(process.env.GUN_FILE) || fs.existsSync(process.env.GUN_SNAPSHOT)) throw Error("web process created peer storage")'
 
+docker exec "$name" node -e 'const fs = require("node:fs"); const path = "/app/migrations/001_forum_owner_chain_floor.sql";
+  if (!fs.existsSync(path)) throw Error("forum owner-chain migrations missing from image");'
+
 node "$root/scripts/check-legal-routes.mjs" "http://127.0.0.1:${port}"
 
 # TEST starts this same image with a command override and its baked-in revision.
