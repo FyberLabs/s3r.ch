@@ -56,6 +56,10 @@ test('the tag workflow publishes versions only, and promotion dispatch is defaul
   assert.doesNotMatch(release, /workflow_dispatch|site-release\.mjs promote|dispatch-static-publish/);
   assert.match(promote, /workflow_dispatch:\n\s+inputs:\n\s+version:/);
   assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+  for (const workflow of [release, promote]) {
+    assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/);
+    assert.doesNotMatch(workflow, /ref: .*github\.event\.repository\.default_branch/);
+  }
   assert.match(promote, /SIGNED_ADMISSION_ACTIVE/);
   assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
 });
