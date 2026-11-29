@@ -42,7 +42,7 @@ export async function setup() {
   const cancel = { v: 1 as const, principal: owner, delegationId: id, issuedAt: f.now };
   const revocation = { ...cancel, sig: sign(agentRevocationBytes(cancel)) };
   const document = { fence: "a".repeat(64), snapshot: { audience, completeThrough: f.now,
-    history: { completeThrough: f.now, links: [] as unknown[], accounts: [{ principal: owner, rotations: [] as unknown[], revocations: [] as unknown[], genesisEpubBindings: [] }] },
+    history: { completeThrough: f.now, links: [] as unknown[], accounts: [{ principal: owner, rotations: [] as unknown[], revocations: [] as unknown[], genesisEpubBindings: [] as unknown[] }] },
     rows: [{ kind: "delegation", record: delegation }] as { kind: string; record: unknown }[] } };
   let now = f.now, status = 200, calls = 0;
   const fetcher: typeof fetch = async (url, options) => {
