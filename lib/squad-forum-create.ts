@@ -171,7 +171,7 @@ export async function createSquadForum(input: {
   const spec = squadView({ forumId, owner: input.owner, label: input.body.label.trim() });
   const held = await input.source.read(at, AbortSignal.timeout(5000));
   const snapshot = structuredClone(held.snapshot);
-  const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
+  const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
   const current = await authority.refresh(snapshot, at);
   if (!current.ok) throw new SquadCreateError("unavailable");
   const accounts = snapshot.history?.accounts ?? [];

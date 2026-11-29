@@ -114,7 +114,8 @@ async function main() {
       else if (action === "access") {
         let answered = false;
         for (let attempt = 0; attempt < 3; attempt++) {
-          const state = await journal.load(), at = Math.floor(Date.now() / 1000), authority = getProductionForumAuthority(config);
+          const state = await journal.load(), at = Math.floor(Date.now() / 1000);
+          const authority = getProductionForumAuthority(config, () => at);
           const admitted = await authority.refresh({ completeThrough: at, history: await history(at), rows: state.rows }, at);
           if (Math.floor(Date.now() / 1000) !== at) continue;
           if (!admitted.ok || admitted.diagnostics.length) throw Error("unverified access evidence");
