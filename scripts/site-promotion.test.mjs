@@ -82,12 +82,13 @@ function workflowFixture(action, options = {}) {
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
   const priorVersion = options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
-  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory || options.truncatedHistory || options.unpromotedVersion) {
+  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory || options.truncatedHistory || options.unpromotedVersion || options.otherPointer) {
     for (const registry of [image, acr]) {
-      artifacts[`${registry}:prod`] = oldDigest;
+      artifacts[`${registry}:${options.otherPointer ? '1.2' : 'prod'}`] = oldDigest;
       artifacts[`${registry}:${priorVersion}`] = oldDigest;
       if (options.forgedHistory || options.truncatedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
       if (options.unpromotedVersion) artifacts[`${registry}:1.2.4`] = oldDigest;
+      if (options.otherPointer) artifacts[`${registry}:1.3.0`] = oldDigest;
     }
   }
   const runUrl = `https://github.com/${repository}/actions/runs/456`;
@@ -111,7 +112,8 @@ function workflowFixture(action, options = {}) {
     state: 'success', target_url: runUrl, description: 'sha256:' + oldProof };
   const state = { body, proofs,
     claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
-    oldVersion: options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion, truncatedHistory: options.truncatedHistory, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+    oldVersion: options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer,
+    truncatedHistory: options.truncatedHistory, otherPointer: options.otherPointer, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
@@ -165,7 +167,7 @@ if (path.basename(process.argv[1]) === 'az') {
     save();
     reply({ state: 'success' });
   } else if (b === '--paginate' && c === '--slurp' && rest[0].includes('/actions/workflows/')) {
-    const workflow_runs = state.truncatedHistory
+    const workflow_runs = state.truncatedHistory || state.otherPointer
       ? [{ id: 998, display_title: 'Promote v1.3.0', status: 'completed', conclusion: 'failure', head_branch: state.branch, event: 'workflow_dispatch' }] : [];
     reply([{ workflow_runs }]);
   } else if (b === '--paginate' && c === '--slurp') {
@@ -188,7 +190,8 @@ if (path.basename(process.argv[1]) === 'az') {
     reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: state.body,
       assets: [{ name: 'release-manifest.json', size: 500 }] });
   } else if (b.includes('/actions/runs/998/jobs')) {
-    reply({ jobs: [{ name: 'promote', steps: [{ name: 'Publish the signed promotion record', conclusion: 'success' }] }] });
+    const pointer = state.otherPointer ? '1.3' : 'prod';
+    reply({ jobs: [{ name: 'promote', steps: [{ name: 'Publish the signed promotion record for ' + pointer, conclusion: 'success' }] }] });
   } else if (b.includes('/actions/runs/456')) {
     const workflow = state.repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
     reply({ id: 456, head_sha: state.revision, run_attempt: 1, event: 'workflow_dispatch',
@@ -226,7 +229,7 @@ if (path.basename(process.argv[1]) === 'az') {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, FIXTURE_STATE: statePath,
         GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: tagEvent ? 'push' : 'workflow_dispatch',
         GITHUB_REF: tagEvent ? `refs/tags/${tag}` : `refs/heads/${branch}`, GITHUB_REF_NAME: tagEvent ? tag : branch,
-        GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: version, GITHUB_ACTOR: 'infra-action-scheduler[bot]',
+        GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: version, RELEASE_POINTER: options.otherPointer ? '1.2' : 'prod', GITHUB_ACTOR: 'infra-action-scheduler[bot]',
         SIGNED_RELEASES: 'true', ACR_IMAGE: acr },
       encoding: 'utf8', timeout: 30_000,
     });
@@ -351,6 +354,15 @@ test('an omitted release note cannot conceal a newer ACR version of the incumben
 test('an unpromoted candidate sharing the incumbent digest does not block a different promotion', () => {
   const result = workflowFixture('promote', { unpromotedVersion: true });
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.state.notes, /from: 1\.2\.2\n/);
+  assert.match(result.state.notes, /to: 1\.2\.3\n/);
+});
+
+
+test('a newer promotion of the same digest on another release line leaves this line eligible', () => {
+  const result = workflowFixture('promote', { otherPointer: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.state.notes, /pointer: 1\.2\n/);
   assert.match(result.state.notes, /from: 1\.2\.2\n/);
   assert.match(result.state.notes, /to: 1\.2\.3\n/);
 });

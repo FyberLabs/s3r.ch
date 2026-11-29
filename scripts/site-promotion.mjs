@@ -405,7 +405,12 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function requireRegistryHistory(config, acr, digest, previous, selected) {
+function movesPointer(config, version, selectedPointer, pointer) {
+  return selectedPointer === pointer ||
+    (config.includeMinor && selectedPointer === 'prod' && version.startsWith(`${pointer}.`));
+}
+
+function requireRegistryHistory(config, acr, pointer, digest, previous, selected) {
   if (!digest) return;
   const location = acr.match(/^([a-z][a-z0-9]+)\.azurecr\.io\/(.+)$/);
   if (!location || !DIGEST.test(digest)) throw Error('Invalid ACR image or digest');
@@ -427,10 +432,11 @@ function requireRegistryHistory(config, acr, digest, previous, selected) {
     const selectedVersion = /^Promote v?([0-9]+\.[0-9]+\.[0-9]+)$/.exec(run.display_title)?.[1];
     if (!newer.includes(selectedVersion) || !Number.isSafeInteger(run.id) || run.id < 1 ||
         run.head_branch !== config.defaultBranch || run.event !== 'workflow_dispatch' || run.status !== 'completed') continue;
-    const moved = run.conclusion === 'success' ||
-      github(`repos/${config.repository}/actions/runs/${run.id}/jobs?filter=all&per_page=100`).jobs?.some(job =>
-        job.name === 'promote' && job.steps?.some(step =>
-          step.name === 'Publish the signed promotion record' && step.conclusion === 'success'));
+    const jobs = github(`repos/${config.repository}/actions/runs/${run.id}/jobs?filter=all&per_page=100`).jobs;
+    const moved = jobs?.some(job => job.name === 'promote' && job.steps?.some(step => {
+      const published = /^Publish the signed promotion record for (prod|[0-9]+\.[0-9]+)$/.exec(step.name);
+      return step.conclusion === 'success' && published && movesPointer(config, selectedVersion, published[1], pointer);
+    }));
     if (moved) throw Error('Registry has a newer promoted version of the incumbent digest');
   }
 }
@@ -443,7 +449,8 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
     .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
   const records = releases.flatMap(([tag, body]) => [...(body ?? '').matchAll(/```hypermesh-promotion\n([\s\S]*?)\n```/g)]
     .map(match => Object.fromEntries(match[1].split('\n').map(line => line.split(/: (.*)/s, 2))))
-    .filter(record => record.pointer === pointer && VERSION.test(record.to) && tag === `v${record.to}`));
+    .filter(record => VERSION.test(record.to) && tag === `v${record.to}` &&
+      movesPointer(config, record.to, record.pointer, pointer)));
   records.sort((a, b) => String(b.time).localeCompare(String(a.time)));
   const authenticated = note => verifiedPromotionState(config, note, RECORD_FILE);
   const latest = pending ? records.find(authenticated) : null;
@@ -452,7 +459,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
       VERSION.test(pending.from) && (pending.previous_digest === null || DIGEST.test(pending.previous_digest)) &&
       (!latest || pending.time >= latest.time) &&
       digests.every(digest => digest === null || digest === pending.previous_digest || digest === targetDigest)) {
-    requireRegistryHistory(config, registries[1], pending.previous_digest, pending.from, version);
+    requireRegistryHistory(config, registries[1], pointer, pending.previous_digest, pending.from, version);
     return { version: pending.from, digest: pending.previous_digest };
   }
 
@@ -463,7 +470,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
   const matchesDigest = candidate => registries.some(image => artifactDigest(`${image}:${candidate}`, true) === current);
   for (const record of records) {
     if (record.digest === current && matchesDigest(record.to) && authenticated(record)) {
-      requireRegistryHistory(config, registries[1], current, record.to, version);
+      requireRegistryHistory(config, registries[1], pointer, current, record.to, version);
       return { version: record.to, digest: current };
     }
   }
@@ -471,7 +478,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
     (pointer === 'prod' || candidate.startsWith(`${pointer}.`)));
   const matches = candidates.filter(matchesDigest);
   if (matches.length !== 1) throw Error('Existing pointer cannot be mapped to exactly one published version');
-  requireRegistryHistory(config, registries[1], current, matches[0], version);
+  requireRegistryHistory(config, registries[1], pointer, current, matches[0], version);
   return { version: matches[0], digest: current };
 }
 
