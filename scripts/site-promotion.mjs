@@ -359,7 +359,10 @@ function promote(action, config, env, release, registries, manifest, version) {
   const recordPath = join(env.RUNNER_TEMP, RECORD_FILE);
   const edit = ['release', 'edit', manifest.tag, '--repo', config.repository];
 
+  const acr = registries[1];
+  const channels = aliases.filter(alias => alias !== 'latest');
   if (action === 'plan-promotion') {
+    requirePromotionFloor(acr, channels, version);
     const pending = verifiedPromotionState(config, readPending(body), PLAN_FILE);
     const previous = priorVersion(config, registries, pointer, version, manifest.digest, pending);
     if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
@@ -384,6 +387,7 @@ function promote(action, config, env, release, registries, manifest, version) {
         !verifiedPromotionState(config, plan, PLAN_FILE, attempt, env.PROMOTION_PROOF_BUNDLE)) throw Error('Promotion plan lacks the current run attestation');
     // Preserve the signed starting point before touching either registry.
     command('gh', [...edit, '--notes', putPending(body, plan)]);
+    protectPromotionVersion(acr, channels, version, manifest.digest);
     for (const alias of aliases) {
       for (const image of registries) {
         if (artifactDigest(`${image}:${alias}`, true) !== manifest.digest) setTag(image, alias, image, manifest.digest);
@@ -419,34 +423,36 @@ function movesPointer(config, version, selectedPointer, pointer) {
     (config.includeMinor && selectedPointer === 'prod' && version.startsWith(`${pointer}.`));
 }
 
-function requireRegistryHistory(config, acr, pointer, digest, previous, selected) {
-  if (!digest) return;
-  const location = acr.match(/^([a-z][a-z0-9]+)\.azurecr\.io\/(.+)$/);
-  if (!location || !DIGEST.test(digest)) throw Error('Invalid ACR image or digest');
-  const versions = JSON.parse(command('az', ['acr', 'repository', 'show-tags', '--name', location[1],
-    '--repository', location[2], '--detail', '--query', `[?digest=='${digest}'].name`, '--output', 'json']));
-  const newer = versions.filter(tag => typeof tag === 'string' && VERSION.test(tag) &&
-    tag !== selected && compareVersions(tag, previous) > 0);
-  if (newer.length === 0) return;
+const PROMOTION_TAG = 'site-promotion-';
 
-  // Numeric candidates exist before promotion. Corroborate reused digests
-  // through Actions history, which a release-note edit cannot change.
-  const workflow = config.promotionWorkflow ?? 'promote.yml';
-  const branch = encodeURIComponent(config.defaultBranch);
-  const endpoint = `repos/${config.repository}/actions/workflows/${workflow}/runs`;
-  const pages = JSON.parse(command('gh', ['api', '--paginate', '--slurp',
-    `${endpoint}?event=workflow_dispatch&branch=${branch}&status=completed&per_page=100`]));
-  const runs = pages.flatMap(page => page.workflow_runs ?? []);
-  for (const run of runs) {
-    const selectedVersion = /^Promote v?([0-9]+\.[0-9]+\.[0-9]+)$/.exec(run.display_title)?.[1];
-    if (!newer.includes(selectedVersion) || !Number.isSafeInteger(run.id) || run.id < 1 ||
-        run.head_branch !== config.defaultBranch || run.event !== 'workflow_dispatch' || run.status !== 'completed') continue;
-    const jobs = github(`repos/${config.repository}/actions/runs/${run.id}/jobs?filter=all&per_page=100`).jobs;
-    const moved = jobs?.some(job => job.name === 'promote' && job.steps?.some(step => {
-      const published = /^Publish the signed promotion record for (prod|[0-9]+\.[0-9]+)$/.exec(step.name);
-      return step.conclusion === 'success' && published && movesPointer(config, selectedVersion, published[1], pointer);
-    }));
-    if (moved) throw Error('Registry has a newer promoted version of the incumbent digest');
+function acrLocation(image) {
+  const location = image.match(/^([a-z][a-z0-9]+)\.azurecr\.io\/(.+)$/);
+  if (!location) throw Error('Invalid ACR image');
+  return { registry: location[1], repository: location[2] };
+}
+
+function requirePromotionFloor(acr, channels, version) {
+  const { registry, repository } = acrLocation(acr);
+  const tags = JSON.parse(command('az', ['acr', 'repository', 'show-tags', '--name', registry,
+    '--repository', repository, '--query', `[?starts_with(@, '${PROMOTION_TAG}')]`, '--output', 'json']));
+  for (const channel of channels) {
+    const prefix = `${PROMOTION_TAG}${channel}-`;
+    const versions = tags.filter(tag => tag.startsWith(prefix)).map(tag => tag.slice(prefix.length));
+    if (versions.some(prior => VERSION.test(prior) && compareVersions(version, prior) < 0)) {
+      throw Error(`Site rollback on ${channel} requires a new higher patch of the qualified image`);
+    }
+  }
+}
+
+function protectPromotionVersion(acr, channels, version, digest) {
+  const { registry, repository } = acrLocation(acr);
+  for (const channel of channels) {
+    const tag = `${PROMOTION_TAG}${channel}-${version}`;
+    const existing = artifactDigest(`${acr}:${tag}`, true);
+    if (existing && existing !== digest) throw Error('ACR promotion history disagrees with the verified image');
+    if (!existing) setTag(acr, tag, acr, digest);
+    command('az', ['acr', 'repository', 'update', '--name', registry, '--image', `${repository}:${tag}`,
+      '--write-enabled', 'false', '--delete-enabled', 'false', '--output', 'none']);
   }
 }
 
@@ -468,7 +474,6 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
       VERSION.test(pending.from) && (pending.previous_digest === null || DIGEST.test(pending.previous_digest)) &&
       (!latest || pending.time >= latest.time) &&
       digests.every(digest => digest === null || digest === pending.previous_digest || digest === targetDigest)) {
-    requireRegistryHistory(config, registries[1], pointer, pending.previous_digest, pending.from, version);
     return { version: pending.from, digest: pending.previous_digest };
   }
 
@@ -479,7 +484,6 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
   const matchesDigest = candidate => registries.some(image => artifactDigest(`${image}:${candidate}`, true) === current);
   for (const record of records) {
     if (record.digest === current && matchesDigest(record.to) && authenticated(record)) {
-      requireRegistryHistory(config, registries[1], pointer, current, record.to, version);
       return { version: record.to, digest: current };
     }
   }
@@ -487,7 +491,6 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
     (pointer === 'prod' || candidate.startsWith(`${pointer}.`)));
   const matches = candidates.filter(matchesDigest);
   if (matches.length !== 1) throw Error('Existing pointer cannot be mapped to exactly one published version');
-  requireRegistryHistory(config, registries[1], pointer, current, matches[0], version);
   return { version: matches[0], digest: current };
 }
 

@@ -90,6 +90,8 @@ function workflowFixture(action, options = {}) {
       if (options.forgedHistory || options.truncatedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
       if (options.unpromotedVersion) artifacts[`${registry}:1.2.4`] = oldDigest;
       if (options.otherPointer) artifacts[`${registry}:1.3.0`] = oldDigest;
+      if (registry === acr && options.truncatedHistory) artifacts[`${acr}:site-promotion-prod-1.3.0`] = oldDigest;
+      if (registry === acr && options.otherPointer) artifacts[`${acr}:site-promotion-1.3-1.3.0`] = oldDigest;
       if (options.interrupted === 'legacy') artifacts[`${registry}:1.2`] = oldDigest;
       if (options.minorAhead) {
         const minorDigest = 'sha256:' + 'f'.repeat(64);
@@ -121,8 +123,8 @@ function workflowFixture(action, options = {}) {
   const state = { body, proofs,
     claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
     oldVersion: hasIncumbent,
-    truncatedHistory: options.truncatedHistory, otherPointer: options.otherPointer, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
-    hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
+    repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+    hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], lockedTags: [], lockDenied: options.lockDenied, notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
   const program = `#!/usr/bin/env node
@@ -135,12 +137,20 @@ const save = () => fs.writeFileSync(process.env.FIXTURE_STATE, JSON.stringify(st
 const reply = object => process.stdout.write(JSON.stringify(object));
 const fail = message => { console.error(message); process.exit(1); };
 if (path.basename(process.argv[1]) === 'az') {
-  const query = rest[rest.indexOf('--query') + 1];
-  const digest = query.match(/sha256:[a-f0-9]{64}/)[0];
   const prefix = state.acr + ':';
-  reply(Object.entries(state.artifacts)
-    .filter(([ref, value]) => value === digest && ref.startsWith(prefix))
-    .map(([ref]) => ref.slice(prefix.length)));
+  if (c === 'show-tags') {
+    reply(Object.keys(state.artifacts).filter(ref => ref.startsWith(prefix + 'site-promotion-'))
+      .map(ref => ref.slice(prefix.length)));
+  } else if (c === 'update') {
+    if (state.lockDenied) fail('ACR tag lock denied');
+    const image = rest[rest.indexOf('--image') + 1];
+    const registry = rest[rest.indexOf('--name') + 1];
+    const target = registry + '.azurecr.io/' + image;
+    if (!state.artifacts[target] || rest[rest.indexOf('--write-enabled') + 1] !== 'false' ||
+        rest[rest.indexOf('--delete-enabled') + 1] !== 'false') fail('unsafe marker update');
+    if (!state.lockedTags.includes(target)) state.lockedTags.push(target);
+    save();
+  } else fail('unexpected ACR call');
 } else if (path.basename(process.argv[1]) === 'docker') {
   if (c === 'inspect') {
     if (!state.artifacts[rest[0]]) fail('manifest not found');
@@ -174,10 +184,6 @@ if (path.basename(process.argv[1]) === 'az') {
     state.claims.push({ creator: { login: 'github-actions[bot]' }, ...fields });
     save();
     reply({ state: 'success' });
-  } else if (b === '--paginate' && c === '--slurp' && rest[0].includes('/actions/workflows/')) {
-    const workflow_runs = state.truncatedHistory || state.otherPointer
-      ? [{ id: 998, display_title: 'Promote v1.3.0', status: 'completed', conclusion: 'failure', head_branch: state.branch, event: 'workflow_dispatch' }] : [];
-    reply([{ workflow_runs }]);
   } else if (b === '--paginate' && c === '--slurp') {
     reply([state.claims]);
   } else if (b === '--paginate') {
@@ -197,9 +203,6 @@ if (path.basename(process.argv[1]) === 'az') {
     if (b.endsWith('/' + state.draftTag) || (!prerelease && !state.hasVersion)) fail('gh: Not Found (HTTP 404)');
     reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: state.body,
       assets: [{ name: 'release-manifest.json', size: 500 }] });
-  } else if (b.includes('/actions/runs/998/jobs')) {
-    const pointer = state.otherPointer ? '1.3' : 'prod';
-    reply({ jobs: [{ name: 'promote', steps: [{ name: 'Publish the signed promotion record for ' + pointer, conclusion: 'success' }] }] });
   } else if (b.includes('/actions/runs/456')) {
     const workflow = state.repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
     reply({ id: 456, head_sha: state.revision, run_attempt: 1, event: 'workflow_dispatch',
@@ -280,8 +283,19 @@ test('valid promotion moves both registries and appends a weekly receipt', () =>
   const result = workflowFixture('promote');
   assert.equal(result.status, 0, result.stderr);
   const aliases = productionAliases(version, 'prod', repository === 'FyberLabs/s3r.ch');
-  assert.deepEqual(result.state.copies, aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`]));
+  const history = aliases.filter(alias => alias !== 'latest').map(alias => `${acr}:site-promotion-${alias}-${version}`);
+  assert.deepEqual(result.state.lockedTags, history);
+  assert.deepEqual(result.state.copies, [...history, ...aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`])]);
   assert.match(result.state.notes, /\ntrigger: weekly\n/);
+});
+
+test('the owner cannot move production aliases before the ACR history tag is locked', () => {
+  const result = workflowFixture('promote', { lockDenied: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /ACR tag lock denied/);
+  assert.equal(result.state.copies.length, 1);
+  assert.match(result.state.copies[0], /:site-promotion-/);
+  assert.equal(result.state.notes, null);
 });
 
 test('missing signature or a wrong registry digest prevents all writes', () => {
@@ -350,10 +364,10 @@ test('a plan attestation cannot authenticate a newer-dated completion note', () 
 });
 
 
-test('an omitted release note cannot conceal a newer ACR version of the incumbent image', () => {
+test('an omitted release note cannot conceal the ACR promotion floor', () => {
   const result = workflowFixture('promote', { truncatedHistory: true });
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /newer promoted version of the incumbent digest/);
+  assert.match(result.stderr, /rollback on prod requires a new higher patch/);
   assert.deepEqual(result.state.copies, []);
   assert.equal(result.state.notes, null);
 });
@@ -365,7 +379,6 @@ test('an unpromoted candidate sharing the incumbent digest does not block a diff
   assert.match(result.state.notes, /from: 1\.2\.2\n/);
   assert.match(result.state.notes, /to: 1\.2\.3\n/);
 });
-
 
 test('a newer promotion of the same digest on another release line leaves this line eligible', () => {
   const result = workflowFixture('promote', { otherPointer: true });

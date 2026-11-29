@@ -10,6 +10,10 @@ A rollback uses a new higher patch of a previously qualified image. A
 `prod` promotion also checks the minor alias before moving it. The
 workflow verifies pending plans and completed promotion records against
 attestations from the owner workflow and its recorded run.
+The owner workflow locks an ACR tag named
+`site-promotion-<pointer>-<version>` before moving each production pointer.
+If a run stops after the tag is locked, retry that version or use a higher
+qualified version. Services continue to follow their configured channel.
 
 Use the selected version from the production promotion record. With access to
 this repository and the image registries, run:
