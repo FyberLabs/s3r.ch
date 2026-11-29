@@ -25,6 +25,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      statuses: write
       attestations: read
       packages: write
       id-token: write

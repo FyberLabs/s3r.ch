@@ -69,19 +69,25 @@ function workflowFixture(action, options = {}) {
     ...(options.badVersionTag && { [`${acr}:${version}`]: 'sha256:' + 'e'.repeat(64) }),
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
-  if (options.interrupted === 'legacy') {
+  const priorVersion = options.forgedPending ? '1.3.0' : '1.2.2';
+  if (options.interrupted === 'legacy' || options.forgedPending) {
     for (const registry of [image, acr]) {
       artifacts[`${registry}:prod`] = oldDigest;
-      artifacts[`${registry}:1.2.2`] = oldDigest;
+      artifacts[`${registry}:${priorVersion}`] = oldDigest;
     }
   }
-  const state = { body: 'Release notes', interrupt: options.interrupted,
-    oldVersion: options.interrupted === 'legacy', repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+  const runUrl = `https://github.com/${repository}/actions/runs/456`;
+  const forged = { pointer: 'prod', from: '1.0.0', to: version, previous_digest: oldDigest, digest,
+    time: '2026-11-29T20:00:00Z', run_url: runUrl };
+  const body = options.forgedPending ? `Release notes\n<!-- hypermesh-promotion-pending ${JSON.stringify(forged)} -->\n` : 'Release notes';
+  const state = { body, claims: [], priorVersion, interrupt: options.interrupted,
+    oldVersion: options.interrupted === 'legacy' || options.forgedPending, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
   const program = `#!/usr/bin/env node
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const state = JSON.parse(fs.readFileSync(process.env.FIXTURE_STATE));
 const [a, b, c, ...rest] = process.argv.slice(2);
@@ -110,12 +116,19 @@ if (path.basename(process.argv[1]) === 'docker') {
   const invocationId = 'https://github.com/' + state.repository + '/actions/runs/123/attempts/1';
   reply([{ verificationResult: { statement: { predicate: { runDetails: { metadata: { invocationId } } } } } }]);
 } else if (a === 'api') {
-  if (b === '--paginate') {
+  if (b === '-X' && c === 'POST' && rest[0].includes('/statuses/')) {
+    const fields = Object.fromEntries(rest.slice(1).filter((value, index) => index % 2 === 1).map(value => value.split('=', 2)));
+    state.claims.push({ creator: { login: 'github-actions[bot]' }, ...fields });
+    save();
+    reply({ state: 'success' });
+  } else if (b === '--paginate' && c === '--slurp') {
+    reply([state.claims]);
+  } else if (b === '--paginate') {
     const selector = rest.at(-1) ?? '';
     if (selector.includes('select(.draft') && state.draftTag && selector.includes(state.draftTag)) {
       reply({ draft: true, prerelease: true, tag_name: state.draftTag,
         target_commitish: state.revision, author: { login: 'github-actions[bot]' } });
-    } else if (state.oldVersion) reply(['v1.2.2', 'Previous version']);
+    } else if (state.oldVersion) reply(['v' + state.priorVersion, 'Previous version']);
   } else if (b.includes('/compare/')) {
     reply({ status: state.divergent ? 'diverged' : 'ahead',
       merge_base_commit: { sha: state.divergent ? '0'.repeat(40) : state.revision } });
@@ -125,6 +138,9 @@ if (path.basename(process.argv[1]) === 'docker') {
     if (b.endsWith('/' + state.draftTag) || (!prerelease && !state.hasVersion)) fail('gh: Not Found (HTTP 404)');
     reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: state.body,
       assets: [{ name: 'release-manifest.json', size: 500 }] });
+  } else if (b.includes('/actions/runs/456')) {
+    const workflow = state.repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
+    reply({ id: 456, event: 'workflow_dispatch', head_branch: state.branch, path: '.github/workflows/' + workflow });
   } else if (b.includes('/actions/runs/123')) {
     reply({ id: 123, head_sha: state.revision, head_branch: state.branch, event: state.testWorkflow === 'qualify-test.yml' ? 'workflow_dispatch' : 'push',
       path: '.github/workflows/' + state.testWorkflow, status: 'completed', conclusion: 'success', run_attempt: 1 });
@@ -233,4 +249,13 @@ test('version publication resumes a candidate draft without promoting it', () =>
   assert.equal(retry.state.draftTag, null);
   assert.equal(retry.state.notes, null);
   assert.deepEqual(retry.state.copies, [`${image}:${version}`, `${acr}:${version}`]);
+});
+
+
+test('an edited pending note cannot authorize a production downgrade', () => {
+  const result = workflowFixture('promote', { forgedPending: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /rollback requires a new higher patch/);
+  assert.deepEqual(result.state.copies, []);
+  assert.equal(result.state.notes, null);
 });

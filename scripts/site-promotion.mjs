@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -284,6 +285,35 @@ function putPending(body, state) {
   return `${body.replace(PENDING, '').trimEnd()}\n\n<!-- hypermesh-promotion-pending ${JSON.stringify(state)} -->\n`;
 }
 
+const PROMOTION_STATUS_CONTEXT = 'site-promotion-plan';
+
+function promotionChecksum(plan) {
+  return `sha256:${createHash('sha256').update(JSON.stringify(plan)).digest('hex')}`;
+}
+
+function publishPromotionPlan(config, revision, plan) {
+  command('gh', ['api', '-X', 'POST', `repos/${config.repository}/statuses/${revision}`,
+    '-f', 'state=success', '-f', `context=${PROMOTION_STATUS_CONTEXT}`,
+    '-f', `target_url=${plan.run_url}`, '-f', `description=${promotionChecksum(plan)}`]);
+}
+
+function authenticatedPending(config, revision, pending) {
+  const prefix = `https://github.com/${config.repository}/actions/runs/`;
+  if (typeof pending?.run_url !== 'string' || !pending.run_url.startsWith(prefix)) return null;
+  const runId = pending.run_url.slice(prefix.length);
+  if (!RUN.test(runId)) return null;
+  const pages = JSON.parse(command('gh', ['api', '--paginate', '--slurp',
+    `repos/${config.repository}/commits/${revision}/statuses?per_page=100`]));
+  const checksum = promotionChecksum(pending);
+  if (!pages.flat().some(status => status.creator?.login === 'github-actions[bot]' &&
+      status.context === PROMOTION_STATUS_CONTEXT && status.state === 'success' &&
+      status.target_url === pending.run_url && status.description === checksum)) return null;
+  const run = github(`repos/${config.repository}/actions/runs/${runId}`);
+  if (String(run.id) !== runId || run.event !== 'workflow_dispatch' || run.head_branch !== config.defaultBranch ||
+      run.path?.split('@')[0] !== WORKFLOWS + (config.promotionWorkflow ?? 'promote.yml')) return null;
+  return pending;
+}
+
 function promote(config, env, release, registries, manifest, version) {
   const pointer = env.RELEASE_POINTER || 'prod';
   const aliases = productionAliases(version, pointer, config.includeMinor);
@@ -292,17 +322,18 @@ function promote(config, env, release, registries, manifest, version) {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(trigger) || !RUN.test(env.GITHUB_RUN_ID)) throw Error('Unexpected promotion actor or run');
 
   const body = release.body ?? '';
-  const pending = readPending(body);
+  const pending = authenticatedPending(config, manifest.revision, readPending(body));
   const previous = priorVersion(config.repository, registries, pointer, version, manifest.digest, pending);
   if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
   const runUrl = `https://github.com/${config.repository}/actions/runs/${env.GITHUB_RUN_ID}`;
   const time = new Date().toISOString();
   const state = { pointer, from: previous.version, to: version, previous_digest: previous.digest,
-    digest: manifest.digest, time };
+    digest: manifest.digest, time, run_url: runUrl };
 
   // Keep the original transition across retries, without exposing a complete
   // promotion note to Infra before both registries have been checked.
   const edit = ['release', 'edit', manifest.tag, '--repo', config.repository];
+  publishPromotionPlan(config, manifest.revision, state);
   command('gh', [...edit, '--notes', putPending(body, state)]);
 
   for (const alias of aliases) {
