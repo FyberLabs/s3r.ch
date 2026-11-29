@@ -65,6 +65,23 @@ function missingRelease(path) {
   }
 }
 
+function releaseForPublication(repository, tag) {
+  const published = missingRelease(`repos/${repository}/releases/tags/${tag}`);
+  if (published) return published;
+  const drafts = command('gh', ['api', '--paginate', `repos/${repository}/releases?per_page=100`,
+    '--jq', `.[] | select(.draft and .tag_name == ${JSON.stringify(tag)}) | @json`])
+    .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+  if (drafts.length > 1) throw Error('Multiple release drafts match the tag');
+  return drafts[0] ?? null;
+}
+
+function resumeDraft(repository, release, tag, path) {
+  if (!release.draft || !release.prerelease || release.tag_name !== tag ||
+      release.author?.login !== 'github-actions[bot]') throw Error('Release draft is not owned by candidate publication');
+  command('gh', ['release', 'upload', tag, '--repo', repository, path, '--clobber']);
+  command('gh', ['release', 'edit', tag, '--repo', repository, '--draft=false', '--prerelease', '--latest=false']);
+}
+
 function tagCommit(repository, tag) {
   let object = github(`repos/${repository}/git/ref/tags/${tag}`).object;
   for (let i = 0; object?.type === 'tag' && i < 10; i++) {
@@ -204,8 +221,9 @@ async function main(config) {
 
     if (action === 'publish-version') {
       const existingPath = join(temporary, 'existing.json');
-      const existing = downloadRelease(config.repository, tag, false, existingPath);
-      const releasePath = existing ? existingPath : path;
+      const existing = releaseForPublication(config.repository, tag);
+      if (existing && !existing.draft) downloadRelease(config.repository, tag, false, existingPath);
+      const releasePath = existing && !existing.draft ? existingPath : path;
       const manifest = readManifest(releasePath, { ...config, revision }, tag, 'prod');
       if (manifest.digest !== test.digest || manifest.test_run_id !== test.test_run_id) throw Error('Version differs from TEST record');
       verifyTestRun(config, test, testPath, test.test_run_attempt);
@@ -245,7 +263,9 @@ function publishVersion(config, acr, tag, version, manifest, path, existing) {
   for (const [index, image] of registries.entries()) {
     if (tagged[index] === null) setTag(image, version, config.image, manifest.digest);
   }
-  if (!existing) {
+  if (existing?.draft) {
+    resumeDraft(config.repository, existing, tag, path);
+  } else if (!existing) {
     const template = readFileSync(new URL('../.github/RELEASE_TEMPLATE.md', import.meta.url), 'utf8').trim();
     const notes = `Qualified image: \`${config.image}:${version}\` (\`${manifest.digest}\`)\n\nSource: \`${manifest.revision}\`\n\n${template}`;
     command('gh', ['release', 'create', tag, '--repo', config.repository, '--verify-tag', '--prerelease', '--latest=false',

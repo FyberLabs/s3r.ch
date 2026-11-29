@@ -77,7 +77,7 @@ function workflowFixture(action, options = {}) {
   }
   const state = { body: 'Release notes', interrupt: options.interrupted,
     oldVersion: options.interrupted === 'legacy', repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
-    hasVersion: !options.noVersionTags, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
+    hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
   const program = `#!/usr/bin/env node
@@ -111,14 +111,18 @@ if (path.basename(process.argv[1]) === 'docker') {
   reply([{ verificationResult: { statement: { predicate: { runDetails: { metadata: { invocationId } } } } } }]);
 } else if (a === 'api') {
   if (b === '--paginate') {
-    if (state.oldVersion) reply(['v1.2.2', 'Previous version']);
+    const selector = rest.at(-1) ?? '';
+    if (selector.includes('select(.draft') && state.draftTag && selector.includes(state.draftTag)) {
+      reply({ draft: true, prerelease: true, tag_name: state.draftTag,
+        target_commitish: state.revision, author: { login: 'github-actions[bot]' } });
+    } else if (state.oldVersion) reply(['v1.2.2', 'Previous version']);
   } else if (b.includes('/compare/')) {
     reply({ status: state.divergent ? 'diverged' : 'ahead',
       merge_base_commit: { sha: state.divergent ? '0'.repeat(40) : state.revision } });
   } else if (b.includes('/git/ref/tags/')) reply({ object: { type: 'commit', sha: state.revision } });
   else if (b.includes('/releases/tags/')) {
     const prerelease = b.endsWith('/' + state.testTag);
-    if (!prerelease && !state.hasVersion) fail('gh: Not Found (HTTP 404)');
+    if (b.endsWith('/' + state.draftTag) || (!prerelease && !state.hasVersion)) fail('gh: Not Found (HTTP 404)');
     reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: state.body,
       assets: [{ name: 'release-manifest.json', size: 500 }] });
   } else if (b.includes('/actions/runs/123')) {
@@ -127,7 +131,16 @@ if (path.basename(process.argv[1]) === 'docker') {
   } else fail('unexpected GitHub API call ' + b);
 } else if (a === 'release' && b === 'download') {
   fs.writeFileSync(rest[rest.indexOf('--output') + 1], JSON.stringify(c === state.testTag ? state.testManifest : state.stableManifest));
+} else if (a === 'release' && b === 'upload') {
+  if (c !== state.draftTag || !rest.includes('--clobber')) fail('unexpected upload');
 } else if (a === 'release' && b === 'edit') {
+  if (rest.includes('--draft=false')) {
+    if (state.draftTag !== c || !rest.includes('--prerelease')) fail('invalid draft recovery');
+    state.draftTag = null;
+    state.hasVersion = true;
+    save();
+    process.exit(0);
+  }
   state.body = rest[rest.indexOf('--notes') + 1];
   if (rest.includes('--prerelease=false')) state.notes = state.body;
   else if (!state.body.includes('hypermesh-promotion-pending')) fail('expected pending transition');
@@ -211,4 +224,13 @@ test('a qualified source outside current default-branch history cannot publish o
     assert.deepEqual(result.state.copies, []);
     assert.equal(result.state.notes, null);
   }
+});
+
+
+test('version publication resumes a candidate draft without promoting it', () => {
+  const retry = workflowFixture('publish-version', { draft: true, noVersionTags: true });
+  assert.equal(retry.status, 0, retry.stderr);
+  assert.equal(retry.state.draftTag, null);
+  assert.equal(retry.state.notes, null);
+  assert.deepEqual(retry.state.copies, [`${image}:${version}`, `${acr}:${version}`]);
 });
