@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -133,10 +132,11 @@ function setTag(image, tag, source, digest) {
   if (artifactDigest(`${image}:${tag}`) !== digest) throw Error(`Tag ${image}:${tag} changed the manifest digest`);
 }
 
-function verifyAttestation(path, repository, workflow, ref, revision) {
+function verifyAttestation(path, repository, workflow, ref, revision, bundle) {
   return JSON.parse(command('gh', ['attestation', 'verify', path, '--repo', repository,
     '--signer-workflow', `${repository}/${WORKFLOWS}${workflow}`, '--source-ref', ref,
-    '--source-digest', revision, '--predicate-type', PROVENANCE, '--format', 'json']));
+    '--source-digest', revision, '--predicate-type', PROVENANCE, '--format', 'json',
+    ...(bundle ? ['--bundle', bundle] : [])]));
 }
 
 function verifyTestRun(config, manifest, path, attempt) {
@@ -233,7 +233,7 @@ async function main(config) {
       return;
     }
 
-    if (action !== 'promote' && (action !== 'verify-version' || !config.legacyVersionDeploy)) throw Error('Unknown release channel operation');
+    if (!['plan-promotion', 'apply-promotion', 'complete-promotion'].includes(action) && (action !== 'verify-version' || !config.legacyVersionDeploy)) throw Error('Unknown release channel operation');
     const release = downloadRelease(config.repository, tag, false, path);
     if (!release) throw Error('Publish the signed version release first');
     const manifest = readManifest(path, { ...config, revision }, tag, 'prod');
@@ -249,7 +249,7 @@ async function main(config) {
         `VERSION=${version}\nCANDIDATE_REVISION=${revision}\nEXPECTED_DIGEST=${manifest.digest}\n`);
       return;
     }
-    promote(config, env, release, registries, manifest, version);
+    promote(action, config, env, release, registries, manifest, version);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }
@@ -285,74 +285,109 @@ function putPending(body, state) {
   return `${body.replace(PENDING, '').trimEnd()}\n\n<!-- hypermesh-promotion-pending ${JSON.stringify(state)} -->\n`;
 }
 
-const PROMOTION_PLAN_CONTEXT = 'site-promotion-plan';
-const PROMOTION_RECORD_CONTEXT = 'site-promotion-record';
+const PLAN_FILE = 'promotion-plan.json';
+const RECORD_FILE = 'promotion-record.json';
 
-function promotionChecksum(plan) {
-  const canonical = JSON.stringify(plan, Object.keys(plan).sort((a, b) => a.localeCompare(b, 'en')));
-  return `sha256:${createHash('sha256').update(canonical).digest('hex')}`;
+function promotionDocument(record) {
+  return JSON.stringify(record, Object.keys(record).sort((a, b) => a.localeCompare(b, 'en'))) + '\n';
 }
 
-function publishPromotionStatus(config, revision, record, context) {
-  command('gh', ['api', '-X', 'POST', `repos/${config.repository}/statuses/${revision}`,
-    '-f', 'state=success', '-f', `context=${context}`,
-    '-f', `target_url=${record.run_url}`, '-f', `description=${promotionChecksum(record)}`]);
+function readPromotionState(path) {
+  return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-function authenticatedPromotionStatus(config, revision, record, context) {
+function verifiedPromotionState(config, record, filename, attempt, bundle) {
+  const runUrl = record?.run_url;
   const prefix = `https://github.com/${config.repository}/actions/runs/`;
-  if (!SHA.test(revision) || typeof record?.run_url !== 'string' || !record.run_url.startsWith(prefix)) return null;
-  const runId = record.run_url.slice(prefix.length);
+  if (typeof runUrl !== 'string' || !runUrl.startsWith(prefix)) return null;
+  const runId = runUrl.slice(prefix.length);
   if (!RUN.test(runId)) return null;
-  const pages = JSON.parse(command('gh', ['api', '--paginate', '--slurp',
-    `repos/${config.repository}/commits/${revision}/statuses?per_page=100`]));
-  const checksum = promotionChecksum(record);
-  if (!pages.flat().some(status => status.creator?.login === 'github-actions[bot]' &&
-      status.context === context && status.state === 'success' &&
-      status.target_url === record.run_url && status.description === checksum)) return null;
+  const workflow = config.promotionWorkflow ?? 'promote.yml';
+  const ref = `refs/heads/${config.defaultBranch}`;
   const run = github(`repos/${config.repository}/actions/runs/${runId}`);
   if (String(run.id) !== runId || run.event !== 'workflow_dispatch' || run.head_branch !== config.defaultBranch ||
-      run.path?.split('@')[0] !== WORKFLOWS + (config.promotionWorkflow ?? 'promote.yml')) return null;
-  return record;
+      run.path?.split('@')[0] !== WORKFLOWS + workflow || !SHA.test(run.head_sha) ||
+      !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) return null;
+  const dir = mkdtempSync(join(tmpdir(), 'promotion-attestation-'));
+  try {
+    const path = join(dir, filename);
+    writeFileSync(path, promotionDocument(record));
+    let proof;
+    try { proof = verifyAttestation(path, config.repository, workflow, ref, run.head_sha, bundle); }
+    catch (error) {
+      if (/no attestations found|no valid attestations|no matching attestation/i.test(String(error.stderr))) return null;
+      throw error;
+    }
+    const expected = attempt === undefined
+      ? proof.map(row => row.verificationResult?.statement?.predicate?.runDetails?.metadata?.invocationId)
+        .filter(id => typeof id === 'string' && id.startsWith(`${runUrl}/attempts/`))
+        .map(id => Number(id.slice(`${runUrl}/attempts/`.length)))
+      : [attempt];
+    return expected.some(n => Number.isSafeInteger(n) && n > 0 && n <= run.run_attempt &&
+      matchingAttestation(proof, runUrl, n)) ? record : null;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-function promote(config, env, release, registries, manifest, version) {
+function promotionContext(config, env, version) {
   const pointer = env.RELEASE_POINTER || 'prod';
   const aliases = productionAliases(version, pointer, config.includeMinor);
-  const actor = env.GITHUB_ACTOR;
-  const trigger = actor === 'infra-action-scheduler[bot]' ? 'weekly' : actor;
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(trigger) || !RUN.test(env.GITHUB_RUN_ID)) throw Error('Unexpected promotion actor or run');
-
-  const body = release.body ?? '';
-  const pending = authenticatedPromotionStatus(config, manifest.revision, readPending(body), PROMOTION_PLAN_CONTEXT);
-  const previous = priorVersion(config, registries, pointer, version, manifest.digest, pending);
-  if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
   const runUrl = `https://github.com/${config.repository}/actions/runs/${env.GITHUB_RUN_ID}`;
-  const time = new Date().toISOString();
-  const state = { pointer, from: previous.version, to: version, previous_digest: previous.digest,
-    digest: manifest.digest, time, run_url: runUrl };
+  const trigger = env.GITHUB_ACTOR === 'infra-action-scheduler[bot]' ? 'weekly' : env.GITHUB_ACTOR;
+  const attempt = Number(env.GITHUB_RUN_ATTEMPT);
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(trigger) || !RUN.test(env.GITHUB_RUN_ID) ||
+      !Number.isSafeInteger(attempt) || attempt < 1) throw Error('Unexpected promotion actor or run');
+  return { pointer, aliases, runUrl, trigger, attempt };
+}
 
-  // Keep the original transition across retries, without exposing a complete
-  // promotion note to Infra before both registries have been checked.
-  const edit = ['release', 'edit', manifest.tag, '--repo', config.repository];
-  publishPromotionStatus(config, manifest.revision, state, PROMOTION_PLAN_CONTEXT);
-  command('gh', [...edit, '--notes', putPending(body, state)]);
-
-  for (const alias of aliases) {
-    for (const image of registries) {
-      if (artifactDigest(`${image}:${alias}`, true) !== manifest.digest) setTag(image, alias, image, manifest.digest);
-    }
-  }
+function requireMatchingAliases(registries, aliases, digest) {
   for (const image of registries) {
     for (const alias of aliases) {
-      if (artifactDigest(`${image}:${alias}`) !== manifest.digest) throw Error('Production aliases disagree');
+      if (artifactDigest(`${image}:${alias}`) !== digest) throw Error('Production aliases disagree');
     }
   }
+}
 
-  const record = { pointer, from: previous.version, to: version, source_sha: manifest.revision,
-    test_record: `test-${manifest.revision}`, trigger, run_url: runUrl, time, digest: manifest.digest };
+function promote(action, config, env, release, registries, manifest, version) {
+  const { pointer, aliases, runUrl, trigger, attempt } = promotionContext(config, env, version);
+  const body = release.body ?? '';
+  const planPath = join(env.RUNNER_TEMP, PLAN_FILE);
+  const recordPath = join(env.RUNNER_TEMP, RECORD_FILE);
+  const edit = ['release', 'edit', manifest.tag, '--repo', config.repository];
+
+  if (action === 'plan-promotion') {
+    const pending = verifiedPromotionState(config, readPending(body), PLAN_FILE);
+    const previous = priorVersion(config, registries, pointer, version, manifest.digest, pending);
+    if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
+    const plan = { pointer, from: previous.version, to: version, previous_digest: previous.digest,
+      digest: manifest.digest, time: new Date().toISOString(), run_url: runUrl };
+    writeFileSync(planPath, promotionDocument(plan));
+    return;
+  }
+
+  if (action === 'apply-promotion') {
+    const plan = readPromotionState(planPath);
+    if (plan.pointer !== pointer || plan.to !== version || plan.digest !== manifest.digest || plan.run_url !== runUrl ||
+        !verifiedPromotionState(config, plan, PLAN_FILE, attempt, env.PROMOTION_PROOF_BUNDLE)) throw Error('Promotion plan lacks the current run attestation');
+    // Preserve the signed starting point before touching either registry.
+    command('gh', [...edit, '--notes', putPending(body, plan)]);
+    for (const alias of aliases) {
+      for (const image of registries) {
+        if (artifactDigest(`${image}:${alias}`, true) !== manifest.digest) setTag(image, alias, image, manifest.digest);
+      }
+    }
+    requireMatchingAliases(registries, aliases, manifest.digest);
+    const record = { pointer, from: plan.from, to: version, source_sha: manifest.revision,
+      test_record: `test-${manifest.revision}`, trigger, run_url: runUrl, time: plan.time, digest: manifest.digest };
+    writeFileSync(recordPath, promotionDocument(record));
+    return;
+  }
+
+  const record = readPromotionState(recordPath);
+  if (record.pointer !== pointer || record.to !== version || record.source_sha !== manifest.revision ||
+      record.digest !== manifest.digest || record.run_url !== runUrl ||
+      !verifiedPromotionState(config, record, RECORD_FILE, attempt, env.PROMOTION_PROOF_BUNDLE)) throw Error('Promotion record lacks the current run attestation');
+  requireMatchingAliases(registries, aliases, manifest.digest);
   const notes = promotionNotes(body.replace(PENDING, ''), record);
-  publishPromotionStatus(config, manifest.revision, record, PROMOTION_RECORD_CONTEXT);
   command('gh', [...edit, '--notes', notes, '--prerelease=false', '--latest=false']);
 }
 
@@ -375,7 +410,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
     .map(match => Object.fromEntries(match[1].split('\n').map(line => line.split(/: (.*)/s, 2))))
     .filter(record => record.pointer === pointer && VERSION.test(record.to) && tag === `v${record.to}`));
   records.sort((a, b) => String(b.time).localeCompare(String(a.time)));
-  const authenticated = note => authenticatedPromotionStatus(config, note.source_sha, note, PROMOTION_RECORD_CONTEXT);
+  const authenticated = note => verifiedPromotionState(config, note, RECORD_FILE);
   const latest = pending ? records.find(authenticated) : null;
 
   if (pending?.pointer === pointer && pending.to === version && pending.digest === targetDigest &&

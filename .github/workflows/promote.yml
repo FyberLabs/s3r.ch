@@ -25,8 +25,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-      statuses: write
-      attestations: read
+      attestations: write
       packages: write
       id-token: write
     env:
@@ -73,5 +72,23 @@ jobs:
           token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
           echo "::add-mask::$token"
           printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
-      - name: Promote the signed TEST-passed image
-        run: node scripts/site-release.mjs promote
+      - name: Prepare the verified promotion plan
+        run: node scripts/site-release.mjs plan-promotion
+      - name: Attest the promotion plan
+        id: attest-plan
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/promotion-plan.json
+      - name: Move and verify both registries
+        env:
+          PROMOTION_PROOF_BUNDLE: ${{ steps.attest-plan.outputs.bundle-path }}
+        run: node scripts/site-release.mjs apply-promotion
+      - name: Attest the completed promotion record
+        id: attest-record
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/promotion-record.json
+      - name: Publish the signed promotion record
+        env:
+          PROMOTION_PROOF_BUNDLE: ${{ steps.attest-record.outputs.bundle-path }}
+        run: node scripts/site-release.mjs complete-promotion

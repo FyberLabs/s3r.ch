@@ -66,6 +66,8 @@ test('the tag workflow publishes versions only, and promotion dispatch is defaul
   assert.match(promote, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(promote, /ref: .*github\.event\.repository\.default_branch/);
   assert.match(promote, /SIGNED_ADMISSION_ACTIVE/);
+  assert.match(promote, /subject-path: .*promotion-plan\.json/);
+  assert.match(promote, /subject-path: .*promotion-record\.json/);
   assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
 });
 
@@ -94,10 +96,13 @@ function workflowFixture(action, options = {}) {
     test_record: testTag, trigger: 'owner', run_url: runUrl, time: '2026-11-29T20:00:00Z', digest: oldDigest };
   const laterForgery = { ...confirmed, from: '1.0.0', to: '1.2.2', time: '2026-11-30T20:00:00Z' };
   const history = options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]] : [];
-  const checksum = value => JSON.stringify(value, Object.keys(value).sort((a, b) => a.localeCompare(b, 'en')));
-  const status = { creator: { login: 'github-actions[bot]' }, context: 'site-promotion-record',
-    state: 'success', target_url: runUrl, description: 'sha256:' + createHash('sha256').update(checksum(confirmed)).digest('hex') };
-  const state = { body, claims: options.forgedHistory ? [status] : [], history, priorVersion, interrupt: options.interrupted,
+  const canonical = value => JSON.stringify(value, Object.keys(value).sort((a, b) => a.localeCompare(b, 'en'))) + '\n';
+  const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+  const registeredProof = hash(canonical(confirmed));
+  const untrustedStatus = { creator: { login: 'github-actions[bot]' }, context: 'site-promotion-record',
+    state: 'success', target_url: runUrl, description: 'sha256:' + hash(canonical(laterForgery)) };
+  const state = { body, proofs: options.forgedHistory ? [registeredProof] : [],
+    claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
     oldVersion: options.interrupted === 'legacy' || options.forgedPending, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
@@ -130,7 +135,13 @@ if (path.basename(process.argv[1]) === 'docker') {
   } else fail('unexpected Docker call');
 } else if (a === 'attestation') {
   if (state.invalidSignature) fail('missing signature');
-  const invocationId = 'https://github.com/' + state.repository + '/actions/runs/123/attempts/1';
+  const signer = rest[rest.indexOf('--signer-workflow') + 1];
+  const isOwnerPromotion = signer?.endsWith('/promote.yml') ||
+    (state.repository === 'TennesseeWindage/website' && signer?.endsWith('/deploy.yml'));
+  const content = fs.readFileSync(c);
+  const digest = crypto.createHash('sha256').update(content).digest('hex');
+  if (isOwnerPromotion && !state.proofs.includes(digest)) return reply([]);
+  const invocationId = 'https://github.com/' + state.repository + '/actions/runs/' + (isOwnerPromotion ? 456 : 123) + '/attempts/1';
   reply([{ verificationResult: { statement: { predicate: { runDetails: { metadata: { invocationId } } } } } }]);
 } else if (a === 'api') {
   if (b === '-X' && c === 'POST' && rest[0].includes('/statuses/')) {
@@ -159,7 +170,8 @@ if (path.basename(process.argv[1]) === 'docker') {
       assets: [{ name: 'release-manifest.json', size: 500 }] });
   } else if (b.includes('/actions/runs/456')) {
     const workflow = state.repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
-    reply({ id: 456, event: 'workflow_dispatch', head_branch: state.branch, path: '.github/workflows/' + workflow });
+    reply({ id: 456, head_sha: state.revision, run_attempt: 1, event: 'workflow_dispatch',
+      head_branch: state.branch, path: '.github/workflows/' + workflow });
   } else if (b.includes('/actions/runs/123')) {
     reply({ id: 123, head_sha: state.revision, head_branch: state.branch, event: state.testWorkflow === 'qualify-test.yml' ? 'workflow_dispatch' : 'push',
       path: '.github/workflows/' + state.testWorkflow, status: 'completed', conclusion: 'success', run_attempt: 1 });
@@ -189,14 +201,29 @@ if (path.basename(process.argv[1]) === 'docker') {
   try {
     for (const tool of ['gh', 'docker']) writeFileSync(join(dir, tool), program, { mode: 0o700 });
     const tagEvent = action === 'publish-version';
-    const run = () => spawnSync(process.execPath, [script, action], {
+    const runOne = phase => spawnSync(process.execPath, [script, phase], {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, FIXTURE_STATE: statePath,
         GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: tagEvent ? 'push' : 'workflow_dispatch',
         GITHUB_REF: tagEvent ? `refs/tags/${tag}` : `refs/heads/${branch}`, GITHUB_REF_NAME: tagEvent ? tag : branch,
-        GITHUB_RUN_ID: '456', RELEASE_VERSION: version, GITHUB_ACTOR: 'infra-action-scheduler[bot]',
+        GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: version, GITHUB_ACTOR: 'infra-action-scheduler[bot]',
         SIGNED_RELEASES: 'true', ACR_IMAGE: acr },
       encoding: 'utf8', timeout: 30_000,
     });
+    const attest = name => {
+      const snapshot = JSON.parse(readFileSync(statePath));
+      snapshot.proofs.push(hash(readFileSync(join(dir, name))));
+      writeFileSync(statePath, JSON.stringify(snapshot));
+    };
+    const run = () => {
+      if (action !== 'promote') return runOne(action);
+      const plan = runOne('plan-promotion');
+      if (plan.status !== 0) return plan;
+      attest('promotion-plan.json');
+      const apply = runOne('apply-promotion');
+      if (apply.status !== 0) return apply;
+      attest('promotion-record.json');
+      return runOne('complete-promotion');
+    };
     const first = run();
     if (options.interrupted) {
       assert.equal(first.status, 1, first.stderr);
@@ -238,7 +265,8 @@ test('missing signature or a wrong registry digest prevents all writes', () => {
 test('a failed ACR write retains the original production version on retry', () => {
   const result = workflowFixture('promote', { interrupted: 'legacy' });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.state.notes, /from: 1\.2\.2\nto: 1\.2\.3/);
+  assert.match(result.state.notes, /from: 1\.2\.2\n/);
+  assert.match(result.state.notes, /to: 1\.2\.3\n/);
   assert.doesNotMatch(result.state.notes, /hypermesh-promotion-pending/);
 });
 
@@ -246,7 +274,8 @@ test('a failed ACR write retains the original production version on retry', () =
 test('the first production version survives an interrupted registry write', () => {
   const result = workflowFixture('promote', { interrupted: 'first' });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.state.notes, /from: 1\.2\.3\nto: 1\.2\.3/);
+  assert.match(result.state.notes, /from: 1\.2\.3\n/);
+  assert.match(result.state.notes, /to: 1\.2\.3\n/);
   assert.doesNotMatch(result.state.notes, /hypermesh-promotion-pending/);
 });
 
