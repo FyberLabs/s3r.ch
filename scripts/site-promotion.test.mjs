@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { productionAliases, promotionNotes, releaseVersion, verifyManifest } from './site-promotion.mjs';
+
+const base = new URL('../', import.meta.url);
+const script = fileURLToPath(new URL('./site-release.mjs', import.meta.url));
+const configText = readFileSync(script, 'utf8');
+const configured = key => configText.match(new RegExp(`^  ${key}: "([^"]+)"`, 'm'))[1];
+const repository = configured('repository');
+const image = configured('image');
+const branch = configured('defaultBranch');
+const testWorkflow = configured('testWorkflow');
+const revision = 'a'.repeat(40);
+const digest = 'sha256:' + 'b'.repeat(64);
+const version = '1.2.3';
+const testTag = `test-${revision}`;
+const tag = `v${version}`;
+const acr = 'fixture.azurecr.io/site';
+const testManifest = { schema: 1, repository, image, channel: 'test', tag: testTag,
+  revision, source_sha: revision, digest, test_run_id: '123', test_run_attempt: 1 };
+const stableManifest = { ...testManifest, channel: 'prod', tag };
+
+test('release inputs, aliases and manifest identity', () => {
+  assert.equal(releaseVersion('v1.2.3'), version);
+  for (const invalid of ['1.2', '1.02.3', '1.2.3\n', '1.2.3@main']) {
+    assert.throws(() => releaseVersion(invalid));
+  }
+  assert.deepEqual(productionAliases(version, 'prod'), ['latest', 'prod']);
+  assert.deepEqual(productionAliases(version, 'prod', true), ['latest', '1.2', 'prod']);
+  assert.deepEqual(productionAliases(version, '1.2'), ['latest', '1.2']);
+  assert.throws(() => productionAliases(version, '1.3'));
+  const identity = { repository, image, revision, tag, channel: 'prod' };
+  assert.equal(verifyManifest(stableManifest, identity), stableManifest);
+  assert.throws(() => verifyManifest({ ...stableManifest, source_sha: 'c'.repeat(40) }, identity));
+});
+
+test('promotion notes preserve existing text and are idempotent by run', () => {
+  const note = { pointer: 'prod', from: '1.2.2', to: version, run_url: 'https://example.invalid/runs/123' };
+  const body = promotionNotes('Release notes', note);
+  assert.match(body, /^Release notes\n\n```hypermesh-promotion\npointer: prod\nfrom: 1\.2\.2/);
+  assert.equal(promotionNotes(body, note), body);
+});
+
+test('the tag workflow publishes versions only, and promotion dispatch is default-branch only', () => {
+  const release = readFileSync(new URL('.github/workflows/release.yml', base), 'utf8');
+  const promotePath = repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
+  const promote = readFileSync(new URL('.github/workflows/' + promotePath, base), 'utf8');
+  assert.match(release, /push:\n\s+tags:/);
+  assert.match(release, /site-release\.mjs publish-version/);
+  assert.doesNotMatch(release.split('\n  publish:')[0], /packages: write|contents: write/);
+  assert.doesNotMatch(release, /workflow_dispatch|site-release\.mjs promote|dispatch-static-publish/);
+  assert.match(promote, /workflow_dispatch:\n\s+inputs:\n\s+version:/);
+  assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
+  assert.match(promote, /SIGNED_ADMISSION_ACTIVE/);
+  assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
+});
+
+function workflowFixture(action, options = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'site-promotion-unit-'));
+  const statePath = join(dir, 'state.json');
+  const artifacts = {
+    [`${image}@${digest}`]: digest, [`${acr}@${digest}`]: digest,
+    ...(!options.noVersionTags && { [`${image}:${version}`]: digest, [`${acr}:${version}`]: digest }),
+    ...(options.badVersionTag && { [`${acr}:${version}`]: 'sha256:' + 'e'.repeat(64) }),
+  };
+  const state = { repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+    hasVersion: !options.noVersionTags, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
+  writeFileSync(statePath, JSON.stringify(state));
+  writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
+  const program = `#!/usr/bin/env node
+const fs = require('node:fs');
+const path = require('node:path');
+const state = JSON.parse(fs.readFileSync(process.env.FIXTURE_STATE));
+const [a, b, c, ...rest] = process.argv.slice(2);
+const save = () => fs.writeFileSync(process.env.FIXTURE_STATE, JSON.stringify(state));
+const reply = object => process.stdout.write(JSON.stringify(object));
+const fail = message => { console.error(message); process.exit(1); };
+if (path.basename(process.argv[1]) === 'docker') {
+  if (c === 'inspect') {
+    if (!state.artifacts[rest[0]]) fail('manifest not found');
+    reply({ digest: state.artifacts[rest[0]] });
+  } else if (c === 'create') {
+    const [target, source] = rest.slice(-2);
+    const digest = state.artifacts[source];
+    if (!digest) fail('source missing');
+    state.artifacts[target] = digest;
+    state.copies.push(target);
+    save();
+  } else fail('unexpected Docker call');
+} else if (a === 'attestation') {
+  if (state.invalidSignature) fail('missing signature');
+  const invocationId = 'https://github.com/' + state.repository + '/actions/runs/123/attempts/1';
+  reply([{ verificationResult: { statement: { predicate: { runDetails: { metadata: { invocationId } } } } } }]);
+} else if (a === 'api') {
+  if (b.includes('/git/ref/tags/')) reply({ object: { type: 'commit', sha: state.revision } });
+  else if (b.includes('/releases/tags/')) {
+    const prerelease = b.endsWith('/' + state.testTag);
+    if (!prerelease && !state.hasVersion) fail('gh: Not Found (HTTP 404)');
+    reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: 'Release notes',
+      assets: [{ name: 'release-manifest.json', size: 500 }] });
+  } else if (b.includes('/actions/runs/123')) {
+    reply({ id: 123, head_sha: state.revision, head_branch: state.branch, event: state.testWorkflow === 'qualify-test.yml' ? 'workflow_dispatch' : 'push',
+      path: '.github/workflows/' + state.testWorkflow, status: 'completed', conclusion: 'success', run_attempt: 1 });
+  } else fail('unexpected GitHub API call ' + b);
+} else if (a === 'release' && b === 'download') {
+  fs.writeFileSync(rest[rest.indexOf('--output') + 1], JSON.stringify(c === state.testTag ? state.testManifest : state.stableManifest));
+} else if (a === 'release' && b === 'edit') {
+  state.notes = rest[rest.indexOf('--notes') + 1];
+  save();
+} else if (a === 'release' && b === 'create') {
+  state.hasVersion = true;
+  save();
+} else fail('unexpected GitHub call');
+`;
+  try {
+    for (const tool of ['gh', 'docker']) writeFileSync(join(dir, tool), program, { mode: 0o700 });
+    const tagEvent = action === 'publish-version';
+    const result = spawnSync(process.execPath, [script, action], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, FIXTURE_STATE: statePath,
+        GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: tagEvent ? 'push' : 'workflow_dispatch',
+        GITHUB_REF: tagEvent ? `refs/tags/${tag}` : `refs/heads/${branch}`, GITHUB_REF_NAME: tagEvent ? tag : branch,
+        GITHUB_RUN_ID: '456', RELEASE_VERSION: version, GITHUB_ACTOR: 'infra-action-scheduler[bot]',
+        SIGNED_RELEASES: 'true', ACR_IMAGE: acr },
+      encoding: 'utf8', timeout: 30_000,
+    });
+    return { ...result, state: JSON.parse(readFileSync(statePath)) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('version publication leaves all moving aliases alone', () => {
+  const result = workflowFixture('publish-version', { noVersionTags: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.state.copies, [`${image}:${version}`, `${acr}:${version}`]);
+  assert.equal(result.state.notes, null);
+});
+
+test('valid promotion moves both registries and appends a weekly receipt', () => {
+  const result = workflowFixture('promote');
+  assert.equal(result.status, 0, result.stderr);
+  const aliases = productionAliases(version, 'prod', repository === 'FyberLabs/s3r.ch');
+  assert.deepEqual(result.state.copies, aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`]));
+  assert.match(result.state.notes, /\ntrigger: weekly\n/);
+});
+
+test('missing signature or a wrong registry digest prevents all writes', () => {
+  for (const options of [{ invalidSignature: true }, { badVersionTag: true }]) {
+    const result = workflowFixture('promote', options);
+    assert.equal(result.status, 1, result.stderr);
+    assert.deepEqual(result.state.copies, []);
+    assert.equal(result.state.notes, null);
+  }
+});

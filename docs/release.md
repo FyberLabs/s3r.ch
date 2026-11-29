@@ -4,12 +4,12 @@ Every merge to `master` (this repository's default branch) builds one linux/amd6
 
 The successful test job signs its deployment manifest with GitHub artifact attestation. Promotion and infra verify that signature against the exact source, workflow and successful run before accepting the image. The manifest may include a digest so that image can be verified. Evidence persists independently of expiring CI artifacts.
 
-A stable `vX.Y.Z` tag names one patch. Every code change gets a new patch version. The release job waits for that commit's successful test deployment, publishes `release-manifest.json`, and labels the patch `:X.Y.Z`. A downloadable package uses that version, not a hash.
+A stable `vX.Y.Z` tag names one patch. Every code change gets a new patch version. The release job waits for that commit's successful test deployment, publishes `release-manifest.json`, and publishes the patch as `:X.Y.Z` in GHCR and ACR. A downloadable package uses that version, not a hash.
 
 Running services follow a tag and pick up later patches on that line. They are patch-compatible within a minor version.
 
 - TEST runs `ghcr.io/fyberlabs/s3r.ch:test`.
-- A production service runs the minor line, for example `ghcr.io/fyberlabs/s3r.ch:1.4`. Promoting `v1.4.2` moves `:1.4` to that patch when no newer `1.4` patch is already published. A new minor line is an explicit choice.
+- A production service runs the minor line, for example `ghcr.io/fyberlabs/s3r.ch:1.4`. Only the default-branch promotion workflow advances the line to a selected TEST-passed patch. A new minor line is an explicit choice.
 - `:prod` and `:latest` name the current production line. An older minor line is not replaced by a newer one on its own.
 
 ```text
