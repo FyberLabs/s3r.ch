@@ -7,7 +7,12 @@ import { ownerSignRow } from "./identity/forum-owner-chain";
 import { forumAuthorityRowPurpose } from "./identity/forum-authority-purpose";
 import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { seaToPrincipalKey } from "./identity/forum-check";
-import { mintSquadForumLabelSetId, SQUAD_FORUM_LABEL_PREDICATE, squadForumLabelChunks } from "./squad-forum-label";
+import {
+  createMemorySquadForumMetaStore,
+  registerSquadForumMetaStore,
+  resetSquadForumMetaStoreForTests,
+} from "./squad-forum-meta-store";
+import { SQUAD_FORUM_META_TYPE } from "./squad-forum-meta";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 
 const time = 1700000060;
@@ -28,6 +33,11 @@ function snapshot(rows: ForumAuthoritySnapshot["rows"], accounts: ForumAuthority
   return { completeThrough: time, rows, history: { completeThrough: time, links: [], accounts } };
 }
 
+test.beforeEach(() => {
+  resetSquadForumMetaStoreForTests();
+  registerSquadForumMetaStore(createMemorySquadForumMetaStore());
+});
+
 test("resolveSquadForumForSession: enrolled user without forum gets create", async () => {
   const owner = pub(1);
   const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
@@ -36,29 +46,30 @@ test("resolveSquadForumForSession: enrolled user without forum gets create", asy
   assert.deepEqual(resolution, { status: "create", squad: null });
 });
 
-test("resolveSquadForumForSession: member with see/post gets owner squad", async () => {
+test("resolveSquadForumForSession: member with see/post gets owner squad label from meta", async () => {
   const owner = pub(1);
   const member = pub(2);
   const forumId = forum(1);
-  const label = "Red Team";
+  const label = "Équipe de recherche — groupe principal du projet";
   const rows = [
     sign("object", { object: forumId, owner }, 1),
     sign("see", { object: forumId, owner, accessor: member, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 1),
     sign("post", { object: forumId, owner, accessor: member, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 1),
-    sign("object-set", {
-      owner,
-      object: forumId,
-      predicate: SQUAD_FORUM_LABEL_PREDICATE,
-      set: mintSquadForumLabelSetId(owner, label),
-      stated: 1,
-      hamState: 1,
-      cancels: [...squadForumLabelChunks(label)],
-    }, 1),
   ];
   const snap = snapshot(rows, [
     { principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] },
     { principal: member, rotations: [], revocations: [], genesisEpubBindings: [] },
   ]);
+  await registerSquadForumMetaStore(createMemorySquadForumMetaStore());
+  const { getSquadForumMetaStore } = await import("./squad-forum-meta-store");
+  await getSquadForumMetaStore().put({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner,
+    label,
+    issuedAt: time - 20,
+    stated: 1,
+  });
   const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
   const resolution = await resolveSquadForumForSession(member, snap, time, createMemoryForumOwnerChainFloorStore());
   assert.equal(resolution.status, "ready");
@@ -68,7 +79,7 @@ test("resolveSquadForumForSession: member with see/post gets owner squad", async
   assert.equal(resolution.squad.label, label);
 });
 
-test("resolveSquadForumForSession: owner forum carries persisted label", async () => {
+test("squad bootstrap leaves object-set slot free while meta carries the label", async () => {
   const owner = pub(3);
   const forumId = forum(3, "c");
   const label = "Night Owls";
@@ -76,17 +87,18 @@ test("resolveSquadForumForSession: owner forum carries persisted label", async (
     sign("object", { object: forumId, owner }, 3),
     sign("see", { owner, object: forumId, accessor: owner, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 3),
     sign("post", { owner, object: forumId, accessor: owner, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 3),
-    sign("object-set", {
-      owner,
-      object: forumId,
-      predicate: SQUAD_FORUM_LABEL_PREDICATE,
-      set: mintSquadForumLabelSetId(owner, label),
-      stated: 1,
-      hamState: 1,
-      cancels: [...squadForumLabelChunks(label)],
-    }, 3),
   ];
+  assert.equal(rows.some(row => row.kind === "object-set"), false);
   const snap = snapshot(rows, [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }]);
+  const { getSquadForumMetaStore } = await import("./squad-forum-meta-store");
+  await getSquadForumMetaStore().put({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner,
+    label,
+    issuedAt: time - 5,
+    stated: 1,
+  });
   const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
   const first = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore());
   const second = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore());

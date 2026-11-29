@@ -41,15 +41,28 @@ export function snapshotRoomChatEnvelope(input: unknown): SignedRoomChat | null 
   return typeof sig === "string" && sig.length <= 8192 ? Object.freeze({ ...parsed, v: 1 as const, sig }) : null;
 }
 
+export type RoomChatReaderSession = "resolving" | "signed-out" | "active";
+
 export function createRoomChatAdmission(input: {
   graph: Pick<ForumAuthorityGraph, "writerKey" | "principalForKey" | "checkForumSee" | "checkPost">;
   /** Current session signing key, not a wallet address or a caller-supplied principal. */
   readerKey(): SigningKey | null;
+  /** Undefined uses readerKey: null means signed-out; non-null means active. */
+  readerSession?(): RoomChatReaderSession;
   /** Protected namespace parent; its revocation always dominates room grants. */
   parent?: string;
   clock?: () => number;
 }) {
   const { graph } = input, clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  const session = (): RoomChatReaderSession =>
+    input.readerSession?.() ?? (input.readerKey() ? "active" : "signed-out");
+  function retainAllowed(row: ChatMessage, key: string): boolean {
+    if (!allowed(row, key, false)) return false;
+    const mode = session();
+    if (mode === "resolving") return true;
+    if (mode === "signed-out") return false;
+    return allowed(row, key, true);
+  }
   // Cryptographic queue priority only, never display authority. Keep a bounded
   // cache of source-verified keys through transient authority refreshes.
   const queueKeys = new Map<string, string>();
@@ -103,7 +116,7 @@ export function createRoomChatAdmission(input: {
     if (!signed || !decoded || typeof decoded !== "object" || (decoded as { domain?: unknown }).domain !== domain ||
         JSON.stringify(signed) !== JSON.stringify(parsed)) return null;
     const row = Object.freeze({ ...signed, v: 1 as const, sig });
-    return proof.retain(row, () => allowed(row, key, false)) && proofs.valid(row) ? row : null;
+    return proof.retain(row, () => retainAllowed(row, key)) && proofs.valid(row) ? row : null;
   }
   return Object.freeze({
     receive,
@@ -118,8 +131,17 @@ export function createRoomChatAdmission(input: {
       const author = pair && graph.principalForKey(pair.pub, at);
       return !!pair && !!author && allowed({ id: "", room, author, body: "", ts: at, v: 1 }, pair.pub);
     },
-    valid: (row: ChatMessage) => proofs.valid(row),
-    readable: (rows: readonly ChatMessage[], room: string) => rows.filter(row => row.room === room && proofs.valid(row)),
+    valid: (row: ChatMessage) => {
+      if (!proofs.valid(row)) return false;
+      const key = graph.writerKey(row.author, row.ts, clock());
+      return !!key && retainAllowed(row, key);
+    },
+    readable: (rows: readonly ChatMessage[], room: string) =>
+      rows.filter(row => {
+        if (row.room !== room) return false;
+        const key = graph.writerKey(row.author, row.ts, clock());
+        return !!key && proofs.valid(row) && retainAllowed(row, key);
+      }),
     reset: () => { proofs.reset(); queueKeys.clear(); },
     async compose(room: string, body: string, currentPair: () => SeaPair | null): Promise<SignedRoomChat | null> {
       const pair = currentPair(), at = clock();

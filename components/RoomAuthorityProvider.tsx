@@ -10,13 +10,17 @@ import { createBrowserForumAuthority } from "@/lib/identity/forum-authority-brow
 import { observeUnlockedForumSigner } from "@/lib/identity/browser-forum-signer";
 import { createSquadBrowserSource } from "@/lib/squad-browser-source";
 import { createHttpForumAuthorityReader } from "@/lib/forum-authority-http";
-import { createRoomChatAdmission } from "@/lib/room-chat-admission";
+import { createRoomChatAdmission, type RoomChatReaderSession } from "@/lib/room-chat-admission";
 import { admitBrowserRoom } from "@/lib/room-authority-browser";
 import { readRoomAuthorityConfig, type RoomAuthorityConfig as Config } from "@/lib/room-authority-config";
 import type { Room } from "@/lib/rooms";
 
 type Controller = ReturnType<typeof controller>;
-function controller(config: Config, session: () => SigningKey | null) {
+function controller(
+  config: Config,
+  session: () => SigningKey | null,
+  readerSession: () => RoomChatReaderSession,
+) {
   if (!config.squad) throw new Error("Squad context required for room authority");
   const squad = config.squad;
   const authority = createBrowserForumAuthority(config.config);
@@ -26,8 +30,12 @@ function controller(config: Config, session: () => SigningKey | null) {
   const signer = observeUnlockedForumSigner(pub => pub === session(), () => {
     generation++; pending.abort(); pending = new AbortController();
   });
-  const admission = createRoomChatAdmission({ graph: authority.graph, parent: squad.forumId,
-    readerKey: session });
+  const admission = createRoomChatAdmission({
+    graph: authority.graph,
+    parent: squad.forumId,
+    readerKey: session,
+    readerSession,
+  });
   const unsubscribe = browser.source.subscribe((snapshot, at) => {
     if (snapshot) void authority.refresh(snapshot, at); else authority.invalidate();
   });
@@ -69,7 +77,11 @@ export function RoomAuthorityProvider({ children, session }: {
     let next: Controller | undefined, stop: (() => void) | undefined;
     void readRoomAuthorityConfig(pending.signal).then(config => {
       if (!config?.squad || pending.signal.aborted || (observedRef.current !== undefined && observedRef.current !== identityPrincipal)) return;
-      next = controller(config, () => signingKeyRef.current);
+      next = controller(config, () => signingKeyRef.current, () => {
+        if (observedRef.current === undefined) return "resolving";
+        if (!signingKeyRef.current) return "signed-out";
+        return "active";
+      });
       stop = next.authority.subscribe(() => setRevision(n => n + 1));
       setCurrent(next);
     }).catch(() => { /* Missing runtime configuration never falls back to local ACL. */ });

@@ -6,6 +6,8 @@ import { principalFromPubkey, signingKeyFromPubkey } from "./identity/session-ke
 import { squadPageSignerSubscription } from "./use-squad-page-signer";
 import { createSquadForumHandler } from "./squad-forum-create";
 import { squadForumBootstrapRows } from "./squad-forum-bootstrap";
+import { signSquadForumMetaSignOff, SQUAD_FORUM_META_TYPE } from "./squad-forum-meta";
+import { registerSquadForumMetaStore, createMemorySquadForumMetaStore } from "./squad-forum-meta-store";
 import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
 import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { mintSquadForumId } from "./squad-forum-mint";
@@ -49,7 +51,19 @@ test("rotated session route fields drive page signer and create handler", async 
   forgetUnlockedMeshPair();
 
   const forumId = mintSquadForumId(principal, "d".repeat(32));
-  const rows = await squadForumBootstrapRows(unlocked, time, principal, forumId, "Page flow");
+  registerSquadForumMetaStore(createMemorySquadForumMetaStore());
+  const label = "Page flow";
+  const rows = await squadForumBootstrapRows(unlocked, time, principal, forumId);
+  const metaRecord = {
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner: principal,
+    label,
+    issuedAt: time,
+    stated: 1 as const,
+  };
+  const ownerSignOff = signSquadForumMetaSignOff(secret(2), metaRecord, currentKey);
+  assert.ok(ownerSignOff);
   assert.ok(rows.every(row => typeof row.record === "object" && row.record && "owner" in row.record
     && String((row.record as { owner: string }).owner) === principal));
 
@@ -74,7 +88,7 @@ test("rotated session route fields drive page signer and create handler", async 
   const response = await handler(new Request("https://s3r.ch/api/squad/create", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ version: 1, label: "Page flow", forumId, rows }),
+    body: JSON.stringify({ version: 1, label, forumId, rows, meta: { record: metaRecord, ownerSignOff } }),
   }));
   assert.equal(response.status, 201);
   const body = await response.json();

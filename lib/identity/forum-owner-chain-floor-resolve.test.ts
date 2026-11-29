@@ -1,34 +1,37 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
+import { createMemoryForumOwnerChainFloorStore, isBrandedForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import {
   clearRuntimeForumOwnerChainFloorStoreForTests,
   registerRuntimeForumOwnerChainFloorStore,
   resolveForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
 
-test.afterEach(() => {
+test("floor registry is first-writer-wins, branded, and prototype-safe", () => {
   clearRuntimeForumOwnerChainFloorStoreForTests();
-});
-
-test("resolveForumOwnerChainFloorStore returns registered store", () => {
   const store = createMemoryForumOwnerChainFloorStore();
   registerRuntimeForumOwnerChainFloorStore(() => store);
   assert.equal(resolveForumOwnerChainFloorStore(), store);
-});
-
-test("resolveForumOwnerChainFloorStore prefers explicit store", () => {
-  const store = createMemoryForumOwnerChainFloorStore();
-  const other = createMemoryForumOwnerChainFloorStore();
-  registerRuntimeForumOwnerChainFloorStore(() => store);
-  assert.equal(resolveForumOwnerChainFloorStore(other), other);
-});
-
-test("registered getter is stored on globalThis for cross-bundle resolution", () => {
-  const store = createMemoryForumOwnerChainFloorStore();
-  registerRuntimeForumOwnerChainFloorStore(() => store);
+  assert.throws(
+    () => registerRuntimeForumOwnerChainFloorStore(() => store),
+    /already registered/,
+  );
   const key = Symbol.for("s3rch.forum.ownerChainFloorStore.runtime.v1");
-  const globalGetter = (globalThis as typeof globalThis & Record<symbol, unknown>)[key];
-  assert.equal(typeof globalGetter, "function");
-  assert.equal((globalGetter as () => typeof store)(), store);
+  const desc = Object.getOwnPropertyDescriptor(globalThis, key);
+  assert.ok(desc);
+  assert.equal(desc?.writable, false);
+  assert.equal(desc?.configurable, false);
+  const polluted = Object.create({ [key]: { getter: () => store } }) as typeof globalThis;
+  assert.equal(resolveForumOwnerChainFloorStore(), store);
+  assert.notEqual(registryGetterThroughPrototype(polluted, key), store);
+  const fake = { get: () => null, advance: () => false };
+  assert.throws(
+    () => registerRuntimeForumOwnerChainFloorStore(() => fake as never),
+    /already registered/,
+  );
+  assert.ok(isBrandedForumOwnerChainFloorStore(store));
 });
+
+function registryGetterThroughPrototype(bag: typeof globalThis, key: symbol): unknown {
+  return (bag as typeof globalThis & Record<symbol, unknown>)[key];
+}

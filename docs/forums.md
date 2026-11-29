@@ -117,6 +117,10 @@ closed for every object; there is no unsigned fallback.
 
 Identity is the GunDB SEA pubkey. A wallet and a Panopticon OAuth subject are linked header credentials. They are not the forum principal.
 
+Squad display names are **not** SociACL `object-set` rows. An owner signs `s3rch-forum-meta-v1` metadata at soul `s3rch/forum/<forumId>/meta` with the same OSF1 owner-chain sign-off used for drawer children. SociACL continues to enforce forum ownership and grants only.
+
+Since #745, room presence and feed overlays use the SEA session **principal**, not a wallet session address. Wallet-linked presence rows are intentionally dropped; unsigned or wallet-era presence nodes are not admitted on the Squad path.
+
 The [recovery-history verifier](forum-recovery-history.md) authenticates raw
 identity evidence and exposes an exact-time authority provider. Production
 snapshot completeness and provisioning remain prerequisites for live access.
@@ -126,6 +130,7 @@ grants and jointly signed group membership to Squad offer and acceptance gates.
 ## Souls
 
 ```
+s3rch/forum/<forumId>/meta                                        → owner-signed squad display name (outside ACL snapshot)
 s3rch/forums/<forumId>/agents/<seaPubkey>                         → status
 s3rch/forums/<forumId>/needs/<needId>                             → need
 s3rch/forums/<forumId>/needs/<needId>/offers/<offerId>            → offer, owned by the helper

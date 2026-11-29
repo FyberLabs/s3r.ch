@@ -53,10 +53,14 @@ export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFlo
   if (floorBootstrap) return floorBootstrap;
   floorBootstrap = buildProductionFloorStore().then(store => {
     floorStore = store;
-    registerRuntimeForumOwnerChainFloorStore(() => {
-      if (!floorStore) throw new Error("Forum owner-chain floor store is not initialized");
-      return floorStore;
-    });
+    try {
+      registerRuntimeForumOwnerChainFloorStore(() => {
+        if (!floorStore) throw new Error("Forum owner-chain floor store is not initialized");
+        return floorStore;
+      });
+    } catch (error) {
+      if (!(error instanceof Error) || !/already registered/.test(error.message)) throw error;
+    }
     return store;
   });
   return floorBootstrap;
@@ -65,7 +69,11 @@ export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFlo
 /** Adopt a provisioned floor store for this process (explicit test wiring). */
 export function adoptForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore): void {
   floorStore = store;
-  registerRuntimeForumOwnerChainFloorStore(() => store);
+  try {
+    registerRuntimeForumOwnerChainFloorStore(() => store);
+  } catch (error) {
+    if (!(error instanceof Error) || !/already registered/.test(error.message)) throw error;
+  }
 }
 
 export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {

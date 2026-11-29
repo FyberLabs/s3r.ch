@@ -26,20 +26,25 @@ globalThis.fetch = async (url, init = {}) => {
     const body = JSON.parse(await request.text());
     const at = typeof body.evaluatedAt === "number" ? body.evaluatedAt : Math.floor(Date.now() / 1000);
     const pubs = String(process.env.S3RCH_TERMINAL_SEA_PUBS || "").split(",").filter(Boolean);
+    let overlay = {};
+    if (process.env.S3RCH_TERMINAL_ACL_SNAPSHOT) {
+      try { overlay = JSON.parse(process.env.S3RCH_TERMINAL_ACL_SNAPSHOT); } catch {}
+    }
+    const history = overlay.history ?? {
+      completeThrough: at,
+      links: [],
+      accounts: pubs.map((principal) => ({
+        principal,
+        rotations: [],
+        revocations: [],
+        genesisEpubBindings: [],
+      })),
+    };
     return Response.json({
       snapshot: {
         completeThrough: at,
-        rows: [],
-        history: {
-          completeThrough: at,
-          links: [],
-          accounts: pubs.map((principal) => ({
-            principal,
-            rotations: [],
-            revocations: [],
-            genesisEpubBindings: [],
-          })),
-        },
+        rows: overlay.rows ?? [],
+        history,
       },
       fence: "a".repeat(64),
     });

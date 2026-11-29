@@ -17,11 +17,12 @@ import {
   forumSnapshotResponseBytes,
 } from "./forum-statement-owner-quota";
 import { readBoundedSquadCreateBody, SquadCreateBodyError } from "./squad-create-request-body";
+import { getSquadForumMetaStore } from "./squad-forum-meta-store";
 import {
-  mintSquadForumLabelSetId,
-  SQUAD_FORUM_LABEL_PREDICATE,
-  squadForumLabelFromChunks,
-} from "./squad-forum-label";
+  parseSquadForumMetaRecord,
+  verifySquadForumMetaSignOff,
+  type SquadForumMetaRecord,
+} from "./squad-forum-meta";
 
 const labelPattern = /^[^\x00-\x1f\x7f]{1,80}$/;
 
@@ -41,6 +42,7 @@ export type SquadCreateRequest = Readonly<{
   label: string;
   forumId?: string;
   rows: readonly Readonly<{ kind: AuthorityKind; soul: string; record: unknown }>[];
+  meta: Readonly<{ record: unknown; ownerSignOff: string }>;
 }>;
 
 export function parseSquadCreateRequest(body: unknown): SquadCreateRequest | null {
@@ -49,6 +51,8 @@ export function parseSquadCreateRequest(body: unknown): SquadCreateRequest | nul
   if (row.version !== 1 || typeof row.label !== "string" || !labelPattern.test(row.label)) return null;
   if (typeof row.forumId !== "string" || !isForumObjectId(row.forumId, "forum")) return null;
   if (!Array.isArray(row.rows) || row.rows.length < 1 || row.rows.length > 12) return null;
+  if (!row.meta || typeof row.meta !== "object" || Array.isArray(row.meta)) return null;
+  if (typeof (row.meta as { ownerSignOff?: unknown }).ownerSignOff !== "string") return null;
   for (const envelope of row.rows) {
     if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) return null;
     const keys = Object.keys(envelope).sort((left, right) => left.localeCompare(right, "en")).join();
@@ -65,13 +69,11 @@ export async function verifySquadBootstrapRows(
   snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
   at: number,
   writerKey: string,
-  expectedLabel?: string,
 ): Promise<boolean> {
   const floorStore = resolveForumOwnerChainFloorStore();
   const ownerFloor = await readForumOwnerChainFloor(floorStore, owner);
   if (!sameEmbeddedPrincipal(owner, forumId)) return false;
-  const trimmedExpected = expectedLabel?.trim();
-  let objectOk = false, seeOk = false, postOk = false, labelOk = !trimmedExpected;
+  let objectOk = false, seeOk = false, postOk = false;
   for (const envelope of rows) {
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
     if (!parsed || parsed.soul !== envelope.soul) return false;
@@ -103,23 +105,30 @@ export async function verifySquadBootstrapRows(
         postOk = true;
         break;
       }
-      case "object-set": {
-        const record = parsed.row;
-        if (record.owner !== owner || record.object !== forumId || record.stated !== 1) return false;
-        if (record.predicate !== SQUAD_FORUM_LABEL_PREDICATE) return false;
-        if (trimmedExpected !== undefined) {
-          if (record.set !== mintSquadForumLabelSetId(owner, trimmedExpected)) return false;
-          const decoded = squadForumLabelFromChunks(record.cancels);
-          if (decoded !== trimmedExpected) return false;
-        }
-        labelOk = true;
-        break;
-      }
+      case "object-set":
       default:
         return false;
     }
   }
-  return objectOk && seeOk && postOk && labelOk;
+  return objectOk && seeOk && postOk;
+}
+
+export function verifySquadForumMeta(
+  owner: string,
+  forumId: string,
+  label: string,
+  meta: SquadCreateRequest["meta"],
+  snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
+  at: number,
+  writerKey: string,
+): SquadForumMetaRecord | null {
+  const record = parseSquadForumMetaRecord(meta.record);
+  if (!record || record.forumId !== forumId || record.owner !== owner || record.label !== label.trim()) return null;
+  const account = snapshot.history?.accounts?.find(a => a.principal === owner);
+  const rotations = Array.isArray(account?.rotations) ? account.rotations : [];
+  const verified = verifySquadForumMetaSignOff(meta.ownerSignOff, record, rotations, at, writerKey);
+  if (!verified) return null;
+  return verified;
 }
 
 export async function createSquadForum(input: {
@@ -149,7 +158,12 @@ export async function createSquadForum(input: {
     throw new SquadCreateError("unavailable");
   }
   const writerKey = authority.graph.writerKey(input.owner, at, at);
-  if (!writerKey || !(await verifySquadBootstrapRows(input.owner, forumId, input.body.rows, snapshot, at, writerKey, input.body.label))) {
+  const trimmedLabel = input.body.label.trim();
+  const verifiedMeta = writerKey
+    ? verifySquadForumMeta(input.owner, forumId, trimmedLabel, input.body.meta, snapshot, at, writerKey)
+    : null;
+  if (!writerKey || !(await verifySquadBootstrapRows(input.owner, forumId, input.body.rows, snapshot, at, writerKey)) ||
+      !verifiedMeta) {
     throw new SquadCreateError("bootstrap");
   }
   if (authority.graph.ownerOf(forumId) === input.owner) throw new SquadCreateError("exists");
@@ -161,6 +175,7 @@ export async function createSquadForum(input: {
   const guard = () => { if (clock() !== at) throw new SquadCreateError("unavailable"); };
   const committed = await input.source.append(held.fence, additions, guard, AbortSignal.timeout(5000));
   if (!committed) throw new SquadCreateError("conflict");
+  await getSquadForumMetaStore().put(verifiedMeta);
   return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
 }
 

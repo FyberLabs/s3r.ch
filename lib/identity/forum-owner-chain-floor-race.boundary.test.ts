@@ -8,7 +8,9 @@ test("PG race owner index stays within secret() encoding", () => {
     const keyN = randomPgRaceOwnerKeyN();
     assert.ok(keyN >= 1 && keyN <= PG_RACE_OWNER_KEY_N_MAX);
     const chain = mintOwnerChainRaceRotations(keyN, 1_700_000_000);
-    assert.equal(forumRotationTestPub(keyN + 11), forumRotationTestPub(keyN + 11));
+    assert.equal(chain.r1.seq, 1);
+    assert.equal(chain.r1.principal, forumRotationTestPub(keyN));
+    assert.ok(chain.rotations.length > 0);
     assert.ok(chain.forkNext);
   }
   const edge = mintOwnerChainRaceRotations(PG_RACE_OWNER_KEY_N_MAX, 1_700_000_100);

@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import type { ForumOwnerChainFloor } from "./forum-owner-chain";
-import type { ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
+import { brandForumOwnerChainFloorStore, type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import { floorsEqual, floorNeverRegresses } from "./forum-owner-chain-floor-order";
 import { migrateForumOwnerChainFloorSchema } from "./forum-owner-chain-migrate";
 
@@ -45,7 +45,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
       }));
     }
   });
-  return {
+  const store: ForumOwnerChainFloorPgStore = {
     ready,
     close: () => pool.end(),
     get: owner => cache.get(owner) ?? null,
@@ -107,6 +107,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
       }
     },
   };
+  return brandForumOwnerChainFloorStore(store) as ForumOwnerChainFloorPgStore;
 }
 
 export async function connectForumOwnerChainFloorPool(connectionString: string): Promise<Pool> {

@@ -33,6 +33,20 @@ config.scopes["s3rch-device-transfer"].identities = { sea: [other.pub] };
 const sessions = createIdentitySessions({ origin, secret: env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
 async function legacy(key: SeaPair) { const challenge = await sessions.challenge(key.pub); return (await sessions.exchange(challenge, (await signForumRecord(challenge, key))!))!; }
 const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
+const { mintOwnerForumRotation } = await import("../lib/identity/forum-rotation-test-helpers");
+const terminalAclSnapshot = JSON.stringify({
+  rows: [],
+  history: {
+    completeThrough: Math.floor(Date.now() / 1000),
+    links: [],
+    accounts: [{
+      principal: pair.pub,
+      rotations: [mintOwnerForumRotation({ principal: pair.pub, at: Math.floor(Date.now() / 1000) })],
+      revocations: [],
+      genesisEpubBindings: [],
+    }],
+  },
+});
 const port = "3939", local = "http://127.0.0.1:" + port;
 async function boot(raw?: string) {
   const acl = {
@@ -43,6 +57,7 @@ async function boot(raw?: string) {
     S3RCH_STATEMENT_SOURCE_SCOPE: "forum",
     S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
     S3RCH_TERMINAL_SEA_PUBS: [pair.pub, other.pub, unrelated.pub].join(","),
+    S3RCH_TERMINAL_ACL_SNAPSHOT: terminalAclSnapshot,
     ...(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL
       ? { S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL }
       : {}),
@@ -110,6 +125,13 @@ try {
   const bareSession = await (await b.request("/api/identity/session")).json();
   assert.equal(bareSession.principal, pair.pub);
   assert.equal(bareSession.currentKey, pair.pub);
+  if (process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL) {
+    const { connectForumOwnerChainFloorPool } = await import("../lib/identity/forum-owner-chain-floor-pg");
+    const pool = await connectForumOwnerChainFloorPool(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL);
+    const floor = await pool.query("SELECT principal FROM forum_owner_chain_floor WHERE principal = $1", [pair.pub]);
+    assert.equal(floor.rowCount, 1, "terminal CI must persist owner-chain floor via Postgres CAS");
+    await pool.end();
+  }
 } finally { await stop(); }
 stop = await boot("invalid");
 try {

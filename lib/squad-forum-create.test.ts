@@ -19,7 +19,13 @@ test("parseSquadCreateRequest requires client-minted forumId", () => {
   assert.equal(parseSquadCreateRequest({ version: 1, label: "Squad", rows: [{ kind: "object", soul: "a", record: {} }] }), null);
   const owner = pub(1);
   const forumId = mintSquadForumId(owner);
-  assert.ok(parseSquadCreateRequest({ version: 1, label: "Squad", forumId, rows: [{ kind: "object", soul: "a", record: {} }] }));
+  assert.ok(parseSquadCreateRequest({
+    version: 1,
+    label: "Squad",
+    forumId,
+    rows: [{ kind: "object", soul: "a", record: {} }],
+    meta: { record: {}, ownerSignOff: "OSF1:deadbeef" },
+  }));
 });
 
 test("verifySquadBootstrapRows requires matching forumId", async () => {
@@ -27,7 +33,7 @@ test("verifySquadBootstrapRows requires matching forumId", async () => {
   const owner = pub(1);
   const forumId = mintSquadForumId(owner);
   const rows = await squadForumBootstrapRows(pair(1), time, owner, forumId);
-  const ok = await verifySquadBootstrapRows(owner, forumId, rows, { history: { accounts: [{ principal: owner }] } }, time, owner, "Squad");
+  const ok = await verifySquadBootstrapRows(owner, forumId, rows, { history: { accounts: [{ principal: owner }] } }, time, owner);
   assert.equal(ok, true);
   assert.equal(await verifySquadBootstrapRows(owner, mintSquadForumId(pub(2)), rows, { history: { accounts: [{ principal: owner }] } }, time, owner), false);
 });
