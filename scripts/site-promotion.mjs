@@ -288,12 +288,17 @@ function putPending(body, state) {
 const PLAN_FILE = 'promotion-plan.json';
 const RECORD_FILE = 'promotion-record.json';
 
-function promotionDocument(record) {
-  return JSON.stringify(record, Object.keys(record).sort((a, b) => a.localeCompare(b, 'en'))) + '\n';
+function promotionDocument(record, filename) {
+  const kind = filename === PLAN_FILE ? 'site-promotion-plan/v1' : 'site-promotion-record/v1';
+  const fields = Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b, 'en')));
+  return JSON.stringify({ kind, fields }) + '\n';
 }
 
-function readPromotionState(path) {
-  return JSON.parse(readFileSync(path, 'utf8'));
+function readPromotionState(path, filename) {
+  const bytes = readFileSync(path, 'utf8');
+  const { fields } = JSON.parse(bytes);
+  if (!fields || promotionDocument(fields, filename) !== bytes) throw Error('Unexpected promotion attestation document');
+  return fields;
 }
 
 function verifiedPromotionState(config, record, filename, attempt, bundle) {
@@ -311,7 +316,7 @@ function verifiedPromotionState(config, record, filename, attempt, bundle) {
   const dir = mkdtempSync(join(tmpdir(), 'promotion-attestation-'));
   try {
     const path = join(dir, filename);
-    writeFileSync(path, promotionDocument(record));
+    writeFileSync(path, promotionDocument(record, filename));
     let proof;
     try { proof = verifyAttestation(path, config.repository, workflow, ref, run.head_sha, bundle); }
     catch (error) {
@@ -360,12 +365,12 @@ function promote(action, config, env, release, registries, manifest, version) {
     if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
     const plan = { pointer, from: previous.version, to: version, previous_digest: previous.digest,
       digest: manifest.digest, time: new Date().toISOString(), run_url: runUrl };
-    writeFileSync(planPath, promotionDocument(plan));
+    writeFileSync(planPath, promotionDocument(plan, PLAN_FILE));
     return;
   }
 
   if (action === 'apply-promotion') {
-    const plan = readPromotionState(planPath);
+    const plan = readPromotionState(planPath, PLAN_FILE);
     if (plan.pointer !== pointer || plan.to !== version || plan.digest !== manifest.digest || plan.run_url !== runUrl ||
         !verifiedPromotionState(config, plan, PLAN_FILE, attempt, env.PROMOTION_PROOF_BUNDLE)) throw Error('Promotion plan lacks the current run attestation');
     // Preserve the signed starting point before touching either registry.
@@ -378,11 +383,11 @@ function promote(action, config, env, release, registries, manifest, version) {
     requireMatchingAliases(registries, aliases, manifest.digest);
     const record = { pointer, from: plan.from, to: version, source_sha: manifest.revision,
       test_record: `test-${manifest.revision}`, trigger, run_url: runUrl, time: plan.time, digest: manifest.digest };
-    writeFileSync(recordPath, promotionDocument(record));
+    writeFileSync(recordPath, promotionDocument(record, RECORD_FILE));
     return;
   }
 
-  const record = readPromotionState(recordPath);
+  const record = readPromotionState(recordPath, RECORD_FILE);
   if (record.pointer !== pointer || record.to !== version || record.source_sha !== manifest.revision ||
       record.digest !== manifest.digest || record.run_url !== runUrl ||
       !verifiedPromotionState(config, record, RECORD_FILE, attempt, env.PROMOTION_PROOF_BUNDLE)) throw Error('Promotion record lacks the current run attestation');
@@ -398,6 +403,16 @@ function compareVersions(a, b) {
     if (part !== right[index]) return part > right[index] ? 1 : -1;
   }
   return 0;
+}
+
+function requireRegistryHistory(acr, digest, previous, selected) {
+  if (!digest) return;
+  const location = acr.match(/^([a-z][a-z0-9]+)\.azurecr\.io\/(.+)$/);
+  if (!location || !DIGEST.test(digest)) throw Error('Invalid ACR image or digest');
+  const versions = JSON.parse(command('az', ['acr', 'repository', 'show-tags', '--name', location[1],
+    '--repository', location[2], '--detail', '--query', `[?digest=='${digest}'].name`, '--output', 'json']));
+  if (versions.some(tag => typeof tag === 'string' && VERSION.test(tag) && tag !== selected &&
+      compareVersions(tag, previous) > 0)) throw Error('Registry has a newer version of the incumbent digest');
 }
 
 function priorVersion(config, registries, pointer, version, targetDigest, pending) {
@@ -417,6 +432,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
       VERSION.test(pending.from) && (pending.previous_digest === null || DIGEST.test(pending.previous_digest)) &&
       (!latest || pending.time >= latest.time) &&
       digests.every(digest => digest === null || digest === pending.previous_digest || digest === targetDigest)) {
+    requireRegistryHistory(registries[1], pending.previous_digest, pending.from, version);
     return { version: pending.from, digest: pending.previous_digest };
   }
 
@@ -427,6 +443,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
   const matchesDigest = candidate => registries.some(image => artifactDigest(`${image}:${candidate}`, true) === current);
   for (const record of records) {
     if (record.digest === current && matchesDigest(record.to) && authenticated(record)) {
+      requireRegistryHistory(registries[1], current, record.to, version);
       return { version: record.to, digest: current };
     }
   }
@@ -434,6 +451,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
     (pointer === 'prod' || candidate.startsWith(`${pointer}.`)));
   const matches = candidates.filter(matchesDigest);
   if (matches.length !== 1) throw Error('Existing pointer cannot be mapped to exactly one published version');
+  requireRegistryHistory(registries[1], current, matches[0], version);
   return { version: matches[0], digest: current };
 }
 

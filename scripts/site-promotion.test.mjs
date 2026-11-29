@@ -80,12 +80,12 @@ function workflowFixture(action, options = {}) {
     ...(options.badVersionTag && { [`${acr}:${version}`]: 'sha256:' + 'e'.repeat(64) }),
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
-  const priorVersion = options.forgedPending || options.forgedHistory ? '1.3.0' : '1.2.2';
-  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory) {
+  const priorVersion = options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
+  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory || options.truncatedHistory) {
     for (const registry of [image, acr]) {
       artifacts[`${registry}:prod`] = oldDigest;
       artifacts[`${registry}:${priorVersion}`] = oldDigest;
-      if (options.forgedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
+      if (options.forgedHistory || options.truncatedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
     }
   }
   const runUrl = `https://github.com/${repository}/actions/runs/456`;
@@ -95,13 +95,19 @@ function workflowFixture(action, options = {}) {
   const confirmed = { pointer: 'prod', from: '1.2.2', to: '1.3.0', source_sha: revision,
     test_record: testTag, trigger: 'owner', run_url: runUrl, time: '2026-11-29T20:00:00Z', digest: oldDigest };
   const laterForgery = { ...confirmed, from: '1.0.0', to: '1.2.2', time: '2026-11-30T20:00:00Z' };
-  const history = options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]] : [];
-  const canonical = value => JSON.stringify(value, Object.keys(value).sort((a, b) => a.localeCompare(b, 'en'))) + '\n';
+  const history = options.truncatedHistory ? [['v1.2.2', promotionNotes('', laterForgery)]]
+    : options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]] : [];
+  const canonical = (value, kind) => {
+    const fields = Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b, 'en')));
+    return JSON.stringify({ kind, fields }) + '\n';
+  };
   const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-  const registeredProof = hash(canonical(confirmed));
+  const oldProof = hash(canonical(laterForgery, 'site-promotion-record/v1'));
+  const proofs = options.truncatedHistory ? [oldProof] : options.forgedHistory
+    ? [hash(canonical(confirmed, 'site-promotion-record/v1')), hash(canonical(laterForgery, 'site-promotion-plan/v1'))] : [];
   const untrustedStatus = { creator: { login: 'github-actions[bot]' }, context: 'site-promotion-record',
-    state: 'success', target_url: runUrl, description: 'sha256:' + hash(canonical(laterForgery)) };
-  const state = { body, proofs: options.forgedHistory ? [registeredProof] : [],
+    state: 'success', target_url: runUrl, description: 'sha256:' + oldProof };
+  const state = { body, proofs,
     claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
     oldVersion: options.interrupted === 'legacy' || options.forgedPending, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
@@ -116,7 +122,14 @@ const [a, b, c, ...rest] = process.argv.slice(2);
 const save = () => fs.writeFileSync(process.env.FIXTURE_STATE, JSON.stringify(state));
 const reply = object => process.stdout.write(JSON.stringify(object));
 const fail = message => { console.error(message); process.exit(1); };
-if (path.basename(process.argv[1]) === 'docker') {
+if (path.basename(process.argv[1]) === 'az') {
+  const query = rest[rest.indexOf('--query') + 1];
+  const digest = query.match(/sha256:[a-f0-9]{64}/)[0];
+  const prefix = state.acr + ':';
+  reply(Object.entries(state.artifacts)
+    .filter(([ref, value]) => value === digest && ref.startsWith(prefix))
+    .map(([ref]) => ref.slice(prefix.length)));
+} else if (path.basename(process.argv[1]) === 'docker') {
   if (c === 'inspect') {
     if (!state.artifacts[rest[0]]) fail('manifest not found');
     reply({ digest: state.artifacts[rest[0]] });
@@ -199,7 +212,7 @@ if (path.basename(process.argv[1]) === 'docker') {
 } else fail('unexpected GitHub call');
 `;
   try {
-    for (const tool of ['gh', 'docker']) writeFileSync(join(dir, tool), program, { mode: 0o700 });
+    for (const tool of ['gh', 'docker', 'az']) writeFileSync(join(dir, tool), program, { mode: 0o700 });
     const tagEvent = action === 'publish-version';
     const runOne = phase => spawnSync(process.execPath, [script, phase], {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, FIXTURE_STATE: statePath,
@@ -309,10 +322,19 @@ test('an edited pending note cannot authorize a production downgrade', () => {
 });
 
 
-test('an unverified newer-dated note cannot conceal the actual promoted version', () => {
+test('a plan attestation cannot authenticate a newer-dated completion note', () => {
   const result = workflowFixture('promote', { forgedHistory: true });
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /rollback requires a new higher patch/);
+  assert.deepEqual(result.state.copies, []);
+  assert.equal(result.state.notes, null);
+});
+
+
+test('an omitted release note cannot conceal a newer ACR version of the incumbent image', () => {
+  const result = workflowFixture('promote', { truncatedHistory: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /newer version of the incumbent digest/);
   assert.deepEqual(result.state.copies, []);
   assert.equal(result.state.notes, null);
 });
