@@ -23,5 +23,6 @@ test("feed session and outbound admission never fall back to credential owners",
   }
   const hook=readFileSync("components/useIdentitySession.ts","utf8");
   assert.doesNotMatch(hook,/session\.owner\s*\|\|\s*session\.address/);
-  assert.match(hook,/isSeaPubkey\(session.owner\)/);
+  assert.match(hook,/parseIdentitySessionPayload/);
+  assert.doesNotMatch(hook,/\.owner\b/);
 });

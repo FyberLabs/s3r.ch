@@ -1,25 +1,19 @@
 "use client";
 
-import { isSeaPubkey } from "@/lib/identity/forum-check";
 import { useEffect } from "react";
 import { QueryClient, useQuery } from "@tanstack/react-query";
+import {
+  parseIdentitySessionPayload,
+  type IdentitySession,
+} from "@/lib/identity/session-client";
 
-export type IdentitySession = {
-  /** Wallet that signed. Gun mesh key stays here. */
-  address: string;
-  /** Stable Sociacl principal for ACL rows and forum ownership. */
-  owner: string;
-  /** Unlocked session signing key; may differ from `owner` after owner rotation. */
-  currentKey: string;
-  chainId: number;
-};
+export type { IdentitySession } from "@/lib/identity/session-client";
+export type { Principal, SigningKey } from "@/lib/identity/session-keys";
+export { sessionPrincipal, sessionSigningKey } from "@/lib/identity/session-client";
 
+/** @deprecated Use sessionPrincipal */
 export function objectOwner(session: IdentitySession): string {
-  return isSeaPubkey(session.owner) ? session.owner : "";
-}
-
-export function sessionSigningKey(session: IdentitySession): string {
-  return isSeaPubkey(session.currentKey) ? session.currentKey : objectOwner(session);
+  return session.principal;
 }
 
 const UNRESOLVED_SESSION = Symbol("unresolved identity session");
@@ -32,18 +26,7 @@ async function refresh({ signal }: { signal: AbortSignal }) {
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Identity service unavailable.");
   const payload = await response.json();
-  if (!isSeaPubkey(payload.owner) && !isSeaPubkey(payload.currentKey) && !payload.address) return null;
-  const currentKey = typeof payload.currentKey === "string" && isSeaPubkey(payload.currentKey)
-    ? payload.currentKey
-    : (isSeaPubkey(payload.owner) ? payload.owner : "");
-  const owner = isSeaPubkey(payload.owner) ? payload.owner : currentKey;
-  return {
-    address: typeof payload.address === "string" ? payload.address : "",
-    chainId: typeof payload.chainId === "number" ? payload.chainId : 1,
-    owner,
-    currentKey,
-    expiresAt: typeof payload.expiresAt === "number" ? payload.expiresAt : Date.now() + 60_000,
-  };
+  return parseIdentitySessionPayload(payload);
 }
 
 function invalidate() {

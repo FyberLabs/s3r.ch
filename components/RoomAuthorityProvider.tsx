@@ -4,6 +4,7 @@ import { roomAuthorityDiagnosticsBlock } from "@/lib/room-authority-diagnostics"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { mineOwnerChanged } from "@/lib/mine-session";
 import type { IdentitySession } from "./useIdentitySession";
+import { roomAuthorityFromIdentity } from "@/lib/room-authority-session";
 import { createBrowserForumAuthority } from "@/lib/identity/forum-authority-browser";
 import { observeUnlockedForumSigner } from "@/lib/identity/browser-forum-signer";
 import { createSquadBrowserSource } from "@/lib/squad-browser-source";
@@ -50,28 +51,29 @@ const Context = createContext<{ current: Controller | null; revision: number }>(
 export function RoomAuthorityProvider({ children, session }: {
   children: ReactNode; session: IdentitySession | null | undefined;
 }) {
-  const observed = session === undefined ? undefined : session?.owner ?? null;
-  const [key, setKey] = useState<string | null>(null);
+  const { principal: observed, signingKey } = roomAuthorityFromIdentity(session);
+  const [identityPrincipal, setIdentityPrincipal] = useState<string | null>(null);
   // An unresolved refresh fences the reader/signer but preserves same-identity
   // receipts, including Mine-only messages with no mesh replay. A resolved
   // sign-out or identity change still replaces and closes the controller.
-  if (mineOwnerChanged(key, observed)) setKey(observed!);
-  const keyRef = useRef<string | null>(null); keyRef.current = observed ?? null;
+  if (mineOwnerChanged(identityPrincipal, observed)) setIdentityPrincipal(observed!);
+  const signingKeyRef = useRef<string | null>(null);
+  signingKeyRef.current = signingKey ?? null;
   const observedRef = useRef(observed); observedRef.current = observed;
   const [current, setCurrent] = useState<Controller | null>(null), [revision, setRevision] = useState(0);
   useEffect(() => {
     setCurrent(null);
-    if (!key) return;
+    if (!identityPrincipal) return;
     const pending = new AbortController();
     let next: Controller | undefined, stop: (() => void) | undefined;
     void readRoomAuthorityConfig(pending.signal).then(config => {
-      if (!config?.squad || pending.signal.aborted || (observedRef.current !== undefined && observedRef.current !== key)) return;
-      next = controller(config, () => keyRef.current);
+      if (!config?.squad || pending.signal.aborted || (observedRef.current !== undefined && observedRef.current !== identityPrincipal)) return;
+      next = controller(config, () => signingKeyRef.current);
       stop = next.authority.subscribe(() => setRevision(n => n + 1));
       setCurrent(next);
     }).catch(() => { /* Missing runtime configuration never falls back to local ACL. */ });
     return () => { pending.abort(); stop?.(); next?.close(); };
-  }, [key]);
+  }, [identityPrincipal]);
   const value = useMemo(() => ({ current, revision }), [current, revision]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

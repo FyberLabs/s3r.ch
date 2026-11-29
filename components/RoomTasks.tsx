@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { type ChatMessage } from "@/lib/chat";
 import { admittedRoomTasks, parseTaskAction, TASK_STATUSES, TASK_TITLE_MAX, type RoomTask, type TaskAction, type TaskStatus } from "@/lib/room-tasks";
 import { useRoomAuthority } from "./RoomAuthorityProvider";
-import { useIdentitySession } from "./useIdentitySession";
+import { sessionPrincipal, useIdentitySession } from "./useIdentitySession";
 import { btnPrimary, field } from "@/lib/brand-ui";
 
 type Props = { roomId: string; messages: ChatMessage[]; historySize: number; onPublicGraph: boolean;
   onComposed: (message: ChatMessage, putOnGun: boolean) => void };
 export function RoomTasks(props: Props) {
   const session = useIdentitySession(), { current: authority } = useRoomAuthority();
-  const actor = session?.owner && authority?.authority.graph.principalForKey(session.owner, Math.floor(Date.now() / 1000)) || null;
+  const actor = session ? sessionPrincipal(session) : null;
   // Private drafts and pending submissions cannot cross room or identity changes.
   return <RoomWork key={JSON.stringify([props.roomId, actor])} {...props} actor={actor} authority={authority} />;
 }

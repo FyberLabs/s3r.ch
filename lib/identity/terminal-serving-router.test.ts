@@ -14,6 +14,11 @@ import { signSessionToken } from "./session";
 import { seaSessionCookieNames } from "./sea-session-http";
 import { sessionCookieName } from "./cookies";
 import type { SeaPair } from "./sea";
+import {
+  clearSessionPrincipalCacheForTests,
+  installTestSessionPrincipalResolver,
+} from "./resolve-session-principal";
+import { principalFromPubkey } from "./session-keys";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
 async function fixture() {
@@ -68,6 +73,7 @@ async function fixture() {
 }
 test("both SEA suites use one admission and the actual auxiliary session route", async () => {
   const h = await fixture();
+  installTestSessionPrincipalResolver(async (key) => principalFromPubkey(key));
   try {
     for (const suite of ["flags-s3rch-browser", "s3rch-device-transfer"] as const) {
       h.state.suite = suite; const before = h.state.admitted;
@@ -76,11 +82,15 @@ test("both SEA suites use one admission and the actual auxiliary session route",
       const response = await h.request("/api/identity/session"); assert.equal(response.status, 200);
       const session = await response.json();
       assert.equal(session.currentKey, h.pair.pub);
-      assert.equal(session.owner, h.pair.pub);
+      assert.equal(session.principal, h.pair.pub);
       await client.logout();
     }
     h.state.suite = "s3rch-device-transfer"; assert.equal((await h.request("/api/identity/device/authorize")).status, 302);
-  } finally { await h.close(); }
+  } finally {
+    installTestSessionPrincipalResolver(null);
+    clearSessionPrincipalCacheForTests();
+    await h.close();
+  }
 });
 test("absent-grant anonymous consent and withdrawal cannot touch native fixture outbox", async () => {
   const h = await fixture();
@@ -102,18 +112,27 @@ test("absent-grant anonymous consent and withdrawal cannot touch native fixture 
 });
 test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async () => {
   const h = await fixture(), unrelated = await sea.pair();
+  installTestSessionPrincipalResolver(async (key) => principalFromPubkey(key));
   try {
     h.jar.clear(); const sessions = createIdentitySessions({ origin, secret: h.env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
     async function legacy(pair: SeaPair) { const challenge = await sessions.challenge(pair.pub); return sessions.exchange(challenge, (await signForumRecord(challenge, pair))!); }
     const old = await legacy(h.pair); assert.ok(old); h.jar.set(seaSessionCookieNames()[0], old);
     assert.equal((await h.request("/api/identity/session")).status, 401);
     const other = await legacy(unrelated); assert.ok(other); h.jar.set(seaSessionCookieNames()[0], other);
-    assert.equal((await (await h.request("/api/identity/session")).json()).owner, unrelated.pub);
+    const seaSession = await (await h.request("/api/identity/session")).json();
+    assert.equal(seaSession.principal, unrelated.pub);
+    assert.equal(seaSession.currentKey, unrelated.pub);
     h.jar.clear(); h.jar.set(sessionCookieName(true), await signSessionToken({ address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", chainId: 1 }, h.env.S3RCH_SESSION_SIGNING_KEY));
-    assert.equal((await (await h.request("/api/identity/session")).json()).owner, "");
+    const walletSession = await (await h.request("/api/identity/session")).json();
+    assert.equal(walletSession.address, "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266");
+    assert.equal("principal" in walletSession, false);
     for (const path of ["/api/identity/verify", "/api/identity/oauth/link", "/api/identity/sea/linked-exchange", "/api/identity/agent/exchange"])
       assert.equal((await h.request(path, {})).status, 503);
-  } finally { await h.close(); }
+  } finally {
+    installTestSessionPrincipalResolver(null);
+    clearSessionPrincipalCacheForTests();
+    await h.close();
+  }
 });
 test("navigation stays policy-enclosed, unknown API paths refuse and close is not terminal proof", async () => {
   const h = await fixture();

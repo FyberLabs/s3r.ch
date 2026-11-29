@@ -7,7 +7,7 @@ import { SquadForum } from "@/components/SquadForum";
 import { LiveSquadForum } from "@/components/LiveSquadForum";
 import { SquadCreatePanel } from "@/components/SquadCreatePanel";
 import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
-import { objectOwner, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
+import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { useSquadPageSigner } from "@/lib/use-squad-page-signer";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
 import type { LiveSquadSpec } from "@/lib/squad-view";
@@ -68,7 +68,7 @@ export default function SquadForumPage() {
       </p>
       <GunPeerProvider>
         {squadAvailable && session && (
-          <SquadCreatePanel pair={pair} owner={objectOwner(session)} onCreated={setSquad} />
+          <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={setSquad} />
         )}
         {client && squad && pair
           ? <LiveSquadForum

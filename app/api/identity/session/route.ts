@@ -6,15 +6,15 @@ import {
 } from "@/lib/identity/http";
 import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
 import { readSessionToken } from "@/lib/identity/session";
-import { identitySessionFields } from "@/lib/identity/identity-session-response";
+import { identitySessionWire, walletCredentialWire } from "@/lib/identity/identity-session-response";
 import { resolveSessionPrincipalFromAuthority } from "@/lib/identity/resolve-session-principal";
+import { signingKeyFromPubkey } from "@/lib/identity/session-keys";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * `address` is the wallet that signed. `owner` is the stable Sociacl principal.
- * `currentKey` is the unlocked SEA signing key (may differ after owner rotation).
+ * `principal` is the stable Sociacl account. `currentKey` is the unlocked signing key.
  */
 async function nativeGET(request: Request) {
   let secret: string;
@@ -33,9 +33,13 @@ async function nativeGET(request: Request) {
     const credential = token ? await readSessionToken(token, secret).catch(() => null) : null;
     const at = Math.floor(Date.now() / 1000);
     const principal = await resolveSessionPrincipalFromAuthority(sea.key, at);
-    return Response.json(identitySessionFields({
-      owner: principal ?? sea.key,
-      currentKey: sea.key,
+    const currentKey = signingKeyFromPubkey(sea.key);
+    if (!principal || !currentKey) {
+      return Response.json({ error: "unauthorized" }, { status: 401 });
+    }
+    return Response.json(identitySessionWire({
+      principal,
+      currentKey,
       address: credential?.address ?? "",
       chainId: credential?.chainId ?? 1,
       expiresAt: sea.expiresAt,
@@ -48,13 +52,10 @@ async function nativeGET(request: Request) {
   try {
     const session = await readSessionToken(token, secret);
     // A credential-only session may render login controls, never an owner.
-    const owner = "";
-    return Response.json(identitySessionFields({
+    return Response.json(walletCredentialWire({
       address: session.address,
       chainId: session.chainId,
       expiresAt: session.exp * 1000,
-      owner,
-      currentKey: "",
     }));
   } catch {
     return Response.json({ error: "unauthorized" }, { status: 401 });

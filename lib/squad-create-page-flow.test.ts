@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { identitySessionFields } from "./identity/identity-session-response";
+import { identitySessionWire } from "./identity/identity-session-response";
+import { parseIdentitySessionPayload } from "./identity/session-client";
+import { principalFromPubkey, signingKeyFromPubkey } from "./identity/session-keys";
 import { squadPageSignerSubscription } from "./use-squad-page-signer";
 import { createSquadForumHandler } from "./squad-forum-create";
 import { squadForumBootstrapRows } from "./squad-forum-bootstrap";
@@ -23,16 +25,18 @@ test("rotated session route fields drive page signer and create handler", async 
   const principal = pub(1);
   const currentKey = pub(2);
   const rotation = mintOwnerForumRotation({ principal, owner: 1, prev: 1, next: 2, at: time - 60, seq: 1 });
-  const session = identitySessionFields({
-    owner: principal,
-    currentKey,
+  const wire = identitySessionWire({
+    principal: principalFromPubkey(principal)!,
+    currentKey: signingKeyFromPubkey(currentKey)!,
     address: "",
     chainId: 1,
     expiresAt: Date.now() + 60_000,
   });
-  assert.equal(session.owner, principal);
+  const session = parseIdentitySessionPayload(wire);
+  assert.ok(session);
+  assert.equal(session.principal, principal);
   assert.equal(session.currentKey, currentKey);
-  assert.notEqual(session.owner, session.currentKey);
+  assert.notEqual(session.principal, session.currentKey);
 
   let heldPair: SeaPair | undefined;
   const unlocked = pair(2);
