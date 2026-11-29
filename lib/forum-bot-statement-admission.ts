@@ -105,7 +105,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
       const authority = getProductionForumAuthority(config, clock), verified = await authority.refresh(snapshot, at);
       const principal = authority.graph.principalForKey(session.key, at);
       if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) || !principal ||
-          authority.graph.ownerOf(forumId) !== owner ||
+          authority.graph.ownerOf(forumId, at) !== owner ||
           !authority.graph.checkForumSee(forumId, principal, at).allowed || !authority.graph.checkPost(forumId, principal, at).allowed)
         return reply(403);
       if (body.rows.length === 0) return reply(roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) ? 403 : 200); // Authenticated provider readiness; no mutation.
@@ -167,7 +167,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
       if (additions.length && forumOwnerQuotaExceeded(nextSnapshot, principal, principals.size)) return reply(507);
       const candidate = getProductionForumAuthority(config, clock);
       const result = await candidate.refresh(nextSnapshot, at);
-      if (!result.ok || roomAuthorityDiagnosticsBlock(result.diagnostics, nextSnapshot, candidate.graph, object) || candidate.graph.ownerOf(object) !== principal) return reply(403);
+      if (!result.ok || roomAuthorityDiagnosticsBlock(result.diagnostics, nextSnapshot, candidate.graph, object) || candidate.graph.ownerOf(object, at) !== principal) return reply(403);
       const guard = () => { signal.throwIfAborted(); if (clock() !== at) throw Error("Statement authority expired"); };
       guard();
       if (verifiedUpdate && planeUpdates) {
@@ -187,7 +187,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
             signal.throwIfAborted();
             const graph = authority.graph;
             return refreshed.ok && clock() === evaluatedAt && !roomAuthorityReadDiagnosticsBlock(refreshed.diagnostics, snapshot) &&
-              graph.ownerOf(forumId) === owner && graph.principalForKey(current.key, evaluatedAt) === principal &&
+              graph.ownerOf(forumId, at) === owner && graph.principalForKey(current.key, evaluatedAt) === principal &&
               graph.checkForumSee(forumId, principal, evaluatedAt).allowed && graph.checkPost(forumId, principal, evaluatedAt).allowed;
           };
           if (brief && input.saveBrief) await bounded(input.saveBrief(brief, verifiedUpdate, signal, authorize));

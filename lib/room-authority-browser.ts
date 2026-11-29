@@ -29,7 +29,7 @@ export async function admitBrowserRoom(input: {
   if (!snapshot) throw Error("Room authority unavailable");
   const authority = createBrowserForumAuthority(config, clock), result = await authority.refresh(snapshot, at);
   current();
-  const permitted = () => authority.graph.ownerOf(squad.forumId) === squad.owner &&
+  const permitted = () => authority.graph.ownerOf(squad.forumId, at) === squad.owner &&
     authority.graph.principalForKey(pair.pub, at) === item.author && authority.graph.writerKey(item.author, at, at) === pair.pub &&
     authority.graph.checkForumSee(squad.forumId, item.author, at).allowed && authority.graph.checkPost(squad.forumId, item.author, at).allowed;
   if (!result.ok || !permitted()) throw Error("Room authority denied");

@@ -30,7 +30,7 @@ export function roomChatPublicationAllowed(input: {
   publishedRooms: ReadonlySet<string>; ownerConfirmedShares: ReadonlySet<string>;
 }): boolean {
   const principal = input.readerKey && input.graph.principalForKey(input.readerKey, input.now);
-  const owner = input.graph.ownerOf(input.room);
+  const owner = input.graph.ownerOf(input.room, input.now);
   return !!principal && !!owner && input.publishedRooms.has(input.room) &&
     (owner !== principal || input.ownerConfirmedShares.has(input.room));
 }

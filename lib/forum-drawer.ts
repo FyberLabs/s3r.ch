@@ -90,7 +90,7 @@ export function createForumDrawer(input: {
     // The main row may never have arrived (e.g. a lost second removal put).
     // Signed object admission also permits discovering the independent tail.
     if (!gun || !input.active()) return;
-    for (const id of input.authority.graph.ownedObjects(input.agent)) {
+    for (const id of input.authority.graph.ownedObjects(input.agent, clock())) {
       const builder = isForumObjectId(id, "subtask") ? forumSubtaskSoul :
         isForumObjectId(id, "artifact") ? forumArtifactSoul :
           isForumObjectId(id, "update") || isForumObjectId(id, "prompt") ? forumUpdateSoul : null;

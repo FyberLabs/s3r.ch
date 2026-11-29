@@ -196,7 +196,7 @@ export async function resolveVisorCompanionSquad(input: VisorCompanionResolveInp
   const authority = getProductionForumAuthority(input.authority, clock);
   const verified = await authority.refresh(structuredClone(input.snapshot), at);
   if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, input.snapshot) ||
-      authority.graph.ownerOf(input.squad.forumId) !== input.squad.owner) return { ok: false, reason: "authority" };
+      authority.graph.ownerOf(input.squad.forumId, at) !== input.squad.owner) return { ok: false, reason: "authority" };
   const roster: VisorCompanionRosterRow[] = [];
   for (const member of input.request.members) {
     if (!authority.graph.checkForumSee(input.squad.forumId, member.principal, at).allowed) continue;

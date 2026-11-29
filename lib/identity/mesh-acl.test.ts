@@ -227,7 +227,7 @@ describe("mesh Check objects", () => {
     );
     assert.ok(steal);
     applyGunAclEdge(acl, steal);
-    assert.equal(acl.ownerOf(CLAIM), ALICE);
+    assert.equal(acl.ownerOf(CLAIM, 1000), ALICE);
     assert.equal(checkSee(acl, CLAIM, CAROL, 10).allowed, false);
   });
 });

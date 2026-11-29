@@ -67,7 +67,7 @@ function runtime() {
         const allowed = (!author || (authoredAt !== undefined && !!graph.writerKey(author, authoredAt, at) &&
           graph.checkForumSee(subscription.room, author, at).allowed &&
           graph.checkPost(subscription.room, author, at).allowed)) &&
-          graph.ownerOf(subscription.room) === subscription.owner &&
+          graph.ownerOf(subscription.room, at) === subscription.owner &&
           graph.checkForumSee(subscription.room, subscription.bot, at).allowed;
         if (clock() === at) return allowed;
       }
@@ -123,7 +123,7 @@ export async function roomWebhookRequest(request: Request, action: "manage" | "r
     const session = await readSeaRequestSession(request);
     const { at, graph } = await authorityFor(site, body.room, signal);
     const owner = session && graph.principalForKey(session.key, at);
-    if (!owner || owner !== graph.ownerOf(body.room)) return reply(403, { error: "room-owner" });
+    if (!owner || owner !== graph.ownerOf(body.room, at)) return reply(403, { error: "room-owner" });
     if (body.action === "list") return reply(200, { subscriptions: await delivery.list(body.room, owner, signal) });
     if (body.action === "remove" && typeof body.id === "string") {
       return reply(await delivery.remove(body.room, owner, body.id, signal) ? 200 : 404, {});
@@ -159,7 +159,7 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
   if (!await mesh.isShared(room, owner, signal)) return;
   const snapshot = await authorityFor(site, room, signal, true);
   const { at, graph } = snapshot;
-  if (graph.ownerOf(room) !== owner) return;
+  if (graph.ownerOf(room, at) !== owner) return;
   let watcher = observed.get(room);
   if (!watcher) {
     const rows = new Map<string, SignedRoomChat>();

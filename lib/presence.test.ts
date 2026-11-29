@@ -136,12 +136,12 @@ describe("admit before overlay / public put", () => {
       ALICE_PRINCIPAL,
     );
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(presenceSoul(built.room, built.address)), false);
+    assert.equal(acl.hasObject(presenceSoul(built.room, built.address), 1000), false);
 
     const registered = admitComposedPresence(acl, built, ALICE_PRINCIPAL);
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, presenceSoul(built.room, built.address));
-    assert.equal(acl.hasObject(presenceSoul(built.room, built.address)), true);
+    assert.equal(acl.hasObject(presenceSoul(built.room, built.address), 1000), true);
 
     const deniedPut = preparePutRoomPresence(
       acl,
@@ -163,7 +163,7 @@ describe("admit before overlay / public put", () => {
     const built = presence();
     const denied = admitComposedPresence(acl, { ...built, v: 2 }, ALICE_PRINCIPAL);
     assert.deepEqual(denied, { denied: true });
-    assert.equal(acl.hasObject(presenceSoul(built.room, built.address)), false);
+    assert.equal(acl.hasObject(presenceSoul(built.room, built.address), 1000), false);
     const missingV = admitComposedPresence(acl, { ...built, v: undefined }, ALICE_PRINCIPAL);
     assert.ok(!("denied" in missingV));
   });
@@ -172,7 +172,7 @@ describe("admit before overlay / public put", () => {
     const acl = createMemorySeeAcl();
     const built = presence({ address: BOB_PRINCIPAL });
     assert.deepEqual(admitComposedPresence(acl, built, ALICE_PRINCIPAL), { denied: true });
-    assert.equal(acl.hasObject(presenceSoul(built.room, BOB_PRINCIPAL)), false);
+    assert.equal(acl.hasObject(presenceSoul(built.room, BOB_PRINCIPAL), 1000), false);
     const own = admitComposedPresence(acl, built, BOB_PRINCIPAL);
     assert.ok(!("denied" in own));
   });

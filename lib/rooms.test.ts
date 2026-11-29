@@ -133,12 +133,12 @@ describe("admit before overlay / share", () => {
     const built = room();
     const garbage = admitComposedRoom(acl, { ...built, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(roomSoul(built.id)), false);
+    assert.equal(acl.hasObject(roomSoul(built.id), 1000), false);
 
     const registered = admitComposedRoom(acl, built, ALICE_PRINCIPAL);
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, roomSoul(built.id));
-    assert.equal(acl.hasObject(roomSoul(built.id)), true);
+    assert.equal(acl.hasObject(roomSoul(built.id), 1000), true);
 
     const deniedShare = prepareShareRoomIntoMesh(acl, { ...built, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(deniedShare, { denied: true });

@@ -52,7 +52,7 @@ export function ForumDrawerRecords(props: {
   const [notice, setNotice] = useState("");
   const rows = controller?.rows() ?? [], now = Math.floor(Date.now() / 1000);
   const writer = props.viewerKey ? props.authority.graph.principalForKey(props.viewerKey, now) : null;
-  const destinations = writer && props.active ? props.authority.graph.ownedObjects(props.agent).filter(id =>
+  const destinations = writer && props.active ? props.authority.graph.ownedObjects(props.agent, now).filter(id =>
     isForumObjectId(id, kind) && checkForumChildWrite(props.authority.graph, props.forum, props.agent, id, writer, now).allowed) : [];
   const prompt = rows.filter(r => r.kind === "prompt").at(-1);
   async function publish(remove?: DrawerRecord) {

@@ -117,7 +117,7 @@ test("meta naming a foreign owner falls back to default label", async () => {
   };
   const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
   await authority.refresh(snap, time);
-  assert.equal(authority.graph.ownerOf(forumId), ownerA);
+  assert.equal(authority.graph.ownerOf(forumId, time), ownerA);
   assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Squad");
 });
 
@@ -149,7 +149,7 @@ test("retired signing key meta falls back to default label", async () => {
   assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Squad");
 });
 
-test("meta signed with a retired key still verifies at issuedAt", async () => {
+test("meta signed with a retired key is rejected", async () => {
   const principal = forumRotationTestPub(22);
   const rotation = mintOwnerForumRotation({ principal, owner: 22, prev: 22, next: 23, at: time - 20, seq: 1 });
   const forumId = mintSquadForumId(principal);
@@ -180,8 +180,40 @@ test("meta signed with a retired key still verifies at issuedAt", async () => {
   const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
   const refreshed = await authority.refresh(snap, time);
   assert.ok(refreshed.ok, refreshed.ok ? "" : refreshed.reason);
-  assert.equal(authority.graph.ownerOf(forumId), principal);
-  assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Rotated");
+  assert.equal(authority.graph.ownerOf(forumId, time), principal);
+  assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Squad");
+});
+
+test("meta with far-future issuedAt but retired sign-off is rejected", async () => {
+  const principal = forumRotationTestPub(26);
+  const rotation = mintOwnerForumRotation({ principal, owner: 26, prev: 26, next: 27, at: time - 10, seq: 1 });
+  const forumId = mintSquadForumId(principal);
+  const snap = {
+    completeThrough: time,
+    rows: [ownedObject(forumId, principal, 27, time)],
+    history: {
+      completeThrough: time,
+      links: [],
+      accounts: [{ principal, rotations: [rotation], revocations: [], genesisEpubBindings: [] }],
+    },
+  };
+  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
+  await authority.refresh(snap, time);
+  const nodes = new Map<string, unknown>();
+  const source = createHarnessSquadForumMetaGraphSource(nodes);
+  const record = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner: principal,
+    label: "FarFuture",
+    issuedAt: time + 9_999,
+    stated: 1,
+  });
+  assert.ok(record);
+  const signOff = signSquadForumMetaSignOff(secret(26), record, forumRotationTestPub(26));
+  assert.ok(signOff);
+  await source.write!({ record, ownerSignOff: signOff });
+  assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Squad");
 });
 
 test("verified graph meta survives second reader after simulated restart", async () => {

@@ -2,6 +2,7 @@
 import { roomAuthorityDiagnosticsBlock } from "@/lib/room-authority-diagnostics";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ROOM_CHAT_HOLD_TIMEOUT_MS } from "@/lib/room-chat-admission";
 import { mineOwnerChanged } from "@/lib/mine-session";
 import type { IdentitySession } from "./useIdentitySession";
 import { roomAuthorityFromIdentity } from "@/lib/room-authority-session";
@@ -72,12 +73,24 @@ export function RoomAuthorityProvider({ children, session }: {
   signingKeyRef.current = signingKey ?? null;
   const observedRef = useRef(observed); observedRef.current = observed;
   const holdSinceRef = useRef<number | null>(null);
+  const [holdDeadlinePassed, setHoldDeadlinePassed] = useState(false);
   if (observed === undefined) {
     if (holdSinceRef.current === null) holdSinceRef.current = Date.now();
   } else {
     holdSinceRef.current = null;
+    if (holdDeadlinePassed) setHoldDeadlinePassed(false);
   }
+  useEffect(() => {
+    if (observed !== undefined) return;
+    if (holdSinceRef.current === null) holdSinceRef.current = Date.now();
+    const started = holdSinceRef.current;
+    const timer = setTimeout(() => {
+      if (holdSinceRef.current === started) setHoldDeadlinePassed(true);
+    }, ROOM_CHAT_HOLD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [observed, holdDeadlinePassed]);
   const [current, setCurrent] = useState<Controller | null>(null), [revision, setRevision] = useState(0);
+  useEffect(() => { if (holdDeadlinePassed) setRevision(n => n + 1); }, [holdDeadlinePassed]);
   useEffect(() => {
     setCurrent(null);
     if (!identityPrincipal) return;

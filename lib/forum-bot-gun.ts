@@ -25,7 +25,7 @@ export function createForumBotGunTransport(input: {
       if (!authority.checkForumSee(forum, principal, at).allowed) {
         for (const watch of watches.values()) watch.off?.(); watches.clear(); incoming.clear(); return;
       }
-      const ids = new Set(principals.flatMap(p => authority.ownedObjects(p)).filter(id => id.startsWith("stmt_") &&
+      const ids = new Set(principals.flatMap(p => authority.ownedObjects(p, at)).filter(id => id.startsWith("stmt_") &&
         authority.checkForumSee(id, principal, at).allowed));
       if (ids.size > 512) throw Error("Bot statement watch capacity reached");
       for (const [id, watch] of watches) if (!ids.has(id)) { watch.off?.(); watches.delete(id); incoming.delete(id); }

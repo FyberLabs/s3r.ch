@@ -74,7 +74,7 @@ export function createForumAuthorityService(input: {
       request.signal.throwIfAborted();
       const principal = authority.graph.principalForKey(key, at);
       if (!result.ok || roomAuthorityReadDiagnosticsBlock(result.diagnostics, snapshot) || clock() !== at ||
-          authority.graph.ownerOf(body.forumId) !== body.owner)
+          authority.graph.ownerOf(body.forumId, at) !== body.owner)
         return reply(503, { error: "authority-unavailable" });
       if (!principal || !authority.graph.checkForumSee(body.forumId, principal, at).allowed)
         return reply(403, { error: "access" });

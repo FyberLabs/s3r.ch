@@ -21,6 +21,8 @@ import {
   verifyOwnerGroupCancel,
 } from "./forum-owner-chain";
 
+import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
+import { recoveryId } from "./forum-recovery-records";
 import { parseForumAuthority, objectPrincipal, directGrantSoul, membershipRecordSoul,
   type AuthorityKind, type ParsedAuthority } from "./forum-authority-records";
 
@@ -33,14 +35,14 @@ export type ForumAuthoritySnapshot = Readonly<{
   history: ForumRecoverySnapshot;
   rows: readonly Readonly<{ kind: AuthorityKind; soul: string; record: unknown }>[];
 }>;
-/** Forum authority needs no deployment witness configuration. */
-export type ForumAuthorityConfig = Readonly<Record<string, never>>;
+/** Optional deployment witness keys for historical ACL attestations (cancellations). */
+export type ForumAuthorityConfig = Readonly<{ keys?: readonly ForumWitnessKey[] }>;
 export const FORUM_AUTHORITY_CONFIG: ForumAuthorityConfig = Object.freeze({});
 export type ForumAuthorityGraph = SeeGraph & {
   groupMembership(object: string, accessor: string, now: number): Readonly<{ set: string; predicate: string; soul: string; setOwner: string }> | null;
   writerKey(principal: string, issuedAt: number, now: number): string | null;
   principalForKey(key: string, now: number): string | null;
-  ownedObjects(owner: string): readonly string[];
+  ownedObjects(owner: string, now: number): readonly string[];
   signerRotations(principal: string, now: number): readonly unknown[] | null;
   checkDirectSee(object: string, accessor: string, now: number): CheckResult;
   checkForumSee(object: string, accessor: string, now: number): CheckResult;
@@ -71,7 +73,7 @@ export function createForumAuthority(
   floorStore?: ForumOwnerChainFloorStore,
 ) {
   const floor = resolveForumOwnerChainFloorStore(floorStore);
-  void config;
+  const witnessKeys = config.keys ?? [];
   let generation = 0;
   let state: {
     at: number;
@@ -84,8 +86,8 @@ export function createForumAuthority(
   } | null = null;
   const listeners = new Set<() => void>();
   const notify = () => { for (const fn of listeners) fn(); };
-  const current = (now = clock()) => recoveryInteger(now) && state?.at === now && clock() === now ? state : null;
-  const ownerOf = (object: string) => current()?.owners.get(object);
+  const current = (now: number) => recoveryInteger(now) && state?.at === now ? state : null;
+  const ownerOf = (object: string, now: number) => current(now)?.owners.get(object);
   function direct(kind: "see" | "post", object: string, accessor: string, now: number): CheckResult {
     const s = current(now), owner = s?.owners.get(object);
     if (!s) return denied();
@@ -116,8 +118,8 @@ export function createForumAuthority(
     return { reason: edge.row.predicate, membership: { set: edge.row.set, predicate: edge.row.predicate, soul, setOwner } };
   }
   const graph: ForumAuthorityGraph = Object.freeze({
-    hasObject: (object: string) => !!ownerOf(object), ownerOf,
-    ownedObjects: (owner: string) => [...(current()?.owners ?? [])].flatMap(([id, who]) => who === owner ? [id] : []),
+    hasObject: (object: string, now: number) => !!ownerOf(object, now), ownerOf,
+    ownedObjects: (owner: string, now: number) => [...(current(now)?.owners ?? [])].flatMap(([id, who]) => who === owner ? [id] : []),
     writerKey(principal: string, issuedAt: number, now: number) {
       if (!recoveryInteger(issuedAt) || issuedAt > now) return null;
       const key = current(now)?.resolver(principal, issuedAt, now);
@@ -134,8 +136,8 @@ export function createForumAuthority(
     },
     // Legacy Check gets only verified DIRECT grants. Group access must never
     // accidentally confer direct child-write authority.
-    seeGrants(object: string) {
-      const s = current(), owner = s?.owners.get(object);
+    seeGrants(object: string, now: number) {
+      const s = current(now), owner = s?.owners.get(object);
       if (!s || !owner) return [];
       return [...s.rows.values()].flatMap(p => p.kind === "see" && p.row.object === object && p.row.owner === owner && p.row.stated === 1
         ? [Object.freeze({ claimId: object, accessor: p.row.accessor, from: p.row.from, until: p.row.until })] : []);
@@ -229,10 +231,25 @@ export function createForumAuthority(
             : p.kind === "cancel" ? verifyOwnerGroupCancel(r, rotations, ctx)
             : null;
           if (!verified?.ok) {
-            diagnostics.push({ index, reason: verified && "reason" in verified && verified.reason === "retired-key" ? "retired-key" : "bad-proof" });
-            continue;
+            const retired = verified && "reason" in verified && verified.reason === "retired-key";
+            let witnessed = false;
+            const attest = "attest" in r ? r.attest : undefined;
+            if (retired && p.cancellation && typeof attest === "string") {
+              const key = resolver(p.signer, r.issuedAt, at);
+              if (key && key.keyAtIssuedAt !== key.currentKey) {
+                const claims = verifyForumWitness(attest, witnessKeys, at);
+                if (claims && !Object.keys(claims).some(k => !["typ", "principal", "recordId", "iat", "exp"].includes(k)) &&
+                    claims.typ === "sociacl-acl-attest-v1" && claims.principal === p.signer &&
+                    claims.iat === r.issuedAt && claims.recordId === await recoveryId(p.bytes)) {
+                  witnessed = true;
+                }
+              }
+            }
+            if (!witnessed) {
+              diagnostics.push({ index, reason: retired ? "retired-key" : "bad-proof" });
+              continue;
+            }
           }
-          void resolver;
           if (p.kind === "cancel") {
             cancelEvidence.push(p);
             const held = cancels.get(p.soul) ?? new Set<string>(); held.add(p.row.cancelId); cancels.set(p.soul, held); continue;

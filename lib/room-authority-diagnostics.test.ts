@@ -26,7 +26,7 @@ const config = FORUM_AUTHORITY_CONFIG;
 test("retained old ownership permits room admission only beside current verified ownership", async () => {
  for (const rows of [[old,fresh],[fresh,old]]) {
   const authority = createTestForumAuthority(config,()=>time), input = snapshot(rows, true), result = await authority.refresh(input,time);
-  assert.ok(result.ok); assert.equal(authority.graph.ownerOf(forum),owner);
+  assert.ok(result.ok); assert.equal(authority.graph.ownerOf(forum, 1000),owner);
   assert.deepEqual(result.diagnostics.map(row=>row.reason),["retired-key"]);
   assert.equal(roomAuthorityDiagnosticsBlock(result.diagnostics,input,authority.graph),false);
   assert.equal(authority.graph.principalForKey(key(2),time),owner);
@@ -72,10 +72,10 @@ test("old room sharing signs refreshed ownership with the current key and admiss
  assert.equal(posted.length,1); assert.equal(result.snapshot.rows.length,5);
  assert.equal(result.snapshot.rows[2],retained); // history remains append-only
  const view=createTestForumAuthority(config,()=>time); await view.refresh(result.snapshot,time);
- assert.equal(view.graph.ownerOf(room),owner); assert.equal(view.graph.ownerOf(otherRoom),undefined);
+ assert.equal(view.graph.ownerOf(room, 1000),owner); assert.equal(view.graph.ownerOf(otherRoom, 1000),undefined);
  const second=await admitBrowserRoom({...input,item:{...input.item,id:otherRoom}});
  assert.equal(second.snapshot.rows.length,6); await view.refresh(second.snapshot,time);
- assert.equal(view.graph.ownerOf(room),owner); assert.equal(view.graph.ownerOf(otherRoom),owner);
+ assert.equal(view.graph.ownerOf(room, 1000),owner); assert.equal(view.graph.ownerOf(otherRoom, 1000),owner);
  held=snapshot([old,retained], false); posted=[];
  await assert.rejects(admitBrowserRoom(input),/denied/); assert.equal(posted.length,0);
  held=snapshot([fresh,{...retained,record:{...retained.record as object,sig:"forged"}}]);
@@ -101,7 +101,7 @@ test("protected reads return retired child ownership without granting child auth
  const response=await service(request()); assert.equal(response.status,200);
  const received=(await response.json()).snapshot,authority=createTestForumAuthority(config,()=>time);
  assert.ok((await authority.refresh(received,time)).ok);
- assert.equal(authority.graph.ownerOf(liveForum),liveOwner); assert.equal(authority.graph.ownerOf(room),undefined);
+ assert.equal(authority.graph.ownerOf(liveForum, 1000),liveOwner); assert.equal(authority.graph.ownerOf(room, 1000),undefined);
  assert.equal(authority.graph.checkForumSee(room,owner,time).allowed,false);
  reader=key(3); assert.equal((await service(request())).status,403);
  reader=liveOwner; held=source([old,retiredChild]); assert.equal((await service(request())).status,503);
@@ -130,9 +130,9 @@ test("room append requires the authenticated stable owner and current replacemen
  assert.equal((await service(request([newRoom]))).status,200); assert.equal(appends,1);
  assert.equal(held.rows.includes(oldRoom),true); assert.equal(held.rows.length,7);
  const view=createTestForumAuthority(config,()=>time); await view.refresh(held,time);
- assert.equal(view.graph.ownerOf(other),undefined);
+ assert.equal(view.graph.ownerOf(other, 1000),undefined);
  assert.equal((await service(request([signed("object",{object:other,owner},2,time)]))).status,200);
- await view.refresh(held,time); assert.equal(view.graph.ownerOf(other),owner); assert.equal(appends,2);
+ await view.refresh(held,time); assert.equal(view.graph.ownerOf(other, 1000),owner); assert.equal(appends,2);
 });
 
 

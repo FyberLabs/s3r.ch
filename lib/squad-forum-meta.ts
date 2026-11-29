@@ -80,6 +80,35 @@ function ownerRotationsAt(rotations: readonly unknown[], at: number): readonly u
   });
 }
 
+/** Verify OSF1 against the owner's current live key (same rule as squad create). */
+export function verifySquadForumMetaSignOffCurrentKey(
+  signOff: unknown,
+  record: SquadForumMetaRecord,
+  rotations: readonly unknown[],
+  at: number,
+  currentKey: string,
+): SquadForumMetaRecord | null {
+  if (typeof signOff !== "string" || !signOff.startsWith(SQUAD_FORUM_META_SIGNOFF_PREFIX)) return null;
+  const parsed = parseSquadForumMetaRecord(record);
+  if (!parsed) return null;
+  const signature = signOff.slice(SQUAD_FORUM_META_SIGNOFF_PREFIX.length);
+  const ownerId = parsePrincipalId(parsed.owner);
+  const keyId = parsePrincipalId(currentKey);
+  if (!ownerId.ok || !keyId.ok) return null;
+  const verified = verifyOwnerCurrentKeyRowSignOff(
+    ownerId.value,
+    rotations,
+    ownerChainContext(at),
+    SQUAD_FORUM_META_PURPOSE,
+    squadForumMetaBytes(parsed),
+    signature,
+    keyId.value,
+  );
+  if (!verified.ok) return null;
+  return parsed;
+}
+
+/** @deprecated Historical issuedAt verification; production reads use current-key verify. */
 export function verifySquadForumMetaSignOff(
   signOff: unknown,
   record: SquadForumMetaRecord,

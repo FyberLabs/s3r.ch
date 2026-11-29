@@ -28,7 +28,7 @@ export async function admitBrowserStatement(input: {
   if (!snapshot) throw Error("Statement authority unavailable");
   const authority = createBrowserForumAuthority(config, clock), result = await authority.refresh(snapshot, at);
   current();
-  const permitted = () => authority.graph.ownerOf(squad.forumId) === squad.owner &&
+  const permitted = () => authority.graph.ownerOf(squad.forumId, at) === squad.owner &&
     authority.graph.principalForKey(pair.pub, at) === item.author && authority.graph.writerKey(item.author, item.ts, at) === pair.pub &&
     authority.graph.checkForumSee(squad.forumId, item.author, at).allowed && authority.graph.checkPost(squad.forumId, item.author, at).allowed;
   if (!result.ok || result.diagnostics.length || !permitted()) throw Error("Statement authority denied");

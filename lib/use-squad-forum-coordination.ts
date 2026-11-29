@@ -157,7 +157,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
       const now = Math.floor(Date.now() / 1000);
       return authority?.graph.writerKey(principal, now, now) ?? null;
     },
-    ready: () => connectedRef.current && authority?.graph.ownerOf(forumId) === view.owner,
+    ready: () => connectedRef.current && authority?.graph.ownerOf(forumId, Math.floor(Date.now() / 1000)) === view.owner,
     verify: readForumSignature,
   }), [authority]);
   const businessRoles = useMemo(() => createBusinessRoles(forumId, proofs.valid), [proofs]);
@@ -431,7 +431,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         const candidates = offerSignerCandidates({
           offerId: key,
           hintedHelper: typeof row.helper === "string" ? row.helper : undefined,
-          owner: graphRef.current?.ownerOf(parentNeedId),
+          owner: graphRef.current?.ownerOf(parentNeedId, Math.floor(Date.now() / 1000)),
           subject: parentNeed?.subject,
         });
         let payload: unknown = null;
@@ -509,7 +509,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
               removal,
               mapKey: key,
               signer,
-              owner: graphRef.current?.ownerOf(parentNeedId),
+              owner: graphRef.current?.ownerOf(parentNeedId, Math.floor(Date.now() / 1000)),
               subject: authority.subject,
               forumId: forumId,
               parentNeedId,
@@ -548,7 +548,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         const named = parentNeed;
         if (named && !proof.depend(named)) return false;
         const party = {
-          owner: graphRef.current?.ownerOf(offer.need),
+          owner: graphRef.current?.ownerOf(offer.need, Math.floor(Date.now() / 1000)),
           subject: named?.subject,
         };
         const seen =
@@ -607,8 +607,8 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         const claimed = typeof row.seaPubkey === "string" ? row.seaPubkey : "";
         const candidates = [
           claimed,
-          hintedId ? (graphRef.current?.ownerOf(hintedId) ?? "") : "",
-          graphRef.current?.ownerOf(forumId) ?? "",
+          hintedId ? (graphRef.current?.ownerOf(hintedId, Math.floor(Date.now() / 1000)) ?? "") : "",
+          graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) ?? "",
         ].filter((pub, index, all) => pub && all.indexOf(pub) === index);
         let payload: unknown = null;
         let signer = "";
@@ -625,7 +625,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         const removal = parseForumAgentRemoval(payload);
         if (removal) {
           if (fromAdmission) return;
-          const forumOwner = graphRef.current?.ownerOf(forumId);
+          const forumOwner = graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000));
           if (
             !authorizeForumAgentRemoval({
               removal,
@@ -646,9 +646,9 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           return;
         }
         const status = parseForumAgentStatus(payload);
-        const forumOwner = graphRef.current?.ownerOf(forumId);
+        const forumOwner = graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000));
         if (!status || fromRemoval || !proof.retain(status, () => signer === forumOwner
-          ? graphRef.current?.ownerOf(forumId) === signer : signer === status.seaPubkey)) return;
+          ? graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) === signer : signer === status.seaPubkey)) return;
         if (liveReplayBlocked(status.lastUpdate, removedAgentsRef.current.get(status.seaPubkey))) return;
         if (fromAdmission && !authorizeStatusAdmission(status, key, signer, forumOwner, forumId)) return;
         const enrolled = proofs.enrolled(status.seaPubkey);
@@ -699,7 +699,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           discardUnverified();
           return;
         }
-        let owner = graphRef.current?.ownerOf(hintedId);
+        let owner = graphRef.current?.ownerOf(hintedId, Math.floor(Date.now() / 1000));
         let signer = "";
         let payload: unknown = null;
         for (const candidate of needSignerCandidates(owner, needsRef.current.get(key)?.subject, hintedSubject)) {
@@ -708,7 +708,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           if (payload) { signer = candidate; break; }
         }
         if (cancelled || !proof.current() || !versions.current(versionScope, key, gen)) return;
-        owner = graphRef.current?.ownerOf(hintedId);
+        owner = graphRef.current?.ownerOf(hintedId, Math.floor(Date.now() / 1000));
         if (!payload) {
           const now = Date.now();
           const kept =
@@ -739,7 +739,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
               removal,
               mapKey: key,
               signer,
-              owner: graphRef.current?.ownerOf(removal.id),
+              owner: graphRef.current?.ownerOf(removal.id, Math.floor(Date.now() / 1000)),
               subject: known?.subject,
               forumId: forumId,
             })
@@ -788,11 +788,11 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           const parsed = opened ? parseForumNeed(opened) : null;
           if (parsed && forumNeedAdmission(parsed, need)) admitted = parsed;
         }
-        owner = graphRef.current?.ownerOf(hintedId);
+        owner = graphRef.current?.ownerOf(hintedId, Math.floor(Date.now() / 1000));
         if (owner !== admissionOwner) return;
         if (signer !== owner && !admitted && known && !proof.depend(known)) return;
         const admittedOwner = owner;
-        if (!proof.retain(need, () => graphRef.current?.ownerOf(need.id) === admittedOwner)) return;
+        if (!proof.retain(need, () => graphRef.current?.ownerOf(need.id, Math.floor(Date.now() / 1000)) === admittedOwner)) return;
         const allowed = authorizeForumNeed(need, signer, owner, forumId, known, closure(), admitted);
         if (!proof.current() || !versions.current(versionScope, key, gen)) {
           discardUnverified();
@@ -862,18 +862,18 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         const retryId = "alarm:pin";
         retries.remember(retryId, data, row => acceptAlarm(row, gen));
         const sig = signatureOf(data);
-        const owner = graphRef.current?.ownerOf(forumId);
+        const owner = graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000));
         if (!sig || !owner) return;
         const payload = await proof.read(sig, owner);
         if (cancelled || !proof.current() || !versions.current("alarm", "pin", gen) || !payload || typeof payload !== "object") return;
-        if (!proofs.ready() || graphRef.current?.ownerOf(forumId) !== owner) return;
+        if (!proofs.ready() || graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) !== owner) return;
         const update = parseForumAlarmUpdate(payload, forumId);
         if (!update) return;
         if (update.kind === "pin" && !authorizeForumAlarm(update.alarm, owner, owner, forumId)) return;
         if (!proof.current() || !versions.current("alarm", "pin", gen)) return;
         const committed = commitForumAlarm({ rev: alarmFloorRef.current?.rev, previous: alarmFloorRef.current ?? undefined }, update);
         if (!committed) return;
-        if (committed.alarm && !proof.retain(committed.alarm, () => graphRef.current?.ownerOf(forumId) === owner)) return;
+        if (committed.alarm && !proof.retain(committed.alarm, () => graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) === owner)) return;
         retries.forget(retryId);
         alarmFloorRef.current = update;
         try { forumStorage()?.setItem(storage.alarm, JSON.stringify(update.kind === "pin"
@@ -890,12 +890,12 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         // Unversioned templates must all verify independently. A newer arrival
         // cannot discard a conflicting mode, including while keys are missing.
         retries.remember(retryId, { sig }, row => acceptTemplate(row, retryId));
-        const owner = graphRef.current?.ownerOf(forumId);
+        const owner = graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000));
         if (!owner) return;
         const payload = await proof.read(sig, owner);
-        if (cancelled || !proof.current() || !proofs.ready() || graphRef.current?.ownerOf(forumId) !== owner) return;
+        if (cancelled || !proof.current() || !proofs.ready() || graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) !== owner) return;
         const template = parseBusinessTemplate(payload, forumId);
-        if (!template || !proof.retain(template, () => graphRef.current?.ownerOf(forumId) === owner)) return;
+        if (!template || !proof.retain(template, () => graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) === owner)) return;
         businessRoles.template(template);
         retries.forget(retryId);
         setAclRev(n => n + 1);
@@ -906,11 +906,11 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         const retryId = `role:${roleToken}:${mapKey}`;
         retries.remember(retryId, data, row => acceptRole(row, roleToken, mapKey, gen));
         const sig = signatureOf(data);
-        const forumOwner = graphRef.current?.ownerOf(forumId);
+        const forumOwner = graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000));
         if (!sig || !forumOwner || !data || typeof data !== "object") return;
         const payload = await proof.read(sig, forumOwner);
         if (cancelled || !proof.current() || !versions.current("role", `${roleToken}:${mapKey}`, gen) || !payload) return;
-        if (!proofs.ready() || graphRef.current?.ownerOf(forumId) !== forumOwner) return;
+        if (!proofs.ready() || graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) !== forumOwner) return;
         const membership = parseForumRoleMembership(payload);
         if (!membership) return;
         if (
@@ -927,7 +927,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         }
         if (!proof.current() || !versions.current("role", `${roleToken}:${mapKey}`, gen) || !forumWatches.has(`role:${roleToken}`)) return;
         grantForumWatch(forumWatches, "role", roleToken, true, Date.now());
-        if (!proof.retain(membership, () => graphRef.current?.ownerOf(forumId) === forumOwner)) return;
+        if (!proof.retain(membership, () => graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) === forumOwner)) return;
         retries.forget(retryId);
         enrollPub(membership.principal, membership);
         businessRoles.membership(membership);
@@ -987,7 +987,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         const hintedId = typeof (data as { id?: unknown }).id === "string" ? (data as { id: string }).id : key;
         const embedded = chatAuthorFromStatementId(hintedId) ?? chatAuthorFromStatementId(key);
         const remembered = chatRowsRef.current.find((row) => soulKeyMatches(row.id, key))?.author;
-        const owner = graphRef.current?.ownerOf(forumId);
+        const owner = graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000));
         const candidates = [embedded ?? "", remembered ?? "", owner ?? ""].filter(
           (pub, index, all) => pub && all.indexOf(pub) === index,
         );
@@ -1005,7 +1005,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         if (cancelled || !proof.current() || !versions.current(versionScope, key, gen) || !payload) return false;
         const payloadId = typeof (payload as { id?: unknown }).id === "string" ? (payload as { id: string }).id : hintedId;
         const author = chatAuthorFromStatementId(payloadId) ?? embedded ?? remembered;
-        if (!proofs.ready() || !authorizeForumChatTombstone({ signer, author, owner: graphRef.current?.ownerOf(forumId) })) return false;
+        if (!proofs.ready() || !authorizeForumChatTombstone({ signer, author, owner: graphRef.current?.ownerOf(forumId, Math.floor(Date.now() / 1000)) })) return false;
         const ids = chatRetractionIds(payload, key, knownChatIds(), forumId);
         if (!proof.current() || !versions.current(versionScope, key, gen) || ids.length === 0) return false;
         retries.forget(retryId);
@@ -1186,7 +1186,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
     const now = Date.now();
     let earliest = Number.POSITIVE_INFINITY;
     for (const [key, row] of [...pendingNeedsRef.current]) {
-      const owner = graphRef.current?.ownerOf(row.objectId);
+      const owner = graphRef.current?.ownerOf(row.objectId, Math.floor(Date.now() / 1000));
       const decision = pendingNeedRetry(row, now, owner);
       if (decision === "drop") {
         pendingNeedsRef.current.delete(key);
@@ -1240,7 +1240,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
   const receivedNeeds = useMemo(
     () =>
       composeForumNeeds({
-        mesh: [...authenticatedNeeds.values(), ...meshNeeds.values()].filter(row => !liveEnabled || (proofs.valid(row) && !!graph?.hasObject(row.id))),
+        mesh: [...authenticatedNeeds.values(), ...meshNeeds.values()].filter(row => !liveEnabled || (proofs.valid(row) && !!graph?.hasObject(row.id, Math.floor(Date.now() / 1000)))),
         removed: removedNeeds,
       }),
     [meshNeeds, authenticatedNeeds, removedNeeds, aclRev, proofs, graph],
@@ -1421,7 +1421,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
       return;
     }
     const next = decision.need;
-    const needOwner = current.ownerOf(open.id);
+    const needOwner = current.ownerOf(open.id, Math.floor(Date.now() / 1000));
     const admit = needOwner && writer !== needOwner ? needAdmitRef.current.get(open.id) : undefined;
     const record = admit ? { ...next, admit } : next;
     const wrote = await putAuthedRecord(forumNeedSoul(next.forumId, next.id), record, writer, () => {

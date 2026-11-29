@@ -32,10 +32,10 @@ export function createNativeRoomBotReply(input: {
       const verified = await authority.refresh(snapshot, at);
       if (clock() !== at) continue;
       if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, row.room) ||
-        authority.graph.ownerOf(input.parent.id) !== input.parent.owner) {
+        authority.graph.ownerOf(input.parent.id, at) !== input.parent.owner) {
         throw Error("Room authority unavailable");
       }
-      const owner = authority.graph.ownerOf(row.room);
+      const owner = authority.graph.ownerOf(row.room, at);
       const writer = authority.graph.writerKey(agent, row.ts, at);
       const admission = createRoomChatAdmission({
         graph: authority.graph,

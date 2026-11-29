@@ -44,9 +44,9 @@ export async function resolveSquadForumForSession(
   const principal = authority.graph.principalForKey(sessionKey, at);
   if (!principal) return { status: "unavailable", squad: null };
 
-  for (const object of [...authority.graph.ownedObjects(principal)].sort((a, b) => a.localeCompare(b, "en"))) {
+  for (const object of [...authority.graph.ownedObjects(principal, at)].sort((a, b) => a.localeCompare(b, "en"))) {
     if (!object.startsWith("forum_")) continue;
-    if (authority.graph.ownerOf(object) === principal) {
+    if (authority.graph.ownerOf(object, at) === principal) {
       const label = await squadForumLabelFromMeta(object, authority.graph, snapshot, at, metaSource);
       return Object.freeze({
         status: "ready",
@@ -60,7 +60,7 @@ export async function resolveSquadForumForSession(
   }
 
   for (const forumId of uniqueForumIds(snapshot)) {
-    const forumOwner = authority.graph.ownerOf(forumId);
+    const forumOwner = authority.graph.ownerOf(forumId, at);
     if (!forumOwner || forumOwner === principal) continue;
     if (authority.graph.checkForumSee(forumId, principal, at).allowed &&
         authority.graph.checkPost(forumId, principal, at).allowed) {

@@ -37,6 +37,6 @@ export function createMediaAuthority(input: {
     const principal = authority.graph.principalForKey(session.key, at);
     if (!principal) return false;
     if (action === "register") return object.startsWith("media_") && objectPrincipal(object) === principal;
-    return action === "write" ? authority.graph.ownerOf(object) === principal : authority.graph.checkDirectSee(object, principal, at).allowed;
+    return action === "write" ? authority.graph.ownerOf(object, at) === principal : authority.graph.checkDirectSee(object, principal, at).allowed;
   };
 }

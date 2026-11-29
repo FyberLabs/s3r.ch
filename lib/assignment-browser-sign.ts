@@ -49,8 +49,8 @@ export async function signBrowserAssignment(input: {
   if (!snapshot) throw Error("Assignment signing authority unavailable");
   const floorStore = createSessionForumOwnerChainFloorStore();
   const authority = createForumAuthority(config, clock, floorStore), admitted = await authority.refresh(snapshot, at);
-  if (!admitted.ok || admitted.diagnostics.length || clock() !== at || authority.graph.ownerOf(plan.forum) !== plan.owner ||
-      authority.graph.writerKey(plan.owner, plan.issuedAt, at) !== pair.pub || destinations.some(object => authority.graph.ownerOf(object as string) !== plan.owner))
+  if (!admitted.ok || admitted.diagnostics.length || clock() !== at || authority.graph.ownerOf(plan.forum, at) !== plan.owner ||
+      authority.graph.writerKey(plan.owner, plan.issuedAt, at) !== pair.pub || destinations.some(object => authority.graph.ownerOf(object as string, at) !== plan.owner))
     throw Error("Assignment signing authority changed");
   const state = { owner: plan.owner, rows: snapshot.rows, destinations: destinations as string[] };
   const expected = { issuedAt: plan.issuedAt,

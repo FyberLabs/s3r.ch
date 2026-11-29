@@ -79,8 +79,8 @@ test("two owners cannot write each other's squad forums without a grant", async 
   const graph = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => 100);
   const verified = await graph.refresh((await source.read(100, new AbortController().signal)).snapshot, 100);
   assert.ok(verified.ok);
-  assert.equal(graph.graph.ownerOf(forumA), ownerA.pub);
-  assert.equal(graph.graph.ownerOf(forumB), ownerB.pub);
+  assert.equal(graph.graph.ownerOf(forumA, 1000), ownerA.pub);
+  assert.equal(graph.graph.ownerOf(forumB, 1000), ownerB.pub);
   assert.equal(graph.graph.checkForumSee(forumA, ownerB.pub, 100).allowed, false);
 
   const object = `stmt_${seaToPrincipalKey(ownerB.pub)}_${"c".repeat(32)}`;

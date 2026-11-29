@@ -223,20 +223,20 @@ function resolveDeliveryObject(
 ): CheckObjectId | undefined {
   const claimId = objectId.trim();
   if (!claimId || isUrlLeafId(claimId) || isMetaId(claimId)) return undefined;
-  if (acl.hasObject(claimId)) return claimId;
+  if (acl.hasObject(claimId, 0)) return claimId;
   if (kind === "item") {
     const item = itemSoul(claimId);
-    if (acl.hasObject(item)) return item;
+    if (acl.hasObject(item, 0)) return item;
     return undefined;
   }
   if (kind === "room") {
     const room = roomSoul(claimId);
-    if (acl.hasObject(room)) return room;
+    if (acl.hasObject(room, 0)) return room;
     return undefined;
   }
   const user = userObjectId(claimId);
-  if (user && acl.hasObject(user)) return user;
-  if (acl.hasObject(claimId)) return claimId;
+  if (user && acl.hasObject(user, 0)) return user;
+  if (acl.hasObject(claimId, 0)) return claimId;
   return undefined;
 }
 
@@ -279,7 +279,7 @@ function requireLiveGrant(
   if (!dest || !who || sameAccessor(dest, who)) return undefined;
   const object = resolveDeliveryObject(acl, kind, objectId);
   if (!object) return undefined;
-  if (!sameAccessor(acl.ownerOf(object), dest)) return undefined;
+  if (!sameAccessor(acl.ownerOf(object, now), dest)) return undefined;
   const result = checkSee(acl, object, who, now);
   if (!result.allowed) return undefined;
   return object;
@@ -613,7 +613,7 @@ export function acceptGrantDelivery(
     acl.putObject(claim, node.owner);
   }
   applySeeGrant(acl, node.owner, grant);
-  const checked = acl.hasObject(node.objectId)
+  const checked = acl.hasObject(node.objectId, now)
     ? checkSee(acl, node.objectId, who, now)
     : checkSee(acl, object, who, now);
   if (!checked.allowed) return { denied: true, reason: "check" };

@@ -87,11 +87,11 @@ test("unsigned legacy persistence and sample owners cannot enter the authority g
   const legacy = createMemorySeeAcl(); legacy.putObject(object, owner); legacy.stateSeeGrant(owner, { claimId: object, accessor: helper, from: 0, until: time + 100 });
   const a = createTestForumAuthority(config, () => time);
   assert.equal((await a.refresh(legacy.snapshot() as unknown as ForumAuthoritySnapshot, time)).ok, false);
-  assert.equal(a.graph.ownerOf(object), undefined);
+  assert.equal(a.graph.ownerOf(object, time), undefined);
   assert.equal("putObject" in a.graph, false);
   const s = snapshot([{ kind: "object", soul: object, record: { object, owner } }]);
-  assert.ok((await a.refresh(s, time)).ok); assert.equal(a.graph.hasObject(object), false);
-  assert.equal(legacy.ownerOf(object), owner); // No destructive legacy migration.
+  assert.ok((await a.refresh(s, time)).ok); assert.equal(a.graph.hasObject(object, time), false);
+  assert.equal(legacy.ownerOf(object, 1000), owner); // No destructive legacy migration.
 });
 
 test("signed ownership is required and collisions/wrong transport souls deny", async () => {
@@ -99,9 +99,9 @@ test("signed ownership is required and collisions/wrong transport souls deny", a
   assert.ok((await a.refresh(snapshot([direct()]), time)).ok); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
   const good = owned();
   for (const bad of [{ ...good, soul: id("need", 1, "2") }, { ...good, record: { ...(good.record as object), owner: outsider } }, { ...good, record: { ...(good.record as object), sig: "forged" } }]) {
-    await a.refresh(snapshot([bad, direct()]), time); assert.equal(a.graph.hasObject(object), false);
+    await a.refresh(snapshot([bad, direct()]), time); assert.equal(a.graph.hasObject(object, time), false);
   }
-  await a.refresh(snapshot([direct(), good]), time); assert.equal(a.graph.ownerOf(object), owner);
+  await a.refresh(snapshot([direct(), good]), time); assert.equal(a.graph.ownerOf(object, time), owner);
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
 });
 
@@ -142,7 +142,7 @@ test("cancel-before-join and high-HAM unobserved rejoin cannot erase cancellatio
 test("offer preparation and acceptance both use live group authority and never mint ownership", async () => {
   const a = createTestForumAuthority(config, () => time); await a.refresh(snapshot(group()), time);
   const offer = offerForumHelp({ ...offerInput, graph: a.graph }); assert.ok(offer.ok && offer.offer);
-  assert.equal(a.graph.ownerOf(offer.offer.id), undefined);
+  assert.equal(a.graph.ownerOf(offer.offer.id, time), undefined);
   const input = { graph: a.graph, writer: owner, need, offer: offer.offer, postedOffers: new Map([[offer.offer.id, offer.offer]]), now: time };
   assert.ok(acceptForumOffer(input).ok);
   await a.refresh(snapshot([...group(), cancel("object-set")]), time);
@@ -152,12 +152,12 @@ test("offer preparation and acceptance both use live group authority and never m
 test("expired clocks, missing/forked history and in-flight refreshes revoke old authority", async () => {
   let now = time;
   const a = createTestForumAuthority(config, () => now), s = snapshot(group()); await a.refresh(s, time);
-  now++; assert.equal(checkForumSee(a.graph, object, helper, now).allowed, false); assert.equal(a.graph.ownerOf(object), undefined);
+  now++; assert.equal(checkForumSee(a.graph, object, helper, now).allowed, false); assert.equal(a.graph.ownerOf(object, time), owner);
   now = time;
   const pending = a.refresh(s, time); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
   a.invalidate(); assert.equal((await pending).ok, false);
   const missing = { ...s, history: { ...s.history, accounts: [] } };
-  assert.equal((await a.refresh(missing, time)).ok, false); assert.equal(a.graph.ownerOf(object), undefined);
+  assert.equal((await a.refresh(missing, time)).ok, false); assert.equal(a.graph.ownerOf(object, time), undefined);
   for (const t of [NaN, Infinity, -1, -0, time + .1]) assert.equal(checkForumSee(a.graph, object, helper, t).allowed, false);
 });
 
@@ -191,13 +191,29 @@ const rotatedSnapshot = (rows: ForumAuthoritySnapshot["rows"]): ForumAuthoritySn
   return { ...snapshot(rows), history: { completeThrough: time, links: [], accounts: [owner, helper].map(principal => ({
     principal, rotations: principal === owner ? [rotation] : [], revocations: [], genesisEpubBindings: [] })) } };
 };
-async function attest(row: ForumAuthoritySnapshot["rows"][number], signingKey = 2) {
+async function attest(row: ForumAuthoritySnapshot["rows"][number], signingKey = 7) {
   const p = parseForumAuthority(row.kind, row.record)!;
-  const input = b64(JSON.stringify({ alg: "ES256", typ: "JWT" })) + "." + b64(JSON.stringify({ typ: "sociacl-acl-attest-v1", principal: p.signer,
+  const [x, y] = pub(signingKey).split(".");
+  const key = { kid: "test-witness", kty: "EC" as const, crv: "P-256" as const, x, y, notBefore: 0, notAfter: time + 1000 };
+  const input = b64(JSON.stringify({ alg: "ES256", kid: key.kid })) + "." + b64(JSON.stringify({ typ: "sociacl-acl-attest-v1", principal: p.signer,
     recordId: await recoveryId(p.bytes), iat: p.row.issuedAt, exp: p.row.issuedAt + 600 }));
   const token = input + "." + b64(p256.sign(new TextEncoder().encode(input), secret(signingKey), { prehash: true, format: "compact" }));
-  return { row: { ...row, record: { ...(row.record as object), attest: token } } };
+  return { key, row: { ...row, record: { ...(row.record as object), attest: token } } };
 }
+
+test("retired-key live grants are rejected while witnessed cancellation still constrains fresh rows", async () => {
+  const oldCancel = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 10, from: 0, until: time + 100, issuedAt: time - 40 });
+  const witnessed = await attest(oldCancel);
+  const a = createTestForumAuthority({ keys: [witnessed.key] }, () => time);
+  const newObject = sign("object", { object, owner }, 2), newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 9, from: 0, until: time + 100 }, 2);
+  assert.ok((await a.refresh(rotatedSnapshot([newObject, newGrant]), time)).ok);
+  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
+  await a.refresh(rotatedSnapshot([newObject, newGrant, witnessed.row]), time);
+  assert.equal(a.graph.ownerOf(object, time), owner);
+  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
+  await a.refresh(rotatedSnapshot([newObject, newGrant, oldCancel]), time);
+  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
+});
 
 test("after owner key rotation, retired-key grants reject and current-key grants accept", async () => {
   const a = createTestForumAuthority(config, () => time);
@@ -217,7 +233,7 @@ test("missing recovery evidence denies ownership and forged witness cannot prese
   const gap = { ...vectors.context.rotationSets.rotated[0], nextSig: "forged" };
   const missing = { ...input, history: { ...input.history, accounts: input.history.accounts.map(a => a.principal === owner ? { ...a, rotations: [gap] } : a), links: [] } };
   assert.equal((await a.refresh(missing, time)).ok, false);
-  assert.equal(a.graph.ownerOf(object), undefined);
+  assert.equal(a.graph.ownerOf(object, time), undefined);
   const forged = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 99, from: 0, until: time + 100, issuedAt: time - 40, sig: "forged" });
   const good = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: 0, until: time + 100 }, 2);
   await a.refresh(rotatedSnapshot([sign("object", { object, owner }, 2), good, forged]), time);
@@ -239,7 +255,7 @@ test("getters, oversized lists and stale watermarks never establish authority", 
   let reads = 0;
   const a = createTestForumAuthority(config, () => time);
   const r = Object.defineProperty({}, "kind", { get() { reads++; return "object"; } });
-  await a.refresh(snapshot([r] as unknown as ForumAuthoritySnapshot["rows"]), time); assert.equal(a.graph.hasObject(object), false);
+  await a.refresh(snapshot([r] as unknown as ForumAuthoritySnapshot["rows"]), time); assert.equal(a.graph.hasObject(object, time), false);
   assert.equal(reads, 0);
   assert.equal((await a.refresh(snapshot(Array(1025).fill(owned())), time)).ok, false);
   assert.equal((await a.refresh({ ...snapshot(group()), completeThrough: time - 1 }, time)).ok, false);
@@ -382,13 +398,13 @@ test("drawer key lookup requires authenticated delegate history and current eval
   await a.refresh(source, time);
   assert.equal(a.graph.writerKey(helper, time - 1, time), helper);
   assert.equal(a.graph.writerKey(helper, time + 1, time), null);
-  const ids = a.graph.ownedObjects(owner) as string[];
+  const ids = a.graph.ownedObjects(owner, time) as string[];
   ids.length = 0;
-  assert.deepEqual(a.graph.ownedObjects(owner), [object]);
+  assert.deepEqual(a.graph.ownedObjects(owner, time), [object]);
   now++;
-  assert.equal(a.graph.writerKey(helper, time - 1, time), null);
+  assert.equal(a.graph.writerKey(helper, time - 1, now), null);
   assert.equal(a.graph.principalForKey(helper, now), null);
-  assert.deepEqual(a.graph.ownedObjects(owner), []);
+  assert.deepEqual(a.graph.ownedObjects(owner, time), [object]);
 });
 
 test("a key shared by two authenticated principals has no inferred publication identity", async () => {
@@ -431,7 +447,7 @@ test("polled source admits signed authority and withdraws it on a failed next re
   t.mock.timers.tick(1000);
   for (let n = 0; n < 8; n++) await Promise.resolve();
   assert.equal(authority.graph.checkDirectSee(object, helper, time + 1).allowed, false);
-  assert.equal(authority.graph.ownerOf(object), undefined);
+  assert.equal(authority.graph.ownerOf(object, time), undefined);
   stop();
 });
 
@@ -441,10 +457,10 @@ test("retained retired ownership is excluded while reissued current ownership re
   const currentObject = sign("object", { object, owner }, 2);
   const accepted = await a.refresh(rotatedSnapshot([oldObject, currentObject]), time);
   assert.ok(accepted.ok); assert.ok(accepted.diagnostics.some(d => d.reason === "retired-key"));
-  assert.equal(a.graph.ownerOf(object), owner);
+  assert.equal(a.graph.ownerOf(object, time), owner);
   assert.equal(a.graph.writerKey(owner, time, time), helper);
   const onlyRetired = await a.refresh(rotatedSnapshot([oldObject]), time);
-  assert.ok(onlyRetired.ok); assert.equal(a.graph.ownerOf(object), undefined);
+  assert.ok(onlyRetired.ok); assert.equal(a.graph.ownerOf(object, time), undefined);
 });
 
 test("parallel forum refreshes do not share mutable authority state", async () => {
@@ -470,10 +486,10 @@ test("parallel forum refreshes do not share mutable authority state", async () =
   const b = testAuthority(config, clock, floor);
   const [ra, rb] = await Promise.all([a.refresh(snapA, time), b.refresh(snapB, time)]);
   assert.ok(ra.ok && rb.ok);
-  assert.equal(a.graph.ownerOf(forumA), ownerA);
-  assert.equal(a.graph.ownerOf(forumB), undefined);
-  assert.equal(b.graph.ownerOf(forumB), ownerB);
-  assert.equal(b.graph.ownerOf(forumA), undefined);
+  assert.equal(a.graph.ownerOf(forumA, time), ownerA);
+  assert.equal(a.graph.ownerOf(forumB, time), undefined);
+  assert.equal(b.graph.ownerOf(forumB, time), ownerB);
+  assert.equal(b.graph.ownerOf(forumA, time), undefined);
 });
 
 test("report hops require separate destination admission and lose access on signed cancellation", async () => {

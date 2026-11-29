@@ -109,8 +109,8 @@ describe("admitPulledItems", () => {
     assert.equal(admitted[0]?.v, GUN_PROTOCOL_V);
     assert.equal(pulledItemHasProtocolV1(admitted[0]!), true);
     assert.deepEqual(fromGunNode(toGunNode(admitted[0]!)), admitted[0]);
-    assert.equal(acl.hasObject(itemSoul(ok.id)), true);
-    assert.equal(acl.hasObject(itemSoul("0xdead")), false);
+    assert.equal(acl.hasObject(itemSoul(ok.id), 1000), true);
+    assert.equal(acl.hasObject(itemSoul("0xdead"), 1000), false);
   });
 
   it("empty or failed sources write nothing", () => {

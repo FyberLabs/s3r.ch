@@ -1,5 +1,5 @@
 import type { GunRoot } from "./gun-server";
-import { putForumSoul, forumSoulNode } from "./forum-transport";
+import { putForumSoulAcknowledged, forumSoulNode } from "./forum-transport";
 import {
   parseSquadForumMetaRecord,
   squadForumMetaSoul,
@@ -55,7 +55,7 @@ export function createSquadForumMetaGraphSource(gun: GunRoot | null): SquadForum
     async write(row) {
       if (!gun) throw new Error("Gun graph is not available for squad forum meta publish");
       const wire = encodeSquadForumMetaWire(row);
-      const ok = putForumSoul(gun, squadForumMetaSoul(row.record.forumId), wire, true);
+      const ok = await putForumSoulAcknowledged(gun, squadForumMetaSoul(row.record.forumId), wire, true);
       if (!ok) throw new Error("Squad forum meta graph publish failed");
     },
   };
@@ -80,23 +80,36 @@ const CACHE_TTL_MS = 5_000;
 
 type CacheEntry = { wire: unknown; readAt: number };
 
-export function withVerifiedReadCache(source: SquadForumMetaSource): SquadForumMetaSource {
+export function withVerifiedReadCache(
+  source: SquadForumMetaSource,
+  accept: (row: SquadForumMetaRow) => boolean = () => true,
+): SquadForumMetaSource {
   const cache = new Map<string, CacheEntry>();
+  const lastGood = new Map<string, SquadForumMetaRow>();
   return {
     async read(forumId) {
       const now = Date.now();
       const hit = cache.get(forumId);
       if (hit && now - hit.readAt < CACHE_TTL_MS) {
-        return parseSquadForumMetaWire(hit.wire);
+        const parsed = parseSquadForumMetaWire(hit.wire);
+        if (parsed && accept(parsed)) return parsed;
+        return lastGood.get(forumId) ?? null;
       }
       const fresh = await source.read(forumId);
+      if (fresh && accept(fresh)) {
+        lastGood.set(forumId, fresh);
+        cache.set(forumId, { wire: encodeSquadForumMetaWire(fresh), readAt: now });
+        return fresh;
+      }
       if (fresh) {
         cache.set(forumId, { wire: encodeSquadForumMetaWire(fresh), readAt: now });
-      } else {
-        cache.delete(forumId);
+        return lastGood.get(forumId) ?? null;
       }
-      return fresh;
+      return lastGood.get(forumId) ?? null;
     },
-    write: row => source.write?.(row) ?? Promise.resolve(),
+    write: async row => {
+      lastGood.set(row.record.forumId, row);
+      await (source.write?.(row) ?? Promise.resolve());
+    },
   };
 }

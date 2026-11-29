@@ -31,7 +31,7 @@ export function createBotAuthorityRefresh(input: { authority: ReturnType<typeof 
   let last = -1, lastSignInAttempt = 0;
   return async function refresh(force = false): Promise<boolean> {
     let at = Math.floor(clock() / 1000);
-    if (!force && last === at && authority.graph.ownerOf(forum) === owner) return true;
+    if (!force && last === at && authority.graph.ownerOf(forum, at) === owner) return true;
     last = -1; authority.invalidate();
     try {
       let snapshot = await reader(at, AbortSignal.timeout(900));
@@ -41,7 +41,7 @@ export function createBotAuthorityRefresh(input: { authority: ReturnType<typeof 
       }
       if (!snapshot) return false;
       const result = await authority.refresh(snapshot, at);
-      if (!result.ok || result.diagnostics.length || authority.graph.ownerOf(forum) !== owner ||
+      if (!result.ok || result.diagnostics.length || authority.graph.ownerOf(forum, at) !== owner ||
           authority.graph.writerKey(principal, at, at) !== key) { authority.invalidate(); return false; }
       last = at; return true;
     } catch { authority.invalidate(); return false; }

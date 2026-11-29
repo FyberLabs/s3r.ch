@@ -88,7 +88,7 @@ export function createCancellationReconciler(input: {
       }
       for (const destination of inventory.destinations) {
         const graph = authority.graph;
-        if (!graph.ownerOf(destination)) return fail("missing-destination-authority");
+        if (!graph.ownerOf(destination, at)) return fail("missing-destination-authority");
         if (graph.checkPost(destination, saved.agent, at).allowed ||
             graph.checkDirectSee(destination, saved.agent, at).allowed ||
             graph.checkForumSee(destination, saved.agent, at).allowed) return fail("access-remains");

@@ -61,7 +61,7 @@ test("forged owner sign-off on a grant is rejected", async () => {
   };
   const result = await authority.refresh(snap, time);
   assert.equal(result.ok, true);
-  assert.equal(authority.graph.ownerOf(object), owner);
+  assert.equal(authority.graph.ownerOf(object, 1000), owner);
   const { checkForumSee } = await import("./check");
   assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
 });

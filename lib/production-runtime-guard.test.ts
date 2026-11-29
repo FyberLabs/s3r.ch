@@ -33,6 +33,9 @@ const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
 ];
 
 const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)(?:\/[^'"]*)?['"]/;
+const SIDE_EFFECT_TEST_FIXTURE = /import\s+['"][^'"]*(?:\.test-fixture|\.test-helpers)(?:\/[^'"]*)?['"]/;
+const GLOBALTHIS_FOR_TESTS = /globalThis\.__\w*ForTests\b/;
+const NODE_ENV_NON_PRODUCTION = /process\.env\.NODE_ENV\s*!==\s*['"]production['"]/;
 const DYNAMIC_TEST_HELPER_IMPORT =
   /(?:import|require)\s*\(\s*['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)[^'"]*['"]\s*\)/;
 const FOR_TESTS_CONST = /\bexport\s+const\s+\w*ForTests\b/;
@@ -112,6 +115,9 @@ test("production sources do not import test helpers or harness modules", () => {
       if (DYNAMIC_TEST_HELPER_IMPORT.test(source)) {
         violations.push(`${relative(ROOT, file)}: dynamic test helper import`);
       }
+      if (SIDE_EFFECT_TEST_FIXTURE.test(source)) {
+        violations.push(`${relative(ROOT, file)}: side-effect test fixture import`);
+      }
     }
   }
   assert.deepEqual(violations, []);
@@ -124,6 +130,8 @@ test("production sources do not export ForTests reset hooks", () => {
       const source = readFileSync(file, "utf8");
       if (FOR_TESTS_EXPORT.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_EXPORT)?.[0]}`);
       if (FOR_TESTS_CONST.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_CONST)?.[0]}`);
+      if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${relative(ROOT, file)}: globalThis __ForTests hook`);
+      if (NODE_ENV_NON_PRODUCTION.test(source)) violations.push(`${relative(ROOT, file)}: NODE_ENV non-production branch`);
     }
   }
   assert.deepEqual(violations, []);

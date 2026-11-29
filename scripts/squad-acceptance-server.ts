@@ -120,7 +120,7 @@ async function main() {
           if (Math.floor(Date.now() / 1000) !== at) continue;
           if (!admitted.ok || admitted.diagnostics.length) throw Error("unverified access evidence");
           reply(200, { canRead: authority.graph.checkDirectSee(body.destination ?? child, identity.pub, at).allowed,
-            canPost: authority.graph.checkPost(body.destination ?? child, identity.pub, at).allowed, owner: authority.graph.ownerOf(body.destination ?? child), child });
+            canPost: authority.graph.checkPost(body.destination ?? child, identity.pub, at).allowed, owner: authority.graph.ownerOf(body.destination ?? child, at), child });
           answered = true; break;
         }
         if (!answered) throw Error("access evidence expired; retry");

@@ -151,12 +151,12 @@ describe("admit before overlay / share", () => {
 
     const garbage = admitNativePost(acl, { ...item, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(itemSoul(item.id)), false);
+    assert.equal(acl.hasObject(itemSoul(item.id), 1000), false);
 
     const registered = admitNativePost(acl, item, ALICE_PRINCIPAL);
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, itemSoul(item.id));
-    assert.equal(acl.hasObject(itemSoul(item.id)), true);
+    assert.equal(acl.hasObject(itemSoul(item.id), 1000), true);
 
     const deniedShare = prepareShareIntoMesh(acl, { ...item, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(deniedShare, { denied: true });

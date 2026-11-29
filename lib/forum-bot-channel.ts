@@ -38,7 +38,7 @@ export function openForumBotChannel(input: {
   let cancelling: { id: string; ancestor: string } | null = null;
   function valid(chain: readonly Link[], report = false): boolean {
     const at = clock();
-    if (stopped || !Number.isSafeInteger(at) || at < 0 || authority.ownerOf(scope.forum) !== owner ||
+    if (stopped || !Number.isSafeInteger(at) || at < 0 || authority.ownerOf(scope.forum, at) !== owner ||
         chain.length < 1 || chain.length > depth + 1) return false;
     const first = chain[0], visited = new Set<string>([first.author]), ids = new Set<string>();
     if (!roots.has(first.author) || first.task[6] !== null || chain.length > first.task[7] + 1) return false;

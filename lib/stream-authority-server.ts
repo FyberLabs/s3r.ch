@@ -142,7 +142,7 @@ export function createStreamAuthority(input: {
       signal.throwIfAborted();
       if (clock() !== at || !result.ok || roomAuthorityDiagnosticsBlock(result.diagnostics,snapshot,authority.graph,room)) throw Error();
       const principal = authority.graph.principalForKey(proof.key,at);
-      if (!principal || authority.graph.writerKey(principal,at,at) !== proof.key || !authority.graph.ownerOf(forum) ||
+      if (!principal || authority.graph.writerKey(principal,at,at) !== proof.key || !authority.graph.ownerOf(forum, at) ||
           !authority.graph.checkForumSee(forum,principal,at).allowed) throw Error();
       const base = { version:1, nonce:value.nonce, operation:value.operation, evaluatedAt:at };
       let claims: object;

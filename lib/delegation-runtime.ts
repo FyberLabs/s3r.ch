@@ -46,7 +46,7 @@ export function createDelegationRuntime(input: {
       const authority = getProductionForumAuthority(input.config, clock);
       const result = await authority.refresh(await source(at), at);
       if (clock() !== at) continue;
-      if (!result.ok || result.diagnostics.length || authority.graph.ownerOf(state.forum) !== actor)
+      if (!result.ok || result.diagnostics.length || authority.graph.ownerOf(state.forum, at) !== actor)
         throw Error("unverified assignment owner");
       return state;
     }
@@ -114,7 +114,7 @@ export function createDelegationRuntime(input: {
           state.operation && ["cancellations", "replacement"].includes(state.operation.phase)) throw Error("assignment plan conflict");
       const authority = getProductionForumAuthority(input.config, clock);
       const admitted = await authority.refresh({ completeThrough: at, rows: state.rows, history: await input.history(at) }, at);
-      if (!admitted.ok || admitted.diagnostics.length || authority.graph.ownerOf(state.forum) !== actor || clock() !== at) throw Error("assignment plan authority expired");
+      if (!admitted.ok || admitted.diagnostics.length || authority.graph.ownerOf(state.forum, at) !== actor || clock() !== at) throw Error("assignment plan authority expired");
       const cancellations = await assignmentCancellationIntents(state, id, state.assignee, issuedAt, authority.graph, at);
       const grants = assignmentReplacementIntents(state, replacement, issuedAt);
       if (clock() !== at || (await input.journal.load()).revision !== state.revision || clock() !== at) throw Error("assignment plan changed");
@@ -224,7 +224,7 @@ export function createDelegationRuntime(input: {
         const at = clock(), authority = getProductionForumAuthority(input.config, clock);
         const snapshot = await source(at), admitted = await authority.refresh({ ...snapshot, rows: [...snapshot.rows, ...rows] }, at);
         if (clock() !== at) continue;
-        if (!admitted.ok || admitted.diagnostics.length || authority.graph.ownerOf(destination) !== state.owner)
+        if (!admitted.ok || admitted.diagnostics.length || authority.graph.ownerOf(destination, at) !== state.owner)
           throw Error("unverified destination admission");
         return input.journal.admit(actor, expectedRevision, destination, rows);
       }

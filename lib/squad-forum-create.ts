@@ -171,7 +171,7 @@ export async function createSquadForum(input: {
   const spec = squadView({ forumId, owner: input.owner, label: input.body.label.trim() });
   const held = await input.source.read(at, AbortSignal.timeout(5000));
   const snapshot = structuredClone(held.snapshot);
-  const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
+  const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
   const current = await authority.refresh(snapshot, at);
   if (!current.ok) throw new SquadCreateError("unavailable");
   const accounts = snapshot.history?.accounts ?? [];
@@ -200,7 +200,7 @@ export async function createSquadForum(input: {
     record: verifiedMeta,
     ownerSignOff: input.body.meta.ownerSignOff,
   };
-  const existingOwner = authority.graph.ownerOf(forumId);
+  const existingOwner = authority.graph.ownerOf(forumId, at);
   if (existingOwner && existingOwner !== input.owner) throw new SquadCreateError("exists");
   if (existingOwner === input.owner) {
     const row = await metaSource.read(forumId);
@@ -209,25 +209,26 @@ export async function createSquadForum(input: {
       row.ownerSignOff === metaRow.ownerSignOff &&
       parseSquadForumMetaRecord(row.record)?.label === verifiedMeta.label;
     if (sameMeta) return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
-    await metaSource.write(metaRow);
-    return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
+    throw new SquadCreateError("conflict");
   }
   try {
     await metaSource.write(metaRow);
   } catch {
     throw new SquadCreateError("unavailable");
   }
+  const written = await metaSource.read(forumId);
+  if (!written || written.ownerSignOff !== metaRow.ownerSignOff) throw new SquadCreateError("unavailable");
   const additions = input.body.rows.map(row => ({ ...row }));
   const next = { ...snapshot, rows: [...snapshot.rows, ...additions] };
   const verified = await authority.refresh(next, at);
   if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, next, authority.graph)) {
     throw new SquadCreateError("bootstrap");
   }
-  if (authority.graph.ownerOf(forumId) !== input.owner) throw new SquadCreateError("bootstrap");
+  if (authority.graph.ownerOf(forumId, at) !== input.owner) throw new SquadCreateError("bootstrap");
   const guard = () => { if (clock() !== at) throw new SquadCreateError("unavailable"); };
   const committed = await input.source.append(held.fence, additions, guard, AbortSignal.timeout(5000));
   if (!committed) {
-    if (authority.graph.ownerOf(forumId) === input.owner) {
+    if (authority.graph.ownerOf(forumId, at) === input.owner) {
       const row = await metaSource.read(forumId);
       if (row && row.ownerSignOff === metaRow.ownerSignOff) {
         return { forumId: spec.forumId, owner: spec.owner, label: spec.label };

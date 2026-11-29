@@ -1,6 +1,7 @@
 import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { getSquadForumServer } from "@/lib/squad-forum-server";
 import { createSquadForumHandler } from "@/lib/squad-forum-create";
+import { createSquadMetaUpdateHandler } from "@/lib/squad-forum-meta-update";
 import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
 import { resolveSquadForumForSession } from "@/lib/squad-forum-client-squad";
@@ -44,6 +45,9 @@ async function nativePOST(request: Request, context: { params: Promise<{ path: s
     if (!server) return deny(503);
     if (path.length === 1 && path[0] === "create") {
       return createSquadForumHandler(server.services.authenticate, server.statements)(request);
+    }
+    if (path.length === 1 && path[0] === "meta") {
+      return createSquadMetaUpdateHandler(server.services.authenticate, server.statements)(request);
     }
     if (path.length === 1 && path[0] === "statement") return server.services.statements(request);
     if (path.length === 1 && path[0] === "room") return server.services.rooms(request);

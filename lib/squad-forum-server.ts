@@ -13,7 +13,7 @@ import { createIdentityTokenVerifier } from "./identity/sea-session-verifier";
 import { readSeaSessionCookie } from "./identity/sea-session-http";
 import { identitySessionNamespace } from "./identity/replay-namespace";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
-import { adoptRegistryCell } from "./runtime-registry";
+import { adoptRegistryCell, sealRegistryCell } from "./runtime-registry";
 
 export type SquadForumServer = Readonly<{
   backend: "acl";
@@ -163,6 +163,7 @@ export function getSquadForumServer(): SquadForumServer | null {
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
   cell.identityDigest = digest;
   cell.server = server;
+  sealRegistryCell(cell);
   return server;
 }
 

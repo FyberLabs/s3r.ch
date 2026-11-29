@@ -98,7 +98,7 @@ export function createSquadPlaneForum(input: {
     const authority = getProductionForumAuthority(config, clock);
     const verified = await authority.refresh(snapshot, at);
     if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) ||
-        authority.graph.ownerOf(squad.forumId) !== squad.owner) throw Error("Forum authority unavailable");
+        authority.graph.ownerOf(squad.forumId, at) !== squad.owner) throw Error("Forum authority unavailable");
     return authority.graph.principalForKey(key, at) === squad.owner ? { graph: authority.graph, at } : null;
   }
 

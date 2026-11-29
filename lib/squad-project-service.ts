@@ -70,7 +70,7 @@ export function createSquadProjectService(input: {
     signal.throwIfAborted();
     const graph = authority.graph;
     if (!result.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(result.diagnostics, snapshot) ||
-        graph.ownerOf(forum) !== owner) return refuse(503, "authority");
+        graph.ownerOf(forum, at) !== owner) return refuse(503, "authority");
     const principal = agent?.agent ?? (session && graph.principalForKey(session.key, at));
     if (!principal || !graph.checkForumSee(forum, principal, at).allowed)
       return refuse(403, "access");

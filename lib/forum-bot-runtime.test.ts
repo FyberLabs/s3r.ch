@@ -20,13 +20,13 @@ test("rejected bot authority never populates the same-second success cache", asy
     clock: () => f.now() * 1000 };
   const rejected = createBotAuthorityRefresh({ ...input, key: f.a.pub });
   assert.equal(await rejected(), false);
-  assert.equal(f.auth.graph.ownerOf(f.forum), undefined);
+  assert.equal(f.auth.graph.ownerOf(f.forum, 1000), undefined);
   assert.equal(await rejected(), false); assert.equal(reads, 2);
   const accepted = createBotAuthorityRefresh({ ...input, key: f.b.pub });
   assert.equal(await accepted(), true); assert.equal(reads, 3);
   assert.equal(await accepted(), true); assert.equal(reads, 3);
   missing = true;
   assert.equal(await accepted(true), false);
-  assert.equal(f.auth.graph.ownerOf(f.forum), undefined);
+  assert.equal(f.auth.graph.ownerOf(f.forum, 1000), undefined);
   assert.equal(await accepted(), false); assert.equal(reads, 5);
 });

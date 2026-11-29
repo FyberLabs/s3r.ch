@@ -195,7 +195,7 @@ describe("CHECK(see, object, accessor) consume laws", () => {
     const expired = checkSee(acl, CLAIM, BOB, 50);
     assert.equal(expired.allowed, false);
     assert.equal(expired.reason, "expired");
-    assert.equal(acl.ownerOf(CLAIM), ALICE);
+    assert.equal(acl.ownerOf(CLAIM, 1000), ALICE);
   });
 
   it("future from is denied", () => {
@@ -313,9 +313,9 @@ describe("CHECK(see, object, accessor) consume laws", () => {
     ];
     const graph: SeeGraph & { friends: Array<[string, string]> } = {
       friends,
-      hasObject: (object) => object === CLAIM,
-      ownerOf: (object) => (object === CLAIM ? ALICE : undefined),
-      seeGrants: () => [],
+      hasObject: (object, _now) => object === CLAIM,
+      ownerOf: (object, _now) => (object === CLAIM ? ALICE : undefined),
+      seeGrants: (_o, _now) => [],
     };
     assert.equal(checkSee(graph, CLAIM, ALICE, NOW).allowed, true);
     assert.equal(checkSee(graph, CLAIM, BOB, NOW).allowed, false);
@@ -348,7 +348,7 @@ describe("CHECK(see, object, accessor) consume laws", () => {
       urlHint,
     );
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(itemSoul(node.id)), false);
+    assert.equal(acl.hasObject(itemSoul(node.id), 1000), false);
 
     const admitted = admitFeedNode(acl, node, ALICE, urlHint);
     assert.deepEqual(admitted, { object: itemSoul(node.id) });
@@ -372,7 +372,7 @@ describe("CHECK(see, object, accessor) consume laws", () => {
     });
     const garbage = admitRoomNode(acl, { ...node, id: "", title: "" }, ALICE, urlHint);
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(roomSoul(node.id)), false);
+    assert.equal(acl.hasObject(roomSoul(node.id), 1000), false);
 
     const admitted = admitRoomNode(acl, node, ALICE, urlHint);
     assert.deepEqual(admitted, { object: roomSoul(node.id) });
@@ -395,11 +395,11 @@ describe("CHECK(see, object, accessor) consume laws", () => {
     });
     const garbage = admitChatNode(acl, { ...node, id: "", body: "" }, ALICE, urlHint);
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(chatSoul(node.room, node.id)), false);
+    assert.equal(acl.hasObject(chatSoul(node.room, node.id), 1000), false);
 
     const future = admitChatNode(acl, { ...node, v: 2 }, ALICE, urlHint);
     assert.deepEqual(future, { denied: true });
-    assert.equal(acl.hasObject(chatSoul(node.room, node.id)), false);
+    assert.equal(acl.hasObject(chatSoul(node.room, node.id), 1000), false);
 
     const admitted = admitChatNode(acl, node, ALICE, urlHint);
     assert.deepEqual(admitted, { object: chatSoul(node.room, node.id) });
@@ -425,11 +425,11 @@ describe("CHECK(see, object, accessor) consume laws", () => {
       urlHint,
     );
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(presenceSoul(node.room, node.address)), false);
+    assert.equal(acl.hasObject(presenceSoul(node.room, node.address), 1000), false);
 
     const future = admitPresenceNode(acl, { ...node, v: 2 }, ALICE, urlHint);
     assert.deepEqual(future, { denied: true });
-    assert.equal(acl.hasObject(presenceSoul(node.room, node.address)), false);
+    assert.equal(acl.hasObject(presenceSoul(node.room, node.address), 1000), false);
 
     const other = admitPresenceNode(acl, { ...node, address: BOB }, ALICE, urlHint);
     assert.deepEqual(other, { denied: true });
@@ -461,7 +461,7 @@ describe("CHECK(see, object, accessor) consume laws", () => {
     });
     const garbage = admitUserNode(acl, { ...node, id: "" }, ALICE, urlHint);
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(legacyUserSoul(ALICE)), false);
+    assert.equal(acl.hasObject(legacyUserSoul(ALICE), 1000), false);
 
     const future = admitUserNode(acl, { ...node, v: 2 }, ALICE, urlHint);
     assert.deepEqual(future, { denied: true });
@@ -502,7 +502,7 @@ describe("CHECK(see, object, accessor) consume laws", () => {
       "phone:+15551234567",
       "kyc:fixture:held",
     ]) {
-      assert.equal(acl.hasObject(claim), true);
+      assert.equal(acl.hasObject(claim, 1000), true);
       assert.equal(claim.includes("/claims/"), false);
       assert.equal(checkSee(acl, claim, ALICE, NOW).reason, "owner");
       assert.equal(checkSee(acl, claim, BOB, NOW, urlHint).allowed, false);

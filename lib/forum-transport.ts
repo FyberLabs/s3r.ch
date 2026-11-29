@@ -22,3 +22,31 @@ export function putForumSoul<T extends { get(key: string): T; put(data: any): an
   node.put(data);
   return true;
 }
+
+/** Acknowledged Gun put with timeout; false when relay is down or times out. */
+export function putForumSoulAcknowledged<T extends { get(key: string): T; put(data: unknown, ack?: (ack: { err?: unknown }) => void): unknown }>(
+  gun: T | null,
+  soul: string,
+  data: unknown,
+  live: boolean,
+  timeoutMs = 5_000,
+): Promise<boolean> {
+  if (!live || !gun) return Promise.resolve(false);
+  const node = forumSoulNode(gun, soul);
+  if (!node) return Promise.resolve(false);
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    try {
+      node.put(data, (ack: { err?: unknown }) => finish(!ack?.err));
+    } catch {
+      finish(false);
+    }
+  });
+}
