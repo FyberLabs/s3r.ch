@@ -383,7 +383,7 @@ test("publishChild commits OSF1 child writes for assignee", async () => {
     domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
     rev: 1, issuedAt: at - 5, stated: 1, body: "member write", state: "", target: "",
   };
-  const signature = signDrawerOwnerSignOff(secret(2), record);
+  const signature = signDrawerOwnerSignOff(secret(2), record, old);
   assert.ok(signature);
   await h.runtime.publishChild(old, revision, record, signature);
   const saved = await h.runtime.readChild(old, child);

@@ -105,7 +105,8 @@ The first command provisions fresh random owner and three synthetic agent keys,
 private credentials and a durable SQLite journal in its own temporary directory.
 Its server binds only to loopback. Independent authenticated HTTP clients perform
 real P-256 ACL verification, owner sign-off child envelopes (`OSF1:` via
-`lib/forum-drawer-sign.ts`), and legacy SEA child signing where still used. It injects a lost grant
+`lib/forum-drawer-sign.ts` via `OSF1:` owner sign-off only; the browser signs through
+`lib/forum-drawer-browser.ts`. It injects a lost grant
 acknowledgement, restarts the server process, compares retained signed bytes,
 finishes from another client, checks revoked and replacement reads/writes, races
 assignments, registers a child, and verifies abort retains cancellations. It cleans

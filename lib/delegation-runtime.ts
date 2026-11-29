@@ -211,7 +211,7 @@ export function createDelegationRuntime(input: {
         const writerAccount = historyAccounts.find(row => row.principal === actor)
           ?? historyAccounts.find(row => authority.graph.writerKey(row.principal, record.issuedAt, at) === actor);
         const rotations = writerAccount?.rotations ?? [];
-        const verified = readDrawerSignature(signature, record.writer, record, rotations, at);
+        const verified = key ? readDrawerSignature(signature, record.writer, record, rotations, at, key) : null;
         if (clock() !== at) continue;
         if (!verified || JSON.stringify(verified) !== JSON.stringify(record)) throw Error("invalid child signature");
         return input.journal.writeChild(expectedRevision, record, signature);

@@ -130,7 +130,7 @@ async function main() {
         const at = Math.floor(Date.now() / 1000), state = await journal.load();
         const record: DrawerRecord = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, writer: identity.pub,
           id: body.destination ?? child, rev: (state.children[body.destination ?? child]?.record.rev ?? -1) + 1, issuedAt: at, stated: 1, body: body.body ?? "Synthetic update", target: "", state: "" };
-        const signature = signDrawerOwnerSignOff(Buffer.from(identity.secret, "hex"), record);
+        const signature = signDrawerOwnerSignOff(Buffer.from(identity.secret, "hex"), record, identity.pub);
         if (!signature) throw Error("synthetic signing failed");
         await runtime.publishChild(identity.pub, state.revision, record, signature); reply(200, { ok: true, child: record.id });
       } else if (action === "fault" && identity.pub === owner) {

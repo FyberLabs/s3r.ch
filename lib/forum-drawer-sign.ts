@@ -11,28 +11,31 @@ export function drawerRecordBytes(record: DrawerRecord): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(canonical));
 }
 
-export function signDrawerOwnerSignOff(secret: Uint8Array, record: DrawerRecord): string | null {
+/** Sign with the current key material; `record.writer` remains the stable principal. */
+export function signDrawerOwnerSignOff(secret: Uint8Array, record: DrawerRecord, currentKey: string): string | null {
   const parsed = parseDrawerRecord(record);
   if (!parsed) return null;
-  const sig = ownerSignRow(secret, parsed.writer, DRAWER_SIGNOFF_PURPOSE, drawerRecordBytes(parsed), parsed.writer);
+  const sig = ownerSignRow(secret, parsed.writer, DRAWER_SIGNOFF_PURPOSE, drawerRecordBytes(parsed), currentKey);
   return sig ? `${DRAWER_OWNER_SIGNOFF_PREFIX}${sig}` : null;
 }
 
 export function readDrawerSignature(
   sig: unknown,
-  writer: string,
+  principal: string,
   record: DrawerRecord,
   rotations: readonly unknown[],
   at: number,
+  currentKey: string,
 ): DrawerRecord | null {
   if (typeof sig !== "string" || !sig.length || !sig.startsWith(DRAWER_OWNER_SIGNOFF_PREFIX)) return null;
   const signature = sig.slice(DRAWER_OWNER_SIGNOFF_PREFIX.length);
   const parsed = parseDrawerRecord(record);
-  if (!parsed || parsed.writer !== writer) return null;
-  const writerId = parsePrincipalId(writer);
-  if (!writerId.ok) return null;
+  if (!parsed || parsed.writer !== principal) return null;
+  const principalId = parsePrincipalId(principal);
+  const keyId = parsePrincipalId(currentKey);
+  if (!principalId.ok || !keyId.ok) return null;
   const verified = verifyOwnerCurrentKeyRowSignOff(
-    writerId.value, rotations, ownerChainContext(at), DRAWER_SIGNOFF_PURPOSE, drawerRecordBytes(parsed), signature, writerId.value,
+    principalId.value, rotations, ownerChainContext(at), DRAWER_SIGNOFF_PURPOSE, drawerRecordBytes(parsed), signature, keyId.value,
   );
   if (!verified.ok) return null;
   return parsed;

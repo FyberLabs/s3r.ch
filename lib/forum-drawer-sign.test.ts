@@ -20,9 +20,9 @@ test("drawer owner sign-off round trip", async () => {
     rev: 1, issuedAt: time - 1, stated: 1, body: "verified", state: "", target: "",
   };
   assert.ok(parseDrawerRecord(record));
-  const signature = signDrawerOwnerSignOff(secret(2), record);
+  const signature = signDrawerOwnerSignOff(secret(2), record, writer);
   assert.ok(signature?.startsWith("OSF1:"));
-  const verified = readDrawerSignature(signature, writer, record, [], time);
+  const verified = readDrawerSignature(signature, writer, record, [], time, writer);
   assert.deepEqual(verified, record);
   assert.ok(drawerRecordBytes(record).length > 0);
 });
@@ -37,10 +37,10 @@ test("OSF1 verify uses writer account rotations not forum owner", () => {
     domain: "s3rch-forum-child-v1", kind: "update", forumId, agent: owner, id: child, writer,
     rev: 1, issuedAt: time - 1, stated: 1, body: "rotated", state: "", target: "",
   };
-  const signature = signDrawerOwnerSignOff(secret(2), record);
+  const signature = signDrawerOwnerSignOff(secret(2), record, writer);
   assert.ok(signature);
-  assert.deepEqual(readDrawerSignature(signature, writer, record, [], time), record);
-  assert.equal(readDrawerSignature(signature, writer, record, [ownerRotation], time), null);
+  assert.deepEqual(readDrawerSignature(signature, writer, record, [], time, writer), record);
+  assert.equal(readDrawerSignature(signature, writer, record, [ownerRotation], time, writer), null);
 });
 
 test("legacy SEA child signatures are rejected", () => {
@@ -53,5 +53,22 @@ test("legacy SEA child signatures are rejected", () => {
     rev: 1, issuedAt: time - 1, stated: 1, body: "legacy", state: "", target: "",
   };
   const legacy = `SEA${JSON.stringify([record, writer])}`;
-  assert.equal(readDrawerSignature(legacy, writer, record, [], time), null);
+  assert.equal(readDrawerSignature(legacy, writer, record, [], time, writer), null);
+});
+
+test("rotated writer signs with new key and verifies at current time", () => {
+  const rotation = mintOwnerForumRotation({ principal: pub(2), owner: 2, prev: 2, next: 3, at: time - 50, seq: 1 });
+  const writer = pub(2);
+  const current = pub(3);
+  const owner = pub(1);
+  const forumId = `forum_${seaToPrincipalKey(owner)}_${"9".repeat(32)}`;
+  const child = `update_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`;
+  const record: DrawerRecord = {
+    domain: "s3rch-forum-child-v1", kind: "update", forumId, agent: owner, id: child, writer,
+    rev: 1, issuedAt: time - 1, stated: 1, body: "current key", state: "", target: "",
+  };
+  const signature = signDrawerOwnerSignOff(secret(3), record, current);
+  assert.ok(signature);
+  assert.deepEqual(readDrawerSignature(signature, writer, record, [rotation], time, current), record);
+  assert.equal(readDrawerSignature(signature, writer, record, [rotation], time, writer), null);
 });

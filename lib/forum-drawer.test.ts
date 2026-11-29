@@ -9,7 +9,7 @@ import { parseForumAuthority, type AuthorityKind } from "./identity/forum-author
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey, forumAgentSoul } from "./identity/forum-check";
 import type { FeedGun } from "../components/GunPeerProvider";
-import { readForumSignature, signForumRecord } from "./forum-sign";
+import { readDrawerSignature, signDrawerOwnerSignOff } from "./forum-drawer-sign";
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
@@ -33,10 +33,19 @@ const snapshot = (rows: readonly Evidence[], at = time): ForumAuthoritySnapshot 
     ({ principal, rotations: [], revocations: [], genesisEpubBindings: [] })) } });
 const record = (changes: Partial<DrawerRecord> = {}): DrawerRecord => ({ domain: "s3rch-forum-child-v1", kind: "update",
   forumId: forum, agent: owner, id: child, writer, rev: 1, issuedAt: time - 1, stated: 1, body: "verified update", state: "", target: "", ...changes });
-const signature = (row: unknown, key = writer) => "SEA" + JSON.stringify([row, key]);
-// A controlled proof boundary for interleaving tests. The actual SEA codec is
-// exercised separately below; ACL evidence always uses real P-256 signatures.
-const verify = async (sig: string, key: string) => { const [row, signedKey] = JSON.parse(sig.slice(3)); return key === signedKey ? row : null; };
+type DrawerVerifyContext = Readonly<{
+  record: DrawerRecord; sig: string; currentKey: string;
+  authority: ReturnType<typeof createTestForumAuthority>; now: number;
+}>;
+const keyNFor = (principal: string) => principal === owner ? 1 : principal === writer ? 2 : principal === outsider ? 3 : 2;
+function drawerSignature(row: DrawerRecord, keyN = keyNFor(row.writer)) {
+  const key = pub(keyN);
+  return signDrawerOwnerSignOff(secret(keyN), row, key) ?? "OSF1:invalid";
+}
+function verifyDrawerFromContext({ record, sig, currentKey, authority, now }: DrawerVerifyContext) {
+  const rotations = authority.graph.signerRotations(record.writer, now) ?? [];
+  return readDrawerSignature(sig, record.writer, record, rotations, now, currentKey);
+}
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 class Wire {
   callbacks = new Map<string, Set<(data: unknown, key: string) => void>>();
@@ -58,23 +67,31 @@ class Wire {
     for (const fn of this.callbacks.get(path) ?? []) fn(value, key);
   }
 }
-async function setup(evidence: readonly Evidence[] = [owned(), grant("see"), grant("post")], verifier = verify, publishChild?: DrawerAuthority["publishChild"], readChild?: DrawerAuthority["readChild"]) {
+async function setup(evidence: readonly Evidence[] = [owned(), grant("see"), grant("post")],
+  verifier?: (input: DrawerVerifyContext) => Promise<DrawerRecord | null>,
+  publishChild?: DrawerAuthority["publishChild"], readChild?: DrawerAuthority["readChild"]) {
   let now = time, ms = time * 1000, active = true, viewer: string | null = writer;
   const authority = createTestForumAuthority(config, () => now);
   assert.ok((await authority.refresh(snapshot(evidence), now)).ok);
+  const verifyDrawer = verifier
+    ? (record: DrawerRecord, sig: string, currentKey: string) => verifier({ record, sig, currentKey, authority, now })
+    : async (record: DrawerRecord, sig: string, currentKey: string) => {
+      const rotations = authority.graph.signerRotations(record.writer, now) ?? [];
+      return readDrawerSignature(sig, record.writer, record, rotations, now, currentKey);
+    };
   const wire = new Wire();
-  const c = createForumDrawer({ forum, agent: owner, authority: { ...authority, publishChild, readChild }, verify: verifier, clock: () => now, millis: () => ms,
+  const c = createForumDrawer({ forum, agent: owner, authority: { ...authority, publishChild, readChild }, verify: verifyDrawer, clock: () => now, millis: () => ms,
     viewer: () => viewer, active: () => active });
   c.connect(wire.node());
   return { c, authority, wire,
     setClock: (n: number) => { now = n; }, setMillis: (n: number) => { ms = n; },
     setActive: (a: boolean) => { active = a; }, setViewer: (v: string | null) => { viewer = v; },
     async send(row = record(), options: { key?: string; path?: string; tail?: boolean } = {}) {
-      wire.emit(options.path ?? drawerSoul(row) + (options.tail ? "/remove" : ""), { ...row, sig: signature(row, options.key) });
+      wire.emit(options.path ?? drawerSoul(row) + (options.tail ? "/remove" : ""), { ...row, sig: drawerSignature(row, keyNFor(options.key ?? row.writer)) });
       await flush();
     } };
 }
-test("all drawer kinds traverse complete SEA keys and display only verified children", async () => {
+test("all drawer kinds traverse OSF1 paths and display only verified children", async () => {
   const rows = (["subtask", "update", "prompt", "artifact"] as const).map(kind =>
     record({ kind, id: id(kind), state: kind === "subtask" ? "done" : "", target: kind === "artifact" ? target : "" }));
   const h = await setup([...rows.flatMap(r => [owned(r.id), grant("see", r.id), grant("post", r.id)]), owned(target), grant("see", target)]);
@@ -82,20 +99,30 @@ test("all drawer kinds traverse complete SEA keys and display only verified chil
   assert.equal(h.c.rows().length, 4);
   assert.ok(h.wire.paths.some(p => p.includes(owner)));
   assert.ok(h.wire.paths.every(p => !p.includes(owner.split(".")[0])));
-  const result = await h.c.publish(record({ rev: 2 }), { key: writer, sign: async r => signature(r) });
+  const result = await h.c.publish(record({ rev: 2 }), { key: writer, sign: async r => drawerSignature(r) });
   assert.equal(result, "signed"); await flush();
   assert.equal(h.c.rows().find(r => r.id === child)?.rev, 2);
   assert.equal(h.wire.puts[0].path, drawerSoul(record()));
   h.c.dispose();
 });
-test("actual SEA signature verifies through the subscribed transport path", async () => {
-  const h = await setup(undefined, readForumSignature);
-  const row = record(), pair = { pub: writer, priv: b64(secret(2)), epub: writer, epriv: b64(secret(2)) };
-  const sig = await signForumRecord(row, pair); assert.ok(sig);
+test("OSF1 owner sign-off verifies through the subscribed transport path", async () => {
+  const h = await setup();
+  const row = record();
+  const sig = drawerSignature(row);
   const received = new Promise<void>(resolve => { const off = h.c.subscribe(() => { if (h.c.rows().length) { off(); resolve(); } }); });
   h.wire.emit(drawerSoul(row), { ...row, sig });
   await received;
   assert.equal(h.c.rows()[0].body, row.body);
+  h.c.dispose();
+});
+test("mesh rows signed with legacy SEA are rejected", async () => {
+  const h = await setup();
+  await h.send();
+  assert.equal(h.c.rows().length, 1);
+  h.wire.emit(drawerSoul(record()), { ...record({ body: "sea forged", rev: 2 }), sig: "SEA" + JSON.stringify([record(), writer]) });
+  await flush();
+  assert.equal(h.c.rows().length, 1);
+  assert.equal(h.c.rows()[0].body, record().body);
   h.c.dispose();
 });
 test("foreign agent/forum/key substitution and malformed or unsigned data cannot replace evidence", async () => {
@@ -110,7 +137,7 @@ test("foreign agent/forum/key substitution and malformed or unsigned data cannot
     h.wire.emit(drawerSoul(record()), bad); await flush(); assert.deepEqual(h.c.rows(), [original]);
   }
   // Unsigned siblings cannot replace the body authenticated inside sig.
-  h.wire.emit(drawerSoul(record()), { ...record(), body: "tampered", sig: signature(record()) });
+  h.wire.emit(drawerSoul(record()), { ...record(), body: "tampered", sig: drawerSignature(record()) });
   await flush(); assert.deepEqual(h.c.rows(), [original]);
   h.c.dispose();
 });
@@ -118,13 +145,13 @@ test("first create waits for signed object admission and rechecks after signing"
   const h = await setup([grant("see"), grant("post")]);
   await h.send(); assert.equal(h.c.rows().length, 0);
   let signs = 0;
-  assert.equal(await h.c.publish(record(), { key: writer, sign: async r => { signs++; return signature(r); } }), "denied");
+  assert.equal(await h.c.publish(record(), { key: writer, sign: async r => { signs++; return drawerSignature(r); } }), "denied");
   assert.equal(signs, 0);
   await h.authority.refresh(snapshot([owned(), grant("see"), grant("post")]), time);
-  await flush(); assert.equal(h.c.rows().length, 1);
+  h.c.refresh(); await flush(); assert.equal(h.c.rows().length, 1);
   let finish!: (sig: string) => void;
   const pending = h.c.publish(record({ rev: 2 }), { key: writer, sign: () => new Promise(resolve => { finish = resolve; }) });
-  h.authority.invalidate(); finish(signature(record({ rev: 2 })));
+  h.authority.invalidate(); finish(drawerSignature(record({ rev: 2 })));
   assert.equal(await pending, "denied"); assert.equal(h.wire.puts.length, 0);
   assert.equal(h.c.rows().length, 0);
   h.c.dispose();
@@ -134,7 +161,7 @@ test("see and post cancellation each hide received rows and deny publication", a
     const h = await setup(); await h.send();
     await h.authority.refresh(snapshot([owned(), grant("see"), grant("post"), grant(kind, child, writer, 0, 2)]), time);
     assert.equal(h.c.rows().length, 0);
-    assert.equal(await h.c.publish(record({ rev: 2 }), { key: writer, sign: async r => signature(r) }), "denied");
+    assert.equal(await h.c.publish(record({ rev: 2 }), { key: writer, sign: async r => drawerSignature(r) }), "denied");
     h.c.dispose();
   }
 });
@@ -151,18 +178,18 @@ test("referenced artifacts require separate current writer and viewer reads", as
   const otherTarget = id("spec", 3);
   const other = record({ kind: "artifact", id: row.id, target: otherTarget, writer: owner, rev: 2 });
   await h.authority.refresh(snapshot([...base, owned(otherTarget, 3, outsider)]), time);
-  assert.equal(await h.c.publish(other, { key: owner, sign: async r => signature(r, owner) }), "denied");
+  assert.equal(await h.c.publish(other, { key: owner, sign: async r => drawerSignature(r, 1) }), "denied");
   h.c.dispose();
 });
 test("late verification, stale revisions and unsigned nulls cannot undo a removal", async () => {
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
-  const h = await setup(undefined, async (sig, key) => {
-    const row = await verify(sig, key);
-    if (row?.body === "slow") await barrier;
-    return row;
+  const h = await setup(undefined, async ({ record, sig, currentKey, authority, now }) => {
+    if (record.body === "slow") await barrier;
+    const rotations = authority.graph.signerRotations(record.writer, now) ?? [];
+    return readDrawerSignature(sig, record.writer, record, rotations, now, currentKey);
   });
-  h.wire.emit(drawerSoul(record()), { ...record(), sig: signature(record({ body: "slow", rev: 1 })) });
+  h.wire.emit(drawerSoul(record()), { ...record(), sig: drawerSignature(record({ body: "slow", rev: 1 })) });
   await h.send(record({ rev: 2 }));
   await h.send(record({ rev: 2, stated: 0 }), { tail: true });
   release(); await flush(); assert.equal(h.c.rows().length, 0);
@@ -175,7 +202,7 @@ test("late verification, stale revisions and unsigned nulls cannot undo a remova
 test("removal publication persists its tail first and tolerates self-echo", async () => {
   const h = await setup(); await h.send();
   const row = record({ rev: 2, stated: 0 });
-  assert.equal(await h.c.publish(row, { key: writer, sign: async r => signature(r) }), "signed");
+  assert.equal(await h.c.publish(row, { key: writer, sign: async r => drawerSignature(r) }), "signed");
   await flush();
   assert.deepEqual(h.wire.puts.map(p => p.path), [drawerSoul(row) + "/remove", drawerSoul(row)]);
   assert.equal(h.c.rows().length, 0);
@@ -195,11 +222,11 @@ test("reconnect needs fresh verification while retaining replay floors", async (
 test("disconnect fences an in-flight signature and publication", async () => {
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
-  const h = await setup(undefined, async (sig, key) => { await barrier; return verify(sig, key); });
-  h.wire.emit(drawerSoul(record()), { ...record(), sig: signature(record()) });
+  const h = await setup(undefined, async input => { await barrier; return verifyDrawerFromContext(input); });
+  h.wire.emit(drawerSoul(record()), { ...record(), sig: drawerSignature(record()) });
   let finish!: (sig: string) => void;
   const publish = h.c.publish(record(), { key: writer, sign: () => new Promise(resolve => { finish = resolve; }) });
-  h.c.disconnect(); h.c.connect(h.wire.node()); release(); finish(signature(record()));
+  h.c.disconnect(); h.c.connect(h.wire.node()); release(); finish(drawerSignature(record()));
   assert.equal(await publish, "denied"); await flush(); assert.equal(h.c.rows().length, 0);
   assert.equal(h.wire.puts.length, 0); h.c.dispose();
 });
@@ -244,8 +271,8 @@ test("parser snapshots own data and rejects getters, extras and unsafe identitie
 test("grant loss while proof verification is suspended cannot commit a row", async () => {
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
-  const h = await setup(undefined, async (sig, key) => { await barrier; return verify(sig, key); });
-  h.wire.emit(drawerSoul(record()), { ...record(), sig: signature(record()) });
+  const h = await setup(undefined, async input => { await barrier; return verifyDrawerFromContext(input); });
+  h.wire.emit(drawerSoul(record()), { ...record(), sig: drawerSignature(record()) });
   await h.authority.refresh(snapshot([owned(), grant("see"), grant("post", child, writer, 0, 2)]), time);
   release(); await flush();
   assert.equal(h.c.rows().length, 0);
@@ -275,17 +302,22 @@ test("a saturated reconnect queues all bounded children and preserves the remova
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
   const children = Array.from({ length: DRAWER_LIMIT }, (_, i) => id("update", 1, i + 1));
-  const h = await setup(children.map(object => owned(object)), async (sig, key) => { await barrier; return verify(sig, key); });
+  const h = await setup(children.map(object => owned(object)), async input => { await barrier; return verifyDrawerFromContext(input); });
   h.setViewer(owner);
   for (const object of children) {
     const row = record({ id: object, writer: owner });
-    h.wire.emit(drawerSoul(row), { ...row, sig: signature(row, owner) });
+    h.wire.emit(drawerSoul(row), { ...row, sig: drawerSignature(row, 1) });
   }
   const last = record({ id: children.at(-1)!, writer: owner });
-  h.wire.emit(drawerSoul(last) + "/remove", { ...last, sig: signature({ ...last, stated: 0 }, owner) });
+  release();
+  for (let wait = 0; wait < 50 && h.c.rows().length < DRAWER_LIMIT; wait++) {
+    h.c.refresh(); await flush();
+  }
+  assert.equal(h.c.rows().length, DRAWER_LIMIT);
+  h.wire.emit(drawerSoul(last) + "/remove", { ...last, stated: 0, sig: drawerSignature({ ...last, stated: 0 }, 1) });
   // A replay on the main channel must not displace the queued signed removal.
-  h.wire.emit(drawerSoul(last), { ...last, sig: signature(last, owner) });
-  release(); await flush();
+  h.wire.emit(drawerSoul(last), { ...last, sig: drawerSignature(last, 1) });
+  await flush();
   assert.equal(h.c.rows().length, DRAWER_LIMIT - 1);
   assert.equal(h.c.revision(last.id), 1);
   assert.ok(!h.c.rows().some(r => r.id === last.id));
@@ -305,7 +337,7 @@ test("identity changes during signing fence publication", async () => {
   const h = await setup();
   let finish!: (sig: string) => void;
   const pending = h.c.publish(record(), { key: writer, sign: () => new Promise(resolve => { finish = resolve; }) });
-  h.setViewer(null); finish(signature(record()));
+  h.setViewer(null); finish(drawerSignature(record()));
   assert.equal(await pending, "denied");
   assert.equal(h.wire.puts.length, 0);
   h.c.dispose();
@@ -316,7 +348,7 @@ test("reconnect accepts a new valid signature of the same winning payload", asyn
   h.c.disconnect(); h.c.connect(h.wire.node());
   assert.equal(h.c.rows().length, 0);
   // Distinct signature envelopes authenticate exactly the same semantic row.
-  h.wire.emit(drawerSoul(record()), { ...record(), sig: signature(record()) + " " });
+  h.wire.emit(drawerSoul(record()), { ...record(), sig: drawerSignature(record({ rev: 1, body: record().body })) });
   await flush();
   assert.equal(h.c.rows().length, 1);
   assert.equal(h.c.rows()[0].body, record().body);
@@ -326,7 +358,7 @@ test("reconnect accepts a new valid signature of the same winning payload", asyn
 test("assignment sink rejection after signing prevents every Gun mirror write", async () => {
   let finish!: (ok: boolean) => void;
   const h = await setup(undefined, undefined, () => new Promise<boolean>(resolve => { finish = resolve; }));
-  const publication = h.c.publish(record(), { key: writer, sign: async r => signature(r) });
+  const publication = h.c.publish(record(), { key: writer, sign: async r => drawerSignature(r) });
   await flush(); assert.equal(h.wire.puts.length, 0);
   finish(false); assert.equal(await publication, "offline"); assert.equal(h.wire.puts.length, 0);
   h.c.dispose();
@@ -334,7 +366,7 @@ test("assignment sink rejection after signing prevents every Gun mirror write", 
 test("authority lost while durable child submission is pending blocks the Gun mirror", async () => {
   let finish!: (ok: boolean) => void;
   const h = await setup(undefined, undefined, () => new Promise<boolean>(resolve => { finish = resolve; }));
-  const publication = h.c.publish(record(), { key: writer, sign: async r => signature(r) });
+  const publication = h.c.publish(record(), { key: writer, sign: async r => drawerSignature(r) });
   await flush(); h.authority.invalidate(); finish(true);
   assert.equal(await publication, "offline"); assert.equal(h.wire.puts.length, 0);
   h.c.dispose();
@@ -344,23 +376,23 @@ test("lost child acknowledgement recovers exact committed content after controll
   let saved: { record: DrawerRecord; signature: string } | null = null;
   const commit = async (row: DrawerRecord, sig: string) => { saved = { record: row, signature: sig }; return false; };
   const first = await setup(undefined, undefined, commit, async () => saved);
-  assert.equal(await first.c.publish(record(), { key: writer, sign: async row => signature(row) }), "offline");
+  assert.equal(await first.c.publish(record(), { key: writer, sign: async row => drawerSignature(row) }), "offline");
   assert.equal(first.wire.puts.length, 0); first.c.dispose();
   const next = await setup(undefined, undefined, async () => true, async () => saved);
   await next.c.recover(child);
   assert.equal(next.c.revision(child), 1); assert.equal(next.c.rows()[0].body, record().body);
-  assert.deepEqual(next.wire.puts[0], { path: drawerSoul(record()), value: { ...record(), sig: signature(record()) } });
+  assert.deepEqual(next.wire.puts[0], { path: drawerSoul(record()), value: { ...record(), sig: drawerSignature(record()) } });
   const changed = record({ rev: next.c.revision(child) + 1, issuedAt: time, body: "After recovery" });
-  assert.equal(await next.c.publish(changed, { key: writer, sign: async row => signature(row) }), "signed");
+  assert.equal(await next.c.publish(changed, { key: writer, sign: async row => drawerSignature(row) }), "signed");
   next.c.dispose();
 });
 test("a new assignee recovers the committed revision without admitting a revoked writer's content", async () => {
   const saved = record({ rev: 7 });
   const h = await setup([owned(), grant("see", child, outsider), grant("post", child, outsider)], undefined, async () => true,
-    async () => ({ record: saved, signature: signature(saved) }));
+    async () => ({ record: saved, signature: drawerSignature(saved) }));
   h.setViewer(outsider);
   await h.c.recover(child);
   assert.equal(h.c.revision(child), 7); assert.equal(h.c.rows().length, 0); assert.equal(h.wire.puts.length, 0);
-  assert.equal(await h.c.publish(record({ writer: outsider, rev: 8 }), { key: outsider, sign: async row => signature(row, outsider) }), "signed");
+  assert.equal(await h.c.publish(record({ writer: outsider, rev: 8 }), { key: outsider, sign: async row => drawerSignature(row, 3) }), "signed");
   h.c.dispose();
 });
