@@ -47,3 +47,8 @@ The earlier tag-driven production entry point is disabled on the default
 branch. Tags targeting commits with the older workflow stop at that entry
 point. Before using a historical revision for a higher-patch rollback, it
 needs a release manifest signed through the current tag publication workflow.
+
+Both workflows use the release environment and the dedicated
+S3RCH_RELEASE_CLIENT_ID. Infra needs to bind that client to the release
+environment and authorize writes only to the s3r.ch ACR repository. The
+existing production app still uses its current Infra-managed image path.
