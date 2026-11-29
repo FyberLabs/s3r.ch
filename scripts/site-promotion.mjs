@@ -237,8 +237,10 @@ function publishVersion(config, acr, tag, version, manifest, path, existing) {
     if (tagged[index] === null) setTag(image, version, config.image, manifest.digest);
   }
   if (!existing) {
+    const template = readFileSync(new URL('../.github/RELEASE_TEMPLATE.md', import.meta.url), 'utf8').trim();
+    const notes = `Qualified image: \`${config.image}:${version}\` (\`${manifest.digest}\`)\n\nSource: \`${manifest.revision}\`\n\n${template}`;
     command('gh', ['release', 'create', tag, '--repo', config.repository, '--verify-tag', '--prerelease', '--latest=false',
-      '--title', tag, '--notes', `Qualified image: \`${config.image}:${version}\`\n\nSource: \`${manifest.revision}\``, path]);
+      '--title', tag, '--notes', notes, path]);
   }
 }
 
