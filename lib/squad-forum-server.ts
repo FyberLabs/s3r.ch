@@ -1,5 +1,9 @@
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
-import { configuredAclStatementSource, StatementSourceConflict } from "./acl-statement-source-server";
+import {
+  configuredAclStatementSource,
+  statementSourceClock,
+  StatementSourceConflict,
+} from "./acl-statement-source-server";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
 import { configuredIdentityReplay, type IdentityReplay } from "./identity/spanopticon-replay-server";
 import { getIdentitySecret } from "./identity/secret";
@@ -113,6 +117,7 @@ export function getSquadForumServer(): SquadForumServer | null {
     process.env.S3RCH_AUTHORITY_BACKEND, process.env.S3RCH_STATEMENT_SOURCE_ORIGIN,
     process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID, process.env.S3RCH_STATEMENT_SOURCE_SCOPE,
     process.env.S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI, process.env.AZURE_CLIENT_ID,
+    process.env.S3RCH_STATEMENT_SOURCE_TEST_CLOCK_AT,
   ]);
   if (cached?.identity === identity) return cached.server;
   cached = undefined;
@@ -128,7 +133,14 @@ export function getSquadForumServer(): SquadForumServer | null {
   }
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
-  const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
+  const server = createSquadForumServer(
+    origin,
+    statements,
+    replay,
+    statementSourceClock(process.env),
+    undefined,
+    tenant,
+  );
   cached = { identity, server };
   return server;
 }

@@ -39,10 +39,15 @@ export async function observeStartupStatementKey(env = process.env, fetcher: typ
   logStatementKeyStatus(status);
 }
 
-function statementSourceClock(env: Record<string, string | undefined>): () => number {
+export function statementSourceClock(env: Record<string, string | undefined>): () => number {
   const pinned = env.S3RCH_STATEMENT_SOURCE_TEST_CLOCK_AT?.trim();
   if (pinned && /^[1-9]\d{0,15}$/.test(pinned)) return () => Number(pinned);
   return () => Math.floor(Date.now() / 1000);
+}
+
+/** Wall time for ACL reads; honors CI-only `S3RCH_STATEMENT_SOURCE_TEST_CLOCK_AT` when set. */
+export function statementSourceEvaluationAt(env: Record<string, string | undefined> = process.env): number {
+  return statementSourceClock(env)();
 }
 
 export function configuredAclStatementSource(env: Record<string, string | undefined> = process.env, fetcher: typeof fetch = fetch) {

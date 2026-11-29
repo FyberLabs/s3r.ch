@@ -47,6 +47,7 @@ async function boot(raw?: string) {
   const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env, ...acl,
     ...(raw === undefined ? {} : { S3RCH_NIGHTLY_RUN_CONFIG: raw }) };
   const child = spawn(process.execPath, [
+    "--require", path.resolve("scripts/terminal-floor-fixture.cjs"),
     "--require", path.resolve("scripts/terminal-owner-fixture.cjs"),
     "server.js",
   ], {

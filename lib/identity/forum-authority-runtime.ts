@@ -21,8 +21,18 @@ import {
 
 type Clock = () => number;
 
+/** CI terminal child preload only (`scripts/terminal-floor-fixture.cjs`); never set in production. */
+const TERMINAL_TEST_FLOOR_STORE = Symbol.for("s3rch.terminal.testFloorStore");
+
 function serverForumAuthorityEnabled(): boolean {
   return process.env.S3RCH_AUTHORITY_BACKEND === "acl";
+}
+
+function terminalTestFloorStore(): ForumOwnerChainFloorStore | null {
+  const adopted = (globalThis as Record<symbol, unknown>)[TERMINAL_TEST_FLOOR_STORE];
+  if (!adopted || typeof adopted !== "object" || adopted === null) return null;
+  const store = adopted as ForumOwnerChainFloorStore;
+  return typeof store.get === "function" && typeof store.advance === "function" ? store : null;
 }
 
 let floorStore: ForumOwnerChainFloorStore | null = null;
@@ -32,6 +42,8 @@ async function buildProductionFloorStore(): Promise<ForumOwnerChainFloorStore> {
   if (!serverForumAuthorityEnabled()) {
     throw new Error("Forum owner-chain floor store is required when S3RCH_AUTHORITY_BACKEND=acl");
   }
+  const injected = terminalTestFloorStore();
+  if (injected) return injected;
   const url = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
   if (!url) {
     throw new Error(
@@ -69,6 +81,11 @@ export function adoptForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore)
 
 export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {
   if (floorStore) return floorStore;
+  const injected = terminalTestFloorStore();
+  if (injected) {
+    adoptForumOwnerChainFloorStore(injected);
+    return floorStore!;
+  }
   if (!serverForumAuthorityEnabled()) {
     adoptForumOwnerChainFloorStore(createMemoryForumOwnerChainFloorStore());
     return floorStore!;

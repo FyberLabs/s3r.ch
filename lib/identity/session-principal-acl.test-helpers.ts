@@ -31,6 +31,7 @@ export function installAclSnapshotFetch(
   snapshot: ForumAuthoritySnapshot,
   fetcher: typeof fetch = globalThis.fetch,
 ): () => void {
+  resetSquadForumServerCacheForTests();
   const previous = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const target = String(url);
