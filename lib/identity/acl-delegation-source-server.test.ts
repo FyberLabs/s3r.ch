@@ -101,8 +101,10 @@ test("empty delegation trust resolves owner genesis without witness JWKS", async
   const history = structuredClone(h.document.snapshot.history) as ForumRecoverySnapshot;
   const principal = history.accounts[0].principal;
   const emptyTrust: DelegationTrust = { jwks: { keys: [] }, policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIss: new Set() };
+  const ownerId = parsePrincipalId(principal);
+  assert.ok(ownerId.ok);
   const contexts = authenticatedHistoryContexts(history, emptyTrust, f.now);
-  const resolved = contexts.contextFor(principal, f.now).history!(principal, f.now, f.now);
+  const resolved = contexts.contextFor(ownerId.value, f.now).history!(ownerId.value, f.now, f.now);
   assert.ok(resolved.ok);
 });
 

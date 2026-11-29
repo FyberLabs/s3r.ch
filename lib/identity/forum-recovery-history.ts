@@ -88,7 +88,7 @@ export async function resolveForumRecoveryHistory(
       const bindings = list(a.genesisEpubBindings).map(parseForumRecoveryRecord);
       const revocations = Object.freeze(list(a.revocations).map(r => parseForumRevoke(r)?.record ?? null));
       size += rotations.length + bindings.length + revocations.length + 1;
-      retainedCount += rotations.reduce((n, r) => {
+      retainedCount += rotations.reduce((n: number, r) => {
         const parsed = parseForumRotationCandidate(r);
         return n + (parsed?.record.retainedLinks.length ?? 0);
       }, 0);

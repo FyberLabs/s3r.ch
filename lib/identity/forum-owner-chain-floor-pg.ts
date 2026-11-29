@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { ForumOwnerChainFloor } from "./forum-owner-chain";
 import type { ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import { floorsEqual, floorNeverRegresses } from "./forum-owner-chain-floor-order";
@@ -23,10 +23,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
     cache.set(owner, stored);
     return stored;
   };
-  const loadPrincipalClient = async (
-    client: Awaited<ReturnType<Pool["connect"]>>,
-    owner: string,
-  ): Promise<ForumOwnerChainFloor | null> => {
+  const loadPrincipalClient = async (client: PoolClient, owner: string): Promise<ForumOwnerChainFloor | null> => {
     const locked = await client.query<{ min_seq: number; head_seq: number; head_id: string }>(
       "SELECT min_seq, head_seq, head_id FROM forum_owner_chain_floor WHERE principal = $1",
       [owner],

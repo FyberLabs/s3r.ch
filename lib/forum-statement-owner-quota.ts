@@ -1,10 +1,10 @@
-import { parseForumAuthority } from "./identity/forum-authority-records";
+import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { isForumObjectId } from "./identity/forum-check";
 
 export const FORUM_SNAPSHOT_ROW_CAP = 1024;
 export const FORUM_SNAPSHOT_RESPONSE_BYTE_CAP = 4 * 1024 * 1024;
 
-export function forumSnapshotResponseBytes(forumId: string, owner: string, evaluatedAt: number, snapshot: { rows: unknown[] }): number {
+export function forumSnapshotResponseBytes(forumId: string, owner: string, evaluatedAt: number, snapshot: { rows: readonly unknown[] }): number {
   return Buffer.byteLength(JSON.stringify({ version: 1, forumId, owner, evaluatedAt, snapshot }), "utf8");
 }
 
@@ -17,10 +17,12 @@ export function forumOwnerQuotaLimits(enrolledPrincipals: number): { rowQuota: n
   };
 }
 
+type AuthorityEnvelope = Readonly<{ kind: AuthorityKind; soul: string; record: unknown }>;
+
 export function ownedForumAuthorityRows(
-  snapshot: { rows: readonly { kind: string; record: unknown }[] },
+  snapshot: { rows: readonly AuthorityEnvelope[] },
   principal: string,
-): { rows: typeof snapshot.rows; bytes: number } {
+): { rows: AuthorityEnvelope[]; bytes: number } {
   const owned = snapshot.rows.filter(envelope => {
     const value = parseForumAuthority(envelope.kind, envelope.record);
     return value && (value.kind === "object" || value.kind === "see" || value.kind === "post") &&
@@ -32,7 +34,7 @@ export function ownedForumAuthorityRows(
 }
 
 export function forumOwnerQuotaExceeded(
-  snapshot: { rows: readonly { kind: string; record: unknown }[] },
+  snapshot: { rows: readonly AuthorityEnvelope[] },
   principal: string,
   enrolledPrincipals: number,
   additionalRows = 0,

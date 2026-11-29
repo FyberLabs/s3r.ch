@@ -45,6 +45,6 @@ test("room authority starts from squad forum client config", async () => {
     headers: { "content-type": "application/json" },
   });
   const loaded = await loadRoomAuthorityConfig(fetcher as typeof fetch);
-  assert.equal(loaded?.squad.forumId, squad.forumId);
+  assert.equal(loaded?.squad?.forumId, squad.forumId);
   assert.equal(loaded?.origin, "https://s3r.ch");
 });

@@ -18,6 +18,7 @@ import { installTestRuntimeFloorStore } from "../lib/identity/forum-authority.te
 import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
 import { signDrawerOwnerSignOff } from "../lib/forum-drawer-sign";
+import type { DrawerRecord } from "../lib/forum-drawer";
 
 async function main() {
   installTestRuntimeFloorStore();
@@ -127,7 +128,7 @@ async function main() {
         await runtime.publishChild(identity.pub, (await journal.load()).revision, body.record, body.signature); reply(200, { ok: true });
       } else if (action === "synthetic-write") {
         const at = Math.floor(Date.now() / 1000), state = await journal.load();
-        const record = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, writer: identity.pub,
+        const record: DrawerRecord = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, writer: identity.pub,
           id: body.destination ?? child, rev: (state.children[body.destination ?? child]?.record.rev ?? -1) + 1, issuedAt: at, stated: 1, body: body.body ?? "Synthetic update", target: "", state: "" };
         const signature = signDrawerOwnerSignOff(Buffer.from(identity.secret, "hex"), record);
         if (!signature) throw Error("synthetic signing failed");

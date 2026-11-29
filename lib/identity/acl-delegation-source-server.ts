@@ -25,7 +25,7 @@ function resolveAuthenticatedOwner(
     if (!chain.ok || chain.diagnostics.length || chain.value.rotations.length !== rotations.length) {
       throw Error("Invalid owner history");
     }
-    return { rotations: chain.value.rotations as readonly Rotate[], bindingEpub: chain.value.bindingEpub ?? null };
+    return { rotations: chain.value.rotations as unknown as readonly Rotate[], bindingEpub: null };
   }
   const resolved = resolveCurrentKey(principal, rotations, ctx);
   if (!resolved.ok || resolved.diagnostics.length || resolved.value.rotations.length !== rotations.length) {

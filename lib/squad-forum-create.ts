@@ -112,7 +112,7 @@ export async function createSquadForum(input: {
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const at = clock();
   const forumId = input.body.forumId;
-  if (!isForumObjectId(forumId, "forum")) throw new SquadCreateError("invalid");
+  if (!forumId || !isForumObjectId(forumId, "forum")) throw new SquadCreateError("invalid");
   const spec = squadView({ forumId, owner: input.owner, label: input.body.label.trim() });
   const held = await input.source.read(at, AbortSignal.timeout(5000));
   const snapshot = structuredClone(held.snapshot);
