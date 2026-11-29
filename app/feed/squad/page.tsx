@@ -22,9 +22,12 @@ export default function SquadForumPage() {
   const [pair, setPair] = useState<SeaPair | null>(null);
   useEffect(() => {
     const owner = session ? objectOwner(session) : "";
-    const signer = observeUnlockedForumSigner(pub => !!owner && pub === owner, () => setPair(signer.current()));
+    let signer: ReturnType<typeof observeUnlockedForumSigner> | undefined;
+    signer = observeUnlockedForumSigner(pub => !!owner && pub === owner, () => {
+      setPair(signer!.current());
+    });
     setPair(signer.current());
-    return () => signer.stop();
+    return () => signer!.stop();
   }, [session]);
   useEffect(() => {
     if (!session) {
@@ -42,13 +45,16 @@ export default function SquadForumPage() {
         return response.json();
       })
       .then(body => {
-        if (body?.config?.origin && body?.config?.squad?.forumId && body?.config?.squad?.owner) {
+        if (body?.config?.origin) {
           setSquadAvailable(true);
           setOrigin(body.config.origin);
-          setSquad(body.config.squad);
+          const live = body.config.squad;
+          if (live?.forumId && live?.owner) setSquad(live);
+          else setSquad(null);
         } else {
           setSquadAvailable(false);
           setOrigin(null);
+          setSquad(null);
         }
       })
       .catch(() => {
@@ -71,7 +77,7 @@ export default function SquadForumPage() {
         </Link>
       </p>
       <GunPeerProvider>
-        {squadAvailable && <SquadCreatePanel pair={pair} onCreated={setSquad} />}
+        {squadAvailable && session && <SquadCreatePanel pair={pair} onCreated={setSquad} />}
         {client && squad && pair
           ? <LiveSquadForum
               pair={pair}

@@ -153,6 +153,38 @@ test("postgres store: truncated rotation fails closed", { skip: !pgUrl, timeout:
   }
 });
 
+test("postgres persist: CAS uses validated first read (fork rejected after honest advance)", { skip: !pgUrl, timeout: 60_000 }, async () => {
+  const pool = await connectForumOwnerChainFloorPool(pgUrl!);
+  const store = createPostgresForumOwnerChainFloorStore(pool);
+  try {
+    await store.ready;
+    const pgOwner = pub(3);
+    const r1 = mintOwnerForumRotation({ owner: 3, at: time - 40, seq: 1 });
+    const r2 = mintOwnerForumRotation({ owner: 3, prev: 3, next: 4, at: time - 30, seq: 2, prevId: ownerRotateId(r1) });
+    const forkTip = mintOwnerForumRotation({ owner: 3, prev: 3, next: 10, at: time - 20, seq: 2, prevId: ownerRotateId(r1) });
+    const forkNext = mintOwnerForumRotation({ owner: 3, prev: 10, next: 10, at: time - 10, seq: 3, prevId: ownerRotateId(forkTip) });
+    assert.ok(await persistOwnerChainFloor(store, pgOwner, [r1], time));
+    const floorR1 = await store.readFresh!(pgOwner);
+    assert.ok(floorR1);
+    assert.ok(await persistOwnerChainFloor(store, pgOwner, [r1, r2], time));
+    const floorR2 = await store.readFresh!(pgOwner);
+    assert.ok(floorR2);
+    assert.notDeepEqual(floorR1, floorR2);
+    assert.equal(await persistOwnerChainFloor(store, pgOwner, [r1, forkTip, forkNext], time), false);
+    assert.deepEqual(await store.readFresh!(pgOwner), floorR2);
+    const attacker = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, store);
+    const object = `forum_${seaToPrincipalKey(pgOwner)}_${"d".repeat(32)}`;
+    const snapFork = {
+      completeThrough: time,
+      rows: [signRow("object", { object, owner: pgOwner }, 10)],
+      history: { completeThrough: time, links: [], accounts: [{ principal: pgOwner, rotations: [r1, forkTip, forkNext], revocations: [], genesisEpubBindings: [] }] },
+    };
+    assert.equal((await attacker.refresh(snapFork, time)).ok, false);
+  } finally {
+    await store.close();
+  }
+});
+
 test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pgUrl, timeout: 60_000 }, async () => {
   const pool = await connectForumOwnerChainFloorPool(pgUrl!);
   const store = createPostgresForumOwnerChainFloorStore(pool);

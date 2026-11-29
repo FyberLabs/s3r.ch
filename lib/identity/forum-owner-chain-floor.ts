@@ -77,18 +77,25 @@ export async function persistOwnerChainFloor(
   rotations: readonly unknown[],
   at: number,
 ): Promise<boolean> {
-  const stored = await floorForPersist(store, owner);
   const id = parsePrincipalId(owner);
   if (!id.ok) return false;
-  const advanced = advanceOwnerChainFloor(stored, id.value, rotations, ownerChainContext(at, stored));
-  if (!advanced.ok) return false;
-  if (!advanced.value) {
-    if (stored) return Boolean(await store.advance(owner, stored, stored));
-    const fresh = await floorForPersist(store, owner);
-    return fresh === null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const stored = await floorForPersist(store, owner);
+    const advanced = advanceOwnerChainFloor(stored, id.value, rotations, ownerChainContext(at, stored));
+    if (!advanced.ok) return false;
+    if (!advanced.value) {
+      if (stored) {
+        if (await store.advance(owner, stored, stored)) return true;
+        continue;
+      }
+      const fresh = await floorForPersist(store, owner);
+      if (fresh !== null) continue;
+      return true;
+    }
+    if (await store.advance(owner, stored, advanced.value)) return true;
   }
-  const current = await floorForPersist(store, owner);
-  return Boolean(await store.advance(owner, current, advanced.value));
+  store.markFloorRequired?.(owner);
+  return false;
 }
 
 let defaultFloorStore: ForumOwnerChainFloorStore | null = null;

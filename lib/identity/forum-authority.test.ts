@@ -70,6 +70,19 @@ for (const c of vectors.cases) test(`upstream forum admission: ${c.name}`, async
   }
 });
 
+test("null account rotations fail closed", async () => {
+  const a = createTestForumAuthority(config, () => time);
+  const snap = snapshot([owned(forum)]);
+  const result = await a.refresh({
+    ...snap,
+    history: {
+      ...snap.history,
+      accounts: [{ principal: owner, rotations: null, revocations: [], genesisEpubBindings: [] }],
+    },
+  }, time);
+  assert.equal(result.ok, false);
+});
+
 test("unsigned legacy persistence and sample owners cannot enter the authority graph", async () => {
   const legacy = createMemorySeeAcl(); legacy.putObject(object, owner); legacy.stateSeeGrant(owner, { claimId: object, accessor: helper, from: 0, until: time + 100 });
   const a = createTestForumAuthority(config, () => time);

@@ -186,9 +186,10 @@ export function createForumAuthority(
         for (const raw of accounts ?? []) {
           const account = recoveryObject(raw);
           if (!account || typeof account.principal !== "string") return fail("bad-input");
+          if (account.rotations === null) return fail("bad-input");
           const rotations = recoveryList(account.rotations);
-          if (rotations === null && account.rotations !== undefined && account.rotations !== null) return fail("bad-input");
-          accountRotations.set(account.principal, rotations ?? []);
+          if (rotations === null) return fail("bad-input");
+          accountRotations.set(account.principal, rotations);
         }
         if (floor.noteOwnerRotations) {
           for (const [principal, rotations] of accountRotations) floor.noteOwnerRotations(principal, rotations, at);

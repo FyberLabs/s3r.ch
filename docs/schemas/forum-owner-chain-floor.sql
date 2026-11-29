@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS forum_owner_chain_floor (
   principal TEXT PRIMARY KEY,
   min_seq INTEGER NOT NULL CHECK (min_seq >= 0),
   head_seq INTEGER NOT NULL CHECK (head_seq >= 0),
-  head_id TEXT NOT NULL CHECK (char_length(head_id) <= 64),
+  head_id TEXT NOT NULL CHECK (head_id ~ '^[0-9a-f]{64}$'),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

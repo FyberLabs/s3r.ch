@@ -8,16 +8,16 @@ export type SquadForumClientConfig = Readonly<{
   sessionBase: string;
   authorityEndpoint: string;
   statementEndpoint: string;
-  squad: LiveSquadSpec;
+  squad: LiveSquadSpec | null;
 }>;
 
-export function squadForumClientConfig(origin: string, squad: LiveSquadSpec): SquadForumClientConfig {
+export function squadForumClientConfig(origin: string, squad: LiveSquadSpec | null): SquadForumClientConfig {
   return Object.freeze({
     origin,
     config: FORUM_AUTHORITY_CONFIG,
     sessionBase: "/api/identity/sea",
     authorityEndpoint: "/api/squad/authority",
     statementEndpoint: "/api/squad/statement",
-    squad: Object.freeze({ ...squad }),
+    squad: squad ? Object.freeze({ ...squad }) : null,
   });
 }
