@@ -105,9 +105,6 @@ export function resetServerGunForTests(): void {
   const g = globalThis as GlobalGun & { __s3rchGunHydrated?: boolean };
   delete g.__s3rchGun;
   delete g.__s3rchGunHydrated;
-  void import("./identity/forum-owner-chain-floor-gun-node")
-    .then(mod => mod.resetOwnerChainFloorGunMirrorForTests())
-    .catch(() => {});
 }
 
 export function attachGunWeb(server: Server): GunRoot {

@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { randomBytes } from "node:crypto";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import { createMemoryForumOwnerChainFloorStore, persistOwnerChainFloor } from "./forum-owner-chain-floor";
-import { createGunBackedForumOwnerChainFloorStore, createMemoryGunFloorMirror } from "./forum-owner-chain-floor-gun";
-import { createLocalFileForumOwnerChainFloorStore } from "./forum-owner-chain-floor-local";
+import {
+  assertForkPersistLosesRaceAfterHonestAdvance,
+  expectedHonestR2Floor,
+  mintOwnerChainRaceRotations,
+} from "./forum-owner-chain-floor-race.harness";
 import { createPostgresForumOwnerChainFloorStore, connectForumOwnerChainFloorPool } from "./forum-owner-chain-floor-pg";
 import { ownerSignRow } from "./forum-owner-chain";
 import { forumAuthorityRowPurpose, parseForumAuthority } from "./forum-authority-records";
@@ -32,6 +33,13 @@ function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: n
   const principal = kind === "object" ? String((fields as { owner: string }).owner) : parsed.signer;
   record.sig = ownerSignRow(secret(key), principal, forumAuthorityRowPurpose(kind, parsed.bytes), parsed.bytes, pub(key))!;
   return { kind, soul: parsed.soul, record };
+}
+
+function memoryStoreWithFresh() {
+  const store = createMemoryForumOwnerChainFloorStore();
+  return Object.assign(store, {
+    readFresh: async (principal: string) => store.get(principal),
+  });
 }
 
 async function refreshWithSharedStore(floorStore: ReturnType<typeof createMemoryForumOwnerChainFloorStore>, snap: ForumAuthoritySnapshot) {
@@ -74,57 +82,16 @@ test("memory store: genesis-signed row rejected at edge after r1 floor", async (
   assert.equal(verifyForumAuthorityRowAtEdge("see", genesisGrant.record, edge), false);
 });
 
-function gunStore() {
-  const dir = mkdtempSync(join(tmpdir(), "s3r-floor-"));
-  const local = createLocalFileForumOwnerChainFloorStore(join(dir, "floors.json"));
-  const gun = createMemoryGunFloorMirror();
-  const store = createGunBackedForumOwnerChainFloorStore(local, gun, { clock: () => time });
-  return { dir, store, gun };
-}
-
-test("gun mirror: rolled-back copy never lowers local high-water", async () => {
-  const { dir, store, gun } = gunStore();
-  try {
-    const rotation = mintOwnerForumRotation({ at: time - 30 });
-    store.noteOwnerRotations!(owner, [rotation], time);
-    const tip = ownerRotateId(rotation);
-    const next = { minSeq: 1, headSeq: 1, headId: tip };
-    assert.ok(await persistOwnerChainFloor(store, owner, [rotation], time));
-    assert.deepEqual(store.get(owner), next);
-    gun.floors.set(owner, { minSeq: 0, headSeq: 0, headId: "0".repeat(64) });
-    assert.deepEqual(store.get(owner), next);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("gun mirror: valid remote floor hydrates when local is empty", async () => {
-  const { dir, store, gun } = gunStore();
-  try {
-    const rotation = mintOwnerForumRotation({ at: time - 30, seq: 1 });
-    store.noteOwnerRotations!(owner, [rotation], time);
-    const tip = ownerRotateId(rotation);
-    const remote = { minSeq: 1, headSeq: 1, headId: tip };
-    gun.floors.set(owner, remote);
-    assert.deepEqual(store.get(owner), remote);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("gun mirror: forged remote headId is ignored", async () => {
-  const { dir, store, gun } = gunStore();
-  try {
-    const rotation = mintOwnerForumRotation({ at: time - 30 });
-    store.noteOwnerRotations!(owner, [rotation], time);
-    const tip = ownerRotateId(rotation);
-    const next = { minSeq: 1, headSeq: 1, headId: tip };
-    assert.ok(await persistOwnerChainFloor(store, owner, [rotation], time));
-    gun.floors.set(owner, { minSeq: 1, headSeq: 2, headId: "f".repeat(64) });
-    assert.deepEqual(store.get(owner), next);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("memory persist: CAS uses validated first read (fork rejected under honest race)", async () => {
+  const keyN = 50 + (randomBytes(2).readUInt16BE(0) % 150);
+  const raceOwner = pub(keyN);
+  const store = memoryStoreWithFresh();
+  const { r1, r2, rotations } = mintOwnerChainRaceRotations(keyN, time);
+  assert.ok(await persistOwnerChainFloor(store, raceOwner, [r1], time));
+  const floorR1 = await store.readFresh(raceOwner);
+  assert.ok(floorR1);
+  const floorR2 = expectedHonestR2Floor(raceOwner, floorR1, r1, r2, time);
+  await assertForkPersistLosesRaceAfterHonestAdvance(store, raceOwner, time, r1, r2, rotations, floorR2);
 });
 
 const pgUrl = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
@@ -158,27 +125,24 @@ test("postgres persist: CAS uses validated first read (fork rejected after hones
   const store = createPostgresForumOwnerChainFloorStore(pool);
   try {
     await store.ready;
-    const pgOwner = pub(3);
-    await pool.query("DELETE FROM forum_owner_chain_floor WHERE principal = $1", [pgOwner]);
-    const r1 = mintOwnerForumRotation({ owner: 3, prev: 3, next: 4, at: time - 40, seq: 1 });
-    const r2 = mintOwnerForumRotation({ owner: 3, prev: 4, next: 5, at: time - 30, seq: 2, prevId: ownerRotateId(r1) });
-    const forkTip = mintOwnerForumRotation({ owner: 3, prev: 4, next: 10, at: time - 20, seq: 2, prevId: ownerRotateId(r1) });
-    const forkNext = mintOwnerForumRotation({ owner: 3, prev: 10, next: 11, at: time - 10, seq: 3, prevId: ownerRotateId(forkTip) });
+    const keyN = 50 + (randomBytes(2).readUInt16BE(0) % 150);
+    const pgOwner = pub(keyN);
+    const { r1, r2, rotations } = mintOwnerChainRaceRotations(keyN, time);
     assert.ok(await persistOwnerChainFloor(store, pgOwner, [r1], time));
     const floorR1 = await store.readFresh!(pgOwner);
     assert.ok(floorR1);
-    assert.ok(await persistOwnerChainFloor(store, pgOwner, [r1, r2], time));
-    const floorR2 = await store.readFresh!(pgOwner);
-    assert.ok(floorR2);
-    assert.notDeepEqual(floorR1, floorR2);
-    assert.equal(await persistOwnerChainFloor(store, pgOwner, [r1, forkTip, forkNext], time), false);
-    assert.deepEqual(await store.readFresh!(pgOwner), floorR2);
+    const floorR2 = expectedHonestR2Floor(pgOwner, floorR1, r1, r2, time);
+    await assertForkPersistLosesRaceAfterHonestAdvance(store, pgOwner, time, r1, r2, rotations, floorR2);
     const attacker = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, store);
     const object = `forum_${seaToPrincipalKey(pgOwner)}_${"d".repeat(32)}`;
     const snapFork = {
       completeThrough: time,
       rows: [signRow("object", { object, owner: pgOwner }, 10)],
-      history: { completeThrough: time, links: [], accounts: [{ principal: pgOwner, rotations: [r1, forkTip, forkNext], revocations: [], genesisEpubBindings: [] }] },
+      history: {
+        completeThrough: time,
+        links: [],
+        accounts: [{ principal: pgOwner, rotations: [...rotations], revocations: [], genesisEpubBindings: [] }],
+      },
     };
     assert.equal((await attacker.refresh(snapFork, time)).ok, false);
   } finally {
@@ -191,8 +155,9 @@ test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pg
   const store = createPostgresForumOwnerChainFloorStore(pool);
   try {
     await store.ready;
-    const pgOwner = pub(2);
-    const rotation = mintOwnerForumRotation({ owner: 2, at: time - 30 });
+    const keyN = 30 + (randomBytes(2).readUInt16BE(0) % 20);
+    const pgOwner = pub(keyN);
+    const rotation = mintOwnerForumRotation({ owner: keyN, prev: keyN, next: keyN + 1, at: time - 30, seq: 1 });
     const tip = ownerRotateId(rotation);
     const next = { minSeq: 1, headSeq: 1, headId: tip };
     const [a, b] = await Promise.all([store.advance(pgOwner, null, next), store.advance(pgOwner, null, next)]);
