@@ -15,7 +15,7 @@ test("Mine survives disabled and unresolved observation but clears on sign-out o
   assert.equal(mineOwnerChanged(alice, bob), true);
 });
 test("SEA presence composes, decodes and admits only for its owner", () => {
-  const entry = composePresence({ roomId: "room", address: alice, nowSeconds: 100 });
+  const entry = composePresence({ roomId: "room", address: principalFromPubkey(alice)!, nowSeconds: 100 });
   assert.ok(entry);
   assert.deepEqual(fromGunPresenceNode(toGunPresenceNode(entry)), entry);
   assert.ok(!("denied" in admitComposedPresence(createMemorySeeAcl(), entry, principalFromPubkey(alice)!)));

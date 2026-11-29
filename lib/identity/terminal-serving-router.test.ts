@@ -15,10 +15,10 @@ import { seaSessionCookieNames } from "./sea-session-http";
 import { sessionCookieName } from "./cookies";
 import type { SeaPair } from "./sea";
 import {
-  clearSessionPrincipalCacheForTests,
-  installTestSessionPrincipalResolver,
-} from "./resolve-session-principal";
-import { principalFromPubkey } from "./session-keys";
+  applySessionPrincipalAclEnv,
+  installAclSnapshotFetch,
+  stablePrincipalSnapshot,
+} from "./session-principal-acl.test-helpers";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
 async function fixture() {
@@ -73,7 +73,9 @@ async function fixture() {
 }
 test("both SEA suites use one admission and the actual auxiliary session route", async () => {
   const h = await fixture();
-  installTestSessionPrincipalResolver(async (key) => ({ ok: true, principal: principalFromPubkey(key)! }));
+  const at = Math.floor(Date.now() / 1000);
+  applySessionPrincipalAclEnv(`terminal-router-${at}`, at);
+  const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(h.pair.pub, at));
   try {
     for (const suite of ["flags-s3rch-browser", "s3rch-device-transfer"] as const) {
       h.state.suite = suite; const before = h.state.admitted;
@@ -83,12 +85,12 @@ test("both SEA suites use one admission and the actual auxiliary session route",
       const session = await response.json();
       assert.equal(session.currentKey, h.pair.pub);
       assert.equal(session.principal, h.pair.pub);
+      assert.equal(session.currentKey, h.pair.pub);
       await client.logout();
     }
     h.state.suite = "s3rch-device-transfer"; assert.equal((await h.request("/api/identity/device/authorize")).status, 302);
   } finally {
-    installTestSessionPrincipalResolver(null);
-    clearSessionPrincipalCacheForTests();
+    restoreFetch();
     await h.close();
   }
 });
@@ -112,7 +114,9 @@ test("absent-grant anonymous consent and withdrawal cannot touch native fixture 
 });
 test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async () => {
   const h = await fixture(), unrelated = await sea.pair();
-  installTestSessionPrincipalResolver(async (key) => ({ ok: true, principal: principalFromPubkey(key)! }));
+  const at = Math.floor(Date.now() / 1000);
+  applySessionPrincipalAclEnv(`terminal-legacy-${at}`, at);
+  const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(unrelated.pub, at));
   try {
     h.jar.clear(); const sessions = createIdentitySessions({ origin, secret: h.env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
     async function legacy(pair: SeaPair) { const challenge = await sessions.challenge(pair.pub); return sessions.exchange(challenge, (await signForumRecord(challenge, pair))!); }
@@ -129,8 +133,7 @@ test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA
     for (const path of ["/api/identity/verify", "/api/identity/oauth/link", "/api/identity/sea/linked-exchange", "/api/identity/agent/exchange"])
       assert.equal((await h.request(path, {})).status, 503);
   } finally {
-    installTestSessionPrincipalResolver(null);
-    clearSessionPrincipalCacheForTests();
+    restoreFetch();
     await h.close();
   }
 });

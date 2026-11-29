@@ -1,0 +1,120 @@
+/**
+ * Isolated process: real /api/identity/session and /api/outbound handlers with ACL fetch stub.
+ * Spawned from session-principal-route.test.ts only.
+ */
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { createIdentitySessions } from "./sea-session";
+import { signForumRecord } from "../forum-sign";
+import { seaSessionCookieNames } from "./sea-session-http";
+import type { SeaPair } from "./sea";
+import { forumRotationTestPub, mintOwnerForumRotation } from "./forum-rotation-test-helpers";
+import { principalFromPubkey } from "./session-keys";
+import {
+  applySessionPrincipalAclEnv,
+  installAclSnapshotFetch,
+  rotationSnapshot,
+} from "./session-principal-acl.test-helpers";
+
+async function seaSessionCookie(pair: SeaPair, origin: string, secret: string): Promise<string> {
+  const sessions = createIdentitySessions({ origin, secret, consume: async () => true });
+  const challenge = await sessions.challenge(pair.pub);
+  const exchange = await sessions.exchange(challenge, (await signForumRecord(challenge, pair))!);
+  assert.ok(exchange);
+  return `${seaSessionCookieNames()[0]}=${exchange}`;
+}
+
+async function main() {
+  const origin = "https://test.s3r.ch";
+  const secret = "s".repeat(40);
+  process.env.S3RCH_SESSION_SIGNING_KEY = secret;
+
+  const principal = forumRotationTestPub(1);
+  const currentKey = forumRotationTestPub(2);
+  const at = Math.floor(Date.now() / 1000);
+  const scalar = (n: number) => {
+    const bytes = new Uint8Array(32);
+    bytes[31] = n;
+    return Buffer.from(bytes).toString("base64url");
+  };
+  const pair: SeaPair = {
+    pub: currentKey,
+    priv: scalar(2),
+    epub: currentKey,
+    epriv: scalar(2),
+  };
+  const rotation = mintOwnerForumRotation({
+    principal,
+    owner: 1,
+    prev: 1,
+    next: 2,
+    at: at - 60,
+    seq: 1,
+  });
+
+  applySessionPrincipalAclEnv(`route-harness-${Date.now()}`);
+  const restoreFetch = installAclSnapshotFetch(rotationSnapshot(principal, rotation, at));
+
+  const { GET: sessionGET } = await import("../../app/api/identity/session/route");
+  const { GET: outboundGET, POST: outboundPOST } = await import("../../app/api/outbound/route");
+
+  try {
+    const cookie = await seaSessionCookie(pair, origin, secret);
+    const sessionRes = await sessionGET(new Request(`${origin}/api/identity/session`, { headers: { cookie } }));
+    const sessionText = await sessionRes.text();
+    assert.equal(sessionRes.status, 200, sessionText);
+    const sessionBody = JSON.parse(sessionText);
+    assert.equal(sessionBody.principal, principal);
+    assert.equal(sessionBody.currentKey, pair.pub);
+    assert.notEqual(sessionBody.principal, sessionBody.currentKey);
+
+    assert.equal((await outboundGET(new Request(`${origin}/api/outbound`, { headers: { cookie } }))).status, 200);
+
+    const owned = {
+      id: `s3rch:post:${principal}:${at}:abc`,
+      source: "s3rch" as const,
+      kind: "post" as const,
+      author: principal,
+      body: "owned",
+    };
+    const foreign = {
+      ...owned,
+      id: `s3rch:post:${forumRotationTestPub(9)}:${at}:def`,
+      author: forumRotationTestPub(9),
+    };
+    const postHeaders = { cookie, "content-type": "application/json" };
+    assert.notEqual(
+      (await outboundPOST(new Request(`${origin}/api/outbound`, {
+        method: "POST",
+        headers: postHeaders,
+        body: JSON.stringify({ network: "farcaster", item: owned }),
+      }))).status,
+      403,
+    );
+    assert.equal(
+      (await outboundPOST(new Request(`${origin}/api/outbound`, {
+        method: "POST",
+        headers: postHeaders,
+        body: JSON.stringify({ network: "farcaster", item: foreign }),
+      }))).status,
+      403,
+    );
+
+    Object.defineProperty(Object.prototype, "__s3rchSessionPrincipalResolverForTests", {
+      configurable: true,
+      value: async () => ({ ok: true, principal: principalFromPubkey(forumRotationTestPub(99))! }),
+    });
+    const { lookupSessionPrincipal } = await import("./resolve-session-principal");
+    const retired = await lookupSessionPrincipal(forumRotationTestPub(1), at);
+    assert.equal(retired.ok, false);
+    delete (Object.prototype as { __s3rchSessionPrincipalResolverForTests?: unknown })
+      .__s3rchSessionPrincipalResolverForTests;
+  } finally {
+    restoreFetch();
+  }
+}
+
+void main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

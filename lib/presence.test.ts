@@ -36,7 +36,7 @@ const NOW = 1_700_000_000;
 function roomId(entropy = "ab12cd"): string {
   const built = composeRoom({
     title: "Lab thread",
-    address: ALICE,
+    address: ALICE_PRINCIPAL,
     nowSeconds: NOW,
     entropy,
   });
@@ -47,7 +47,7 @@ function roomId(entropy = "ab12cd"): string {
 function presence(overrides: Partial<ComposePresenceLike> = {}): PresenceEntry {
   const built = composePresence({
     roomId: roomId(),
-    address: ALICE,
+    address: ALICE_PRINCIPAL,
     nowSeconds: NOW,
     ...overrides,
   });
@@ -57,7 +57,7 @@ function presence(overrides: Partial<ComposePresenceLike> = {}): PresenceEntry {
 
 type ComposePresenceLike = {
   roomId: string;
-  address: string;
+  address: typeof ALICE_PRINCIPAL;
   nowSeconds?: number;
 };
 
@@ -65,7 +65,7 @@ describe("GunPresenceNode", () => {
   it("toGunPresenceNode / fromGunPresenceNode round-trip", () => {
     const built = composePresence({
       roomId: roomId("deadbeef"),
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
     });
     assert.ok(built);
@@ -96,7 +96,7 @@ describe("composePresence", () => {
     const room = roomId("cafebabe");
     const built = composePresence({
       roomId: room,
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
     });
     assert.ok(built);
@@ -108,16 +108,16 @@ describe("composePresence", () => {
 
   it("rejects a bad address or empty room", () => {
     assert.equal(
-      composePresence({ roomId: roomId(), address: "not-an-address" }),
+      composePresence({ roomId: roomId(), address: "not-an-address" as typeof ALICE_PRINCIPAL }),
       null,
     );
-    assert.equal(composePresence({ roomId: "  ", address: ALICE }), null);
+    assert.equal(composePresence({ roomId: "  ", address: ALICE_PRINCIPAL }), null);
   });
 
   it("composePresenceLeave writes a ts that is immediately expired", () => {
     const built = composePresenceLeave({
       roomId: roomId("leave1"),
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
     });
     assert.ok(built);
@@ -145,7 +145,7 @@ describe("admit before overlay / public put", () => {
 
     const deniedPut = preparePutRoomPresence(
       acl,
-      { ...built, address: "not-an-address" },
+      { ...built, address: "not-an-address" as typeof ALICE_PRINCIPAL },
       ALICE_PRINCIPAL,
     );
     assert.deepEqual(deniedPut, { denied: true });
@@ -170,7 +170,7 @@ describe("admit before overlay / public put", () => {
 
   it("cannot admit another address's presence", () => {
     const acl = createMemorySeeAcl();
-    const built = presence({ address: BOB });
+    const built = presence({ address: BOB_PRINCIPAL });
     assert.deepEqual(admitComposedPresence(acl, built, ALICE_PRINCIPAL), { denied: true });
     assert.equal(acl.hasObject(presenceSoul(built.room, BOB_PRINCIPAL)), false);
     const own = admitComposedPresence(acl, built, BOB_PRINCIPAL);
@@ -266,7 +266,7 @@ describe("TTL and merge", () => {
     const fresh = presence({ roomId: room, nowSeconds: NOW });
     const stale = presence({
       roomId: room,
-      address: BOB,
+      address: BOB_PRINCIPAL,
       nowSeconds: NOW - PRESENCE_TTL_SECONDS,
     });
     assert.equal(isPresenceLive(fresh, NOW), true);
@@ -283,7 +283,7 @@ describe("TTL and merge", () => {
     const a = roomId("55");
     const b = roomId("66");
     const inA = presence({ roomId: a });
-    const inB = presence({ roomId: b, address: BOB });
+    const inB = presence({ roomId: b, address: BOB_PRINCIPAL });
     assert.deepEqual(
       presenceInRoom([inA, inB], a).map((row) => row.address),
       [ALICE],
@@ -296,7 +296,7 @@ describe("TTL and merge", () => {
     const later = { ...first, ts: NOW + 25 };
     const extra = presence({
       roomId: room,
-      address: BOB,
+      address: BOB_PRINCIPAL,
       nowSeconds: NOW + 5,
     });
     const merged = mergePresence([first], [later, extra]);

@@ -49,7 +49,7 @@ test("rotated session route fields drive page signer and create handler", async 
   forgetUnlockedMeshPair();
 
   const forumId = mintSquadForumId(principal, "d".repeat(32));
-  const rows = await squadForumBootstrapRows(unlocked, time, principal, forumId);
+  const rows = await squadForumBootstrapRows(unlocked, time, principal, forumId, "Page flow");
   assert.ok(rows.every(row => typeof row.record === "object" && row.record && "owner" in row.record
     && String((row.record as { owner: string }).owner) === principal));
 

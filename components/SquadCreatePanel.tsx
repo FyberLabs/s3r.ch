@@ -25,7 +25,7 @@ export function SquadCreatePanel({ pair, owner, onCreated }: Props) {
     try {
       const at = Math.floor(Date.now() / 1000);
       const forumId = mintSquadForumId(owner);
-      const rows = await squadForumBootstrapRows(pair, at, owner, forumId);
+      const rows = await squadForumBootstrapRows(pair, at, owner, forumId, label.trim());
       const response = await fetch("/api/squad/create", {
         method: "POST",
         credentials: "same-origin",

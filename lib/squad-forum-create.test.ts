@@ -27,7 +27,7 @@ test("verifySquadBootstrapRows requires matching forumId", async () => {
   const owner = pub(1);
   const forumId = mintSquadForumId(owner);
   const rows = await squadForumBootstrapRows(pair(1), time, owner, forumId);
-  const ok = await verifySquadBootstrapRows(owner, forumId, rows, { history: { accounts: [{ principal: owner }] } }, time, owner);
+  const ok = await verifySquadBootstrapRows(owner, forumId, rows, { history: { accounts: [{ principal: owner }] } }, time, owner, "Squad");
   assert.equal(ok, true);
   assert.equal(await verifySquadBootstrapRows(owner, mintSquadForumId(pub(2)), rows, { history: { accounts: [{ principal: owner }] } }, time, owner), false);
 });

@@ -41,7 +41,7 @@ const SIGNER =
 function native(body = "hello mesh") {
   const item = composeNativePost({
     body,
-    address: ALICE,
+    address: ALICE_PRINCIPAL,
     nowSeconds: 1_700_000_000,
     entropy: "aabb",
   });

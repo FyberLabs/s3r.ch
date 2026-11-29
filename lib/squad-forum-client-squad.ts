@@ -3,6 +3,7 @@ import { getRuntimeForumOwnerChainFloorStore } from "./identity/forum-authority-
 import type { ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import type { LiveSquadSpec } from "./squad-view";
+import { squadForumLabelFromSnapshot } from "./squad-forum-label";
 
 export type SquadForumSessionResolution = Readonly<
   | { status: "ready"; squad: LiveSquadSpec }
@@ -46,7 +47,11 @@ export async function resolveSquadForumForSession(
     if (authority.graph.ownerOf(object) === principal) {
       return Object.freeze({
         status: "ready",
-        squad: Object.freeze({ forumId: object, owner: principal, label: "Squad" }),
+        squad: Object.freeze({
+          forumId: object,
+          owner: principal,
+          label: squadForumLabelFromSnapshot(snapshot, object, principal),
+        }),
       });
     }
   }
@@ -58,7 +63,11 @@ export async function resolveSquadForumForSession(
         authority.graph.checkPost(forumId, principal, at).allowed) {
       return Object.freeze({
         status: "ready",
-        squad: Object.freeze({ forumId, owner: forumOwner, label: "Squad" }),
+        squad: Object.freeze({
+          forumId,
+          owner: forumOwner,
+          label: squadForumLabelFromSnapshot(snapshot, forumId, forumOwner),
+        }),
       });
     }
   }

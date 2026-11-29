@@ -83,7 +83,13 @@ test("a Mine room admits ownership only and parent revocation dominates child gr
   const shared = await admitBrowserRoom(s.input);
   await authority.refresh(shared.snapshot, shared.at);
   const { createRoomChatAdmission } = await import("./room-chat-admission");
-  const admission = createRoomChatAdmission({ graph: authority.graph, parent: s.f.forum, readerKey: () => s.f.b.pub, clock: s.f.now });
+  const { signingKeyFromPubkey } = await import("./identity/session-keys");
+  const admission = createRoomChatAdmission({
+    graph: authority.graph,
+    parent: s.f.forum,
+    readerKey: () => signingKeyFromPubkey(s.f.b.pub),
+    clock: s.f.now,
+  });
   const message = await admission.compose(s.input.item.id, "hello", () => s.f.a); assert.ok(message);
   assert.equal(admission.readable([message], s.input.item.id).length, 1);
   const cancellation = { object: s.f.forum, owner: s.f.owner.pub, accessor: s.f.b.pub,

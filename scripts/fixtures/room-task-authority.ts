@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { createSeaPair, type SeaPair } from "../../lib/identity/sea";
 import { createRoomChatAdmission } from "../../lib/room-chat-admission";
 import type { ForumAuthorityGraph } from "../../lib/identity/forum-authority";
+import { signingKeyFromPubkey } from "../../lib/identity/session-keys";
 let pairs: SeaPair[] = [], actor = 0, otherAllowed = false, revision = 0;
 const listeners = new Set<()=>void>();
 const subscribe = (fn:()=>void) => {listeners.add(fn);return ()=>{listeners.delete(fn);};};
@@ -13,7 +14,13 @@ const graph = {
   checkForumSee: (_room:string,key:string) => ({allowed:key===pairs[0]?.pub || (otherAllowed && key===pairs[1]?.pub)}),
   checkPost: (_room:string,key:string) => ({allowed:key===pairs[0]?.pub || (otherAllowed && key===pairs[1]?.pub)}),
 } as unknown as ForumAuthorityGraph;
-export const admission = createRoomChatAdmission({graph,readerKey:()=>pairs[actor]?.pub ?? null});
+export const admission = createRoomChatAdmission({
+  graph,
+  readerKey: () => {
+    const pub = pairs[actor]?.pub;
+    return pub ? signingKeyFromPubkey(pub) : null;
+  },
+});
 const authority = {authority:{graph},admission,pair:()=>pairs[actor] ?? null};
 export async function initialize() {
   const saved=sessionStorage.getItem("fixture-task-keys");

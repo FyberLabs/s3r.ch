@@ -10,11 +10,10 @@ import {
 const b64 = (value: string | Uint8Array) => Buffer.from(value).toString("base64url");
 const secret = (n: number) => {
   const bytes = new Uint8Array(32);
-  if (n <= 255) bytes[31] = n;
-  else {
-    bytes[30] = (n >> 8) & 0xff;
-    bytes[31] = n & 0xff;
-  }
+  bytes[28] = (n >>> 24) & 0xff;
+  bytes[29] = (n >>> 16) & 0xff;
+  bytes[30] = (n >>> 8) & 0xff;
+  bytes[31] = n & 0xff;
   return bytes;
 };
 const signScalar = (msg: Uint8Array, n: number, lowS = true) =>

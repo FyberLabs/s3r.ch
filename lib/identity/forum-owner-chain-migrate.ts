@@ -4,6 +4,9 @@ import type { Pool } from "pg";
 
 const migrationsDir = join(process.cwd(), "migrations");
 
+/** Stable advisory lock so only one instance migrates a shared database at a time. */
+export const FORUM_OWNER_CHAIN_MIGRATE_ADVISORY_LOCK_KEY = 4_775_149_23;
+
 /** Apply numbered SQL migrations in migrations/*.sql once per database. */
 export async function migrateForumOwnerChainFloorSchema(pool: Pool): Promise<void> {
   const files = readdirSync(migrationsDir)
@@ -12,6 +15,7 @@ export async function migrateForumOwnerChainFloorSchema(pool: Pool): Promise<voi
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock($1)", [FORUM_OWNER_CHAIN_MIGRATE_ADVISORY_LOCK_KEY]);
     for (const file of files) {
       const id = file.replace(/\.sql$/, "");
       let applied = false;
@@ -25,6 +29,7 @@ export async function migrateForumOwnerChainFloorSchema(pool: Pool): Promise<voi
         // Undefined migration catalog aborts the transaction; start a fresh one.
         await client.query("ROLLBACK");
         await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock($1)", [FORUM_OWNER_CHAIN_MIGRATE_ADVISORY_LOCK_KEY]);
         applied = false;
       }
       if (applied) continue;

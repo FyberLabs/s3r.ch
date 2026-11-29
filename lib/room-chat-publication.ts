@@ -1,4 +1,5 @@
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
+import type { SigningKey } from "./identity/session-keys";
 import type { ChatMessage } from "./chat";
 import type { RoomChatAdmission } from "./room-chat-admission";
 import { admittedRoomTaskPublicationIds, isRoomTaskBody } from "./room-tasks";
@@ -24,7 +25,7 @@ export function publishCurrentRoomChat(input: {
  * Owner consent is held only after this mount's explicit signed share succeeds;
  * a new session/device must confirm again rather than infer consent from peers. */
 export function roomChatPublicationAllowed(input: {
-  room: string; readerKey: string | null; now: number;
+  room: string; readerKey: SigningKey | null; now: number;
   graph: Pick<ForumAuthorityGraph, "ownerOf" | "principalForKey">;
   publishedRooms: ReadonlySet<string>; ownerConfirmedShares: ReadonlySet<string>;
 }): boolean {

@@ -157,7 +157,7 @@ describe("admit before overlay / share", () => {
     admitComposedRoom(acl, built, ALICE_PRINCIPAL);
     const post = composeNativePostInRoom({
       body: "still mine after room unshare",
-      address: SEA,
+      address: ALICE_PRINCIPAL,
       roomId: built.id,
       nowSeconds: NOW,
       entropy: "keep",
@@ -283,14 +283,14 @@ describe("room thread filter and share isolation", () => {
     const built = room({ entropy: "55" });
     const tagged = composeNativePostInRoom({
       body: "in the room",
-      address: SEA,
+      address: ALICE_PRINCIPAL,
       roomId: built.id,
       nowSeconds: NOW,
       entropy: "post1",
     });
     const untagged = composeNativePost({
       body: "not in the room",
-      address: SEA,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "post2",
     });
@@ -312,7 +312,7 @@ describe("room thread filter and share isolation", () => {
     admitComposedRoom(acl, built, ALICE_PRINCIPAL);
     const post = composeNativePostInRoom({
       body: "still mine",
-      address: SEA,
+      address: ALICE_PRINCIPAL,
       roomId: built.id,
       nowSeconds: NOW,
       entropy: "post3",
@@ -337,7 +337,7 @@ describe("room thread filter and share isolation", () => {
     const built = room({ entropy: "77" });
     const older = composeNativePostInRoom({
       body: "older room note",
-      address: SEA,
+      address: ALICE_PRINCIPAL,
       roomId: built.id,
       tags: ["lab"],
       nowSeconds: NOW - 10,
@@ -345,7 +345,7 @@ describe("room thread filter and share isolation", () => {
     });
     const newer = composeNativePostInRoom({
       body: "newer room note",
-      address: SEA,
+      address: ALICE_PRINCIPAL,
       roomId: built.id,
       tags: ["lab", "mesh"],
       nowSeconds: NOW,
@@ -353,7 +353,7 @@ describe("room thread filter and share isolation", () => {
     });
     const outside = composeNativePost({
       body: "outside",
-      address: SEA,
+      address: ALICE_PRINCIPAL,
       tags: ["lab", "mesh"],
       nowSeconds: NOW + 10,
       entropy: "out",

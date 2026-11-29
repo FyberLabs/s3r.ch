@@ -9,16 +9,17 @@ import { admittedRoomTasks } from "./room-tasks";
 import { encodeKey } from "./identity/check";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
+import { signingKeyFromPubkey, type SigningKey } from "./identity/session-keys";
 const TASK_PREFIX="s3rch-work:v1:";
 const sea=createRequire(import.meta.url)("gun/sea") as {pair():Promise<SeaPair>};
 // Unit contract substitutes the already-verified authority graph, not signature verification.
 async function fixture(){
- const alice=await sea.pair(),bob=await sea.pair();let access=true, reader: string | null=alice.pub;
+ const alice=await sea.pair(),bob=await sea.pair();let access=true, reader: SigningKey | null=signingKeyFromPubkey(alice.pub);
  const keys=new Set([alice.pub,bob.pub]);
  const graph={writerKey:(p:string)=>keys.has(p)?p:null,principalForKey:(p:string)=>keys.has(p)?p:null,
   checkForumSee:()=>({allowed:access}),checkPost:()=>({allowed:access})} as unknown as ForumAuthorityGraph;
  const admission=createRoomChatAdmission({graph,readerKey:()=>reader,clock:()=>100});
- return {alice,bob,admission,keys,revoke:()=>{access=false;}, restore:()=>{access=true;},reader:(key:string|null)=>{reader=key;}};
+ return {alice,bob,admission,keys,revoke:()=>{access=false;}, restore:()=>{access=true;},reader:(key:SigningKey | null)=>{reader=key;}};
 }
 test("signed chat binds author, payload, transport ID and room; unsigned rows are refused",async()=>{
  const f=await fixture();const row=await f.admission.compose("room","hello",()=>f.alice);assert.ok(row);
@@ -272,17 +273,24 @@ test("ingress bounds asynchronous verification and yields during peer floods", a
 test("same-identity refresh fences and restores Mine-only receipts without replay", async () => {
  const {mineOwnerChanged}=await import("./mine-session");
  const f=await fixture(), row=await f.admission.compose("room","local only",()=>f.alice);assert.ok(row);
- let held:string|null=f.alice.pub;
- const observe=(key:string|null|undefined)=>{
-  f.reader(key??null);
-  if(mineOwnerChanged(held,key)){held=key!;f.admission.reset();}
+ let held: string | null = f.alice.pub;
+ const signingFor = (pub: string) => signingKeyFromPubkey(pub)!;
+ const observe=(key: SigningKey | null|undefined)=>{
+  f.reader(key ?? null);
+  const observed: string | null | undefined =
+    key === undefined ? undefined
+    : key === null ? null
+    : key === signingFor(f.alice.pub) ? f.alice.pub
+    : key === signingFor(f.bob.pub) ? f.bob.pub
+    : null;
+  if(mineOwnerChanged(held, observed)){held=observed ?? null;f.admission.reset();}
  };
  assert.deepEqual(f.admission.readable([row],"room"),[row]);
- observe(undefined);assert.deepEqual(f.admission.readable([row],"room"),[]);
+ observe(undefined);assert.deepEqual(f.admission.readable([row],"room"),[row]);
  assert.equal(await f.admission.compose("room","pending refresh",()=>f.alice),null);
- observe(f.alice.pub);assert.deepEqual(f.admission.readable([row],"room"),[row]);
- observe(f.bob.pub);assert.deepEqual(f.admission.readable([row],"room"),[]);
- observe(f.alice.pub);assert.deepEqual(f.admission.readable([row],"room"),[]);
+ observe(signingKeyFromPubkey(f.alice.pub));assert.deepEqual(f.admission.readable([row],"room"),[row]);
+ observe(signingKeyFromPubkey(f.bob.pub));assert.deepEqual(f.admission.readable([row],"room"),[]);
+ observe(signingKeyFromPubkey(f.alice.pub));assert.deepEqual(f.admission.readable([row],"room"),[]);
 });
 
 
@@ -313,14 +321,14 @@ test("unsigned mesh visibility cannot authorize publication of the owner's Mine 
  // Substitute an already authenticated authority graph; the hostile mesh can
  // change only publishedRooms, never this owner binding or the local receipt.
  const graph={ownerOf:()=>f.alice.pub,principalForKey:(key:string)=>f.keys.has(key)?key:null};
- const allowed=()=>roomChatPublicationAllowed({room:"room",readerKey:f.alice.pub,now:100,graph,publishedRooms,ownerConfirmedShares});
+ const allowed=()=>roomChatPublicationAllowed({room:"room",readerKey:signingKeyFromPubkey(f.alice.pub)!,now:100,graph,publishedRooms,ownerConfirmedShares});
  assert.equal(allowed(),false);assert.equal(f.admission.valid(row),true);
  const {publishCurrentRoomChat}=await import("./room-chat-publication");let puts=0;
  const publish=()=>publishCurrentRoomChat({room:"room",currentRows:()=>[row],publicRoom:allowed,admission:f.admission,publish:()=>{puts++;}});
  publish();assert.equal(puts,0);
  ownerConfirmedShares.add("room");publish();assert.equal(puts,1);
  ownerConfirmedShares.delete("room");publishedRooms.add("room");publish();assert.equal(puts,1);
- const restarted=new Set<string>();assert.equal(roomChatPublicationAllowed({room:"room",readerKey:f.alice.pub,now:100,graph,publishedRooms,ownerConfirmedShares:restarted}),false);
+ const restarted=new Set<string>();assert.equal(roomChatPublicationAllowed({room:"room",readerKey:signingKeyFromPubkey(f.alice.pub)!,now:100,graph,publishedRooms,ownerConfirmedShares:restarted}),false);
 });
 
 test("media references retain signed author, room and current permission checks",async()=>{

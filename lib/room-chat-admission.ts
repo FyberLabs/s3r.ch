@@ -6,6 +6,7 @@ import { readForumSignature, signForumRecord } from "./forum-sign";
 import { encodeKey } from "./identity/check";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
+import type { SigningKey } from "./identity/session-keys";
 import type { SeaPair } from "./identity/sea";
 
 export type SignedRoomChat = Readonly<ChatMessage & { v: 1; sig: string }>;
@@ -43,7 +44,7 @@ export function snapshotRoomChatEnvelope(input: unknown): SignedRoomChat | null 
 export function createRoomChatAdmission(input: {
   graph: Pick<ForumAuthorityGraph, "writerKey" | "principalForKey" | "checkForumSee" | "checkPost">;
   /** Current session signing key, not a wallet address or a caller-supplied principal. */
-  readerKey(): string | null;
+  readerKey(): SigningKey | null;
   /** Protected namespace parent; its revocation always dominates room grants. */
   parent?: string;
   clock?: () => number;
@@ -73,14 +74,22 @@ export function createRoomChatAdmission(input: {
     key: principal => graph.writerKey(principal, clock(), clock()),
     ready: () => integer(clock()), verify: readForumSignature,
   });
-  function allowed(row: ChatMessage, key: string): boolean {
+  function allowed(row: ChatMessage, key: string, requireReader = true): boolean {
     const at = clock(), readerKey = input.readerKey();
     const reader = readerKey && graph.principalForKey(readerKey, at);
-    return integer(at) && row.ts <= at && !!reader && graph.writerKey(row.author, row.ts, at) === key &&
-      (!input.parent || (graph.checkForumSee(input.parent, reader, at).allowed &&
-        graph.checkForumSee(input.parent, row.author, at).allowed && graph.checkPost(input.parent, row.author, at).allowed)) &&
-      graph.checkForumSee(row.room, reader, at).allowed &&
-      graph.checkForumSee(row.room, row.author, at).allowed && graph.checkPost(row.room, row.author, at).allowed;
+    if (requireReader && !reader) return false;
+    if (!integer(at) || row.ts > at || graph.writerKey(row.author, row.ts, at) !== key) return false;
+    if (input.parent) {
+      if (!graph.checkForumSee(input.parent, row.author, at).allowed || !graph.checkPost(input.parent, row.author, at).allowed) {
+        return false;
+      }
+      if (reader && !graph.checkForumSee(input.parent, reader, at).allowed) return false;
+    }
+    if (!graph.checkForumSee(row.room, row.author, at).allowed || !graph.checkPost(row.room, row.author, at).allowed) {
+      return false;
+    }
+    return !requireReader || (!!reader &&
+      graph.checkForumSee(row.room, reader, at).allowed);
   }
   async function receive(input: unknown, room: string, transportKey: string): Promise<SignedRoomChat | null> {
     const envelope = snapshotRoomChatEnvelope(input), parsed = payload(envelope);
@@ -94,7 +103,7 @@ export function createRoomChatAdmission(input: {
     if (!signed || !decoded || typeof decoded !== "object" || (decoded as { domain?: unknown }).domain !== domain ||
         JSON.stringify(signed) !== JSON.stringify(parsed)) return null;
     const row = Object.freeze({ ...signed, v: 1 as const, sig });
-    return proof.retain(row, () => allowed(row, key)) && proofs.valid(row) ? row : null;
+    return proof.retain(row, () => allowed(row, key, false)) && proofs.valid(row) ? row : null;
   }
   return Object.freeze({
     receive,

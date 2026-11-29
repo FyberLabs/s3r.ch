@@ -12,7 +12,8 @@ import {
 } from "@/lib/presence";
 import { useBrand } from "@/components/brand";
 import { useSeeAcl } from "@/components/SeeAclProvider";
-import { sessionPrincipal, useIdentitySession } from "@/components/useIdentitySession";
+import { roomPresencePrincipal } from "@/lib/room-presence-session";
+import { useIdentitySession } from "@/components/useIdentitySession";
 import { panel } from "@/lib/brand-ui";
 
 export function RoomPresence({
@@ -107,7 +108,7 @@ function PresenceAnnounce({
 }) {
   const session = useIdentitySession();
   const see = useSeeAcl();
-  const sessionAddress = session ? sessionPrincipal(session) : null;
+  const sessionAddress = roomPresencePrincipal(session);
 
   useEffect(() => {
     if (!sessionAddress || !see?.acl) return;

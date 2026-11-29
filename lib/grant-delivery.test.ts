@@ -43,7 +43,7 @@ const NOW = 1_700_000_000;
 function nativePost(body = "granted body", entropy = "aa11"): FeedItem {
   const item = composeNativePost({
     body,
-    address: ALICE,
+    address: ALICE_PRINCIPAL,
     nowSeconds: NOW,
     entropy,
   });
@@ -68,7 +68,7 @@ function ingestItem(): FeedItem {
 function mineRoom(title = "granted room", entropy = "bb22"): Room {
   const room = composeRoom({
     title,
-    address: ALICE,
+    address: ALICE_PRINCIPAL,
     nowSeconds: NOW,
     entropy,
   });
@@ -178,7 +178,7 @@ describe("prepareGrantUserDelivery", () => {
   it("delivers only the granted claim, not the private footprint", () => {
     const acl = createMemorySeeAcl();
     const user = composeUser({
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       indicators: ["ens:vitalik.eth", "farcaster:dwr"],
       nowSeconds: NOW,
     });
@@ -199,7 +199,7 @@ describe("prepareGrantUserDelivery", () => {
   it("delivers from an assembled Mine overlay, not session-display-only claims", () => {
     const acl = createMemorySeeAcl();
     const overlay = assembleMineUser({
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       lookups: { ens: "vitalik.eth", farcaster: "dwr" },
       nowSeconds: NOW,
     });

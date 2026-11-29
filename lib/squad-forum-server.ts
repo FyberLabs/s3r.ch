@@ -99,6 +99,11 @@ export function createSquadForumServer(
 
 let cached: { identity: string; server: SquadForumServer } | undefined;
 
+/** Test harness only: bust cached runtime after env/fetch stub changes. */
+export function resetSquadForumServerCacheForTests() {
+  cached = undefined;
+}
+
 /** Lazy squad forum runtime. Never enables a site-wide witness policy from deployment env. */
 export function getSquadForumServer(): SquadForumServer | null {
   const identity = JSON.stringify([

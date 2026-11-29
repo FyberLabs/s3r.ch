@@ -39,6 +39,12 @@ export async function observeStartupStatementKey(env = process.env, fetcher: typ
   logStatementKeyStatus(status);
 }
 
+function statementSourceClock(env: Record<string, string | undefined>): () => number {
+  const pinned = env.S3RCH_STATEMENT_SOURCE_TEST_CLOCK_AT?.trim();
+  if (pinned && /^[1-9]\d{0,15}$/.test(pinned)) return () => Number(pinned);
+  return () => Math.floor(Date.now() / 1000);
+}
+
 export function configuredAclStatementSource(env: Record<string, string | undefined> = process.env, fetcher: typeof fetch = fetch) {
   const backend = env.S3RCH_AUTHORITY_BACKEND;
   if (!backend || backend === "legacy") return undefined;
@@ -49,7 +55,7 @@ export function configuredAclStatementSource(env: Record<string, string | undefi
   const config = { origin: env.S3RCH_STATEMENT_SOURCE_ORIGIN, tenant: env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
     scope: env.S3RCH_STATEMENT_SOURCE_SCOPE, apiKey: statementKey };
   if (Object.values(config).some(value => !value)) throw Error("Statement source not configured");
-  return createAclStatementSource(config as AclStatementConfig, fetcher);
+  return createAclStatementSource(config as AclStatementConfig, fetcher, statementSourceClock(env));
 }
 
 function vaultStatementKey(uri: string, clientId: string | undefined, fetcher: typeof fetch,

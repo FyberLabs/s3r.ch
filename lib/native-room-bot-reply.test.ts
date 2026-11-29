@@ -72,7 +72,13 @@ test("native bot replies require delegation and room post rights and reach signe
   assert.equal(published.length, 1);
 
   await f.refresh();
-  const reader = createRoomChatAdmission({ graph: f.auth.graph, parent: f.forum, readerKey: () => f.owner.pub, clock: f.now });
+  const { signingKeyFromPubkey } = await import("./identity/session-keys");
+  const reader = createRoomChatAdmission({
+    graph: f.auth.graph,
+    parent: f.forum,
+    readerKey: () => signingKeyFromPubkey(f.owner.pub),
+    clock: f.now,
+  });
   const visible = await reader.receive(published[0], room, encodeKey(message.id));
   assert.equal(visible?.actor, "bot");
   assert.equal(visible?.body, message.body);

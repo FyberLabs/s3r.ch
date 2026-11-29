@@ -5,6 +5,7 @@ import { encodeKey } from "./identity/check";
 import { isForumObjectId } from "./identity/forum-check";
 import { createRoomChatAdmission, snapshotRoomChatEnvelope, type SignedRoomChat } from "./room-chat-admission";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
+import { signingKeyFromPubkey } from "./identity/session-keys";
 
 export const NATIVE_ROOM_REPLY_SCOPE = "room:post";
 type BotAuthorization = { agent: string; principal: string; delegationId: string };
@@ -36,7 +37,12 @@ export function createNativeRoomBotReply(input: {
       }
       const owner = authority.graph.ownerOf(row.room);
       const writer = authority.graph.writerKey(agent, row.ts, at);
-      const admission = createRoomChatAdmission({ graph: authority.graph, readerKey: () => writer, parent: input.parent.id, clock });
+      const admission = createRoomChatAdmission({
+        graph: authority.graph,
+        readerKey: () => (writer ? signingKeyFromPubkey(writer) : null),
+        parent: input.parent.id,
+        clock,
+      });
       const admitted = await admission.receive(row, row.room, encodeKey(row.id));
       if (clock() !== at) continue;
       return owner && admitted ? { owner, admitted, at } : null;

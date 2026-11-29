@@ -16,6 +16,7 @@ import { nativeRoomBotGun } from "./native-room-bot-gun";
 import { isRoomTaskBody } from "./room-tasks";
 import { createRoomChatReceiveQueue } from "./room-chat-receive-queue";
 import { encodeKey } from "./identity/check";
+import { signingKeyFromPubkey } from "./identity/session-keys";
 
 const collectionHistorySeconds = 3_600;
 const clock = () => Math.floor(Date.now() / 1000);
@@ -170,7 +171,10 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
         checkForumSee: (...args) => current.graph.checkForumSee(...args),
         checkPost: (...args) => current.graph.checkPost(...args),
       },
-      readerKey: () => current.graph.writerKey(owner, current.at, current.at),
+      readerKey: () => {
+        const key = current.graph.writerKey(owner, current.at, current.at);
+        return key ? signingKeyFromPubkey(key) : null;
+      },
       clock: () => current.at,
     });
     const queue = createRoomChatReceiveQueue(admission, room, row => {
@@ -208,7 +212,12 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
   }
   watcher.refresh(snapshot);
   const admission = createRoomChatAdmission({
-    graph, readerKey: () => graph.writerKey(owner, at, at), clock: () => at,
+    graph,
+    readerKey: () => {
+      const key = graph.writerKey(owner, at, at);
+      return key ? signingKeyFromPubkey(key) : null;
+    },
+    clock: () => at,
   });
   const candidates = [...watcher.rows].filter(([, row]) => row.ts >= at - collectionHistorySeconds || isRoomTaskBody(row.body));
   const admitted: SignedRoomChat[] = [];

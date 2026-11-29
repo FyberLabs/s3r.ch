@@ -24,7 +24,7 @@ export const NATIVE_SOURCE = "s3rch" as const;
 
 export type ComposeNativeInput = {
   body: string;
-  address: string;
+  address: Principal;
   tags?: string[];
   nowSeconds?: number;
   entropy?: string;

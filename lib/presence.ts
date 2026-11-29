@@ -10,6 +10,7 @@
 import { getAddress } from "viem";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { Principal } from "./identity/session-keys";
+import { principalFromPubkey } from "./identity/session-keys";
 import { GUN_PROTOCOL_V, protocolVersionOf } from "./feed-types";
 import {
   admitPresenceNode,
@@ -28,14 +29,14 @@ export const PRESENCE_TTL_SECONDS = 75;
 
 export type PresenceEntry = {
   room: string;
-  address: string;
+  address: Principal;
   ts: number;
   v?: number;
 };
 
 export type ComposePresenceInput = {
   roomId: string;
-  address: Principal | string;
+  address: Principal;
   nowSeconds?: number;
 };
 
@@ -62,13 +63,16 @@ export function fromGunPresenceNode(
   if (!node || typeof node.room !== "string" || !node.room.trim()) {
     return null;
   }
-  let address = typeof node.address === "string" ? node.address.trim() : "";
-  if (!address) return null;
+  const raw = typeof node.address === "string" ? node.address.trim() : "";
+  if (!raw) return null;
+  let address: Principal | null = null;
   try {
-    address = isSeaPubkey(address) ? address : getAddress(address);
+    address = isSeaPubkey(raw) ? (principalFromPubkey(raw) ?? null) : null;
+    if (!address) getAddress(raw);
   } catch {
     return null;
   }
+  if (!address) return null;
   const v = protocolVersionOf(node.v);
   if (v === null) return null;
   if (typeof node.ts !== "number" || !Number.isFinite(node.ts)) return null;
@@ -88,12 +92,8 @@ export function composePresence(input: ComposePresenceInput): PresenceEntry | nu
   const room = input.roomId.trim();
   if (!room) return null;
 
-  let address: string;
-  try {
-    address = isSeaPubkey(input.address) ? input.address : getAddress(input.address);
-  } catch {
-    return null;
-  }
+  const address = isSeaPubkey(input.address) ? input.address : null;
+  if (!address) return null;
 
   const ts =
     typeof input.nowSeconds === "number" && Number.isFinite(input.nowSeconds)

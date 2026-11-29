@@ -12,7 +12,7 @@ const [owner, accessor] = vectors.accept.map(row => row.input);
 const ownerPrincipal = principalFromPubkey(owner)!;
 test("SEA grants follow the exact principal and refuse credential and user-object aliases", () => {
   const acl = createMemorySeeAcl();
-  const item = composeNativePost({ address: owner, body: "private", entropy: "abcd", nowSeconds: 100 })!;
+  const item = composeNativePost({ address: ownerPrincipal, body: "private", entropy: "abcd", nowSeconds: 100 })!;
   admitNativePost(acl, item, ownerPrincipal);
   const grant = { claimId: item.id, accessor, from: 100, until: 200 };
   applySeeGrant(acl, ownerPrincipal, grant);

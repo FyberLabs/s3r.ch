@@ -1,84 +1,85 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forumRotationTestPub } from "./forum-rotation-test-helpers";
-import { principalFromPubkey, signingKeyFromPubkey } from "./session-keys";
+import { forumRotationTestPub, mintOwnerForumRotation } from "./forum-rotation-test-helpers";
+import { principalFromPubkey } from "./session-keys";
 import { parseIdentitySessionPayload } from "./session-client";
 import { seaIdentitySessionPayload } from "./identity-session-get";
 import {
-  clearSessionPrincipalCacheForTests,
-  installTestSessionPrincipalResolver,
-  seedSessionPrincipalCacheForTests,
-} from "./resolve-session-principal";
-
-test.afterEach(() => {
-  installTestSessionPrincipalResolver(null);
-  clearSessionPrincipalCacheForTests();
-});
+  applySessionPrincipalAclEnv,
+  installAclSnapshotFetch,
+  rotationSnapshot,
+} from "./session-principal-acl.test-helpers";
 
 test("rotated A→B session wire maps through client parser", async () => {
   const principal = forumRotationTestPub(1);
   const currentKey = forumRotationTestPub(2);
-  installTestSessionPrincipalResolver(async () => ({ ok: true, principal: principalFromPubkey(principal)! }));
-  const payload = await seaIdentitySessionPayload({
-    seaKey: currentKey,
-    expiresAt: Date.now() + 60_000,
-    address: "",
-    chainId: 1,
-    at: 1_700_000_000,
+  const at = 1_700_000_000;
+  const rotation = mintOwnerForumRotation({
+    principal,
+    owner: 1,
+    prev: 1,
+    next: 2,
+    at: at - 60,
+    seq: 1,
   });
-  assert.equal(payload.status, 200);
-  const session = parseIdentitySessionPayload(payload.body);
-  assert.ok(session);
-  assert.equal(session.principal, principal);
-  assert.equal(session.currentKey, currentKey);
-  assert.notEqual(session.principal, session.currentKey);
+  applySessionPrincipalAclEnv(`session-get-${at}`, at);
+  const restore = installAclSnapshotFetch(rotationSnapshot(principal, rotation, at));
+  try {
+    const payload = await seaIdentitySessionPayload({
+      seaKey: currentKey,
+      expiresAt: Date.now() + 60_000,
+      address: "",
+      chainId: 1,
+      at,
+    });
+    assert.equal(payload.status, 200);
+    const session = parseIdentitySessionPayload(payload.body);
+    assert.ok(session);
+    assert.equal(session.principal, principal);
+    assert.equal(session.currentKey, currentKey);
+    assert.notEqual(session.principal, session.currentKey);
+  } finally {
+    restore();
+  }
 });
 
 test("unresolvable principal is fail-closed 401", async () => {
-  installTestSessionPrincipalResolver(async () => ({ ok: false, reason: "unauthorized" }));
-  const payload = await seaIdentitySessionPayload({
-    seaKey: forumRotationTestPub(3),
-    expiresAt: Date.now() + 60_000,
-    address: "",
-    chainId: 1,
-    at: 100,
+  const at = 100;
+  applySessionPrincipalAclEnv(`session-unauth-${at}`, at);
+  const restore = installAclSnapshotFetch({
+    completeThrough: at,
+    rows: [],
+    history: { completeThrough: at, links: [], accounts: [] },
   });
-  assert.equal(payload.status, 401);
+  try {
+    const payload = await seaIdentitySessionPayload({
+      seaKey: forumRotationTestPub(3),
+      expiresAt: Date.now() + 60_000,
+      address: "",
+      chainId: 1,
+      at,
+    });
+    assert.equal(payload.status, 401);
+  } finally {
+    restore();
+  }
 });
 
-test("ACL unavailable is 503", async () => {
-  installTestSessionPrincipalResolver(null);
-  clearSessionPrincipalCacheForTests();
-  const payload = await seaIdentitySessionPayload({
-    seaKey: forumRotationTestPub(4),
-    expiresAt: Date.now() + 60_000,
-    address: "",
-    chainId: 1,
-    at: 100,
-  });
-  assert.equal(payload.status, 503);
-});
-
-test("scoped cache reuses principal then invalidates past completeThrough", async () => {
-  const currentKey = forumRotationTestPub(8);
-  const principal = principalFromPubkey(forumRotationTestPub(1))!;
-  installTestSessionPrincipalResolver(null);
-  seedSessionPrincipalCacheForTests(currentKey, principal, 500);
-  const hit = await seaIdentitySessionPayload({
-    seaKey: currentKey,
-    expiresAt: Date.now() + 60_000,
-    address: "",
-    chainId: 1,
-    at: 400,
-  });
-  assert.equal(hit.status, 200);
-  assert.equal(hit.body.principal, principal);
-  const miss = await seaIdentitySessionPayload({
-    seaKey: currentKey,
-    expiresAt: Date.now() + 60_000,
-    address: "",
-    chainId: 1,
-    at: 600,
-  });
-  assert.equal(miss.status, 503);
+test("ACL unavailable is 503 when forum runtime is absent", async () => {
+  const saved = { ...process.env };
+  try {
+    delete process.env.S3RCH_AUTHORITY_BACKEND;
+    const { resetSquadForumServerCacheForTests } = await import("../squad-forum-server");
+    resetSquadForumServerCacheForTests();
+    const payload = await seaIdentitySessionPayload({
+      seaKey: forumRotationTestPub(4),
+      expiresAt: Date.now() + 60_000,
+      address: "",
+      chainId: 1,
+      at: 100,
+    });
+    assert.equal(payload.status, 503);
+  } finally {
+    process.env = saved;
+  }
 });

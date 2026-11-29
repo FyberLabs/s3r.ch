@@ -73,7 +73,7 @@ describe("FeedSource s3rch", () => {
   it("toGunNode / fromGunNode round-trip a native post", () => {
     const item = composeNativePost({
       body: "hello mine",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       tags: ["Lab", "lab"],
       nowSeconds: NOW,
       entropy: "ab12cd",
@@ -101,7 +101,7 @@ describe("composeNativePost", () => {
   it("builds a valid native item", () => {
     const item = composeNativePost({
       body: "  a note  ",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       tags: ["mesh"],
       nowSeconds: NOW,
       entropy: "deadbeef",
@@ -121,18 +121,18 @@ describe("composeNativePost", () => {
 
   it("rejects an empty body", () => {
     assert.equal(
-      composeNativePost({ body: "", address: ALICE, entropy: "aa" }),
+      composeNativePost({ body: "", address: ALICE_PRINCIPAL, entropy: "aa" }),
       null,
     );
     assert.equal(
-      composeNativePost({ body: "   ", address: ALICE, entropy: "aa" }),
+      composeNativePost({ body: "   ", address: ALICE_PRINCIPAL, entropy: "aa" }),
       null,
     );
   });
 
   it("rejects a bad address", () => {
     assert.equal(
-      composeNativePost({ body: "hi", address: "not-an-address", entropy: "aa" }),
+      composeNativePost({ body: "hi", address: "not-an-address" as typeof ALICE_PRINCIPAL, entropy: "aa" }),
       null,
     );
   });
@@ -143,7 +143,7 @@ describe("admit before overlay / share", () => {
     const acl = createMemorySeeAcl();
     const item = composeNativePost({
       body: "hold this",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "cafebabe",
     });
@@ -173,7 +173,7 @@ describe("admit before overlay / share", () => {
     const acl = createMemorySeeAcl();
     const item = composeNativePost({
       body: "retract me",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "unsh1",
     });
@@ -206,7 +206,7 @@ describe("admit before overlay / share", () => {
     const acl = createMemorySeeAcl();
     const item = composeNativePost({
       body: "gated",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "00ff",
     });
@@ -222,7 +222,7 @@ describe("Public / Mine filters", () => {
   it("Public excludes unshared native posts; Mine includes native + ingest", () => {
     const native = composeNativePost({
       body: "still mine",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "aabbcc",
     });
@@ -263,7 +263,7 @@ describe("Check see on a native post", () => {
     const acl = createMemorySeeAcl();
     const item = composeNativePost({
       body: "granted later",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "11",
     });
@@ -294,7 +294,7 @@ describe("Check see on a native post", () => {
     const acl = createMemorySeeAcl();
     const item = composeNativePost({
       body: "grant ≠ publish",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "22",
     });

@@ -13,9 +13,12 @@ export function randomOwnerKeyN(min: number, max: number): number {
   return randomInt(min, max + 1);
 }
 
-/** PG CAS fixtures: 65k distinct principal keys on a reused CI database. */
+/** PG CAS fixtures: leave headroom for successor offsets up to +11 in rotation chains. */
+export const PG_RACE_OWNER_KEY_N_MAX = 65_524;
+
+/** PG CAS fixtures: distinct principal keys on a reused CI database. */
 export function randomPgRaceOwnerKeyN(): number {
-  return randomOwnerKeyN(1, 65_535);
+  return randomOwnerKeyN(1, PG_RACE_OWNER_KEY_N_MAX);
 }
 
 export function randomRaceOwnerPub(min = 50, max = 199): string {

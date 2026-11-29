@@ -35,10 +35,18 @@ async function legacy(key: SeaPair) { const challenge = await sessions.challenge
 const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
 const port = "3939", local = "http://127.0.0.1:" + port;
 async function boot(raw?: string) {
-  const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env,
+  const acl = {
+    S3RCH_AUTHORITY_BACKEND: "acl",
+    S3RCH_SITE_ORIGIN: origin,
+    S3RCH_STATEMENT_SOURCE_ORIGIN: "https://api.test.hyperme.sh",
+    S3RCH_STATEMENT_SOURCE_TENANT_ID: env.S3RCH_IDENTITY_REPLAY_TENANT_ID,
+    S3RCH_STATEMENT_SOURCE_SCOPE: "forum",
+    S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
+    S3RCH_TERMINAL_SEA_PUBS: [pair.pub, other.pub, unrelated.pub].join(","),
+  };
+  const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env, ...acl,
     ...(raw === undefined ? {} : { S3RCH_NIGHTLY_RUN_CONFIG: raw }) };
   const child = spawn(process.execPath, [
-    "--require", path.resolve("scripts/terminal-ci-session-principal.cjs"),
     "--require", path.resolve("scripts/terminal-owner-fixture.cjs"),
     "server.js",
   ], {

@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { mineOwnerChanged } from "@/lib/mine-session";
 import type { IdentitySession } from "./useIdentitySession";
 import { roomAuthorityFromIdentity } from "@/lib/room-authority-session";
+import type { SigningKey } from "@/lib/identity/session-keys";
 import { createBrowserForumAuthority } from "@/lib/identity/forum-authority-browser";
 import { observeUnlockedForumSigner } from "@/lib/identity/browser-forum-signer";
 import { createSquadBrowserSource } from "@/lib/squad-browser-source";
@@ -15,7 +16,7 @@ import { readRoomAuthorityConfig, type RoomAuthorityConfig as Config } from "@/l
 import type { Room } from "@/lib/rooms";
 
 type Controller = ReturnType<typeof controller>;
-function controller(config: Config, session: () => string | null) {
+function controller(config: Config, session: () => SigningKey | null) {
   if (!config.squad) throw new Error("Squad context required for room authority");
   const squad = config.squad;
   const authority = createBrowserForumAuthority(config.config);
@@ -57,7 +58,7 @@ export function RoomAuthorityProvider({ children, session }: {
   // receipts, including Mine-only messages with no mesh replay. A resolved
   // sign-out or identity change still replaces and closes the controller.
   if (mineOwnerChanged(identityPrincipal, observed)) setIdentityPrincipal(observed!);
-  const signingKeyRef = useRef<string | null>(null);
+  const signingKeyRef = useRef<SigningKey | null>(null);
   signingKeyRef.current = signingKey ?? null;
   const observedRef = useRef(observed); observedRef.current = observed;
   const [current, setCurrent] = useState<Controller | null>(null), [revision, setRevision] = useState(0);
