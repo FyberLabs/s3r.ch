@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
+import { randomInt } from "node:crypto";
 import { parsePrincipalId } from "sociacl-ids";
 import { advanceOwnerChainFloor } from "sociacl-ids/owner-chain";
 import { ownerChainContext, ownerRotateId, type ForumOwnerChainFloor } from "./forum-owner-chain";
 import type { ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import { persistOwnerChainFloor } from "./forum-owner-chain-floor";
-import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
+import { forumRotationTestPub, mintOwnerForumRotation } from "./forum-rotation-test-helpers";
+
+/** Uniform principal key index in [min, max] for race/CAS fixtures (avoids modulo bias on random bytes). */
+export function randomOwnerKeyN(min: number, max: number): number {
+  assert.ok(Number.isInteger(min) && Number.isInteger(max) && min <= max);
+  return randomInt(min, max + 1);
+}
+
+export function randomRaceOwnerPub(min = 50, max = 199): string {
+  return forumRotationTestPub(randomOwnerKeyN(min, max));
+}
 
 export type OwnerChainRaceScenario = Readonly<{
   owner: string;
@@ -58,8 +69,9 @@ export function expectedHonestR2Floor(
 }
 
 /**
- * Reproduces concurrent honest advance: honest r2 persist runs on the attacker's first
- * store.advance, between persistOwnerChainFloor's validated read and CAS (FPR B12).
+ * Reproduces concurrent honest advance between the attacker's validated read and CAS (B12).
+ * Keep both hooks: second readFresh (bba2cf0 double-read TOCTOU) and first advance
+ * (single-read persist racing inside CAS). Dropping either could let a future regression slip past.
  */
 export async function assertForkPersistLosesRaceAfterHonestAdvance(
   store: ForumOwnerChainFloorStore & { readFresh?: (owner: string) => Promise<ForumOwnerChainFloor | null> },

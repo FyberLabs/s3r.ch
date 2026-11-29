@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import { createMemoryForumOwnerChainFloorStore, persistOwnerChainFloor } from "./forum-owner-chain-floor";
 import {
   assertForkPersistLosesRaceAfterHonestAdvance,
   expectedHonestR2Floor,
   mintOwnerChainRaceRotations,
+  randomOwnerKeyN,
 } from "./forum-owner-chain-floor-race.harness";
 import { createPostgresForumOwnerChainFloorStore, connectForumOwnerChainFloorPool } from "./forum-owner-chain-floor-pg";
 import { ownerSignRow } from "./forum-owner-chain";
@@ -83,7 +83,7 @@ test("memory store: genesis-signed row rejected at edge after r1 floor", async (
 });
 
 test("memory persist: CAS uses validated first read (fork rejected under honest race)", async () => {
-  const keyN = 50 + (randomBytes(2).readUInt16BE(0) % 150);
+  const keyN = randomOwnerKeyN(50, 199);
   const raceOwner = pub(keyN);
   const store = memoryStoreWithFresh();
   const { r1, r2, rotations } = mintOwnerChainRaceRotations(keyN, time);
@@ -125,7 +125,7 @@ test("postgres persist: CAS uses validated first read (fork rejected after hones
   const store = createPostgresForumOwnerChainFloorStore(pool);
   try {
     await store.ready;
-    const keyN = 50 + (randomBytes(2).readUInt16BE(0) % 150);
+    const keyN = randomOwnerKeyN(50, 199);
     const pgOwner = pub(keyN);
     const { r1, r2, rotations } = mintOwnerChainRaceRotations(keyN, time);
     assert.ok(await persistOwnerChainFloor(store, pgOwner, [r1], time));
@@ -155,7 +155,7 @@ test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pg
   const store = createPostgresForumOwnerChainFloorStore(pool);
   try {
     await store.ready;
-    const keyN = 30 + (randomBytes(2).readUInt16BE(0) % 20);
+    const keyN = randomOwnerKeyN(30, 49);
     const pgOwner = pub(keyN);
     const rotation = mintOwnerForumRotation({ owner: keyN, prev: keyN, next: keyN + 1, at: time - 30, seq: 1 });
     const tip = ownerRotateId(rotation);
