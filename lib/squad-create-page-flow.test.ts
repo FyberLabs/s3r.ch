@@ -46,8 +46,8 @@ test("rotated session route fields drive page signer and create handler", async 
 
   const forumId = mintSquadForumId(principal, "d".repeat(32));
   const rows = await squadForumBootstrapRows(unlocked, time, principal, forumId);
-  assert.ok(rows.every(row => row.kind !== "object" || (typeof row.record === "object" && row.record && "owner" in row.record
-    && String((row.record as { owner: string }).owner) === principal)));
+  assert.ok(rows.every(row => typeof row.record === "object" && row.record && "owner" in row.record
+    && String((row.record as { owner: string }).owner) === principal));
 
   const snapshot: ForumAuthoritySnapshot = {
     completeThrough: time,
