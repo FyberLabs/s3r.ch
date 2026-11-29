@@ -14,12 +14,18 @@ export {
   type ForumAuthoritySnapshot,
 } from "./forum-authority";
 import { createMemoryForumOwnerChainFloorStore, type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
-import { clearRuntimeForumOwnerChainFloorStoreForTests } from "./forum-owner-chain-floor-resolve.test-helpers";
+import {
+  adoptForumOwnerChainFloorStore,
+  assignForumAuthorityRuntimeFloorBootstrap,
+  readForumAuthorityRuntimeFloorBootstrap,
+  readForumAuthorityRuntimeFloorStore,
+} from "./forum-authority-runtime-state";
 import {
   registerRuntimeForumOwnerChainFloorStore,
   resolveForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
-import { resetSquadForumMetaSourceForTests } from "../squad-forum-meta-store";
+
+export { adoptForumOwnerChainFloorStore } from "./forum-authority-runtime-state";
 
 type Clock = () => number;
 
@@ -27,8 +33,6 @@ function serverForumAuthorityEnabled(): boolean {
   return process.env.S3RCH_AUTHORITY_BACKEND === "acl";
 }
 
-let floorStore: ForumOwnerChainFloorStore | null = null;
-let floorBootstrap: Promise<ForumOwnerChainFloorStore> | null = null;
 async function buildProductionFloorStore(): Promise<ForumOwnerChainFloorStore> {
   if (!serverForumAuthorityEnabled()) {
     throw new Error("Forum owner-chain floor store is required when S3RCH_AUTHORITY_BACKEND=acl");
@@ -49,30 +53,29 @@ async function buildProductionFloorStore(): Promise<ForumOwnerChainFloorStore> {
 /** Load the process-wide owner-chain floor store when ACL server authority is enabled. */
 export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFloorStore | null> {
   if (!serverForumAuthorityEnabled()) return Promise.resolve(null);
-  if (floorStore) return Promise.resolve(floorStore);
-  if (floorBootstrap) return floorBootstrap;
-  floorBootstrap = buildProductionFloorStore().then(async store => {
-    floorStore = store;
-    try {
-      const { isPostgresForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-pg");
-      registerRuntimeForumOwnerChainFloorStore(() => {
-        if (!floorStore) throw new Error("Forum owner-chain floor store is not initialized");
-        if (!isPostgresForumOwnerChainFloorStore(floorStore)) {
-          throw new Error("Forum owner-chain floor store must be the Postgres production class");
-        }
-        return floorStore;
-      });
-    } catch (error) {
-      if (!(error instanceof Error) || !/already registered/.test(error.message)) throw error;
-    }
-    return store;
-  });
-  return floorBootstrap;
-}
-
-/** Adopt a provisioned floor store for this process (explicit test wiring). */
-export function adoptForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore): void {
-  floorStore = store;
+  const existingStore = readForumAuthorityRuntimeFloorStore();
+  if (existingStore) return Promise.resolve(existingStore);
+  const inFlight = readForumAuthorityRuntimeFloorBootstrap();
+  if (inFlight) return inFlight;
+  return assignForumAuthorityRuntimeFloorBootstrap(
+    buildProductionFloorStore().then(async store => {
+      adoptForumOwnerChainFloorStore(store);
+      try {
+        const { isPostgresForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-pg");
+        registerRuntimeForumOwnerChainFloorStore(() => {
+          const live = readForumAuthorityRuntimeFloorStore();
+          if (!live) throw new Error("Forum owner-chain floor store is not initialized");
+          if (!isPostgresForumOwnerChainFloorStore(live)) {
+            throw new Error("Forum owner-chain floor store must be the Postgres production class");
+          }
+          return live;
+        });
+      } catch (error) {
+        if (!(error instanceof Error) || !/already registered/.test(error.message)) throw error;
+      }
+      return store;
+    }),
+  );
 }
 
 export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {
@@ -81,12 +84,15 @@ export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore
   } catch {
     // not registered in this module copy yet
   }
-  if (floorStore) return floorStore;
-  if (!serverForumAuthorityEnabled()) {
-    adoptForumOwnerChainFloorStore(createMemoryForumOwnerChainFloorStore());
-    return floorStore!;
+  const store = readForumAuthorityRuntimeFloorStore();
+  if (store) return store;
+  if (serverForumAuthorityEnabled()) {
+    throw new Error(
+      "Forum owner-chain floor store is not initialized; call bootstrapForumOwnerChainFloorStore() or adoptForumOwnerChainFloorStore()",
+    );
   }
-  throw new Error("Forum owner-chain floor store is not initialized; call bootstrapForumOwnerChainFloorStore() or adoptForumOwnerChainFloorStore()");
+  adoptForumOwnerChainFloorStore(createMemoryForumOwnerChainFloorStore());
+  return readForumAuthorityRuntimeFloorStore()!;
 }
 
 /** Production forum authority: one graph per call; only the floor store is shared. */
@@ -96,11 +102,4 @@ export function getProductionForumAuthority(
 ): ForumAuthorityHandle {
   const store = getRuntimeForumOwnerChainFloorStore();
   return createForumAuthority(config, clock, store);
-}
-
-export function resetProductionForumAuthorityForTests() {
-  floorStore = null;
-  floorBootstrap = null;
-  clearRuntimeForumOwnerChainFloorStoreForTests();
-  resetSquadForumMetaSourceForTests();
 }

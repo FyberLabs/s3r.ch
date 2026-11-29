@@ -73,7 +73,7 @@ test("ACL unavailable is 503 when forum runtime is absent", async () => {
   const saved = { ...process.env };
   try {
     delete process.env.S3RCH_AUTHORITY_BACKEND;
-    const { resetSquadForumServerCacheForTests } = await import("../squad-forum-server");
+    const { resetSquadForumServerCacheForTests } = await import("../squad-forum-server.test-helpers");
     resetSquadForumServerCacheForTests();
     const payload = await seaIdentitySessionPayload({
       seaKey: forumRotationTestPub(4),

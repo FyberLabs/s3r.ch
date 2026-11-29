@@ -100,13 +100,6 @@ export function getServerGun(server?: Server): GunRoot {
   return g.__s3rchGun;
 }
 
-/** Release Gun test doubles so the Node test runner can exit. */
-export function resetServerGunForTests(): void {
-  const g = globalThis as GlobalGun & { __s3rchGunHydrated?: boolean };
-  delete g.__s3rchGun;
-  delete g.__s3rchGunHydrated;
-}
-
 export function attachGunWeb(server: Server): GunRoot {
   return getServerGun(server);
 }

@@ -45,7 +45,7 @@ test("ACL unavailable when squad forum runtime is not configured", async () => {
   const saved = { ...process.env };
   try {
     delete process.env.S3RCH_AUTHORITY_BACKEND;
-    const { resetSquadForumServerCacheForTests } = await import("../squad-forum-server");
+    const { resetSquadForumServerCacheForTests } = await import("../squad-forum-server.test-helpers");
     resetSquadForumServerCacheForTests();
     const result = await lookupSessionPrincipal(forumRotationTestPub(3), 100);
     assert.equal(result.ok, false);

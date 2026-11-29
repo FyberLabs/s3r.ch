@@ -3,7 +3,8 @@ import test from "node:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applySourcePull, publishAuthoritativeFeed, getMemoryStore, getServerGun, listSnapshot, resetServerGunForTests } from "./gun-server";
+import { applySourcePull, publishAuthoritativeFeed, getMemoryStore, getServerGun, listSnapshot } from "./gun-server";
+import { resetServerGunForTests } from "./gun-server.test-helpers";
 import type { FeedItem, SourcePull } from "./feed-types";
 
 const row: FeedItem = { id: "source-post", source: "rss", kind: "post", author: "a",

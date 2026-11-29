@@ -97,11 +97,27 @@ export function createSquadForumServer(
   return Object.freeze({ backend: "acl", origin, config: FORUM_AUTHORITY_CONFIG, source, statements, services, ...(meeting ? { meeting } : {}) });
 }
 
-let cached: { identity: string; server: SquadForumServer } | undefined;
+const SQUAD_SERVER_CACHE_KEY = Symbol.for("s3rch.squadForumServer.cache.harness.v1");
 
-/** Test harness only: bust cached runtime after env/fetch stub changes. */
-export function resetSquadForumServerCacheForTests() {
-  cached = undefined;
+type SquadServerCacheEntry = { identity: string; server: SquadForumServer };
+
+type SquadServerCacheHarness = { cached?: SquadServerCacheEntry };
+
+type GlobalSquadServerCache = typeof globalThis & {
+  [SQUAD_SERVER_CACHE_KEY]?: SquadServerCacheHarness;
+};
+
+function squadServerCache(): SquadServerCacheHarness {
+  const bag = globalThis as GlobalSquadServerCache;
+  if (!Object.prototype.hasOwnProperty.call(bag, SQUAD_SERVER_CACHE_KEY)) {
+    Object.defineProperty(bag, SQUAD_SERVER_CACHE_KEY, {
+      value: {} satisfies SquadServerCacheHarness,
+      writable: true,
+      enumerable: false,
+      configurable: false,
+    });
+  }
+  return bag[SQUAD_SERVER_CACHE_KEY]!;
 }
 
 /** Lazy squad forum runtime. Never enables a site-wide witness policy from deployment env. */
@@ -114,8 +130,9 @@ export function getSquadForumServer(): SquadForumServer | null {
     process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID, process.env.S3RCH_STATEMENT_SOURCE_SCOPE,
     process.env.S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI, process.env.AZURE_CLIENT_ID,
   ]);
-  if (cached?.identity === identity) return cached.server;
-  cached = undefined;
+  const harness = squadServerCache();
+  if (harness.cached?.identity === identity) return harness.cached.server;
+  harness.cached = undefined;
   if (process.env.S3RCH_AUTHORITY_BACKEND !== "acl") return null;
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;
@@ -129,7 +146,7 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  cached = { identity, server };
+  harness.cached = { identity, server };
   return server;
 }
 

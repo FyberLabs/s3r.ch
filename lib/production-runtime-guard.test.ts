@@ -15,6 +15,8 @@ const ALLOWED: ReadonlyArray<{ file: RegExp; reason: string; allowAllPatterns?: 
   { file: /dependency-health\.ts$/, reason: "integration hop diagnostics symbol" },
   { file: /faker-v7-compat\.ts$/, reason: "faker compatibility shim" },
   { file: /gun-server\.ts$/, reason: "Azure test-origin deployment hook", allowAllPatterns: true },
+  { file: /squad-forum-server\.ts$/, reason: "squad forum lazy cache harness symbol" },
+  { file: /squad-forum-meta-store\.ts$/, reason: "squad forum meta source harness symbol" },
 ];
 
 const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
@@ -29,10 +31,16 @@ const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: "test global s3rch symbol", pattern: /Symbol\.for\(\s*['"]s3rch\.[^'"]*test/i },
 ];
 
+const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.test-helpers|\.harness)(?:\/[^'"]*)?['"]/;
+const FOR_TESTS_EXPORT = /\bexport\s+(?:async\s+)?function\s+\w*ForTests\b/;
+
 function isProductionSource(path: string): boolean {
   if (!/\.(ts|tsx|js|jsx)$/.test(path)) return false;
   if (/\.test\.(ts|tsx|js|jsx)$/.test(path)) return false;
   if (/\.test-helpers\.(ts|tsx|js|jsx)$/.test(path)) return false;
+  if (/\.harness\.(ts|tsx|js|jsx)$/.test(path)) return false;
+  if (/\.test-fixture\.(ts|tsx|js|jsx)$/.test(path)) return false;
+  if (/forum-bot-test-fixture\.(ts|tsx)$/.test(path)) return false;
   return true;
 }
 
@@ -61,6 +69,30 @@ test("production app, lib and components omit test-only env reads and test globa
         if (rule) continue;
         if (forbidden.pattern.test(source)) violations.push(`${relative(ROOT, file)}: ${forbidden.label}`);
       }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("production sources do not import test helpers or harness modules", () => {
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walk(join(ROOT, root))) {
+      const source = readFileSync(file, "utf8");
+      if (TEST_HELPER_IMPORT.test(source)) {
+        violations.push(relative(ROOT, file));
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("production sources do not export ForTests reset hooks", () => {
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walk(join(ROOT, root))) {
+      const source = readFileSync(file, "utf8");
+      if (FOR_TESTS_EXPORT.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_EXPORT)?.[0]}`);
     }
   }
   assert.deepEqual(violations, []);

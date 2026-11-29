@@ -10,24 +10,40 @@ export interface SquadForumMetaSource {
   write?(row: SquadForumMetaRow): Promise<void>;
 }
 
-let productionSource: SquadForumMetaSource | null = null;
+const META_SOURCE_KEY = Symbol.for("s3rch.squadForumMetaSource.harness.v1");
+
+type MetaHarnessCell = { source: SquadForumMetaSource | null };
+
+type GlobalMetaHarness = typeof globalThis & {
+  [META_SOURCE_KEY]?: MetaHarnessCell;
+};
+
+function metaCell(): MetaHarnessCell {
+  const bag = globalThis as GlobalMetaHarness;
+  if (!Object.prototype.hasOwnProperty.call(bag, META_SOURCE_KEY)) {
+    Object.defineProperty(bag, META_SOURCE_KEY, {
+      value: { source: null } satisfies MetaHarnessCell,
+      writable: true,
+      enumerable: false,
+      configurable: false,
+    });
+  }
+  return bag[META_SOURCE_KEY]!;
+}
 
 export function registerSquadForumMetaSource(source: SquadForumMetaSource): void {
-  if (productionSource) throw new Error("Squad forum meta source already registered");
-  productionSource = source;
+  const cell = metaCell();
+  if (cell.source) throw new Error("Squad forum meta source already registered");
+  cell.source = source;
 }
 
 export function resolveSquadForumMetaSource(explicit?: SquadForumMetaSource): SquadForumMetaSource {
   if (explicit) return explicit;
-  if (!productionSource) {
+  const source = metaCell().source;
+  if (!source) {
     throw new Error(
       "Squad forum meta source is not configured; bootstrap production runtime or pass an explicit source",
     );
   }
-  return productionSource;
-}
-
-/** Test harness: clear registered production meta source between cases. */
-export function resetSquadForumMetaSourceForTests(): void {
-  productionSource = null;
+  return source;
 }
