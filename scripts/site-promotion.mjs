@@ -75,6 +75,14 @@ function tagCommit(repository, tag) {
   return object.sha;
 }
 
+function requireDefaultBranchCommit(config, revision) {
+  const base = encodeURIComponent(config.defaultBranch);
+  const comparison = github(`repos/${config.repository}/compare/${revision}...${base}?per_page=1`);
+  if (comparison.merge_base_commit?.sha !== revision || !['ahead', 'identical'].includes(comparison.status)) {
+    throw Error('Version commit is outside the current default branch history');
+  }
+}
+
 function downloadRelease(repository, tag, prerelease, path) {
   const release = missingRelease(`repos/${repository}/releases/tags/${tag}`);
   if (!release) return null;
@@ -166,6 +174,7 @@ async function main(config) {
   }
   const revision = tagCommit(config.repository, tag);
   if (tagEvent && revision !== env.GITHUB_SHA) throw Error('Version tag moved during publication');
+  requireDefaultBranchCommit(config, revision);
   const testTag = `test-${revision}`;
   const temporary = mkdtempSync(join(tmpdir(), 'site-release-'));
   try {

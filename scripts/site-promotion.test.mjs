@@ -77,7 +77,7 @@ function workflowFixture(action, options = {}) {
   }
   const state = { body: 'Release notes', interrupt: options.interrupted,
     oldVersion: options.interrupted === 'legacy', repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
-    hasVersion: !options.noVersionTags, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
+    hasVersion: !options.noVersionTags, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
   const program = `#!/usr/bin/env node
@@ -112,6 +112,9 @@ if (path.basename(process.argv[1]) === 'docker') {
 } else if (a === 'api') {
   if (b === '--paginate') {
     if (state.oldVersion) reply(['v1.2.2', 'Previous version']);
+  } else if (b.includes('/compare/')) {
+    reply({ status: state.divergent ? 'diverged' : 'ahead',
+      merge_base_commit: { sha: state.divergent ? '0'.repeat(40) : state.revision } });
   } else if (b.includes('/git/ref/tags/')) reply({ object: { type: 'commit', sha: state.revision } });
   else if (b.includes('/releases/tags/')) {
     const prerelease = b.endsWith('/' + state.testTag);
@@ -197,4 +200,15 @@ test('the first production version survives an interrupted registry write', () =
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.state.notes, /from: 1\.2\.3\nto: 1\.2\.3/);
   assert.doesNotMatch(result.state.notes, /hypermesh-promotion-pending/);
+});
+
+
+test('a qualified source outside current default-branch history cannot publish or promote', () => {
+  for (const action of ['publish-version', 'promote']) {
+    const result = workflowFixture(action, { divergent: true });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /outside the current default branch history/);
+    assert.deepEqual(result.state.copies, []);
+    assert.equal(result.state.notes, null);
+  }
 });
