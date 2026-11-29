@@ -158,14 +158,15 @@ test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pg
   const store = createPostgresForumOwnerChainFloorStore(pool);
   try {
     await store.ready;
-    const rotation = mintOwnerForumRotation({ at: time - 30 });
+    const pgOwner = pub(2);
+    const rotation = mintOwnerForumRotation({ owner: 2, at: time - 30 });
     const tip = ownerRotateId(rotation);
     const next = { minSeq: 1, headSeq: 1, headId: tip };
-    const [a, b] = await Promise.all([store.advance(owner, null, next), store.advance(owner, null, next)]);
+    const [a, b] = await Promise.all([store.advance(pgOwner, null, next), store.advance(pgOwner, null, next)]);
     assert.equal(a !== b, true);
     assert.equal(a || b, true);
-    assert.deepEqual(store.get(owner), next);
-    const stale = await store.advance(owner, null, next);
+    assert.deepEqual(store.get(pgOwner), next);
+    const stale = await store.advance(pgOwner, null, next);
     assert.equal(stale, false);
   } finally {
     await store.close();
