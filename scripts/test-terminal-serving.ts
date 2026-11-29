@@ -33,18 +33,36 @@ config.scopes["s3rch-device-transfer"].identities = { sea: [other.pub] };
 const sessions = createIdentitySessions({ origin, secret: env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
 async function legacy(key: SeaPair) { const challenge = await sessions.challenge(key.pub); return (await sessions.exchange(challenge, (await signForumRecord(challenge, key))!))!; }
 const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
-const { mintOwnerForumRotation } = await import("../lib/identity/forum-rotation-test-helpers");
+const { forumRotationTestPub, mintOwnerForumRotation } = await import("../lib/identity/forum-rotation-test-helpers");
+const floorCasAt = Math.floor(Date.now() / 1000);
+const floorCasOwner = forumRotationTestPub(42);
+const floorCasRotation = mintOwnerForumRotation({
+  principal: floorCasOwner,
+  owner: 42,
+  prev: 42,
+  next: 43,
+  at: floorCasAt - 120,
+  seq: 1,
+});
 const terminalAclSnapshot = JSON.stringify({
-  rows: [],
+  rows: [floorCasRotation],
   history: {
-    completeThrough: Math.floor(Date.now() / 1000),
+    completeThrough: floorCasAt,
     links: [],
-    accounts: [{
-      principal: pair.pub,
-      rotations: [mintOwnerForumRotation({ principal: pair.pub, at: Math.floor(Date.now() / 1000) })],
-      revocations: [],
-      genesisEpubBindings: [],
-    }],
+    accounts: [
+      ...[pair.pub, other.pub, unrelated.pub].map((principal) => ({
+        principal,
+        rotations: [] as const,
+        revocations: [] as const,
+        genesisEpubBindings: [] as const,
+      })),
+      {
+        principal: floorCasOwner,
+        rotations: [floorCasRotation],
+        revocations: [],
+        genesisEpubBindings: [],
+      },
+    ],
   },
 });
 const port = "3939", local = "http://127.0.0.1:" + port;
@@ -128,7 +146,7 @@ try {
   if (process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL) {
     const { connectForumOwnerChainFloorPool } = await import("../lib/identity/forum-owner-chain-floor-pg");
     const pool = await connectForumOwnerChainFloorPool(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL);
-    const floor = await pool.query("SELECT principal FROM forum_owner_chain_floor WHERE principal = $1", [pair.pub]);
+    const floor = await pool.query("SELECT principal FROM forum_owner_chain_floor WHERE principal = $1", [floorCasOwner]);
     assert.equal(floor.rowCount, 1, "terminal CI must persist owner-chain floor via Postgres CAS");
     await pool.end();
   }
