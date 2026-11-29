@@ -365,6 +365,15 @@ function promote(action, config, env, release, registries, manifest, version) {
     if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
     const plan = { pointer, from: previous.version, to: version, previous_digest: previous.digest,
       digest: manifest.digest, time: new Date().toISOString(), run_url: runUrl };
+    const minor = aliases.find(alias => alias !== pointer && alias !== 'latest');
+    if (minor) {
+      const earlier = pending?.minor;
+      const minorPending = earlier && { ...pending, pointer: minor, from: earlier.version, previous_digest: earlier.digest };
+      plan.minor = priorVersion(config, registries, minor, version, manifest.digest, minorPending);
+      if (compareVersions(version, plan.minor.version) < 0) {
+        throw Error(`Site rollback on ${minor} requires a new higher patch of the qualified image`);
+      }
+    }
     writeFileSync(planPath, promotionDocument(plan, PLAN_FILE));
     return;
   }

@@ -82,13 +82,20 @@ function workflowFixture(action, options = {}) {
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
   const priorVersion = options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
-  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory || options.truncatedHistory || options.unpromotedVersion || options.otherPointer) {
+  const hasIncumbent = options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer || options.minorAhead;
+  if (hasIncumbent || options.forgedHistory || options.truncatedHistory) {
     for (const registry of [image, acr]) {
       artifacts[`${registry}:${options.otherPointer ? '1.2' : 'prod'}`] = oldDigest;
       artifacts[`${registry}:${priorVersion}`] = oldDigest;
       if (options.forgedHistory || options.truncatedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
       if (options.unpromotedVersion) artifacts[`${registry}:1.2.4`] = oldDigest;
       if (options.otherPointer) artifacts[`${registry}:1.3.0`] = oldDigest;
+      if (options.interrupted === 'legacy') artifacts[`${registry}:1.2`] = oldDigest;
+      if (options.minorAhead) {
+        const minorDigest = 'sha256:' + 'f'.repeat(64);
+        artifacts[`${registry}:1.2`] = minorDigest;
+        artifacts[`${registry}:1.2.4`] = minorDigest;
+      }
     }
   }
   const runUrl = `https://github.com/${repository}/actions/runs/456`;
@@ -99,7 +106,8 @@ function workflowFixture(action, options = {}) {
     test_record: testTag, trigger: 'owner', run_url: runUrl, time: '2026-11-29T20:00:00Z', digest: oldDigest };
   const laterForgery = { ...confirmed, from: '1.0.0', to: '1.2.2', time: '2026-11-30T20:00:00Z' };
   const history = options.truncatedHistory ? [['v1.2.2', promotionNotes('', laterForgery)]]
-    : options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]] : [];
+    : options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]]
+      : options.minorAhead ? [['v1.2.4', 'Minor line incumbent'], ['v1.2.2', 'Production incumbent']] : [];
   const canonical = (value, kind) => {
     const fields = Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b, 'en')));
     return JSON.stringify({ kind, fields }) + '\n';
@@ -112,7 +120,7 @@ function workflowFixture(action, options = {}) {
     state: 'success', target_url: runUrl, description: 'sha256:' + oldProof };
   const state = { body, proofs,
     claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
-    oldVersion: options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer,
+    oldVersion: hasIncumbent,
     truncatedHistory: options.truncatedHistory, otherPointer: options.otherPointer, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
@@ -365,4 +373,12 @@ test('a newer promotion of the same digest on another release line leaves this l
   assert.match(result.state.notes, /pointer: 1\.2\n/);
   assert.match(result.state.notes, /from: 1\.2\.2\n/);
   assert.match(result.state.notes, /to: 1\.2\.3\n/);
+});
+
+test('a production promotion cannot move its minor alias back to an older patch', () => {
+  const result = workflowFixture('promote', { minorAhead: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /rollback on 1\.2 requires a new higher patch/);
+  assert.deepEqual(result.state.copies, []);
+  assert.equal(result.state.notes, null);
 });

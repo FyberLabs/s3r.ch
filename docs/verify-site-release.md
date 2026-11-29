@@ -4,9 +4,10 @@ A default-branch qualification retains `test-<source SHA>`. A `vX.Y.Z` tag
 publishes the same image as `X.Y.Z` to GHCR and ACR and retains a candidate
 prerelease. Production promotion runs
 from the default branch against an existing TEST-passed version. It checks both
-registries, moves the selected pointer and `latest`, and appends the
+registries, moves the selected pointer, its minor alias, and `latest`, and appends the
 `hypermesh-promotion` record before making the candidate a stable release.
-A rollback uses a new higher patch of a previously qualified image. The
+A rollback uses a new higher patch of a previously qualified image. A
+`prod` promotion also checks the minor alias before moving it. The
 workflow verifies pending plans and completed promotion records against
 attestations from the owner workflow and its recorded run.
 
