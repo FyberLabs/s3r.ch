@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, writeFileSync, appendFileSync, rmSync } from
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { setTimeout as delay } from 'node:timers/promises';
 
 const SHA = /^[0-9a-f]{40}$(?![\s\S])/;
 const DIGEST = /^sha256:[0-9a-f]{64}$(?![\s\S])/;
@@ -27,30 +26,6 @@ export function signedByTestRun(results, m) {
     const id = row.verificationResult?.statement?.predicate?.runDetails?.metadata?.invocationId;
     return typeof id === 'string' && id.startsWith(prefix) && /^[1-9][0-9]*$(?![\s\S])/.test(id.slice(prefix.length));
   });
-}
-function verifyTestManifest(m) {
-  const dir = mkdtempSync(join(tmpdir(), 'tested-manifest-'));
-  try {
-    const path = join(dir, 'release-manifest.json');
-    writeFileSync(path, JSON.stringify(m, null, 2) + '\n');
-    const verified = JSON.parse(run('gh', ['attestation', 'verify', path, '--repo', m.repository,
-      '--signer-workflow', `${m.repository}/.github/workflows/deploy.yml`, '--source-ref', 'refs/heads/master',
-      '--source-digest', m.revision, '--format', 'json']));
-    if (!signedByTestRun(verified, m)) throw Error('Manifest was not signed by the successful test run');
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-}
-async function publishedDigest(image, tag) {
-  const path = image.slice('ghcr.io/'.length);
-  const auth = await fetch(`https://ghcr.io/token?service=ghcr.io&scope=${encodeURIComponent('repository:' + path + ':pull')}`, { signal: AbortSignal.timeout(15000) });
-  if (!auth.ok) throw Error('Public package access required');
-  const { token } = await auth.json();
-  if (typeof token !== 'string') throw Error('Registry authentication failed');
-  const response = await fetch(`https://ghcr.io/v2/${path}/manifests/${tag}`, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(15000),
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' } });
-  if (response.status === 404) return null;
-  const digest = response.headers.get('docker-content-digest');
-  if (!response.ok || !DIGEST.test(digest ?? '')) throw Error('Registry tag check failed');
-  return digest;
 }
 export function compareTags(a, b) {
   if (!STABLE.test(a) || !STABLE.test(b)) throw Error('Stable release tags required');
@@ -98,10 +73,6 @@ function registryDigest(reference) {
   const m = JSON.parse(run('docker', ['buildx', 'imagetools', 'inspect', reference, '--format', '{{json .Manifest}}']));
   if (!DIGEST.test(m.digest)) throw Error('Registry did not return an immutable digest');
   return m.digest;
-}
-function alias(image, digest, tag) {
-  run('docker', ['buildx', 'imagetools', 'create', '--prefer-index=false', '--tag', `${image}:${tag}`, `${image}@${digest}`]);
-  if (registryDigest(`${image}:${tag}`) !== digest) throw Error('Promotion changed artifact digest');
 }
 // Stable tags are authorized separately. Never create or retarget one here.
 export function requireStableTag(m, read = gh) {
@@ -159,41 +130,6 @@ async function main() {
     writeFileSync(join(process.env.RUNNER_TEMP, 'tested-release-manifest.json'), JSON.stringify(m, null, 2) + '\n');
     publish(m); return;
   }
-  if (action !== 'promote' || !STABLE.test(process.env.GITHUB_REF_NAME ?? '') || process.env.GITHUB_REF !== `refs/tags/${process.env.GITHUB_REF_NAME}`) throw Error('Stable tag required');
-  const stableTag = process.env.GITHUB_REF_NAME;
-  requireStableTag({ repository, channel: 'prod', tag: stableTag, revision });
-  // A tag can arrive while merge-to-test is still running. Wait for its exact
-  // successful deployment manifest, never fall back to a newer :test alias.
-  // The deploy job publishes that manifest, then the static job may use its
-  // full 45 minute limit before the workflow can complete.
-  const deadline = Date.now() + (35 + 45) * 60 * 1000;
-  let candidate;
-  while (!(candidate = download(repository, tag, 'test', revision))) {
-    if (Date.now() >= deadline) throw Error('Exact revision has no successful test release');
-    await delay(15000);
-  }
-  // The test release is written after the deployment checks. Confirm the
-  // publishing run itself completed successfully on the trusted branch.
-  let evidence = gh(`repos/${repository}/actions/runs/${candidate.test_run_id}`);
-  while (evidence.status !== 'completed' && Date.now() < deadline) {
-    await delay(15000); evidence = gh(`repos/${repository}/actions/runs/${candidate.test_run_id}`);
-  }
-  if (!validTestRun(evidence, revision)) throw Error('Test deployment run is not successful');
-  verifyTestManifest(candidate);
-  const held = download(repository, stableTag, 'prod', revision);
-  if (held && held.digest !== candidate.digest) throw Error('Stable release is immutable');
-  const versionDigest = await publishedDigest(image, stableTag.slice(1));
-  if (versionDigest && versionDigest !== candidate.digest) throw Error('Version image tag is immutable');
-  alias(image, candidate.digest, stableTag.slice(1));
-  publish({ ...candidate, channel: 'prod', tag: stableTag });
-  const tags = run('gh', ['api', '--paginate', `repos/${repository}/releases?per_page=100`, '--jq', '.[] | select(.draft == false and .prerelease == false) | .tag_name']).trim().split('\n');
-  const aliases = promotionAliases(stableTag, tags);
-  for (const name of aliases) {
-    if (name === stableTag.slice(1)) continue;
-    alias(image, candidate.digest, name);
-  }
-  if (aliases.includes('latest')) {
-    run('gh', ['release', 'edit', stableTag, '--repo', repository, '--latest']);
-  }
+  throw Error('Legacy tag-driven production is disabled; use the current release workflows');
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(error => { console.error(`Release channel operation failed: ${error.message}`); process.exitCode = 1; });

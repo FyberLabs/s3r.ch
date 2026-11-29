@@ -315,17 +315,38 @@ function publishVersion(config, acr, tag, version, manifest, path, existing) {
   }
 }
 
+const PENDING = /(?:^|\n)<!-- hypermesh-promotion-pending (\{[^\n]*\}) -->\n?/;
+
+function readPending(body) {
+  const marker = body.match(PENDING);
+  return marker ? JSON.parse(marker[1]) : null;
+}
+
+function putPending(body, state) {
+  return `${body.replace(PENDING, '').trimEnd()}\n\n<!-- hypermesh-promotion-pending ${JSON.stringify(state)} -->\n`;
+}
+
 function promote(config, env, release, registries, manifest, version) {
   const pointer = env.RELEASE_POINTER || 'prod';
   const aliases = productionAliases(version, pointer, config.includeMinor);
-  const previous = priorVersion(config.repository, registries[0], pointer, version, manifest.digest);
-  if (compareVersions(version, previous) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
   const actor = env.GITHUB_ACTOR;
   const trigger = actor === 'infra-action-scheduler[bot]' ? 'weekly' : actor;
   if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(trigger) || !RUN.test(env.GITHUB_RUN_ID)) throw Error('Unexpected promotion actor or run');
 
-  // The ACR pointer is written last. Every copy is digest-preserving and a
-  // retry reconciles aliases already written by an interrupted attempt.
+  const body = release.body ?? '';
+  const pending = readPending(body);
+  const previous = priorVersion(config.repository, registries, pointer, version, manifest.digest, pending);
+  if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
+  const runUrl = `https://github.com/${config.repository}/actions/runs/${env.GITHUB_RUN_ID}`;
+  const time = new Date().toISOString();
+  const state = { pointer, from: previous.version, to: version, previous_digest: previous.digest,
+    digest: manifest.digest, time };
+
+  // Keep the original transition across retries, without exposing a complete
+  // promotion note to Infra before both registries have been checked.
+  const edit = ['release', 'edit', manifest.tag, '--repo', config.repository];
+  command('gh', [...edit, '--notes', putPending(body, state)]);
+
   for (const alias of aliases) {
     for (const image of registries) {
       if (artifactDigest(`${image}:${alias}`, true) !== manifest.digest) setTag(image, alias, image, manifest.digest);
@@ -337,12 +358,11 @@ function promote(config, env, release, registries, manifest, version) {
     }
   }
 
-  const notes = promotionNotes(release.body ?? '', {
-    pointer, from: previous, to: version, source_sha: manifest.revision, test_record: `test-${manifest.revision}`,
-    trigger, run_url: `https://github.com/${config.repository}/actions/runs/${env.GITHUB_RUN_ID}`,
-    time: new Date().toISOString(), digest: manifest.digest,
+  const notes = promotionNotes(body.replace(PENDING, ''), {
+    pointer, from: previous.version, to: version, source_sha: manifest.revision, test_record: `test-${manifest.revision}`,
+    trigger, run_url: runUrl, time, digest: manifest.digest,
   });
-  command('gh', ['release', 'edit', manifest.tag, '--repo', config.repository, '--notes', notes, '--prerelease=false', '--latest=false']);
+  command('gh', [...edit, '--notes', notes, '--prerelease=false', '--latest=false']);
 }
 
 function compareVersions(a, b) {
@@ -354,9 +374,9 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function priorVersion(repository, image, pointer, version, targetDigest) {
-  const current = artifactDigest(`${image}:${pointer}`, true);
-  if (!current) return version;
+function priorVersion(repository, registries, pointer, version, targetDigest, pending) {
+  const digests = registries.map(image => artifactDigest(`${image}:${pointer}`, true));
+  if (digests.every(digest => !digest) && !pending) return { version, digest: null };
   const releases = command('gh', ['api', '--paginate', `repos/${repository}/releases?per_page=100`,
     '--jq', '.[] | select(.draft == false and .prerelease == false) | [.tag_name, .body] | @json'])
     .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
@@ -364,15 +384,27 @@ function priorVersion(repository, image, pointer, version, targetDigest) {
     .map(match => Object.fromEntries(match[1].split('\n').map(line => line.split(/: (.*)/s, 2))))
     .filter(record => record.pointer === pointer && VERSION.test(record.to) && tag === `v${record.to}`));
   records.sort((a, b) => String(b.time).localeCompare(String(a.time)));
-  for (const record of records) {
-    if (record.digest === current && artifactDigest(`${image}:${record.to}`, true) === current) return record.to;
+
+  if (pending?.pointer === pointer && pending.to === version && pending.digest === targetDigest &&
+      VERSION.test(pending.from) && (pending.previous_digest === null || DIGEST.test(pending.previous_digest)) &&
+      (!records.length || pending.time >= records[0].time) &&
+      digests.every(digest => digest === null || digest === pending.previous_digest || digest === targetDigest)) {
+    return { version: pending.from, digest: pending.previous_digest };
   }
-  if (current === targetDigest && records.length) return records[0].to;
+
+  const [ghcrDigest, acrDigest] = digests;
+  if (acrDigest && ghcrDigest && acrDigest !== ghcrDigest) throw Error('Production registries disagree without an in-progress promotion');
+  const current = acrDigest ?? ghcrDigest;
+  if (!current) return { version, digest: null };
+  const matchesDigest = candidate => registries.some(image => artifactDigest(`${image}:${candidate}`, true) === current);
+  for (const record of records) {
+    if (record.digest === current && matchesDigest(record.to)) return { version: record.to, digest: current };
+  }
   const candidates = releases.map(([tag]) => tag.slice(1)).filter(candidate => VERSION.test(candidate) &&
     (pointer === 'prod' || candidate.startsWith(`${pointer}.`)));
-  const matches = candidates.filter(candidate => artifactDigest(`${image}:${candidate}`, true) === current);
+  const matches = candidates.filter(matchesDigest);
   if (matches.length !== 1) throw Error('Existing pointer cannot be mapped to exactly one published version');
-  return matches[0];
+  return { version: matches[0], digest: current };
 }
 
 export function isEntrypoint(moduleUrl) {

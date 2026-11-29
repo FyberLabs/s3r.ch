@@ -42,3 +42,8 @@ The existing default-branch TEST deployment still deploys the web and peer
 and dispatches the TEST Worker. The tag publication workflow does not
 dispatch a production Worker. Infra owns the coordinated production web,
 peer, and public-pages Worker rollout.
+
+The earlier tag-driven production entry point is disabled on the default
+branch. Tags targeting commits with the older workflow stop at that entry
+point. Before using a historical revision for a higher-patch rollback, it
+needs a release manifest signed through the current tag publication workflow.

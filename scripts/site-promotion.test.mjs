@@ -68,7 +68,15 @@ function workflowFixture(action, options = {}) {
     ...(!options.noVersionTags && { [`${image}:${version}`]: digest, [`${acr}:${version}`]: digest }),
     ...(options.badVersionTag && { [`${acr}:${version}`]: 'sha256:' + 'e'.repeat(64) }),
   };
-  const state = { repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+  const oldDigest = 'sha256:' + 'd'.repeat(64);
+  if (options.interrupted === 'legacy') {
+    for (const registry of [image, acr]) {
+      artifacts[`${registry}:prod`] = oldDigest;
+      artifacts[`${registry}:1.2.2`] = oldDigest;
+    }
+  }
+  const state = { body: 'Release notes', interrupt: options.interrupted,
+    oldVersion: options.interrupted === 'legacy', repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
@@ -86,6 +94,11 @@ if (path.basename(process.argv[1]) === 'docker') {
     reply({ digest: state.artifacts[rest[0]] });
   } else if (c === 'create') {
     const [target, source] = rest.slice(-2);
+    if (state.interrupt && target === state.acr + ':prod') {
+      state.interrupt = false;
+      save();
+      fail('interrupted ACR promotion');
+    }
     const digest = state.artifacts[source];
     if (!digest) fail('source missing');
     state.artifacts[target] = digest;
@@ -97,11 +110,13 @@ if (path.basename(process.argv[1]) === 'docker') {
   const invocationId = 'https://github.com/' + state.repository + '/actions/runs/123/attempts/1';
   reply([{ verificationResult: { statement: { predicate: { runDetails: { metadata: { invocationId } } } } } }]);
 } else if (a === 'api') {
-  if (b.includes('/git/ref/tags/')) reply({ object: { type: 'commit', sha: state.revision } });
+  if (b === '--paginate') {
+    if (state.oldVersion) reply(['v1.2.2', 'Previous version']);
+  } else if (b.includes('/git/ref/tags/')) reply({ object: { type: 'commit', sha: state.revision } });
   else if (b.includes('/releases/tags/')) {
     const prerelease = b.endsWith('/' + state.testTag);
     if (!prerelease && !state.hasVersion) fail('gh: Not Found (HTTP 404)');
-    reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: 'Release notes',
+    reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: state.body,
       assets: [{ name: 'release-manifest.json', size: 500 }] });
   } else if (b.includes('/actions/runs/123')) {
     reply({ id: 123, head_sha: state.revision, head_branch: state.branch, event: state.testWorkflow === 'qualify-test.yml' ? 'workflow_dispatch' : 'push',
@@ -110,8 +125,9 @@ if (path.basename(process.argv[1]) === 'docker') {
 } else if (a === 'release' && b === 'download') {
   fs.writeFileSync(rest[rest.indexOf('--output') + 1], JSON.stringify(c === state.testTag ? state.testManifest : state.stableManifest));
 } else if (a === 'release' && b === 'edit') {
-  if (!rest.includes('--prerelease=false')) fail('promotion must publish the candidate');
-  state.notes = rest[rest.indexOf('--notes') + 1];
+  state.body = rest[rest.indexOf('--notes') + 1];
+  if (rest.includes('--prerelease=false')) state.notes = state.body;
+  else if (!state.body.includes('hypermesh-promotion-pending')) fail('expected pending transition');
   save();
 } else if (a === 'release' && b === 'create') {
   if (!rest.includes('--prerelease') || rest.includes('--latest')) fail('version must remain a candidate');
@@ -122,7 +138,7 @@ if (path.basename(process.argv[1]) === 'docker') {
   try {
     for (const tool of ['gh', 'docker']) writeFileSync(join(dir, tool), program, { mode: 0o700 });
     const tagEvent = action === 'publish-version';
-    const result = spawnSync(process.execPath, [script, action], {
+    const run = () => spawnSync(process.execPath, [script, action], {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, FIXTURE_STATE: statePath,
         GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: tagEvent ? 'push' : 'workflow_dispatch',
         GITHUB_REF: tagEvent ? `refs/tags/${tag}` : `refs/heads/${branch}`, GITHUB_REF_NAME: tagEvent ? tag : branch,
@@ -130,7 +146,16 @@ if (path.basename(process.argv[1]) === 'docker') {
         SIGNED_RELEASES: 'true', ACR_IMAGE: acr },
       encoding: 'utf8', timeout: 30_000,
     });
-    return { ...result, state: JSON.parse(readFileSync(statePath)) };
+    const first = run();
+    if (options.interrupted) {
+      assert.equal(first.status, 1, first.stderr);
+      assert.match(first.stderr, /interrupted ACR promotion/);
+      const incomplete = JSON.parse(readFileSync(statePath));
+      assert.equal(incomplete.notes, null);
+      assert.match(incomplete.body, /hypermesh-promotion-pending/);
+      return { ...run(), state: JSON.parse(readFileSync(statePath)) };
+    }
+    return { ...first, state: JSON.parse(readFileSync(statePath)) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -156,4 +181,20 @@ test('missing signature or a wrong registry digest prevents all writes', () => {
     assert.deepEqual(result.state.copies, []);
     assert.equal(result.state.notes, null);
   }
+});
+
+
+test('a failed ACR write retains the original production version on retry', () => {
+  const result = workflowFixture('promote', { interrupted: 'legacy' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.state.notes, /from: 1\.2\.2\nto: 1\.2\.3/);
+  assert.doesNotMatch(result.state.notes, /hypermesh-promotion-pending/);
+});
+
+
+test('the first production version survives an interrupted registry write', () => {
+  const result = workflowFixture('promote', { interrupted: 'first' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.state.notes, /from: 1\.2\.3\nto: 1\.2\.3/);
+  assert.doesNotMatch(result.state.notes, /hypermesh-promotion-pending/);
 });
