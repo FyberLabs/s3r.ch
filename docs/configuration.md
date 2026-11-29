@@ -388,3 +388,5 @@ On TEST only, the app binding can also include `authoritySource` with
 the `s3rch-native-vault` ACL snapshot scope, a dedicated read credential, and
 the witness policy for that source. The dedicated source is used for vault
 identity resolution. Squad and media retain their own source.
+
+`S3RCH_RELEASE_CLIENT_ID` is the GitHub release environment variable for its dedicated ACR publishing client.
