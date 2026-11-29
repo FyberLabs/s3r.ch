@@ -10,7 +10,8 @@ const RUNTIME_FLOOR_GETTER = Symbol.for("s3rch.forum.ownerChainFloorStore.runtim
 type FloorGetter = () => ForumOwnerChainFloorStore;
 
 type RegistryCell = { getter: FloorGetter | null };
-const registryCell: RegistryCell = Object.freeze({ getter: null });
+/** Frozen global property holds this cell; the cell itself stays mutable for one-time getter install. */
+const registryCell: RegistryCell = { getter: null };
 
 type GlobalFloorRegistry = typeof globalThis & {
   [RUNTIME_FLOOR_GETTER]?: RegistryCell;
