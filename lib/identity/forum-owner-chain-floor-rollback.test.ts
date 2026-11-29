@@ -159,10 +159,11 @@ test("postgres persist: CAS uses validated first read (fork rejected after hones
   try {
     await store.ready;
     const pgOwner = pub(3);
+    await pool.query("DELETE FROM forum_owner_chain_floor WHERE principal = $1", [pgOwner]);
     const r1 = mintOwnerForumRotation({ owner: 3, prev: 3, next: 4, at: time - 40, seq: 1 });
-    const r2 = mintOwnerForumRotation({ owner: 3, prev: 3, next: 4, at: time - 30, seq: 2, prevId: ownerRotateId(r1) });
-    const forkTip = mintOwnerForumRotation({ owner: 3, prev: 3, next: 10, at: time - 20, seq: 2, prevId: ownerRotateId(r1) });
-    const forkNext = mintOwnerForumRotation({ owner: 3, prev: 10, next: 10, at: time - 10, seq: 3, prevId: ownerRotateId(forkTip) });
+    const r2 = mintOwnerForumRotation({ owner: 3, prev: 4, next: 5, at: time - 30, seq: 2, prevId: ownerRotateId(r1) });
+    const forkTip = mintOwnerForumRotation({ owner: 3, prev: 4, next: 10, at: time - 20, seq: 2, prevId: ownerRotateId(r1) });
+    const forkNext = mintOwnerForumRotation({ owner: 3, prev: 10, next: 11, at: time - 10, seq: 3, prevId: ownerRotateId(forkTip) });
     assert.ok(await persistOwnerChainFloor(store, pgOwner, [r1], time));
     const floorR1 = await store.readFresh!(pgOwner);
     assert.ok(floorR1);
