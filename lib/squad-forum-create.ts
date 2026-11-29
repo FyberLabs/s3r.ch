@@ -8,6 +8,7 @@ import type { LiveSquadSpec } from "./squad-view";
 import { squadView } from "./squad-view";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
 import { getProductionForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
+import { readForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
 import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 
@@ -46,14 +47,16 @@ export function parseSquadCreateRequest(body: unknown): SquadCreateRequest | nul
 }
 
 /** Verify bootstrap rows: one object on forumId owned by session key, owner see/post on forum. */
-export function verifySquadBootstrapRows(
+export async function verifySquadBootstrapRows(
   owner: string,
   forumId: string,
   rows: SquadCreateRequest["rows"],
   snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
   at: number,
   writerKey: string,
-): boolean {
+): Promise<boolean> {
+  const floorStore = resolveForumOwnerChainFloorStore();
+  const ownerFloor = await readForumOwnerChainFloor(floorStore, owner);
   if (!sameEmbeddedPrincipal(owner, forumId)) return false;
   let objectOk = false, seeOk = false, postOk = false;
   for (const envelope of rows) {
@@ -65,7 +68,7 @@ export function verifySquadBootstrapRows(
       owner,
       at,
       writerKey,
-      resolveForumOwnerChainFloorStore().get(owner),
+      ownerFloor,
     );
     if (!verifyForumAuthorityRowAtEdge(parsed.kind, parsed.row, edge)) return false;
     switch (parsed.kind) {
@@ -113,7 +116,7 @@ export async function createSquadForum(input: {
   const enrolled = new Set((snapshot.history?.accounts ?? []).map(a => a.principal));
   if (!enrolled.has(input.owner)) throw new SquadCreateError("not-enrolled");
   const writerKey = authority.graph.writerKey(input.owner, at, at);
-  if (!writerKey || !verifySquadBootstrapRows(input.owner, forumId, input.body.rows, snapshot, at, writerKey)) {
+  if (!writerKey || !(await verifySquadBootstrapRows(input.owner, forumId, input.body.rows, snapshot, at, writerKey))) {
     throw new SquadCreateError("bootstrap");
   }
   if (authority.graph.ownerOf(forumId) === input.owner) throw new SquadCreateError("exists");

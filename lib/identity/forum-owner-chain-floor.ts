@@ -9,6 +9,8 @@ export interface ForumOwnerChainFloorStore {
   get(owner: string): ForumOwnerChainFloor | null;
   /** When implemented, reads the current floor from the durable store (bypassing replica cache). */
   readFresh?(owner: string): Promise<ForumOwnerChainFloor | null>;
+  /** When implemented, reads whether the owner must present a floor before admission. */
+  readRequireFloor?(owner: string): Promise<boolean>;
   requireFloor(owner: string): boolean;
   /** Compare-and-set: succeeds only when the stored floor matches `expectedPrev` and `next` does not regress. */
   advance(
@@ -47,9 +49,25 @@ export function createMemoryForumOwnerChainFloorStore(
   };
 }
 
-async function floorForPersist(store: ForumOwnerChainFloorStore, owner: string) {
+/** Prefer `readFresh` so admission never trusts a stale replica cache. */
+export async function readForumOwnerChainFloor(
+  store: ForumOwnerChainFloorStore,
+  owner: string,
+): Promise<ForumOwnerChainFloor | null> {
   if (store.readFresh) return store.readFresh(owner);
   return store.get(owner);
+}
+
+export async function readForumOwnerChainFloorRequired(
+  store: ForumOwnerChainFloorStore,
+  owner: string,
+): Promise<boolean> {
+  if (store.readRequireFloor) return store.readRequireFloor(owner);
+  return store.requireFloor(owner);
+}
+
+async function floorForPersist(store: ForumOwnerChainFloorStore, owner: string) {
+  return readForumOwnerChainFloor(store, owner);
 }
 
 /** Persist the advanced floor after SociACL resolution (authority refresh tail). */

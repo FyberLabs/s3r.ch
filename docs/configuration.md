@@ -40,7 +40,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_MEASUREMENTS_CLIENT_ID` | when measurements enabled | unset | no | Separate Azure server-ingestion client UUID. |
 | `S3RCH_MEASUREMENTS_RELAY_ORIGIN` | when measurements enabled | unset | no | Private HTTPS relay origin; operation and target shape are compiled server-side. |
 | `S3RCH_MEASUREMENTS_SAMPLE_EVERY` | no | 100 | no | UUID-based sampling divisor 1 through 10000; unsampled calls use the existing direct path. |
-| `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` | when `S3RCH_AUTHORITY_BACKEND=acl` | unset | yes | Required durable shared CAS store for server forum authority (Postgres today; Azure Blob/Table with ETag CAS is a future adapter). Web startup fails closed when ACL mode is enabled and this URL is unset. |
+| `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` | when `S3RCH_AUTHORITY_BACKEND=acl` | unset | yes | **Required** Postgres URL for the server owner-chain floor CAS store when ACL mode is on. Schema: `migrations/001_forum_owner_chain_floor.sql`. Web startup fails closed if ACL is enabled and this URL is unset. Gun and local JSON cannot hold this floor in production: Gun is peer-writable; App Service / ACA web disks are ephemeral. Postgres remains optional for the rest of s3r.ch (Gun/mesh/off-network). Squad state may share this database on hyperme.sh; only the floor tables are s3r.ch’s requirement. |
 | `S3RCH_FORUM_OWNER_CHAIN_FLOOR_PATH` | no | unset | no | Test-only path override for the local file floor fixture (`forum-owner-chain-floor-local.ts`). Not used for ACL server authority. |
 | `GUN_FILE` | no | `data/radata` under the process cwd; the image sets `/app/data/radata` | no | Directory for this process's Gun radisk. Create it on a persistent volume. |
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
@@ -252,6 +252,15 @@ request and verify them against the current ACL snapshot.
 When `S3RCH_AUTHORITY_BACKEND=acl` and the ACL statement source are configured,
 squad routes can talk to the provisioned statement source. Missing statement-source
 settings leave squad forum routes unavailable without blocking App Service startup.
+
+#### Infra wiring: owner-chain floor Postgres (operator)
+
+Set `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` on **every web role** where
+`S3RCH_AUTHORITY_BACKEND=acl` (TEST and production App Service / Container App web,
+not the standalone peer image). Apply `migrations/001_forum_owner_chain_floor.sql`
+to that database before or during first deploy. This repository does not provision
+the database, secrets, or connection strings — only documents the contract. Peer
+and smoke images without ACL do not need the URL.
 
 Sessions use only `/api/identity/sea`. There is no squad session alias and no
 wallet-keyed session route.

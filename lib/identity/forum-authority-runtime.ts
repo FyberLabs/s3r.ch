@@ -25,12 +25,6 @@ function serverForumAuthorityEnabled(): boolean {
   return process.env.S3RCH_AUTHORITY_BACKEND === "acl";
 }
 
-function postgresFloorConfigured(): boolean {
-  if (typeof process === "undefined") return false;
-  const url = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
-  return Boolean(url);
-}
-
 let floorStore: ForumOwnerChainFloorStore | null = null;
 let floorBootstrap: Promise<ForumOwnerChainFloorStore> | null = null;
 

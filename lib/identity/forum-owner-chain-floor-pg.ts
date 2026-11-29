@@ -9,7 +9,7 @@ export type ForumOwnerChainFloorPgStore = ForumOwnerChainFloorStore & {
   close: () => Promise<void>;
 };
 
-/** Optional hyperme.sh Postgres adapter (CAS in SQL). s3r.ch default path does not load this. */
+/** Required durable shared CAS store when S3RCH_AUTHORITY_BACKEND=acl (Postgres). */
 export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerChainFloorPgStore {
   const cache = new Map<string, ForumOwnerChainFloor | null>();
   const floorRequired = new Set<string>();
@@ -49,6 +49,16 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
     close: () => pool.end(),
     get: owner => cache.get(owner) ?? null,
     readFresh: owner => ready.then(() => loadPrincipal(owner, false)),
+    readRequireFloor: owner => ready.then(async () => {
+      const stored = await loadPrincipal(owner, false);
+      const required = await pool.query<{ principal: string }>(
+        "SELECT principal FROM forum_owner_chain_floor_required WHERE principal = $1",
+        [owner],
+      );
+      if (stored !== null) floorRequired.delete(owner);
+      else if (required.rows.length > 0) floorRequired.add(owner);
+      return required.rows.length > 0 && stored === null;
+    }),
     requireFloor: owner => floorRequired.has(owner) && cache.get(owner) == null,
     markFloorRequired(owner) {
       if (cache.get(owner) == null) floorRequired.add(owner);

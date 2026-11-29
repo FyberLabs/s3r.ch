@@ -1,5 +1,6 @@
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
+import { readForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
 import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
 import { parseForumAuthority, type ParsedAuthority } from "./identity/forum-authority-records";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
@@ -127,7 +128,8 @@ export function createBotStatementAdmission(input: { origin: string; config: For
         // Verify retries without adding duplicate rows to a full snapshot.
         const key = authority.graph.writerKey(principal, row.issuedAt, at);
         if (!key) return reply(403);
-        const edge = forumRowEdgeContext(snapshot, principal, at, key, resolveForumOwnerChainFloorStore().get(principal));
+        const edge = forumRowEdgeContext(snapshot, principal, at, key,
+          await readForumOwnerChainFloor(resolveForumOwnerChainFloorStore(), principal));
         if (!verifyForumAuthorityRowAtEdge(p.kind, row, edge)) return reply(403);
         if ((p.kind === "see" || p.kind === "post") && (p.row.until > at + 3600 || (p.row.stated === 1 &&
             (!authority.graph.checkForumSee(forumId, p.row.accessor, at).allowed ||

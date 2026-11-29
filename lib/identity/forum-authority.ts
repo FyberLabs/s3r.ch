@@ -6,6 +6,8 @@ import { recoveryObject, recoveryList, recoveryInteger } from "./forum-recovery-
 import {
   type ForumOwnerChainFloorStore,
   persistOwnerChainFloor,
+  readForumOwnerChainFloor,
+  readForumOwnerChainFloorRequired,
 } from "./forum-owner-chain-floor";
 import { resolveForumOwnerChainFloorStore } from "./forum-owner-chain-floor-resolve";
 import {
@@ -193,14 +195,12 @@ export function createForumAuthority(
         }
         const floorByOwner = new Map<string, ForumOwnerChainFloor | null>();
         for (const principal of signers) {
-          floorByOwner.set(principal, floor.readFresh
-            ? await floor.readFresh(principal)
-            : floor.get(principal));
+          floorByOwner.set(principal, await readForumOwnerChainFloor(floor, principal));
         }
-        const ownerFloorAt = (owner: string) => floorByOwner.get(owner) ?? floor.get(owner);
+        const ownerFloorAt = (owner: string) => floorByOwner.get(owner) ?? null;
         for (const signer of signers) {
           if (!accountRotations.has(signer)) return fail("missing-history");
-          if (floor.requireFloor(signer)) return fail("missing-history");
+          if (await readForumOwnerChainFloorRequired(floor, signer)) return fail("missing-history");
         }
         const ownerAccounts = new Map(principals.map(owner => [
           owner,

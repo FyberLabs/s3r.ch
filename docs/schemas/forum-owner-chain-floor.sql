@@ -1,6 +1,7 @@
--- Reference schema for the optional hyperme.sh Postgres adapter (#749).
--- Applied migration: migrations/001_forum_owner_chain_floor.sql
--- Default s3r.ch uses lib/identity/forum-owner-chain-floor-local.ts, not Postgres.
+-- Required schema for server ACL forum owner-chain floors (#749).
+-- Applied by lib/identity/forum-owner-chain-migrate.ts when
+-- S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL is set (see migrations/001_forum_owner_chain_floor.sql).
+-- Gun and local JSON are not authoritative for server admission.
 
 CREATE TABLE IF NOT EXISTS forum_owner_chain_floor (
   principal TEXT PRIMARY KEY,

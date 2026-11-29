@@ -92,9 +92,6 @@ export function getServerGun(server?: Server): GunRoot {
     } else {
       console.log("[s3r.ch] Gun file graph ready at", gunFilePath());
     }
-    void import("./identity/forum-owner-chain-floor-gun-node")
-      .then(mod => mod.subscribeOwnerChainFloorGunMirror(g.__s3rchGun!))
-      .catch(() => {});
   }
   if (!g.__s3rchGunHydrated) {
     g.__s3rchGunHydrated = true;
