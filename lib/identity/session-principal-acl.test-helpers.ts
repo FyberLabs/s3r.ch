@@ -3,8 +3,6 @@ import type { TestContext } from "node:test";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
 import { resetProductionForumAuthorityForTests } from "./forum-authority-runtime.test-helpers";
 import { installTestRuntimeFloorStore } from "./forum-authority.test-helpers";
-import { resetSquadForumServerCacheForTests } from "../squad-forum-server.test-helpers";
-
 const ACL_ORIGIN = "https://api.test.hyperme.sh";
 const ACL_TENANT = "01234567-89ab-cdef-0123-456789abcdef";
 const ACL_SCOPE = "forum";
@@ -33,7 +31,6 @@ export function applySessionPrincipalAclEnv(marker = ACL_KEY) {
   process.env.S3RCH_IDENTITY_REPLAY_BACKEND = "spanopticon";
   process.env.S3RCH_IDENTITY_REPLAY_ORIGIN = ACL_ORIGIN;
   process.env.S3RCH_IDENTITY_REPLAY_TENANT_ID = ACL_TENANT;
-  resetSquadForumServerCacheForTests();
   resetProductionForumAuthorityForTests();
   installTestRuntimeFloorStore();
 }
@@ -42,7 +39,6 @@ export function installAclSnapshotFetch(
   snapshot: ForumAuthoritySnapshot,
   fetcher: typeof fetch = globalThis.fetch,
 ): () => void {
-  resetSquadForumServerCacheForTests();
   const previous = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const target = String(url);
@@ -72,7 +68,6 @@ export function installAclSnapshotFetch(
   };
   return () => {
     globalThis.fetch = previous;
-    resetSquadForumServerCacheForTests();
     resetProductionForumAuthorityForTests();
   };
 }

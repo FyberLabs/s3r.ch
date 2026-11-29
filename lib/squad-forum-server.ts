@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { configuredAclStatementSource, StatementSourceConflict } from "./acl-statement-source-server";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
@@ -97,43 +98,72 @@ export function createSquadForumServer(
   return Object.freeze({ backend: "acl", origin, config: FORUM_AUTHORITY_CONFIG, source, statements, services, ...(meeting ? { meeting } : {}) });
 }
 
-const SQUAD_SERVER_CACHE_KEY = Symbol.for("s3rch.squadForumServer.cache.harness.v1");
+/** Shared across Next standalone bundles (lazy runtime wiring). */
+const SQUAD_SERVER_REGISTRY = Symbol.for("s3rch.squadForumServer.runtime.v1");
 
-type SquadServerCacheEntry = { identity: string; server: SquadForumServer };
-
-type SquadServerCacheHarness = { cached?: SquadServerCacheEntry };
-
-type GlobalSquadServerCache = typeof globalThis & {
-  [SQUAD_SERVER_CACHE_KEY]?: SquadServerCacheHarness;
+type SquadServerRegistryCell = {
+  identityDigest: string | null;
+  server: SquadForumServer | null;
 };
 
-function squadServerCache(): SquadServerCacheHarness {
-  const bag = globalThis as GlobalSquadServerCache;
-  if (!Object.prototype.hasOwnProperty.call(bag, SQUAD_SERVER_CACHE_KEY)) {
-    Object.defineProperty(bag, SQUAD_SERVER_CACHE_KEY, {
-      value: {} satisfies SquadServerCacheHarness,
-      writable: true,
-      enumerable: false,
-      configurable: false,
-    });
+const registryCell: SquadServerRegistryCell = {
+  identityDigest: null,
+  server: null,
+};
+
+type GlobalSquadServerRegistry = typeof globalThis & {
+  [SQUAD_SERVER_REGISTRY]?: SquadServerRegistryCell;
+};
+
+function registry(): SquadServerRegistryCell | null {
+  const bag = globalThis as GlobalSquadServerRegistry;
+  if (!Object.prototype.hasOwnProperty.call(bag, SQUAD_SERVER_REGISTRY)) return null;
+  const cell = bag[SQUAD_SERVER_REGISTRY];
+  return cell && typeof cell === "object" ? cell : null;
+}
+
+function ensureRegistryCell(): SquadServerRegistryCell {
+  const existing = registry();
+  if (existing) {
+    if (existing !== registryCell) {
+      throw new Error("Squad forum server registry was planted before startup");
+    }
+    return existing;
   }
-  return bag[SQUAD_SERVER_CACHE_KEY]!;
+  const bag = globalThis as GlobalSquadServerRegistry;
+  Object.defineProperty(bag, SQUAD_SERVER_REGISTRY, {
+    value: registryCell,
+    writable: false,
+    configurable: false,
+    enumerable: false,
+  });
+  return registryCell;
+}
+
+function squadRuntimeIdentityDigest(): string {
+  const tuple = [
+    process.env.S3RCH_SESSION_SIGNING_KEY,
+    process.env.S3RCH_SITE_ORIGIN,
+    process.env.S3RCH_IDENTITY_REPLAY_BACKEND,
+    process.env.S3RCH_IDENTITY_REPLAY_ORIGIN,
+    process.env.S3RCH_IDENTITY_REPLAY_TENANT_ID,
+    process.env.S3RCH_SERVICE_CREDENTIAL,
+    process.env.S3RCH_AUTHORITY_BACKEND,
+    process.env.S3RCH_STATEMENT_SOURCE_ORIGIN,
+    process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
+    process.env.S3RCH_STATEMENT_SOURCE_SCOPE,
+    process.env.S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI,
+    process.env.AZURE_CLIENT_ID,
+  ];
+  return createHash("sha256").update(JSON.stringify(tuple)).digest("hex");
 }
 
 /** Lazy squad forum runtime. Never enables a site-wide witness policy from deployment env. */
 export function getSquadForumServer(): SquadForumServer | null {
-  const identity = JSON.stringify([
-    process.env.S3RCH_SESSION_SIGNING_KEY, process.env.S3RCH_SITE_ORIGIN,
-    process.env.S3RCH_IDENTITY_REPLAY_BACKEND, process.env.S3RCH_IDENTITY_REPLAY_ORIGIN,
-    process.env.S3RCH_IDENTITY_REPLAY_TENANT_ID, process.env.S3RCH_SERVICE_CREDENTIAL,
-    process.env.S3RCH_AUTHORITY_BACKEND, process.env.S3RCH_STATEMENT_SOURCE_ORIGIN,
-    process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID, process.env.S3RCH_STATEMENT_SOURCE_SCOPE,
-    process.env.S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI, process.env.AZURE_CLIENT_ID,
-  ]);
-  const harness = squadServerCache();
-  if (harness.cached?.identity === identity) return harness.cached.server;
-  harness.cached = undefined;
   if (process.env.S3RCH_AUTHORITY_BACKEND !== "acl") return null;
+  const digest = squadRuntimeIdentityDigest();
+  const cell = ensureRegistryCell();
+  if (cell.identityDigest === digest && cell.server) return cell.server;
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;
   const statements = configuredAclStatementSource();
@@ -146,7 +176,8 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  harness.cached = { identity, server };
+  cell.identityDigest = digest;
+  cell.server = server;
   return server;
 }
 

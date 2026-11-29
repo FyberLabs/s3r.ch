@@ -8,7 +8,6 @@ import { createSquadForumHandler } from "./squad-forum-create";
 import { squadForumBootstrapRows } from "./squad-forum-bootstrap";
 import { signSquadForumMetaSignOff, SQUAD_FORUM_META_TYPE } from "./squad-forum-meta";
 import { createHarnessSquadForumMetaGraphSource } from "./squad-forum-meta-graph";
-import { registerSquadForumMetaSource } from "./squad-forum-meta-store";
 import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
 import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { mintSquadForumId } from "./squad-forum-mint";
@@ -53,7 +52,7 @@ test("rotated session route fields drive page signer and create handler", async 
 
   const forumId = mintSquadForumId(principal, "d".repeat(32));
   const graphNodes = new Map<string, unknown>();
-  registerSquadForumMetaSource(createHarnessSquadForumMetaGraphSource(graphNodes));
+  const metaSource = createHarnessSquadForumMetaGraphSource(graphNodes);
   const label = "Page flow";
   const rows = await squadForumBootstrapRows(unlocked, time, principal, forumId);
   const metaRecord = {
@@ -86,7 +85,7 @@ test("rotated session route fields drive page signer and create handler", async 
       return true;
     },
   };
-  const handler = createSquadForumHandler(async () => ({ key: currentKey }), source, () => time);
+  const handler = createSquadForumHandler(async () => ({ key: currentKey }), source, () => time, metaSource);
   const response = await handler(new Request("https://s3r.ch/api/squad/create", {
     method: "POST",
     headers: { "content-type": "application/json" },

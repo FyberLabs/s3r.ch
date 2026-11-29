@@ -200,6 +200,7 @@ export function createSquadForumHandler(
   authenticate: (request: Request) => Promise<{ key: string } | null>,
   source: BotStatementSource,
   clock = () => Math.floor(Date.now() / 1000),
+  metaSource?: SquadForumMetaSource,
 ) {
   const reply = (status: number, body?: unknown) =>
     Response.json(body ?? { error: "unavailable" }, { status, headers: { "Cache-Control": "no-store" } });
@@ -235,7 +236,7 @@ export function createSquadForumHandler(
       }
       const body = parseSquadCreateRequest(raw);
       if (!body) return reply(400, { error: "request" });
-      const spec = await createSquadForum({ owner, body, source, clock: () => at });
+      const spec = await createSquadForum({ owner, body, source, clock: () => at, metaSource });
       return Response.json({ squad: spec }, { status: 201, headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       if (error instanceof SquadCreateError) {

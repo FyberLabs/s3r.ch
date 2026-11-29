@@ -15,8 +15,8 @@ const ALLOWED: ReadonlyArray<{ file: RegExp; reason: string; allowAllPatterns?: 
   { file: /dependency-health\.ts$/, reason: "integration hop diagnostics symbol" },
   { file: /faker-v7-compat\.ts$/, reason: "faker compatibility shim" },
   { file: /gun-server\.ts$/, reason: "Azure test-origin deployment hook", allowAllPatterns: true },
-  { file: /squad-forum-server\.ts$/, reason: "squad forum lazy cache harness symbol" },
-  { file: /squad-forum-meta-store\.ts$/, reason: "squad forum meta source harness symbol" },
+  { file: /squad-forum-server\.ts$/, reason: "squad forum runtime registry symbol" },
+  { file: /squad-forum-meta-store\.ts$/, reason: "squad forum meta runtime registry symbol" },
 ];
 
 const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
@@ -33,6 +33,10 @@ const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
 
 const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.test-helpers|\.harness)(?:\/[^'"]*)?['"]/;
 const FOR_TESTS_EXPORT = /\bexport\s+(?:async\s+)?function\s+\w*ForTests\b/;
+const SYMBOL_FOR = /Symbol\.for\(\s*['"]([^'"]+)['"]\s*\)/g;
+const HARNESS_TEST_IN_NAME = /(?:^|[.])(?:.*\.)?(?:harness|test)(?:\.|$)|(?:harness|test)/i;
+const GLOBAL_THIS_KEY =
+  /(?:globalThis|Object\.defineProperty\(\s*globalThis)[\s\S]{0,120}?['"]([^'"]+)['"]/g;
 
 function isProductionSource(path: string): boolean {
   if (!/\.(ts|tsx|js|jsx)$/.test(path)) return false;
@@ -56,6 +60,24 @@ function* walk(dir: string): Generator<string> {
     if (st.isDirectory()) yield* walk(path);
     else if (isProductionSource(path)) yield path;
   }
+}
+
+function symbolViolations(source: string): string[] {
+  const hits: string[] = [];
+  for (const match of source.matchAll(SYMBOL_FOR)) {
+    const key = match[1] ?? "";
+    if (HARNESS_TEST_IN_NAME.test(key)) hits.push(`Symbol.for("${key}")`);
+  }
+  return hits;
+}
+
+function globalThisKeyViolations(source: string): string[] {
+  const hits: string[] = [];
+  for (const match of source.matchAll(GLOBAL_THIS_KEY)) {
+    const key = match[1] ?? "";
+    if (HARNESS_TEST_IN_NAME.test(key)) hits.push(`globalThis key "${key}"`);
+  }
+  return hits;
 }
 
 test("production app, lib and components omit test-only env reads and test global symbols", () => {
@@ -93,6 +115,26 @@ test("production sources do not export ForTests reset hooks", () => {
     for (const file of walk(join(ROOT, root))) {
       const source = readFileSync(file, "utf8");
       if (FOR_TESTS_EXPORT.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_EXPORT)?.[0]}`);
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("production sources omit harness or test in Symbol.for keys and globalThis properties", () => {
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walk(join(ROOT, root))) {
+      const rule = allowed(file);
+      if (rule?.allowAllPatterns) continue;
+      const source = readFileSync(file, "utf8");
+      for (const hit of symbolViolations(source)) {
+        if (rule) continue;
+        violations.push(`${relative(ROOT, file)}: ${hit}`);
+      }
+      for (const hit of globalThisKeyViolations(source)) {
+        if (rule) continue;
+        violations.push(`${relative(ROOT, file)}: ${hit}`);
+      }
     }
   }
   assert.deepEqual(violations, []);
