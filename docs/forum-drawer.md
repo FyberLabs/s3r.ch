@@ -69,7 +69,7 @@ published to the child's `remove` tail before the main row. Subscribers watch
 both locations. Signed child ownership also opens the removal-tail watch even
 when no main row has arrived. Higher revisions win, removal wins a same-revision tie, and
 canonical payload ordering breaks other ties deterministically. Different valid
-SEA signatures of the same payload count as fresh verification of that payload. A later authorized
+Distinct OSF1 signatures of the same payload count as fresh verification of that payload. A later authorized
 higher-revision live row can deliberately restore the same child. Nulls and
 malformed rows do not remove content. Delayed proof completion cannot override
 a newer removal.

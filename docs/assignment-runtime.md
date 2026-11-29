@@ -81,13 +81,13 @@ A provisioned source supplies `assignments` alongside its verified authority
 snapshots. Controls load the server operation after reload, retry that operation,
 and display pending/failure rather than treating a status edit as success.
 Completion responses must match the requested operation and replacement.
-Drawer writes pass their real SEA-signed record through the authoritative child
+Drawer writes pass their OSF1 owner sign-off record through the authoritative child
 sink before the existing Gun mirror; the sink verifies current key, scope,
 registered destination, see/post and artifact-target access, then CAS-writes.
 Before choosing the next revision, the drawer recovers the committed child from
 the authenticated journal. Lost responses cannot strand a write between the
 journal and Gun. Recovered revisions are conflict floors only; recovered content
-still passes SEA verification and current ACL checks before display or mirroring.
+still passes OSF1 verification and current ACL checks before display or mirroring.
 Unknown child IDs must first go through authenticated destination admission;
 metadata alone cannot create ownership or grants. Pending assignment blocks that
 admission. Direct Gun writes cannot add destinations to this source.
@@ -133,7 +133,7 @@ identity provider.
 | Durable operation, complete inventory, serialized mutations | Journal CAS and runtime tests; independent Blob clients with stale ETags and emulator restart |
 | Signed direct and group cancellation, destination ownership | Runtime group test plus reconciliation authority/independent-path tests |
 | Lost responses, partial writes, retired keys | Runtime write-failure/lost-ack matrix; reconciliation witnessed/retired-key tests |
-| Durable access before completion | Real authenticated HTTP read/post checks and SEA child writes; immutable receipt replay |
+| Durable access before completion | Real authenticated HTTP read/post checks and OSF1 child writes; immutable receipt replay |
 | Restart, concurrency, new child, abort, stale retry | Process-restart acceptance; journal session and registration races; partial replacement abort refusal |
 | Fresh grants, unchanged owners/paths | Two consecutive runtime assignments and real-client owner/path assertions |
 | Controls and child consumers | Two-browser assignment/pending/retry checks; response binding; drawer sink fencing tests |

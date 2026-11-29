@@ -44,10 +44,13 @@ function outbox() {
 }
 
 test("browser signer OSF1 is accepted by publishChild", async () => {
+  const rotation = mintOwnerForumRotation({ principal: old, owner: 2, prev: 2, next: 3, at: at - 50, seq: 1 });
+  const currentKey = pub(3);
+  assert.notEqual(old, currentKey);
   const history = async (time: number): Promise<ForumAuthoritySnapshot["history"]> => ({
     completeThrough: time, links: [], accounts: [
       { principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] },
-      { principal: old, rotations: [], revocations: [], genesisEpubBindings: [] },
+      { principal: old, rotations: [rotation], revocations: [], genesisEpubBindings: [] },
     ],
   });
   const journal = createAssignmentJournal(memoryStore(), () => at);
@@ -69,12 +72,13 @@ test("browser signer OSF1 is accepted by publishChild", async () => {
     domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
     rev: 1, issuedAt: at - 5, stated: 1, body: "browser write", state: "", target: "",
   };
-  const browserPair = pair(2);
-  const signature = signDrawerRecordBrowser(record, browserPair, old);
+  const browserPair = pair(3);
+  const signature = signDrawerRecordBrowser(record, browserPair, currentKey);
   assert.ok(signature);
   assert.ok(signature.startsWith("OSF1:"));
+  assert.notEqual(record.writer, currentKey);
   await runtime.publishChild(old, (await journal.load()).revision, record, signature);
-  assert.ok(verifyDrawerRecordMesh(record, signature, authority.graph, at, old));
+  assert.ok(verifyDrawerRecordMesh(record, signature, authority.graph, at, currentKey));
 });
 
 test("rotated browser writer uses new key; old key signature is rejected", async () => {

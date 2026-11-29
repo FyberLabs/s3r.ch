@@ -109,7 +109,7 @@ function verifyDelegationOwnerHistory(
   contextFor: (principal: PrincipalId, now: number) => ResolutionContext,
   at: number,
   trust: DelegationTrust,
-) {
+): { rotations: readonly Rotate[] } {
   const account = accounts.get(owner);
   if (!account) throw Error("Invalid owner history");
   const resolved = resolveAuthenticatedOwner(owner, account.rotations, contextFor(owner, at), at, trust);
@@ -117,6 +117,8 @@ function verifyDelegationOwnerHistory(
   if (trust.jwks.keys.length > 0 && account.genesisEpubBindings.length === 1 && !resolved.bindingEpub) {
     throw Error("Invalid owner history");
   }
+  // SociACL verifyAgentDelegation expects witnessed rotations, not raw owner-chain rows.
+  return { rotations: resolved.rotations };
 }
 
 export function createAclDelegationSource(config: AclStatementConfig, audience: string, suppliedTrust: DelegationTrust,
@@ -146,10 +148,13 @@ export function createAclDelegationSource(config: AclStatementConfig, audience: 
     if (!found) return null;
     const owner = found.delegation.principal;
     if (clock() !== at) throw Error("Delegation history unavailable");
-    verifyDelegationOwnerHistory(owner, accounts, contextFor, at, trust);
     const account = accounts.get(owner);
     if (!account) throw Error("Delegation history unavailable");
-    return { completeThrough: at, delegation: found.delegation, rotations: account.rotations,
+    const { rotations } = verifyDelegationOwnerHistory(owner, accounts, contextFor, at, trust);
+    // SociACL 0.11.5 verifyAgentDelegation is witnessed-history only (mixed-mode on owner-rotate).
+    // See https://github.com/FyberLabs/SociACL/issues/237
+    if (ownerChainAccount(account.rotations)) throw Error("owner-chain-delegation-unsupported");
+    return { completeThrough: at, delegation: found.delegation, rotations,
       context: contextFor(owner, at), revocations: revocations.filter(row => row.revocation.principal === owner).map(row => row.revocation) };
   };
 }

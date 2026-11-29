@@ -67,7 +67,9 @@ export default function SquadForumPage() {
         </Link>
       </p>
       <GunPeerProvider>
-        {squadAvailable && session && <SquadCreatePanel pair={pair} onCreated={setSquad} />}
+        {squadAvailable && session && (
+          <SquadCreatePanel pair={pair} owner={objectOwner(session)} onCreated={setSquad} />
+        )}
         {client && squad && pair
           ? <LiveSquadForum
               pair={pair}

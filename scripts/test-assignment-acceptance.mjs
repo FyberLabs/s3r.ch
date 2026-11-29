@@ -102,5 +102,5 @@ try {
   assert.deepEqual(retainedRevocation, revoked, "abort preserves the exact signed cancellation");
   const access = await call("access", 3, { destination: revoked.record.object });
   assert.equal(access[revoked.kind === "see" ? "canRead" : "canPost"], false);
-  console.log("PASS: isolated synthetic Squad; signed SEA child writes and lost-ack recovery; authenticated independent HTTP clients; lost grant acknowledgement; process restart; exact retry bytes; assignment receipt replay; new-child inventory; concurrent assignment conflict; revoked writes; ownership/path preservation; abort without restoring access.");
+  console.log("PASS: isolated synthetic Squad; OSF1 child writes and lost-ack recovery; authenticated independent HTTP clients; lost grant acknowledgement; process restart; exact retry bytes; assignment receipt replay; new-child inventory; concurrent assignment conflict; revoked writes; ownership/path preservation; abort without restoring access.");
 } finally { await stop(); if (process.env.KEEP_ASSIGNMENT_TEST_STATE !== "1") rmSync(directory, { recursive: true, force: true }); }

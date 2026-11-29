@@ -3,8 +3,9 @@ import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { mintSquadForumId } from "./squad-forum-mint";
 import type { SeaPair } from "./identity/sea";
 
-export async function squadForumBootstrapRows(pair: SeaPair, at: number, forumId?: string) {
-  const forum = forumId ?? mintSquadForumId(pair.pub);
+/** Bootstrap ownership rows name the stable principal; signatures use the unlocked current key. */
+export async function squadForumBootstrapRows(pair: SeaPair, at: number, owner: string, forumId?: string) {
+  const forum = forumId ?? mintSquadForumId(owner);
   const sign = (kind: AuthorityKind, fields: Record<string, unknown>) => {
     const row = { issuedAt: at, ...fields, sig: "pending" };
     const parsed = parseForumAuthority(kind, row);
@@ -13,8 +14,8 @@ export async function squadForumBootstrapRows(pair: SeaPair, at: number, forumId
     return { kind, soul: parsed.soul, record: row };
   };
   return [
-    sign("object", { object: forum, owner: pair.pub }),
-    sign("see", { owner: pair.pub, object: forum, accessor: pair.pub, stated: 1, hamState: 1, from: at, until: at + 86_400 * 365 }),
-    sign("post", { owner: pair.pub, object: forum, accessor: pair.pub, stated: 1, hamState: 1, from: at, until: at + 86_400 * 365 }),
+    sign("object", { object: forum, owner }),
+    sign("see", { owner, object: forum, accessor: owner, stated: 1, hamState: 1, from: at, until: at + 86_400 * 365 }),
+    sign("post", { owner, object: forum, accessor: owner, stated: 1, hamState: 1, from: at, until: at + 86_400 * 365 }),
   ];
 }

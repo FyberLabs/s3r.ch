@@ -17,6 +17,7 @@ import { parseForumAuthority, type AuthorityKind } from "./identity/forum-author
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { seaToPrincipalKey } from "./identity/forum-check";
+import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import type { InventoryStore } from "./delegation-inventory";
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = (n: number) => { const k = p256.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
@@ -388,6 +389,37 @@ test("publishChild commits OSF1 child writes for assignee", async () => {
   await h.runtime.publishChild(old, revision, record, signature);
   const saved = await h.runtime.readChild(old, child);
   assert.equal(saved?.record.body, "member write");
+});
+
+test("publishChild accepts OSF1 child signed with rotated writer current key", async () => {
+  const h = await setup();
+  const rotation = mintOwnerForumRotation({ principal: old, owner: 2, prev: 2, next: 3, at: at - 40, seq: 1 });
+  const current = pub(3);
+  const child = `update_${seaToPrincipalKey(owner)}_${"5".repeat(32)}`;
+  let revision = (await h.journal.load()).revision;
+  await h.journal.admit(owner, revision, child, [
+    sign("object", { owner, object: child, issuedAt: at }),
+    sign("post", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+    sign("see", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+  ]);
+  revision = (await h.journal.load()).revision;
+  const record: DrawerRecord = {
+    domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
+    rev: 1, issuedAt: at - 5, stated: 1, body: "rotated child", state: "", target: "",
+  };
+  const signature = signDrawerOwnerSignOff(secret(3), record, current);
+  assert.ok(signature);
+  const history = structuredClone(await h.dependencies.history(at));
+  const assignee = history.accounts.find(a => a.principal === old);
+  assert.ok(assignee);
+  assignee.rotations = [...assignee.rotations, rotation] as typeof assignee.rotations;
+  const delegated = createDelegationRuntime({
+    ...h.dependencies,
+    history: async () => history,
+  });
+  await delegated.publishChild(old, revision, record, signature);
+  const saved = await delegated.readChild(old, child);
+  assert.equal(saved?.record.body, "rotated child");
 });
 
 test("publishChild rejects legacy SEA drawer signatures", async () => {

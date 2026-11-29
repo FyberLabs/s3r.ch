@@ -8,22 +8,24 @@ import type { LiveSquadSpec } from "@/lib/squad-view";
 
 type Props = {
   pair: SeaPair | null;
+  /** Stable Sociacl owner from the authenticated session (not necessarily the signing key). */
+  owner: string;
   onCreated: (squad: LiveSquadSpec) => void;
 };
 
-export function SquadCreatePanel({ pair, onCreated }: Props) {
+export function SquadCreatePanel({ pair, owner, onCreated }: Props) {
   const [label, setLabel] = useState("My squad");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function create() {
-    if (!pair || busy) return;
+    if (!pair || !owner || busy) return;
     setBusy(true);
     setError(null);
     try {
       const at = Math.floor(Date.now() / 1000);
-      const forumId = mintSquadForumId(pair.pub);
-      const rows = await squadForumBootstrapRows(pair, at, forumId);
+      const forumId = mintSquadForumId(owner);
+      const rows = await squadForumBootstrapRows(pair, at, owner, forumId);
       const response = await fetch("/api/squad/create", {
         method: "POST",
         credentials: "same-origin",
@@ -62,7 +64,7 @@ export function SquadCreatePanel({ pair, onCreated }: Props) {
       <button
         type="button"
         className="mt-4 rounded bg-signal px-4 py-2 text-sm font-semibold text-surface disabled:opacity-50"
-        disabled={!pair || busy || !label.trim()}
+        disabled={!pair || !owner || busy || !label.trim()}
         onClick={() => void create()}
       >
         {busy ? "Creating…" : "Create squad"}
