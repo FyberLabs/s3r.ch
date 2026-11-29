@@ -1,4 +1,5 @@
 /** Test-only ACL fetch wiring for session principal resolution (not imported by production routes). */
+import type { TestContext } from "node:test";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
 import { resetProductionForumAuthorityForTests } from "./forum-authority-runtime";
 import { installTestRuntimeFloorStore } from "./forum-authority.test-helpers";
@@ -9,10 +10,20 @@ const ACL_TENANT = "01234567-89ab-cdef-0123-456789abcdef";
 const ACL_SCOPE = "forum";
 const ACL_KEY = "test-statement-key";
 
-export function applySessionPrincipalAclEnv(marker = ACL_KEY, clockAt?: number) {
+/** Pin wall-clock reads for ACL/session contract tests; never set test env in production runtime. */
+export function withPinnedWallClockSeconds<T>(
+  t: TestContext,
+  atSeconds: number,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: atSeconds * 1000 });
+  return Promise.resolve(run()).finally(() => {
+    t.mock.timers.reset();
+  });
+}
+
+export function applySessionPrincipalAclEnv(marker = ACL_KEY) {
   process.env.S3RCH_SESSION_SIGNING_KEY = process.env.S3RCH_SESSION_SIGNING_KEY ?? "s".repeat(40);
-  if (clockAt === undefined) delete process.env.S3RCH_STATEMENT_SOURCE_TEST_CLOCK_AT;
-  else process.env.S3RCH_STATEMENT_SOURCE_TEST_CLOCK_AT = String(clockAt);
   process.env.S3RCH_AUTHORITY_BACKEND = "acl";
   process.env.S3RCH_SITE_ORIGIN = "https://test.s3r.ch";
   process.env.S3RCH_STATEMENT_SOURCE_ORIGIN = ACL_ORIGIN;

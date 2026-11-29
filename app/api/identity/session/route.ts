@@ -6,7 +6,6 @@ import {
 } from "@/lib/identity/http";
 import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
 import { readSessionToken } from "@/lib/identity/session";
-import { statementSourceEvaluationAt } from "@/lib/acl-statement-source-server";
 import { seaIdentitySessionPayload, walletIdentitySessionPayload } from "@/lib/identity/identity-session-get";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +29,7 @@ async function nativeGET(request: Request) {
   const token = await readSessionFromRequest(request);
   if (sea) {
     const credential = token ? await readSessionToken(token, secret).catch(() => null) : null;
-    const at = statementSourceEvaluationAt();
+    const at = Math.floor(Date.now() / 1000);
     const payload = await seaIdentitySessionPayload({
       seaKey: sea.key,
       expiresAt: sea.expiresAt,

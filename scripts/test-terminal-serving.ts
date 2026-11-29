@@ -43,11 +43,13 @@ async function boot(raw?: string) {
     S3RCH_STATEMENT_SOURCE_SCOPE: "forum",
     S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
     S3RCH_TERMINAL_SEA_PUBS: [pair.pub, other.pub, unrelated.pub].join(","),
+    ...(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL
+      ? { S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL }
+      : {}),
   };
   const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env, ...acl,
     ...(raw === undefined ? {} : { S3RCH_NIGHTLY_RUN_CONFIG: raw }) };
   const child = spawn(process.execPath, [
-    "--require", path.resolve("scripts/terminal-floor-fixture.cjs"),
     "--require", path.resolve("scripts/terminal-owner-fixture.cjs"),
     "server.js",
   ], {

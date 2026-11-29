@@ -541,6 +541,20 @@ jobs:
   build:
     # Compile the production bundle; runtime acceptance runs in Infra nightly.
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: s3r
+          POSTGRES_PASSWORD: s3r
+          POSTGRES_DB: s3rch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U s3r -d s3rch"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -558,6 +572,8 @@ jobs:
         run: npm run build
 
       - name: Built Next terminal entry contracts (CI only)
+        env:
+          S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: postgresql://s3r:s3r@localhost:5432/s3rch
         run: node --import tsx scripts/test-terminal-serving.ts
 
       - name: Verify public feed stays static until identity opt-in

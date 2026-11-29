@@ -70,7 +70,6 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_OAUTH_WALLET_URL` | no | unset | no | Optional HTTPS URL the default provider calls to read a bound wallet. The access token is dropped after that read. |
 | `S3RCH_PANOPTICON_TENANT_ID` | bootstrap validation only | unset | no | Legacy bootstrap helper validates the UUID. Release promotion preserves the existing App Service `PANOPTICON_TENANT_ID`; it does not rewrite it. |
 | `S3RCH_TERMINAL_SEA_PUBS` | CI only | unset | no | Comma-separated SEA public keys for the terminal-serving router fixture ACL snapshot stub. Not a runtime setting. |
-| `S3RCH_STATEMENT_SOURCE_TEST_CLOCK_AT` | CI only | unset | no | Pins statement-source evaluation time for ACL fetch harness tests. Not a runtime setting. |
 | `S3RCH_UPLOAD_FIXTURE` | CI only | unset | no | Select `meme`, `audio`, or `video` for a prepared-file private-upload browser contract; unset runs the ordinary upload fixture. Not a runtime setting. |
 | `S3RCH_GRANTED_FIXTURE` | CI only | image | no | Select `image`, `audio`, or `video` for the synthetic Granted playback and cleanup browser contract. Not a runtime setting. |
 | `S3RCH_ROOM_MEDIA_FIXTURE` | CI only | audio | no | Select `audio` or `video` for the synthetic signed-room reference playback and cleanup browser contract. Not a runtime setting. |

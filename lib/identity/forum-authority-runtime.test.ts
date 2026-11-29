@@ -8,6 +8,8 @@ test("ACL production runtime boots Postgres floor store only", async () => {
   assert.doesNotMatch(source, /forum-owner-chain-floor-local/);
   assert.doesNotMatch(source, /forum-owner-chain-floor-gun/);
   assert.match(source, /S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL/);
+  assert.doesNotMatch(source, /Symbol\.for\(\s*['"]s3rch\.terminal/);
+  assert.doesNotMatch(source, /TEST_CLOCK/);
 });
 
 test("bootstrapForumOwnerChainFloorStore fails closed without Postgres URL when acl", async () => {
