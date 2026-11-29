@@ -12,8 +12,3 @@ CREATE TABLE IF NOT EXISTS forum_owner_chain_floor (
   head_id TEXT NOT NULL CHECK (head_id ~ '^[0-9a-f]{64}$'),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
-CREATE TABLE IF NOT EXISTS forum_owner_chain_floor_required (
-  principal TEXT PRIMARY KEY,
-  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);

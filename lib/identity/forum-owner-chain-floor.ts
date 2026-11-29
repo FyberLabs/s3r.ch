@@ -9,17 +9,12 @@ export interface ForumOwnerChainFloorStore {
   get(owner: string): ForumOwnerChainFloor | null;
   /** When implemented, reads the current floor from the durable store (bypassing replica cache). */
   readFresh?(owner: string): Promise<ForumOwnerChainFloor | null>;
-  /** When implemented, reads whether the owner must present a floor before admission. */
-  readRequireFloor?(owner: string): Promise<boolean>;
-  requireFloor(owner: string): boolean;
   /** Compare-and-set: succeeds only when the stored floor matches `expectedPrev` and `next` does not regress. */
   advance(
     owner: string,
     expectedPrev: ForumOwnerChainFloor | null,
     next: ForumOwnerChainFloor,
   ): boolean | Promise<boolean>;
-  /** Optional: record that this owner was previously admitted without a readable floor (fail closed until CAS). */
-  markFloorRequired?(owner: string): void;
   /** Optional: latest rotation history for Gun floor chain checks. */
   noteOwnerRotations?(owner: string, rotations: readonly unknown[], at: number): void;
 }
@@ -27,23 +22,16 @@ export interface ForumOwnerChainFloorStore {
 export function createMemoryForumOwnerChainFloorStore(
   initial?: Readonly<{
     floors?: ReadonlyMap<string, ForumOwnerChainFloor>;
-    floorRequired?: ReadonlySet<string>;
   }>,
 ): ForumOwnerChainFloorStore {
   const floors = new Map<string, ForumOwnerChainFloor>(initial?.floors);
-  const floorRequired = new Set<string>(initial?.floorRequired);
   return {
     get: owner => floors.get(owner) ?? null,
-    requireFloor: owner => floorRequired.has(owner) && !floors.has(owner),
-    markFloorRequired(owner) {
-      if (!floors.has(owner)) floorRequired.add(owner);
-    },
     advance(owner, expectedPrev, next) {
       const stored = floors.get(owner) ?? null;
       if (!floorsEqual(stored, expectedPrev)) return false;
       if (!floorNeverRegresses(expectedPrev, next)) return false;
       if (!floorsEqual(stored, next)) floors.set(owner, Object.freeze({ ...next }));
-      floorRequired.delete(owner);
       return true;
     },
   };
@@ -56,14 +44,6 @@ export async function readForumOwnerChainFloor(
 ): Promise<ForumOwnerChainFloor | null> {
   if (store.readFresh) return store.readFresh(owner);
   return store.get(owner);
-}
-
-export async function readForumOwnerChainFloorRequired(
-  store: ForumOwnerChainFloorStore,
-  owner: string,
-): Promise<boolean> {
-  if (store.readRequireFloor) return store.readRequireFloor(owner);
-  return store.requireFloor(owner);
 }
 
 async function floorForPersist(store: ForumOwnerChainFloorStore, owner: string) {
@@ -94,7 +74,6 @@ export async function persistOwnerChainFloor(
     }
     if (await store.advance(owner, stored, advanced.value)) return true;
   }
-  store.markFloorRequired?.(owner);
   return false;
 }
 

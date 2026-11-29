@@ -22,12 +22,11 @@ export default function SquadForumPage() {
   const [pair, setPair] = useState<SeaPair | null>(null);
   useEffect(() => {
     const owner = session ? objectOwner(session) : "";
-    let signer: ReturnType<typeof observeUnlockedForumSigner> | undefined;
-    signer = observeUnlockedForumSigner(pub => !!owner && pub === owner, () => {
-      setPair(signer!.current());
+    const signer = observeUnlockedForumSigner(pub => !!owner && pub === owner, (_pub, held) => {
+      setPair(held);
     });
     setPair(signer.current());
-    return () => signer!.stop();
+    return () => signer.stop();
   }, [session]);
   useEffect(() => {
     if (!session) {

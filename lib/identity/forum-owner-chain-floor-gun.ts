@@ -59,8 +59,6 @@ export function createGunBackedForumOwnerChainFloorStore(
       if (!trustedRemote(owner, remote, localFloor)) return localFloor;
       return mergeFloorsMonotonic(localFloor, remote);
     },
-    requireFloor: owner => local.requireFloor(owner),
-    markFloorRequired: owner => local.markFloorRequired?.(owner),
     noteOwnerRotations(owner, rotations, at) {
       context.set(owner, { rotations, at });
     },

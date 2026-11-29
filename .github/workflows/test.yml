@@ -68,7 +68,7 @@ jobs:
           S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: postgresql://s3r:s3r@localhost:5432/s3rch
         run: >-
           node --import tsx --test --test-timeout=120000
-          --test-name-pattern="postgres store"
+          --test-name-pattern="postgres"
           lib/identity/forum-owner-chain-floor-rollback.test.ts
 
       - name: Native linked OIDC proof consumer coverage (CI only)

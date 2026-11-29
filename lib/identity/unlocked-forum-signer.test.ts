@@ -5,6 +5,23 @@ import { observeUnlockedForumSigner, publishBrowserForumRecord } from "./browser
 import { forgetUnlockedMeshPair, rememberUnlockedMeshPair } from "./unlocked-mesh";
 const pair = { pub: vector.seaPubkey, priv: "private", epub: "encryption", epriv: "private-encryption" };
 
+test("notify invokes changed synchronously with pair before observeUnlockedForumSigner returns", () => {
+  forgetUnlockedMeshPair();
+  rememberUnlockedMeshPair("saved-credential", pair);
+  let syncPub: string | null = "__pending__";
+  let syncPair: SeaPair | null | undefined;
+  const signer = observeUnlockedForumSigner(pub => pub === pair.pub, (pub, held) => {
+    syncPub = pub;
+    syncPair = held;
+  });
+  assert.equal(syncPub, pair.pub);
+  assert.equal(syncPair?.pub, pair.pub);
+  assert.notEqual(syncPair, undefined);
+  assert.equal(signer.current()?.pub, pair.pub);
+  signer.stop();
+  forgetUnlockedMeshPair();
+});
+
 test("signer selects SEA possession without a wallet session and requires its connected key", () => {
   forgetUnlockedMeshPair();
   const heard: Array<string | null> = [];

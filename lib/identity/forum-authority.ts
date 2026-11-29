@@ -7,7 +7,6 @@ import {
   type ForumOwnerChainFloorStore,
   persistOwnerChainFloor,
   readForumOwnerChainFloor,
-  readForumOwnerChainFloorRequired,
 } from "./forum-owner-chain-floor";
 import { resolveForumOwnerChainFloorStore } from "./forum-owner-chain-floor-resolve";
 import {
@@ -201,7 +200,6 @@ export function createForumAuthority(
         const ownerFloorAt = (owner: string) => floorByOwner.get(owner) ?? null;
         for (const signer of signers) {
           if (!accountRotations.has(signer)) return fail("missing-history");
-          if (await readForumOwnerChainFloorRequired(floor, signer)) return fail("missing-history");
         }
         const ownerAccounts = new Map(principals.map(owner => [
           owner,

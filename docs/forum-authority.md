@@ -77,7 +77,8 @@ the stored anchor extends only when the resolved chain contains the prior head a
 the prior sequence (not a stale suffix). Edge admission passes the stored floor into
 `verifyForumAuthorityRowAtEdge` and rejects rows when the caller has no rotation
 history but a non-genesis floor is stored. A withheld-suffix rollback, truncated
-history below the floor, or a missing floor for an already-seen owner fails closed.
+history below the floor fails closed. Whether a floor exists is determined only by
+reading the stored floor row (no separate “required” latch).
 
 Direct grants merge deterministically by signed HAM state, then cancellation,
 then canonical signing bytes. See and post are separate. Group membership requires
