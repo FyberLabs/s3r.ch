@@ -11,11 +11,6 @@ export type { IdentitySession } from "@/lib/identity/session-client";
 export type { Principal, SigningKey } from "@/lib/identity/session-keys";
 export { sessionPrincipal, sessionSigningKey } from "@/lib/identity/session-client";
 
-/** @deprecated Use sessionPrincipal */
-export function objectOwner(session: IdentitySession): string {
-  return session.principal;
-}
-
 const UNRESOLVED_SESSION = Symbol("unresolved identity session");
 const client = new QueryClient();
 const key = ["identity-session"] as const;

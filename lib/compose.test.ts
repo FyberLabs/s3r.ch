@@ -16,9 +16,12 @@ import {
 } from "./identity/check";
 import { createMemorySeeAcl } from "./identity/see-acl";
 import { itemsForTab } from "./feed-tabs";
+import { principalFromPubkey } from "./identity/session-keys";
 
 const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
 const BOB = "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
+const BOB_PRINCIPAL = principalFromPubkey(BOB)!;
 const NOW = 1_700_000_000;
 
 function seedItem() {
@@ -146,19 +149,19 @@ describe("admit before overlay / share", () => {
     });
     assert.ok(item);
 
-    const garbage = admitNativePost(acl, { ...item, id: "" }, ALICE);
+    const garbage = admitNativePost(acl, { ...item, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(garbage, { denied: true });
     assert.equal(acl.hasObject(itemSoul(item.id)), false);
 
-    const registered = admitNativePost(acl, item, ALICE);
+    const registered = admitNativePost(acl, item, ALICE_PRINCIPAL);
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, itemSoul(item.id));
     assert.equal(acl.hasObject(itemSoul(item.id)), true);
 
-    const deniedShare = prepareShareIntoMesh(acl, { ...item, id: "" }, ALICE);
+    const deniedShare = prepareShareIntoMesh(acl, { ...item, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(deniedShare, { denied: true });
 
-    const share = prepareShareIntoMesh(acl, item, ALICE);
+    const share = prepareShareIntoMesh(acl, item, ALICE_PRINCIPAL);
     assert.ok(!("denied" in share));
     assert.equal(share.key, item.id.replace(/[.#$[\]]/g, "_"));
     assert.equal(share.node.source, "s3rch");
@@ -175,7 +178,7 @@ describe("admit before overlay / share", () => {
       entropy: "unsh1",
     });
     assert.ok(item);
-    admitNativePost(acl, item, ALICE);
+    admitNativePost(acl, item, ALICE_PRINCIPAL);
     applySeeGrant(acl, ALICE, {
       claimId: item.id,
       accessor: BOB,
@@ -184,10 +187,10 @@ describe("admit before overlay / share", () => {
     });
     assert.equal(checkSee(acl, itemSoul(item.id), BOB, NOW).allowed, true);
 
-    const denied = prepareUnshareIntoMesh(acl, item, BOB);
+    const denied = prepareUnshareIntoMesh(acl, item, BOB_PRINCIPAL);
     assert.deepEqual(denied, { denied: true });
 
-    const unshare = prepareUnshareIntoMesh(acl, item, ALICE, NOW + 5);
+    const unshare = prepareUnshareIntoMesh(acl, item, ALICE_PRINCIPAL, NOW + 5);
     assert.ok(!("denied" in unshare));
     assert.equal(unshare.key, item.id.replace(/[.#$[\]]/g, "_"));
     assert.equal(unshare.tombstone.unshared, 1);
@@ -265,7 +268,7 @@ describe("Check see on a native post", () => {
       entropy: "11",
     });
     assert.ok(item);
-    assert.deepEqual(admitNativePost(acl, item, ALICE), {
+    assert.deepEqual(admitNativePost(acl, item, ALICE_PRINCIPAL), {
       item,
       object: itemSoul(item.id),
     });
@@ -296,7 +299,7 @@ describe("Check see on a native post", () => {
       entropy: "22",
     });
     assert.ok(item);
-    admitNativePost(acl, item, ALICE);
+    admitNativePost(acl, item, ALICE_PRINCIPAL);
     applySeeGrant(acl, ALICE, {
       claimId: item.id,
       accessor: BOB,
@@ -310,7 +313,7 @@ describe("Check see on a native post", () => {
     assert.equal(itemsForTab("mine", seed, overlay)[0]?.id, item.id);
     assert.equal(checkSee(acl, itemSoul(item.id), BOB, NOW).allowed, true);
 
-    const share = prepareShareIntoMesh(acl, item, ALICE);
+    const share = prepareShareIntoMesh(acl, item, ALICE_PRINCIPAL);
     assert.ok(!("denied" in share));
     seed.push(item);
     assert.equal(itemsForTab("public", seed, overlay)[0]?.id, item.id);

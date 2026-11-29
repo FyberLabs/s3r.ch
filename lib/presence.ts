@@ -9,6 +9,7 @@
 
 import { getAddress } from "viem";
 import { isSeaPubkey } from "./identity/forum-check";
+import type { Principal } from "./identity/session-keys";
 import { GUN_PROTOCOL_V, protocolVersionOf } from "./feed-types";
 import {
   admitPresenceNode,
@@ -34,7 +35,7 @@ export type PresenceEntry = {
 
 export type ComposePresenceInput = {
   roomId: string;
-  address: string;
+  address: Principal | string;
   nowSeconds?: number;
 };
 
@@ -128,7 +129,7 @@ export function composePresenceLeave(
 export function admitComposedPresence(
   acl: SeeAcl,
   entry: PresenceEntry,
-  owner: string,
+  owner: Principal,
 ): AdmitPresenceResult {
   const admitted = admitPresenceNode(acl, toGunPresenceNode(entry), owner);
   if ("denied" in admitted) return { denied: true };
@@ -144,7 +145,7 @@ export function admitComposedPresence(
 export function preparePutRoomPresence(
   acl: SeeAcl,
   entry: PresenceEntry,
-  owner: string,
+  owner: Principal,
 ): PutRoomPresenceResult {
   const admitted = admitComposedPresence(acl, entry, owner);
   if ("denied" in admitted) return { denied: true };
@@ -175,7 +176,7 @@ export function roomPresenceOnPublicGraph(
 export function preparePublishRoomPresence(
   acl: SeeAcl,
   entry: PresenceEntry,
-  owner: string,
+  owner: Principal,
   publicRoomIds: Iterable<string>,
 ): PutRoomPresenceResult {
   if (!roomPresenceOnPublicGraph(entry.room, publicRoomIds)) {

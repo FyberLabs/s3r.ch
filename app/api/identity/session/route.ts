@@ -6,9 +6,7 @@ import {
 } from "@/lib/identity/http";
 import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
 import { readSessionToken } from "@/lib/identity/session";
-import { identitySessionWire, walletCredentialWire } from "@/lib/identity/identity-session-response";
-import { resolveSessionPrincipalFromAuthority } from "@/lib/identity/resolve-session-principal";
-import { signingKeyFromPubkey } from "@/lib/identity/session-keys";
+import { seaIdentitySessionPayload, walletIdentitySessionPayload } from "@/lib/identity/identity-session-get";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -32,18 +30,14 @@ async function nativeGET(request: Request) {
   if (sea) {
     const credential = token ? await readSessionToken(token, secret).catch(() => null) : null;
     const at = Math.floor(Date.now() / 1000);
-    const principal = await resolveSessionPrincipalFromAuthority(sea.key, at);
-    const currentKey = signingKeyFromPubkey(sea.key);
-    if (!principal || !currentKey) {
-      return Response.json({ error: "unauthorized" }, { status: 401 });
-    }
-    return Response.json(identitySessionWire({
-      principal,
-      currentKey,
+    const payload = await seaIdentitySessionPayload({
+      seaKey: sea.key,
+      expiresAt: sea.expiresAt,
       address: credential?.address ?? "",
       chainId: credential?.chainId ?? 1,
-      expiresAt: sea.expiresAt,
-    }));
+      at,
+    });
+    return Response.json(payload.body, { status: payload.status });
   }
   if (!token) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -51,11 +45,10 @@ async function nativeGET(request: Request) {
 
   try {
     const session = await readSessionToken(token, secret);
-    // A credential-only session may render login controls, never an owner.
-    return Response.json(walletCredentialWire({
+    return Response.json(walletIdentitySessionPayload({
       address: session.address,
       chainId: session.chainId,
-      expiresAt: session.exp * 1000,
+      expiresAtMs: session.exp * 1000,
     }));
   } catch {
     return Response.json({ error: "unauthorized" }, { status: 401 });

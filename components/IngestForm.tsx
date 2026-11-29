@@ -13,7 +13,7 @@ import { pullPublicBluesky } from "@/lib/direct-bluesky";
 import { canUsePullRelay } from "@/lib/pull-relay";
 import { pullRelayStatusCopy, requestPullRelay, usePullRelay } from "@/lib/pull-relay-client";
 import { useSeeAcl } from "@/components/SeeAclProvider";
-import { objectOwner, useIdentitySession } from "@/components/useIdentitySession";
+import { sessionPrincipal, useIdentitySession } from "@/components/useIdentitySession";
 
 export function IngestForm({
   onItems,
@@ -106,7 +106,7 @@ export function IngestForm({
         setMessage(payload.error || "Nothing to pull.");
         return;
       }
-      const admitted = admitPulledItems(see.acl, items, objectOwner(session));
+      const admitted = admitPulledItems(see.acl, items, sessionPrincipal(session));
       if (!admitted.length) {
         setMessage("Could not pull those items.");
         return;

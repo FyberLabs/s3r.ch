@@ -77,6 +77,7 @@ import { useBrand } from "@/components/brand";
 import { useSeeAcl } from "@/components/SeeAclProvider";
 import { mineOwnerChanged } from "@/lib/mine-session";
 import { sessionPrincipal, sessionSigningKey, useIdentitySessionState, type IdentitySession } from "@/components/useIdentitySession";
+import type { Principal } from "@/lib/identity/session-keys";
 import { acquireBrowserGun } from "@/lib/browser-gun";
 import {
   btnSecondary,
@@ -576,17 +577,17 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
 
   const announcePresence = useCallback(
     (entry: PresenceEntry, putOnGun: boolean) => {
-      if (!active.current || !sessionRef.current?.address || entry.address !== sessionRef.current.address) return;
+      const presencePrincipal = sessionRef.current ? sessionPrincipal(sessionRef.current) : null;
+      if (!active.current || !presencePrincipal || entry.address !== presencePrincipal) return;
       setOverlayPresence((prev) => mergePresence(prev, [entry]));
       if (!putOnGun) return;
       const acl = seeRef.current?.acl;
-      const address = sessionRef.current?.address;
       const gun = gunRef.current;
-      if (!acl || !address || !gun) return;
+      if (!acl || !gun) return;
       const prepared = preparePublishRoomPresence(
         acl,
         entry,
-        address,
+        presencePrincipal,
         publishedRoomsRef.current,
       );
       if ("denied" in prepared) return;
@@ -703,7 +704,8 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
     const admitted = await roomAuthority.admit(room, true);
     if (!canMutate() || roomPublicationEpoch.current !== epoch) return;
     if (!admitted) { setRoomShareMessage("Room access could not be shared."); return; }
-    const prepared = prepareShareRoomIntoMesh(see.acl, room, roomPrincipal ?? "");
+    if (!roomPrincipal) { setRoomShareMessage("Could not share."); return; }
+    const prepared = prepareShareRoomIntoMesh(see.acl, room, roomPrincipal);
     if ("denied" in prepared) {
       setRoomShareMessage("Could not share.");
       setConfirmShareRoomId(null);
@@ -728,7 +730,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
       const preparedPresence = preparePublishRoomPresence(
         see.acl,
         row,
-        sessionPrincipal(session),
+        roomPrincipal,
         publicIds,
       );
       if ("denied" in preparedPresence) continue;
@@ -762,7 +764,8 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
     // A confirmed unshare wins over an earlier share/renewal still awaiting admission.
     roomPublicationEpoch.current++;
     ownerConfirmedRoomShares.current.delete(room.id);
-    const prepared = prepareUnshareRoomIntoMesh(see.acl, room, roomPrincipal ?? "");
+    if (!roomPrincipal) { setRoomShareMessage("Could not unshare this room."); return; }
+    const prepared = prepareUnshareRoomIntoMesh(see.acl, room, roomPrincipal);
     if ("denied" in prepared) {
       setRoomShareMessage("Could not unshare this room.");
       setConfirmUnshareRoomId(null);
@@ -1096,7 +1099,7 @@ function RoomThreadHeader({
   confirmShare: boolean;
   confirmUnshare: boolean;
   shareMessage: string | null;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   onClose: () => void;
   onShare: () => void;
   onUnshare: () => void;
@@ -1188,7 +1191,7 @@ function FeedItems({
 }: {
   items: FeedItem[];
   mine: boolean;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   published: Set<string>;
   confirmShareId: string | null;
   confirmUnshareId: string | null;
@@ -1311,7 +1314,7 @@ function FeedCard({
 }: {
   item: FeedItem;
   mine: boolean;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   shared: boolean;
   confirmShare: boolean;
   confirmUnshare: boolean;

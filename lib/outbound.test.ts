@@ -30,7 +30,10 @@ import {
   postOutbound,
 } from "./outbound";
 
+import { principalFromPubkey } from "./identity/session-keys";
+
 const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 const BOB = "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
 const SIGNER =
   "0x1111111111111111111111111111111111111111111111111111111111111111";
@@ -70,8 +73,8 @@ describe("parseOutboundRequest", () => {
 describe("canOutboundPost", () => {
   it("is own native only — not share, not a pull, not Bob's post", () => {
     const item = native();
-    assert.equal(canOutboundPost(item, ALICE), true);
-    assert.equal(canOutboundPost(item, BOB), false);
+    assert.equal(canOutboundPost(item, ALICE_PRINCIPAL), true);
+    assert.equal(canOutboundPost(item, principalFromPubkey(BOB)), false);
     assert.equal(canOutboundPost(item, null), false);
     assert.equal(
       canOutboundPost(
@@ -81,7 +84,7 @@ describe("canOutboundPost", () => {
           author: ALICE,
           body: "pulled cast",
         },
-        ALICE,
+        ALICE_PRINCIPAL,
       ),
       false,
     );
@@ -92,7 +95,7 @@ describe("prepareShareIntoMesh vs outbound", () => {
   it("share-into-mesh does not call an outbound adapter", async () => {
     const acl = createMemorySeeAcl();
     const item = native();
-    const share = prepareShareIntoMesh(acl, item, ALICE);
+    const share = prepareShareIntoMesh(acl, item, ALICE_PRINCIPAL);
     assert.ok(!("denied" in share));
     const calls: string[] = [];
     const adapters = createOutboundAdapters({

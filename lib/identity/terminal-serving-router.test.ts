@@ -73,7 +73,7 @@ async function fixture() {
 }
 test("both SEA suites use one admission and the actual auxiliary session route", async () => {
   const h = await fixture();
-  installTestSessionPrincipalResolver(async (key) => principalFromPubkey(key));
+  installTestSessionPrincipalResolver(async (key) => ({ ok: true, principal: principalFromPubkey(key)! }));
   try {
     for (const suite of ["flags-s3rch-browser", "s3rch-device-transfer"] as const) {
       h.state.suite = suite; const before = h.state.admitted;
@@ -112,7 +112,7 @@ test("absent-grant anonymous consent and withdrawal cannot touch native fixture 
 });
 test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async () => {
   const h = await fixture(), unrelated = await sea.pair();
-  installTestSessionPrincipalResolver(async (key) => principalFromPubkey(key));
+  installTestSessionPrincipalResolver(async (key) => ({ ok: true, principal: principalFromPubkey(key)! }));
   try {
     h.jar.clear(); const sessions = createIdentitySessions({ origin, secret: h.env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
     async function legacy(pair: SeaPair) { const challenge = await sessions.challenge(pair.pub); return sessions.exchange(challenge, (await signForumRecord(challenge, pair))!); }

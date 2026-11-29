@@ -12,15 +12,16 @@ test("wallet and OIDC credentials cannot create owned feed or user records",asyn
     assert.equal(assembleMineUser({address}),null);
     assert.equal(await createMemoryUserOverlayStore().get(address),null);
     assert.throws(()=>userObjectSoul(address),/SEA principal/);
-    assert.equal(ownsNativePost({source:"s3rch",author:address},address),false);
+    assert.equal(ownsNativePost({source:"s3rch",author:address},null),false);
   }
 });
 test("feed session and outbound admission never fall back to credential owners",()=>{
   for(const file of ["app/api/identity/session/route.ts","app/api/outbound/route.ts"]){
     const source=readFileSync(file,"utf8");
-    assert.match(source,/readSeaRequestSession/);
     assert.doesNotMatch(source,/ownerForWallet|ownerForOAuth/);
   }
+  assert.match(readFileSync("app/api/outbound/route.ts","utf8"),/requireOutboundPrincipalSession/);
+  assert.match(readFileSync("app/api/identity/session/route.ts","utf8"),/seaIdentitySessionPayload/);
   const hook=readFileSync("components/useIdentitySession.ts","utf8");
   assert.doesNotMatch(hook,/session\.owner\s*\|\|\s*session\.address/);
   assert.match(hook,/parseIdentitySessionPayload/);

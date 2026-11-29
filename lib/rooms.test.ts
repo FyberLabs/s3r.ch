@@ -25,8 +25,10 @@ import {
   toGunRoomNode,
   type Room,
 } from "./rooms";
+import { principalFromPubkey } from "./identity/session-keys";
 
 const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 const BOB = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
 const SEA = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
 const NOW = 1_700_000_000;
@@ -129,19 +131,19 @@ describe("admit before overlay / share", () => {
   it("admitRoomNode is required before overlay register / share put", () => {
     const acl = createMemorySeeAcl();
     const built = room();
-    const garbage = admitComposedRoom(acl, { ...built, id: "" }, ALICE);
+    const garbage = admitComposedRoom(acl, { ...built, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(garbage, { denied: true });
     assert.equal(acl.hasObject(roomSoul(built.id)), false);
 
-    const registered = admitComposedRoom(acl, built, ALICE);
+    const registered = admitComposedRoom(acl, built, ALICE_PRINCIPAL);
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, roomSoul(built.id));
     assert.equal(acl.hasObject(roomSoul(built.id)), true);
 
-    const deniedShare = prepareShareRoomIntoMesh(acl, { ...built, id: "" }, ALICE);
+    const deniedShare = prepareShareRoomIntoMesh(acl, { ...built, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(deniedShare, { denied: true });
 
-    const share = prepareShareRoomIntoMesh(acl, built, ALICE);
+    const share = prepareShareRoomIntoMesh(acl, built, ALICE_PRINCIPAL);
     assert.ok(!("denied" in share));
     assert.equal(share.key, built.id.replace(/[.#$[\]]/g, "_"));
     assert.equal(share.node.title, built.title);
@@ -152,7 +154,7 @@ describe("admit before overlay / share", () => {
   it("prepareUnshareRoomIntoMesh is own-only and does not move Mine posts", () => {
     const acl = createMemorySeeAcl();
     const built = room({ entropy: "unshroom" });
-    admitComposedRoom(acl, built, ALICE);
+    admitComposedRoom(acl, built, ALICE_PRINCIPAL);
     const post = composeNativePostInRoom({
       body: "still mine after room unshare",
       address: SEA,
@@ -161,10 +163,10 @@ describe("admit before overlay / share", () => {
       entropy: "keep",
     });
     assert.ok(post);
-    admitNativePost(acl, post, ALICE);
+    admitNativePost(acl, post, ALICE_PRINCIPAL);
 
-    assert.deepEqual(prepareUnshareRoomIntoMesh(acl, built, BOB), { denied: true });
-    const unshare = prepareUnshareRoomIntoMesh(acl, built, ALICE, NOW + 2);
+    assert.deepEqual(prepareUnshareRoomIntoMesh(acl, built, principalFromPubkey(BOB)!), { denied: true });
+    const unshare = prepareUnshareRoomIntoMesh(acl, built, ALICE_PRINCIPAL, NOW + 2);
     assert.ok(!("denied" in unshare));
     assert.equal(unshare.tombstone.unshared, 1);
     assert.equal(unshare.tombstone.title, null);
@@ -230,7 +232,7 @@ describe("Check see on a room", () => {
   it("owner vs grant vs missing on a room object", () => {
     const acl = createMemorySeeAcl();
     const built = room({ title: "granted later", entropy: "33" });
-    assert.deepEqual(admitComposedRoom(acl, built, ALICE), {
+    assert.deepEqual(admitComposedRoom(acl, built, ALICE_PRINCIPAL), {
       room: built,
       object: roomSoul(built.id),
     });
@@ -255,7 +257,7 @@ describe("Check see on a room", () => {
   it("applySeeGrant on a room is not a public share", () => {
     const acl = createMemorySeeAcl();
     const built = room({ title: "grant ≠ publish", entropy: "44" });
-    admitComposedRoom(acl, built, ALICE);
+    admitComposedRoom(acl, built, ALICE_PRINCIPAL);
     applySeeGrant(acl, ALICE, {
       claimId: built.id,
       accessor: BOB,
@@ -269,7 +271,7 @@ describe("Check see on a room", () => {
     assert.equal(roomsForTab("mine", publicRooms, mineRooms)[0]?.id, built.id);
     assert.equal(checkSee(acl, roomSoul(built.id), BOB, NOW).allowed, true);
 
-    const share = prepareShareRoomIntoMesh(acl, built, ALICE);
+    const share = prepareShareRoomIntoMesh(acl, built, ALICE_PRINCIPAL);
     assert.ok(!("denied" in share));
     publicRooms.push(built);
     assert.equal(roomsForTab("public", publicRooms, mineRooms)[0]?.id, built.id);
@@ -307,7 +309,7 @@ describe("room thread filter and share isolation", () => {
   it("sharing a room does not move unshared posts onto Public", () => {
     const acl = createMemorySeeAcl();
     const built = room({ entropy: "66" });
-    admitComposedRoom(acl, built, ALICE);
+    admitComposedRoom(acl, built, ALICE_PRINCIPAL);
     const post = composeNativePostInRoom({
       body: "still mine",
       address: SEA,
@@ -316,9 +318,9 @@ describe("room thread filter and share isolation", () => {
       entropy: "post3",
     });
     assert.ok(post);
-    admitNativePost(acl, post, ALICE);
+    admitNativePost(acl, post, ALICE_PRINCIPAL);
 
-    const share = prepareShareRoomIntoMesh(acl, built, ALICE);
+    const share = prepareShareRoomIntoMesh(acl, built, ALICE_PRINCIPAL);
     assert.ok(!("denied" in share));
     const publicRooms = [built];
     const seed: FeedItem[] = [];

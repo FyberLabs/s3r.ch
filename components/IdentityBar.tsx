@@ -350,7 +350,7 @@ function IdentityBarInner() {
       indicators.rss3.name,
     ],
   );
-  const objectOwner = session ? sessionPrincipal(session) : null;
+  const overlayPrincipal = session ? sessionPrincipal(session) : null;
   // Confirmation proofs remain bound to the credential that confirmed them.
   const confirms = useHeldConfirms(session?.address || null);
   const overlayLookups = useMemo(
@@ -367,7 +367,7 @@ function IdentityBarInner() {
       confirms.lookups.kyc,
     ],
   );
-  const mineUser = useMineUserOverlay(objectOwner, overlayLookups);
+  const mineUser = useMineUserOverlay(overlayPrincipal, overlayLookups);
 
   const injected = connectors.find((connector) => connector.id === "injected") ?? connectors[0];
   const walletConnectConnector = connectors.find(

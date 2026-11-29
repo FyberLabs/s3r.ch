@@ -8,6 +8,7 @@
  */
 
 import { ownsNativePost } from "./compose";
+import type { Principal } from "./identity/session-keys";
 import { isFeedSource, type FeedItem } from "./feed-types";
 import type { OutboundAdapter, OutboundDraft, OutboundResult } from "./bridges";
 
@@ -46,9 +47,9 @@ export function isOutboundNetworkId(value: unknown): value is OutboundNetworkId 
 /** Own native s3r.ch post only. Pulled rows and grants cannot outbound. */
 export function canOutboundPost(
   item: Pick<FeedItem, "source" | "kind" | "author" | "body">,
-  address: string | null | undefined,
+  principal: Principal | null | undefined,
 ): boolean {
-  if (!ownsNativePost(item, address)) return false;
+  if (!ownsNativePost(item, principal)) return false;
   return Boolean(item.body.trim());
 }
 
