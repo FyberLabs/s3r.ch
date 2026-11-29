@@ -110,9 +110,11 @@ if (path.basename(process.argv[1]) === 'docker') {
 } else if (a === 'release' && b === 'download') {
   fs.writeFileSync(rest[rest.indexOf('--output') + 1], JSON.stringify(c === state.testTag ? state.testManifest : state.stableManifest));
 } else if (a === 'release' && b === 'edit') {
+  if (!rest.includes('--prerelease=false')) fail('promotion must publish the candidate');
   state.notes = rest[rest.indexOf('--notes') + 1];
   save();
 } else if (a === 'release' && b === 'create') {
+  if (!rest.includes('--prerelease') || rest.includes('--latest')) fail('version must remain a candidate');
   state.hasVersion = true;
   save();
 } else fail('unexpected GitHub call');

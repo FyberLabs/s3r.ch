@@ -1,10 +1,12 @@
 # Verify a site release
 
 A default-branch qualification retains `test-<source SHA>`. A `vX.Y.Z` tag
-publishes the same image as `X.Y.Z` to GHCR and ACR. Production promotion runs
+publishes the same image as `X.Y.Z` to GHCR and ACR and retains a candidate
+prerelease. Production promotion runs
 from the default branch against an existing TEST-passed version. It checks both
 registries, moves the selected pointer and `latest`, and appends the
-`hypermesh-promotion` record to that version's release notes.
+`hypermesh-promotion` record before making the candidate a stable release.
+A rollback uses a new higher patch of a previously qualified image.
 
 Use the selected version from the production promotion record. With access to
 this repository and the image registries, run:

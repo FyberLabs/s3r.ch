@@ -80,7 +80,7 @@ function downloadRelease(repository, tag, prerelease, path) {
   const release = missingRelease(`repos/${repository}/releases/tags/${tag}`);
   if (!release) return null;
   const assets = release.assets?.filter(asset => asset.name === ASSET);
-  if (release.tag_name !== tag || release.draft || release.prerelease !== prerelease || assets?.length !== 1 ||
+  if (release.tag_name !== tag || release.draft || (prerelease && release.prerelease !== true) || assets?.length !== 1 ||
       assets[0].size < 1 || assets[0].size > 16384) throw Error(`Invalid release record ${tag}`);
   command('gh', ['release', 'download', tag, '--repo', repository, '--pattern', ASSET, '--output', path, '--clobber']);
   return release;
@@ -310,7 +310,7 @@ function publishVersion(config, acr, tag, version, manifest, path, existing) {
     if (tagged[index] === null) setTag(image, version, config.image, manifest.digest);
   }
   if (!existing) {
-    command('gh', ['release', 'create', tag, '--repo', config.repository, '--verify-tag', '--latest=false',
+    command('gh', ['release', 'create', tag, '--repo', config.repository, '--verify-tag', '--prerelease', '--latest=false',
       '--title', tag, '--notes', `Qualified image: \`${config.image}:${version}\`\n\nSource: \`${manifest.revision}\``, path]);
   }
 }
@@ -319,6 +319,7 @@ function promote(config, env, release, registries, manifest, version) {
   const pointer = env.RELEASE_POINTER || 'prod';
   const aliases = productionAliases(version, pointer, config.includeMinor);
   const previous = priorVersion(config.repository, registries[0], pointer, version, manifest.digest);
+  if (compareVersions(version, previous) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
   const actor = env.GITHUB_ACTOR;
   const trigger = actor === 'infra-action-scheduler[bot]' ? 'weekly' : actor;
   if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(trigger) || !RUN.test(env.GITHUB_RUN_ID)) throw Error('Unexpected promotion actor or run');
@@ -341,7 +342,16 @@ function promote(config, env, release, registries, manifest, version) {
     trigger, run_url: `https://github.com/${config.repository}/actions/runs/${env.GITHUB_RUN_ID}`,
     time: new Date().toISOString(), digest: manifest.digest,
   });
-  command('gh', ['release', 'edit', manifest.tag, '--repo', config.repository, '--notes', notes]);
+  command('gh', ['release', 'edit', manifest.tag, '--repo', config.repository, '--notes', notes, '--prerelease=false', '--latest=false']);
+}
+
+function compareVersions(a, b) {
+  const left = a.split('.').map(BigInt);
+  const right = b.split('.').map(BigInt);
+  for (const [index, part] of left.entries()) {
+    if (part !== right[index]) return part > right[index] ? 1 : -1;
+  }
+  return 0;
 }
 
 function priorVersion(repository, image, pointer, version, targetDigest) {
