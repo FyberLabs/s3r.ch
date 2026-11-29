@@ -25,4 +25,18 @@ export const other = () => pairs[1].pub;
 export function changeActor(next:number) {actor=next; revision++;listeners.forEach(fn=>fn());}
 export function grantOther() {otherAllowed=true;revision++;listeners.forEach(fn=>fn());}
 export function useRoomAuthority() {useSyncExternalStore(subscribe,snapshot,snapshot);return {current:authority,revision};}
-export function useIdentitySession() {useSyncExternalStore(subscribe,snapshot,snapshot);return {owner:pairs[actor]?.pub};}
+type FixtureSession = Readonly<{
+  address: string;
+  principal: string;
+  currentKey: string;
+  chainId: number;
+  expiresAt: number;
+}>;
+export function useIdentitySession(): FixtureSession | null {
+  useSyncExternalStore(subscribe, snapshot, snapshot);
+  const key = pairs[actor]?.pub;
+  if (!key) return null;
+  return { address: "", principal: key, currentKey: key, chainId: 1, expiresAt: Date.now() + 3_600_000 };
+}
+export function sessionPrincipal(session: FixtureSession): string { return session.principal; }
+export function sessionSigningKey(session: FixtureSession): string { return session.currentKey; }
