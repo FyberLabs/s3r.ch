@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
+import { mintSquadForumId } from "@/lib/squad-forum-mint";
 import { squadForumBootstrapRows } from "@/lib/squad-forum-bootstrap";
 import type { LiveSquadSpec } from "@/lib/squad-view";
 
@@ -21,12 +22,13 @@ export function SquadCreatePanel({ pair, onCreated }: Props) {
     setError(null);
     try {
       const at = Math.floor(Date.now() / 1000);
-      const rows = await squadForumBootstrapRows(pair, at);
+      const forumId = mintSquadForumId(pair.pub);
+      const rows = await squadForumBootstrapRows(pair, at, forumId);
       const response = await fetch("/api/squad/create", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: 1, label: label.trim(), rows }),
+        body: JSON.stringify({ version: 1, label: label.trim(), forumId, rows }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.squad) {

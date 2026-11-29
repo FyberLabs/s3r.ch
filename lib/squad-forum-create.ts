@@ -3,7 +3,6 @@ import { parseForumAuthority, type AuthorityKind } from "./identity/forum-author
 import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
 import { forumRowEdgeContext } from "./identity/forum-edge-verify";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
-import { mintSquadForumId } from "./squad-forum-mint";
 import type { LiveSquadSpec } from "./squad-view";
 import { squadView } from "./squad-view";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
@@ -11,6 +10,13 @@ import { getProductionForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthorit
 import { readForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
 import { resolveForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-resolve";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
+import {
+  FORUM_SNAPSHOT_RESPONSE_BYTE_CAP,
+  FORUM_SNAPSHOT_ROW_CAP,
+  forumOwnerQuotaExceeded,
+  forumSnapshotResponseBytes,
+} from "./forum-statement-owner-quota";
+import { readBoundedSquadCreateBody, SquadCreateBodyError } from "./squad-create-request-body";
 
 const labelPattern = /^[^\x00-\x1f\x7f]{1,80}$/;
 
@@ -36,7 +42,7 @@ export function parseSquadCreateRequest(body: unknown): SquadCreateRequest | nul
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const row = body as Record<string, unknown>;
   if (row.version !== 1 || typeof row.label !== "string" || !labelPattern.test(row.label)) return null;
-  if (row.forumId !== undefined && typeof row.forumId !== "string") return null;
+  if (typeof row.forumId !== "string" || !isForumObjectId(row.forumId, "forum")) return null;
   if (!Array.isArray(row.rows) || row.rows.length < 1 || row.rows.length > 8) return null;
   for (const envelope of row.rows) {
     if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) return null;
@@ -105,7 +111,7 @@ export async function createSquadForum(input: {
 }): Promise<LiveSquadSpec> {
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const at = clock();
-  const forumId = input.body.forumId ?? mintSquadForumId(input.owner);
+  const forumId = input.body.forumId;
   if (!isForumObjectId(forumId, "forum")) throw new SquadCreateError("invalid");
   const spec = squadView({ forumId, owner: input.owner, label: input.body.label.trim() });
   const held = await input.source.read(at, AbortSignal.timeout(5000));
@@ -113,8 +119,16 @@ export async function createSquadForum(input: {
   const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
   const current = await authority.refresh(snapshot, at);
   if (!current.ok) throw new SquadCreateError("unavailable");
-  const enrolled = new Set((snapshot.history?.accounts ?? []).map(a => a.principal));
+  const accounts = snapshot.history?.accounts ?? [];
+  const enrolled = new Set(accounts.map(a => a.principal));
   if (!enrolled.has(input.owner)) throw new SquadCreateError("not-enrolled");
+  if (snapshot.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
+      forumSnapshotResponseBytes(forumId, input.owner, at, snapshot) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP) {
+    throw new SquadCreateError("unavailable");
+  }
+  if (forumOwnerQuotaExceeded(snapshot, input.owner, Math.max(1, accounts.length), input.body.rows.length)) {
+    throw new SquadCreateError("unavailable");
+  }
   const writerKey = authority.graph.writerKey(input.owner, at, at);
   if (!writerKey || !(await verifySquadBootstrapRows(input.owner, forumId, input.body.rows, snapshot, at, writerKey))) {
     throw new SquadCreateError("bootstrap");
@@ -151,8 +165,6 @@ export function createSquadForumHandler(
       if (request.method !== "POST") return reply(405, { error: "method" });
       const session = await authenticate(request);
       if (!session) return reply(401, { error: "authentication" });
-      const body = parseSquadCreateRequest(await request.json().catch(() => null));
-      if (!body) return reply(400, { error: "request" });
       const at = clock();
       const held = await source.read(at, AbortSignal.timeout(5000));
       const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
@@ -160,6 +172,15 @@ export function createSquadForumHandler(
       if (!refreshed.ok) return reply(503, { error: "unavailable" });
       const owner = authority.graph.principalForKey(session.key, at);
       if (!owner || authority.graph.writerKey(owner, at, at) !== session.key) return reply(403, { error: "not-enrolled" });
+      let raw: unknown;
+      try {
+        raw = await readBoundedSquadCreateBody(request);
+      } catch (error) {
+        if (error instanceof SquadCreateBodyError) return reply(400, { error: error.code === "too-large" ? "request" : "request" });
+        return reply(400, { error: "request" });
+      }
+      const body = parseSquadCreateRequest(raw);
+      if (!body) return reply(400, { error: "request" });
       const spec = await createSquadForum({ owner, body, source, clock: () => at });
       return Response.json({ squad: spec }, { status: 201, headers: { "Cache-Control": "no-store" } });
     } catch (error) {

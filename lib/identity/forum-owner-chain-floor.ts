@@ -15,8 +15,6 @@ export interface ForumOwnerChainFloorStore {
     expectedPrev: ForumOwnerChainFloor | null,
     next: ForumOwnerChainFloor,
   ): boolean | Promise<boolean>;
-  /** Optional: latest rotation history for Gun floor chain checks. */
-  noteOwnerRotations?(owner: string, rotations: readonly unknown[], at: number): void;
 }
 
 export function createMemoryForumOwnerChainFloorStore(

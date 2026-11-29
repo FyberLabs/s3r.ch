@@ -31,7 +31,7 @@ export type ForumRecoverySnapshot = Readonly<{
 type Reason = "bad-input" | "missing-history" | "rotation-fork" | "rotation-conflict" | "resource-limit";
 type Diagnostic = Readonly<{ principal: string; source: "rotation" | "link" | "revoke" | "genesis-epub"; index: number; reason: string }>;
 type Link = Readonly<{ record: UnverifiedForumWalletLink | ForumOidcLink; bytes: Uint8Array; index: number; id: string }>;
-type Account = { principal: string; rotations: (ReturnType<typeof parseForumRotationCandidate>)[];
+type Account = { principal: string; rotations: readonly unknown[];
   bindings: (ReturnType<typeof parseForumRecoveryRecord>)[]; revocations: readonly unknown[] };
 type Resolved = Readonly<{ history: AuthenticatedForumLinkHistory; currentKey: string; currentEpub: string | null; bindingEpub: string | null }>;
 class Denied extends Error { constructor(readonly reason: Reason) { super(reason); } }
@@ -64,7 +64,7 @@ export async function resolveForumRecoveryHistory(
     const strings = (x: unknown) => list(x).map(v => typeof v === "string" && v.length <= 2048 ? v : fail("bad-input"));
     const skew = p.clockSkewSeconds ?? 0;
     if (!recoveryInteger(skew) || skew > 300) fail("bad-input");
-    const pinnedOidcIssuers = p.pinnedOidcIssuers === undefined ? undefined : strings(p.pinnedOidcIssuers);
+    const pinnedOidcIssuers = p.pinnedOidcIssuers === undefined ? [] : strings(p.pinnedOidcIssuers);
     const policy: ForumSiwePolicy = { allowedDomains: strings(p.allowedDomains), allowedUris: strings(p.allowedUris),
       allowedChainIds: strings(p.allowedChainIds), clockSkewSeconds: skew as number, pinnedOidcIssuers };
     const keys = list(trustedKeys).map(raw => {
@@ -84,11 +84,14 @@ export async function resolveForumRecoveryHistory(
       const a = object(raw);
       if (typeof a.principal !== "string" || !seaToPrincipalKey(a.principal) || accounts.has(a.principal)) fail("bad-input");
       const owner = a.principal as string;
-      const rotations = list(a.rotations).map(parseForumRotationCandidate);
+      const rotations = list(a.rotations);
       const bindings = list(a.genesisEpubBindings).map(parseForumRecoveryRecord);
       const revocations = Object.freeze(list(a.revocations).map(r => parseForumRevoke(r)?.record ?? null));
       size += rotations.length + bindings.length + revocations.length + 1;
-      retainedCount += rotations.reduce((n, r) => n + (r?.record.retainedLinks.length ?? 0), 0);
+      retainedCount += rotations.reduce((n, r) => {
+        const parsed = parseForumRotationCandidate(r);
+        return n + (parsed?.record.retainedLinks.length ?? 0);
+      }, 0);
       if (size > 4096 || accounts.size >= 128 || retainedCount > 65536) fail("resource-limit");
       accounts.set(owner, { principal: owner, rotations, bindings, revocations });
     }
@@ -214,8 +217,9 @@ export async function resolveForumRecoveryHistory(
           bindings.set(await recoveryId(p.bytes), { record: p.record, index });
         }
         const groups = new Map<number, { record: UnverifiedForumRotation; bytes: Uint8Array; index: number }[]>();
-        for (const [index, p] of a.rotations.entries()) {
+        for (const [index, raw] of a.rotations.entries()) {
           spend();
+          const p = parseForumRotationCandidate(raw);
           if (!p || p.record.principal !== owner) { report(owner, "rotation", index, "bad-record"); continue; }
           if (p.record.issuedAt > horizon) { report(owner, "rotation", index, "future-record"); continue; }
           if (!keys.length) fail("missing-history");

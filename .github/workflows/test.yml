@@ -63,6 +63,9 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Isolated synthetic assignment acceptance
+        run: node --check scripts/test-assignment-acceptance.mjs && node scripts/test-assignment-acceptance.mjs
+
       - name: Forum owner-chain floor Postgres adapter (CI only)
         env:
           S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: postgresql://s3r:s3r@localhost:5432/s3rch

@@ -23,6 +23,18 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
     cache.set(owner, stored);
     return stored;
   };
+  const loadPrincipalClient = async (
+    client: Awaited<ReturnType<Pool["connect"]>>,
+    owner: string,
+  ): Promise<ForumOwnerChainFloor | null> => {
+    const locked = await client.query<{ min_seq: number; head_seq: number; head_id: string }>(
+      "SELECT min_seq, head_seq, head_id FROM forum_owner_chain_floor WHERE principal = $1",
+      [owner],
+    );
+    const stored: ForumOwnerChainFloor | null = locked.rows[0] ? rowToFloor(locked.rows[0]) : null;
+    cache.set(owner, stored);
+    return stored;
+  };
   const ready = migrateForumOwnerChainFloorSchema(pool).then(async () => {
     const floors = await pool.query<{ principal: string; min_seq: number; head_seq: number; head_id: string }>(
       "SELECT principal, min_seq, head_seq, head_id FROM forum_owner_chain_floor",
@@ -70,7 +82,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
             [owner, next.minSeq, next.headSeq, next.headId, stored.minSeq, stored.headSeq, stored.headId],
           );
           if ((updated.rowCount ?? 0) !== 1) {
-            await loadPrincipal(owner);
+            await loadPrincipalClient(client, owner);
             await client.query("ROLLBACK");
             return false;
           }
@@ -82,7 +94,7 @@ export function createPostgresForumOwnerChainFloorStore(pool: Pool): ForumOwnerC
             [owner, next.minSeq, next.headSeq, next.headId],
           );
           if ((inserted.rowCount ?? 0) !== 1) {
-            await loadPrincipal(owner);
+            await loadPrincipalClient(client, owner);
             await client.query("ROLLBACK");
             return false;
           }

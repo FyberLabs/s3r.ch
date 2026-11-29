@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { importJWK, SignJWT } from "jose";
 import { parseAgentDelegation, parsePrincipalId, signingBytes, signWithKeyring } from "sociacl-ids";
 import { authenticatedHistoryContexts, type DelegationTrust } from "./acl-delegation-source-server";
+import type { ForumRecoverySnapshot } from "./forum-recovery-history";
 import { setup, f } from "./fixtures/agent-delegation";
 
 const emptyTrust = (): DelegationTrust => structuredClone({ jwks: { keys: [] }, policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIss: new Set<string>() });
@@ -92,6 +93,17 @@ test("duplicate authenticated links deny", async () => {
     nonce: "d".repeat(16), issuedAt: f.now - 60, keySig: "k", attest: "a" };
   h.document.snapshot.history.links = [link, structuredClone(link)];
   await assert.rejects(h.source(h.id, f.now), /Duplicate link/);
+});
+
+test("empty delegation trust resolves owner genesis without witness JWKS", async () => {
+  const h = await setup();
+  const { authenticatedHistoryContexts } = await import("./acl-delegation-source-server");
+  const history = structuredClone(h.document.snapshot.history) as ForumRecoverySnapshot;
+  const principal = history.accounts[0].principal;
+  const emptyTrust: DelegationTrust = { jwks: { keys: [] }, policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIss: new Set() };
+  const contexts = authenticatedHistoryContexts(history, emptyTrust, f.now);
+  const resolved = contexts.contextFor(principal, f.now).history!(principal, f.now, f.now);
+  assert.ok(resolved.ok);
 });
 
 test("genesis-bound owners require resolved epub in peer history", async () => {

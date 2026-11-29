@@ -166,6 +166,7 @@ test("postgres store: concurrent CAS advances keep monotonic floor", { skip: !pg
     assert.deepEqual(store.get(pgOwner), next);
     const stale = await store.advance(pgOwner, null, next);
     assert.equal(stale, false);
+    await pool.query("DELETE FROM forum_owner_chain_floor WHERE principal = $1", [pgOwner]);
   } finally {
     await store.close();
   }

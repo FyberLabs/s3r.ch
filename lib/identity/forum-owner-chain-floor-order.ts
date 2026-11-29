@@ -17,15 +17,3 @@ export function floorNeverRegresses(
   if (next.headSeq === prev.headSeq && next.headId !== prev.headId) return false;
   return true;
 }
-
-/** Prefer the higher floor; reject a remote copy that regresses below local high-water. */
-export function mergeFloorsMonotonic(
-  local: ForumOwnerChainFloor | null,
-  remote: ForumOwnerChainFloor | null,
-): ForumOwnerChainFloor | null {
-  if (!local) return remote;
-  if (!remote) return local;
-  if (!floorNeverRegresses(local, remote)) return local;
-  if (remote.headSeq > local.headSeq || (remote.headSeq === local.headSeq && remote.minSeq >= local.minSeq)) return remote;
-  return local;
-}

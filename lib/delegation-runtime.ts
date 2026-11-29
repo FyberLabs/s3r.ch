@@ -2,7 +2,7 @@ import { parseAssignmentSignedMaterial, verifyAssignmentSignedMaterial } from ".
 import { assignmentCancellationIntents, assignmentReplacementIntents } from "./assignment-signing-plan";
 import { isSeaPubkey } from "./identity/forum-check";
 import { parseDrawerRecord } from "./forum-drawer";
-import { readForumSignature } from "./forum-sign";
+import { readDrawerSignature } from "./forum-drawer-sign";
 import { checkForumChildWrite } from "./identity/forum-child-write";
 import { createAssignmentJournal } from "./delegation-journal";
 import { createAssignmentPublisher } from "./delegation-publish";
@@ -200,13 +200,15 @@ export function createDelegationRuntime(input: {
       for (let attempt = 0; attempt < 3; attempt++) {
         const at = clock();
         if (record.issuedAt > at) throw Error("future child record");
-        const authority = getProductionForumAuthority(input.config, clock), admitted = await authority.refresh(await source(at), at);
+        const snap = await source(at);
+        const authority = getProductionForumAuthority(input.config, clock), admitted = await authority.refresh(snap, at);
         const key = authority.graph.writerKey(actor, record.issuedAt, at);
         if (clock() !== at) continue;
         if (!admitted.ok || admitted.diagnostics.length || !key ||
             !checkForumChildWrite(authority.graph, state.forum, state.owner, record.id, actor, at).allowed ||
             (record.kind === "artifact" && !authority.graph.checkDirectSee(record.target, actor, at).allowed)) throw Error("child access denied");
-        const verified = parseDrawerRecord(await readForumSignature(signature, key));
+        const rotations = snap.history?.accounts?.find(row => row.principal === state.owner)?.rotations ?? [];
+        const verified = await readDrawerSignature(signature, key, record, rotations, at);
         if (clock() !== at) continue;
         if (!verified || JSON.stringify(verified) !== JSON.stringify(record)) throw Error("invalid child signature");
         return input.journal.writeChild(expectedRevision, record, signature);

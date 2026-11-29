@@ -17,7 +17,7 @@ import { getProductionForumAuthority } from "../lib/identity/forum-authority-run
 import { installTestRuntimeFloorStore } from "../lib/identity/forum-authority.test-helpers";
 import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
-import { signForumRecord } from "../lib/forum-sign";
+import { signDrawerOwnerSignOff } from "../lib/forum-drawer-sign";
 
 async function main() {
   installTestRuntimeFloorStore();
@@ -129,8 +129,7 @@ async function main() {
         const at = Math.floor(Date.now() / 1000), state = await journal.load();
         const record = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, writer: identity.pub,
           id: body.destination ?? child, rev: (state.children[body.destination ?? child]?.record.rev ?? -1) + 1, issuedAt: at, stated: 1, body: body.body ?? "Synthetic update", target: "", state: "" };
-        const priv = Buffer.from(identity.secret, "hex").toString("base64url");
-        const signature = await signForumRecord(record, { pub: identity.pub, priv, epub: identity.pub, epriv: priv });
+        const signature = signDrawerOwnerSignOff(Buffer.from(identity.secret, "hex"), record);
         if (!signature) throw Error("synthetic signing failed");
         await runtime.publishChild(identity.pub, state.revision, record, signature); reply(200, { ok: true, child: record.id });
       } else if (action === "fault" && identity.pub === owner) {

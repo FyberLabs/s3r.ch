@@ -241,6 +241,20 @@ test("cyclic cross-account recovery dependencies deny without recursive fallback
   denied(await run({ ...input, accounts: [...input.accounts, { principal: pub(3), rotations: [b], revocations: [], genesisEpubBindings: [] }] }), "missing-history");
 });
 
+test("owner-chain rotations resolve without legacy parseForumRotationCandidate", async () => {
+  const { mintOwnerForumRotation, forumRotationTestPub } = await import("./forum-rotation-test-helpers");
+  const owner = forumRotationTestPub(1);
+  const rotation = mintOwnerForumRotation({ principal: owner, owner: 1, prev: 1, next: 2, at: 119 });
+  const input: ForumRecoverySnapshot = {
+    completeThrough: 120,
+    links: [],
+    accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }],
+  };
+  const resolved = await resolveForumRecoveryHistory(owner, input, [], { allowedDomains: [], allowedUris: [], allowedChainIds: ["1"], pinnedOidcIssuers: [] }, 120);
+  assert.ok(resolved.ok);
+  assert.equal(resolved.currentKey, forumRotationTestPub(2));
+});
+
 test("verification budget denies repeated expensive evidence instead of returning a prefix", async () => {
   const w = await mintWallet(), r = await mintRotation(w.id);
   denied(await run(bundle(Array(20).fill(r), [w.row], Array(1024).fill(null))), "resource-limit");

@@ -190,9 +190,6 @@ export function createForumAuthority(
           if (rotations === null) return fail("bad-input");
           accountRotations.set(account.principal, rotations);
         }
-        if (floor.noteOwnerRotations) {
-          for (const [principal, rotations] of accountRotations) floor.noteOwnerRotations(principal, rotations, at);
-        }
         const floorByOwner = new Map<string, ForumOwnerChainFloor | null>();
         for (const principal of signers) {
           floorByOwner.set(principal, await readForumOwnerChainFloor(floor, principal));

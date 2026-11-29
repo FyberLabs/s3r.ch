@@ -8,7 +8,7 @@ export type RoomAuthorityConfig = {
   sessionBase: string;
   authorityEndpoint: string;
   statementEndpoint: string;
-  squad: LiveSquadSpec;
+  squad: LiveSquadSpec | null;
 };
 
 function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
@@ -17,8 +17,8 @@ function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
   if (config.authorityEndpoint !== "/api/squad/authority" ||
       config.statementEndpoint !== "/api/squad/statement" ||
       config.sessionBase !== "/api/identity/sea" ||
-      typeof config.origin !== "string" || !config.config || !config.squad ||
-      typeof config.squad !== "object") return null;
+      typeof config.origin !== "string" || !config.config ||
+      (config.squad !== null && (typeof config.squad !== "object" || Array.isArray(config.squad)))) return null;
   return config as RoomAuthorityConfig;
 }
 

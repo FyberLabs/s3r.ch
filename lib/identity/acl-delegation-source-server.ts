@@ -1,12 +1,38 @@
 import { historyState, linkId, parseAgentDelegation, parseAgentRevocation, parsePrincipalId,
   resolveCurrentKey, type PrincipalId, type ResolutionContext,
   type Result, type Rotate, type UnsignedRecord } from "sociacl-ids";
+import { resolveOwnerChain } from "sociacl-ids/owner-chain";
 import { createAclGraphSource, type AclStatementConfig } from "../acl-graph-source-server";
 import type { ForumRecoverySnapshot } from "./forum-recovery-history";
 import type { AgentDelegationSource } from "./sea-session";
 
 export type DelegationTrust = Pick<ResolutionContext, "jwks" | "policy" | "pinnedIss">;
 const take = <T>(result: Result<T>): T => { if (!result.ok) throw Error("Invalid delegation history"); return result.value; };
+const ownerChainAccount = (rotations: readonly unknown[]) =>
+  rotations.some(row => record(row).kind === "owner-rotate");
+function resolveAuthenticatedOwner(
+  principal: PrincipalId,
+  rotations: readonly unknown[],
+  ctx: ResolutionContext,
+  at: number,
+  trust: DelegationTrust,
+) {
+  if (ownerChainAccount(rotations) || trust.jwks.keys.length === 0) {
+    const chain = resolveOwnerChain(principal, rotations, {
+      now: at,
+      policy: { clockSkewSeconds: trust.policy.clockSkewSeconds ?? 0 },
+    });
+    if (!chain.ok || chain.diagnostics.length || chain.value.rotations.length !== rotations.length) {
+      throw Error("Invalid owner history");
+    }
+    return { rotations: chain.value.rotations as readonly Rotate[], bindingEpub: chain.value.bindingEpub ?? null };
+  }
+  const resolved = resolveCurrentKey(principal, rotations, ctx);
+  if (!resolved.ok || resolved.diagnostics.length || resolved.value.rotations.length !== rotations.length) {
+    throw Error("Invalid owner history");
+  }
+  return { rotations: resolved.value.rotations, bindingEpub: resolved.value.bindingEpub ?? null };
+}
 const record = (input: unknown): Record<string, unknown> => {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("Invalid history record");
   return input as Record<string, unknown>;
@@ -61,11 +87,11 @@ export function authenticatedHistoryContexts(snapshot: ForumRecoverySnapshot, tr
           visiting.add(key);
           try {
             budget(prior.length + 1);
-            const result = resolveCurrentKey(owner, prior, contextFor(owner, until));
+            const result = resolveAuthenticatedOwner(owner, prior, contextFor(owner, until), until, trust);
             budget();
-            if (!result.ok || result.value.rotations.length !== prior.length) return { ok: false, reason: "missing-history" };
-            if (peer.genesisEpubBindings.length > 0 && !result.value.bindingEpub) return { ok: false, reason: "missing-history" };
-            verified.set(key, result.value.rotations);
+            if (result.rotations.length !== prior.length) return { ok: false, reason: "missing-history" };
+            if (peer.genesisEpubBindings.length > 0 && !result.bindingEpub) return { ok: false, reason: "missing-history" };
+            verified.set(key, result.rotations);
           } finally { visiting.delete(key); }
         }
         return { ok: true, value: historyState(owner, verified.get(key)!, issuedAt, until) };
@@ -73,10 +99,10 @@ export function authenticatedHistoryContexts(snapshot: ForumRecoverySnapshot, tr
   };
   for (const [principal, account] of accounts) {
     budget(account.rotations.length + 1);
-    const resolved = resolveCurrentKey(principal, account.rotations, contextFor(principal, at));
+    const resolved = resolveAuthenticatedOwner(principal, account.rotations, contextFor(principal, at), at, trust);
     budget();
-    if (!resolved.ok || resolved.diagnostics.length || resolved.value.rotations.length !== account.rotations.length) throw Error("Invalid owner history");
-    if (account.genesisEpubBindings.length === 1 && !resolved.value.bindingEpub) throw Error("Invalid owner history");
+    if (resolved.rotations.length !== account.rotations.length) throw Error("Invalid owner history");
+    if (account.genesisEpubBindings.length === 1 && !resolved.bindingEpub) throw Error("Invalid owner history");
   }
   return { accounts, contextFor };
 }

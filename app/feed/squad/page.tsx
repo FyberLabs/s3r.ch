@@ -8,10 +8,9 @@ import { LiveSquadForum } from "@/components/LiveSquadForum";
 import { SquadCreatePanel } from "@/components/SquadCreatePanel";
 import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
 import { objectOwner, useIdentitySession } from "@/components/useIdentitySession";
-import { observeUnlockedForumSigner } from "@/lib/identity/browser-forum-signer";
+import { useSquadPageSigner } from "@/lib/use-squad-page-signer";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
 import type { LiveSquadSpec } from "@/lib/squad-view";
-import type { SeaPair } from "@/lib/identity/sea";
 import { useEffect } from "react";
 
 export default function SquadForumPage() {
@@ -19,15 +18,7 @@ export default function SquadForumPage() {
   const [squad, setSquad] = useState<LiveSquadSpec | null>(null);
   const [origin, setOrigin] = useState<string | null>(null);
   const [squadAvailable, setSquadAvailable] = useState(false);
-  const [pair, setPair] = useState<SeaPair | null>(null);
-  useEffect(() => {
-    const owner = session ? objectOwner(session) : "";
-    const signer = observeUnlockedForumSigner(pub => !!owner && pub === owner, (_pub, held) => {
-      setPair(held);
-    });
-    setPair(signer.current());
-    return () => signer.stop();
-  }, [session]);
+  const pair = useSquadPageSigner(session ? objectOwner(session) : null);
   useEffect(() => {
     if (!session) {
       setSquadAvailable(false);

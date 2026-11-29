@@ -15,14 +15,16 @@ import type { Room } from "@/lib/rooms";
 
 type Controller = ReturnType<typeof controller>;
 function controller(config: Config, session: () => string | null) {
+  if (!config.squad) throw new Error("Squad context required for room authority");
+  const squad = config.squad;
   const authority = createBrowserForumAuthority(config.config);
-  const browser = createSquadBrowserSource(config);
-  const read = createHttpForumAuthorityReader({ endpoint: config.authorityEndpoint, squad: config.squad });
+  const browser = createSquadBrowserSource({ ...config, squad });
+  const read = createHttpForumAuthorityReader({ endpoint: config.authorityEndpoint, squad });
   let generation = 0, active = true, pending = new AbortController();
   const signer = observeUnlockedForumSigner(pub => pub === session(), () => {
     generation++; pending.abort(); pending = new AbortController();
   });
-  const admission = createRoomChatAdmission({ graph: authority.graph, parent: config.squad.forumId,
+  const admission = createRoomChatAdmission({ graph: authority.graph, parent: squad.forumId,
     readerKey: session });
   const unsubscribe = browser.source.subscribe((snapshot, at) => {
     if (snapshot) void authority.refresh(snapshot, at); else authority.invalidate();
@@ -34,7 +36,7 @@ function controller(config: Config, session: () => string | null) {
       if (!active || !pair) return false;
       try {
         const result = await admitBrowserRoom({ item: { id: room.id, author: room.owner, ts: room.ts }, share,
-          pair, squad: config.squad, config: config.config, endpoint: "/api/squad/room", read,
+          pair, squad, config: config.config, endpoint: "/api/squad/room", read,
           fetch, signal: pending.signal });
         if (!active || epoch !== generation || signer.current() !== pair) return false;
         const refreshed = await authority.refresh(result.snapshot, result.at);
@@ -63,7 +65,7 @@ export function RoomAuthorityProvider({ children, session }: {
     const pending = new AbortController();
     let next: Controller | undefined, stop: (() => void) | undefined;
     void readRoomAuthorityConfig(pending.signal).then(config => {
-      if (!config || pending.signal.aborted || (observedRef.current !== undefined && observedRef.current !== key)) return;
+      if (!config?.squad || pending.signal.aborted || (observedRef.current !== undefined && observedRef.current !== key)) return;
       next = controller(config, () => keyRef.current);
       stop = next.authority.subscribe(() => setRevision(n => n + 1));
       setCurrent(next);
