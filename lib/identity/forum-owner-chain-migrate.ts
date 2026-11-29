@@ -22,6 +22,9 @@ export async function migrateForumOwnerChainFloorSchema(pool: Pool): Promise<voi
         );
         applied = (probe.rowCount ?? 0) > 0;
       } catch {
+        // Undefined migration catalog aborts the transaction; start a fresh one.
+        await client.query("ROLLBACK");
+        await client.query("BEGIN");
         applied = false;
       }
       if (applied) continue;
