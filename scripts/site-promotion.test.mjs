@@ -81,11 +81,12 @@ function workflowFixture(action, options = {}) {
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
   const priorVersion = options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
-  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory || options.truncatedHistory) {
+  if (options.interrupted === 'legacy' || options.forgedPending || options.forgedHistory || options.truncatedHistory || options.unpromotedVersion) {
     for (const registry of [image, acr]) {
       artifacts[`${registry}:prod`] = oldDigest;
       artifacts[`${registry}:${priorVersion}`] = oldDigest;
       if (options.forgedHistory || options.truncatedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
+      if (options.unpromotedVersion) artifacts[`${registry}:1.2.4`] = oldDigest;
     }
   }
   const runUrl = `https://github.com/${repository}/actions/runs/456`;
@@ -109,7 +110,7 @@ function workflowFixture(action, options = {}) {
     state: 'success', target_url: runUrl, description: 'sha256:' + oldProof };
   const state = { body, proofs,
     claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
-    oldVersion: options.interrupted === 'legacy' || options.forgedPending, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+    oldVersion: options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion, truncatedHistory: options.truncatedHistory, repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
@@ -162,6 +163,10 @@ if (path.basename(process.argv[1]) === 'az') {
     state.claims.push({ creator: { login: 'github-actions[bot]' }, ...fields });
     save();
     reply({ state: 'success' });
+  } else if (b === '--paginate' && c === '--slurp' && rest[0].includes('/actions/workflows/')) {
+    const workflow_runs = state.truncatedHistory
+      ? [{ id: 998, display_title: 'Promote v1.3.0', status: 'completed', conclusion: 'failure', head_branch: state.branch, event: 'workflow_dispatch' }] : [];
+    reply([{ workflow_runs }]);
   } else if (b === '--paginate' && c === '--slurp') {
     reply([state.claims]);
   } else if (b === '--paginate') {
@@ -181,6 +186,8 @@ if (path.basename(process.argv[1]) === 'az') {
     if (b.endsWith('/' + state.draftTag) || (!prerelease && !state.hasVersion)) fail('gh: Not Found (HTTP 404)');
     reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: state.body,
       assets: [{ name: 'release-manifest.json', size: 500 }] });
+  } else if (b.includes('/actions/runs/998/jobs')) {
+    reply({ jobs: [{ name: 'promote', steps: [{ name: 'Publish the signed promotion record', conclusion: 'success' }] }] });
   } else if (b.includes('/actions/runs/456')) {
     const workflow = state.repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
     reply({ id: 456, head_sha: state.revision, run_attempt: 1, event: 'workflow_dispatch',
@@ -334,7 +341,15 @@ test('a plan attestation cannot authenticate a newer-dated completion note', () 
 test('an omitted release note cannot conceal a newer ACR version of the incumbent image', () => {
   const result = workflowFixture('promote', { truncatedHistory: true });
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /newer version of the incumbent digest/);
+  assert.match(result.stderr, /newer promoted version of the incumbent digest/);
   assert.deepEqual(result.state.copies, []);
   assert.equal(result.state.notes, null);
+});
+
+
+test('an unpromoted candidate sharing the incumbent digest does not block a different promotion', () => {
+  const result = workflowFixture('promote', { unpromotedVersion: true });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.state.notes, /from: 1\.2\.2\n/);
+  assert.match(result.state.notes, /to: 1\.2\.3\n/);
 });

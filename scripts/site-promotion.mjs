@@ -405,14 +405,34 @@ function compareVersions(a, b) {
   return 0;
 }
 
-function requireRegistryHistory(acr, digest, previous, selected) {
+function requireRegistryHistory(config, acr, digest, previous, selected) {
   if (!digest) return;
   const location = acr.match(/^([a-z][a-z0-9]+)\.azurecr\.io\/(.+)$/);
   if (!location || !DIGEST.test(digest)) throw Error('Invalid ACR image or digest');
   const versions = JSON.parse(command('az', ['acr', 'repository', 'show-tags', '--name', location[1],
     '--repository', location[2], '--detail', '--query', `[?digest=='${digest}'].name`, '--output', 'json']));
-  if (versions.some(tag => typeof tag === 'string' && VERSION.test(tag) && tag !== selected &&
-      compareVersions(tag, previous) > 0)) throw Error('Registry has a newer version of the incumbent digest');
+  const newer = versions.filter(tag => typeof tag === 'string' && VERSION.test(tag) &&
+    tag !== selected && compareVersions(tag, previous) > 0);
+  if (newer.length === 0) return;
+
+  // Numeric candidates exist before promotion. Corroborate reused digests
+  // through Actions history, which a release-note edit cannot change.
+  const workflow = config.promotionWorkflow ?? 'promote.yml';
+  const branch = encodeURIComponent(config.defaultBranch);
+  const endpoint = `repos/${config.repository}/actions/workflows/${workflow}/runs`;
+  const pages = JSON.parse(command('gh', ['api', '--paginate', '--slurp',
+    `${endpoint}?event=workflow_dispatch&branch=${branch}&status=completed&per_page=100`]));
+  const runs = pages.flatMap(page => page.workflow_runs ?? []);
+  for (const run of runs) {
+    const selectedVersion = /^Promote v?([0-9]+\.[0-9]+\.[0-9]+)$/.exec(run.display_title)?.[1];
+    if (!newer.includes(selectedVersion) || !Number.isSafeInteger(run.id) || run.id < 1 ||
+        run.head_branch !== config.defaultBranch || run.event !== 'workflow_dispatch' || run.status !== 'completed') continue;
+    const moved = run.conclusion === 'success' ||
+      github(`repos/${config.repository}/actions/runs/${run.id}/jobs?filter=all&per_page=100`).jobs?.some(job =>
+        job.name === 'promote' && job.steps?.some(step =>
+          step.name === 'Publish the signed promotion record' && step.conclusion === 'success'));
+    if (moved) throw Error('Registry has a newer promoted version of the incumbent digest');
+  }
 }
 
 function priorVersion(config, registries, pointer, version, targetDigest, pending) {
@@ -432,7 +452,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
       VERSION.test(pending.from) && (pending.previous_digest === null || DIGEST.test(pending.previous_digest)) &&
       (!latest || pending.time >= latest.time) &&
       digests.every(digest => digest === null || digest === pending.previous_digest || digest === targetDigest)) {
-    requireRegistryHistory(registries[1], pending.previous_digest, pending.from, version);
+    requireRegistryHistory(config, registries[1], pending.previous_digest, pending.from, version);
     return { version: pending.from, digest: pending.previous_digest };
   }
 
@@ -443,7 +463,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
   const matchesDigest = candidate => registries.some(image => artifactDigest(`${image}:${candidate}`, true) === current);
   for (const record of records) {
     if (record.digest === current && matchesDigest(record.to) && authenticated(record)) {
-      requireRegistryHistory(registries[1], current, record.to, version);
+      requireRegistryHistory(config, registries[1], current, record.to, version);
       return { version: record.to, digest: current };
     }
   }
@@ -451,7 +471,7 @@ function priorVersion(config, registries, pointer, version, targetDigest, pendin
     (pointer === 'prod' || candidate.startsWith(`${pointer}.`)));
   const matches = candidates.filter(matchesDigest);
   if (matches.length !== 1) throw Error('Existing pointer cannot be mapped to exactly one published version');
-  requireRegistryHistory(registries[1], current, matches[0], version);
+  requireRegistryHistory(config, registries[1], current, matches[0], version);
   return { version: matches[0], digest: current };
 }
 
