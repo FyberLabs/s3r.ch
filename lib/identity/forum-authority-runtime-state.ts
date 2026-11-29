@@ -12,6 +12,10 @@ export function readForumAuthorityRuntimeFloorBootstrap(): Promise<ForumOwnerCha
 }
 
 export function adoptForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore): void {
+  if (floorStore) {
+    if (floorStore === store) return;
+    throw new Error("Forum owner-chain floor store already adopted");
+  }
   floorStore = store;
 }
 

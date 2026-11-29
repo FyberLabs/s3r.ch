@@ -72,7 +72,7 @@ export function RoomAuthorityProvider({ children, session }: {
   signingKeyRef.current = signingKey ?? null;
   const observedRef = useRef(observed); observedRef.current = observed;
   const holdSinceRef = useRef<number | null>(null);
-  if (observed === undefined && signingKey) {
+  if (observed === undefined) {
     if (holdSinceRef.current === null) holdSinceRef.current = Date.now();
   } else {
     holdSinceRef.current = null;

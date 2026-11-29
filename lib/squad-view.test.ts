@@ -19,6 +19,8 @@ test("without live spec the product namespace stays unset", () => {
   assert.equal(squadView(live).live, true);
   for (const invalid of [null, {}, { ...live, extra: true }, { ...live, label: " " }, { ...live, label: "x".repeat(81) }])
     assert.throws(() => squadView(invalid as typeof live));
+  assert.doesNotThrow(() => squadView({ ...live, label: "😀".repeat(80) }));
+  assert.throws(() => squadView({ ...live, label: "😀".repeat(81) }));
 });
 
 test("namespace identity separates mount state and all persisted replay floors", () => {

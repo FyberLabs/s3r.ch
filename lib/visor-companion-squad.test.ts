@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import vectors from "./identity/vectors/forum-authority.json";
 import { createMemoryVisorCompanionSetStore } from "./visor-companion-set-store";

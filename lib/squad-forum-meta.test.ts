@@ -4,12 +4,16 @@ import { createHarnessSquadForumMetaGraphSource } from "./squad-forum-meta-graph
 import {
   parseSquadForumMetaRecord,
   signSquadForumMetaSignOff,
+  SQUAD_FORUM_META_PURPOSE,
+  squadForumMetaBytes,
   squadForumMetaSoul,
   squadLabelWithinCap,
   SQUAD_FORUM_META_TYPE,
   verifySquadForumMetaSignOff,
 } from "./squad-forum-meta";
-import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
+import { parsePrincipalId } from "sociacl-ids";
+import { ownerChainContext, verifyOwnerSignOff } from "./identity/forum-owner-chain";
+import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { mintSquadForumId } from "./squad-forum-mint";
 import { seaToPrincipalKey } from "./identity/forum-check";
 
@@ -35,7 +39,7 @@ test("squad forum meta soul and unicode label round-trip", async () => {
   assert.ok(record);
   const signOff = signSquadForumMetaSignOff(secret(8), record, owner);
   assert.ok(signOff);
-  const verified = verifySquadForumMetaSignOff(signOff, record, [], time, owner);
+  const verified = verifySquadForumMetaSignOff(signOff, record, [], time);
   assert.equal(verified?.label, label);
   assert.equal(squadForumMetaSoul(forumId), `s3rch/forum/${forumId}/meta`);
   assert.ok(signOff);
@@ -43,6 +47,33 @@ test("squad forum meta soul and unicode label round-trip", async () => {
   const source = createHarnessSquadForumMetaGraphSource(nodes);
   await source.write!({ record, ownerSignOff: signOff });
   assert.equal((await source.read(forumId))?.record.label, label);
+});
+
+test("meta sign-off verifies against owner chain at issuedAt after rotation", () => {
+  const principal = forumRotationTestPub(24);
+  const rotation = mintOwnerForumRotation({ principal, owner: 24, prev: 24, next: 25, at: time - 20, seq: 1 });
+  const forumId = mintSquadForumId(principal);
+  const issuedAt = time - 50;
+  const record = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner: principal,
+    label: "Still valid",
+    issuedAt,
+    stated: 1,
+  });
+  assert.ok(record);
+  const signOff = signSquadForumMetaSignOff(secret(24), record, forumRotationTestPub(24));
+  assert.ok(signOff);
+  const ownerId = parsePrincipalId(principal);
+  assert.ok(ownerId.ok);
+  const signature = signOff.slice("OSF1:".length);
+  assert.equal(verifySquadForumMetaSignOff(signOff, record, [rotation], issuedAt)?.label, "Still valid");
+  const reissued = parseSquadForumMetaRecord({ ...record, issuedAt: time, label: "Re-signed" });
+  assert.ok(reissued);
+  const resigned = signSquadForumMetaSignOff(secret(25), reissued, forumRotationTestPub(25));
+  assert.ok(resigned);
+  assert.equal(verifySquadForumMetaSignOff(resigned, reissued, [rotation], time)?.label, "Re-signed");
 });
 
 test("80 code-point label is accepted; UTF-16 surrogate pairs count as two", () => {

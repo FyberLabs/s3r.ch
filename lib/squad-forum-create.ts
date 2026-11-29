@@ -23,12 +23,15 @@ import {
 } from "./forum-statement-owner-quota";
 import { readBoundedSquadCreateBody, SquadCreateBodyError } from "./squad-create-request-body";
 import { resolveSquadForumMetaSource, type SquadForumMetaSource } from "./squad-forum-meta-store";
+import { parsePrincipalId } from "sociacl-ids";
 import {
   parseSquadForumMetaRecord,
+  squadForumMetaBytes,
   squadLabelWithinCap,
-  verifySquadForumMetaSignOff,
+  SQUAD_FORUM_META_PURPOSE,
   type SquadForumMetaRecord,
 } from "./squad-forum-meta";
+import { ownerChainContext, verifyOwnerCurrentKeyRowSignOff } from "./identity/forum-owner-chain";
 
 export type SquadCreateErrorCode = "exists" | "bootstrap" | "unavailable" | "invalid" | "not-enrolled" | "conflict";
 
@@ -136,9 +139,22 @@ export function verifySquadForumMeta(
   if (!record || record.forumId !== forumId || record.owner !== owner || record.label !== label.trim()) return null;
   const account = snapshot.history?.accounts?.find(a => a.principal === owner);
   const rotations = Array.isArray(account?.rotations) ? account.rotations : [];
-  const verified = verifySquadForumMetaSignOff(meta.ownerSignOff, record, rotations, at, writerKey);
-  if (!verified) return null;
-  return verified;
+  if (typeof meta.ownerSignOff !== "string" || !meta.ownerSignOff.startsWith("OSF1:")) return null;
+  const ownerId = parsePrincipalId(owner);
+  const keyId = parsePrincipalId(writerKey);
+  if (!ownerId.ok || !keyId.ok) return null;
+  const signature = meta.ownerSignOff.slice("OSF1:".length);
+  const verified = verifyOwnerCurrentKeyRowSignOff(
+    ownerId.value,
+    rotations,
+    ownerChainContext(at),
+    SQUAD_FORUM_META_PURPOSE,
+    squadForumMetaBytes(record),
+    signature,
+    keyId.value,
+  );
+  if (!verified.ok) return null;
+  return record;
 }
 
 export async function createSquadForum(input: {
@@ -178,21 +194,47 @@ export async function createSquadForum(input: {
       !verifiedMeta) {
     throw new SquadCreateError("bootstrap");
   }
-  if (authority.graph.ownerOf(forumId) === input.owner) throw new SquadCreateError("exists");
+  const metaSource = resolveSquadForumMetaSource(input.metaSource);
+  if (!metaSource.write) throw new SquadCreateError("unavailable");
+  const metaRow = {
+    record: verifiedMeta,
+    ownerSignOff: input.body.meta.ownerSignOff,
+  };
+  const existingOwner = authority.graph.ownerOf(forumId);
+  if (existingOwner && existingOwner !== input.owner) throw new SquadCreateError("exists");
+  if (existingOwner === input.owner) {
+    const row = await metaSource.read(forumId);
+    const sameMeta =
+      row &&
+      row.ownerSignOff === metaRow.ownerSignOff &&
+      parseSquadForumMetaRecord(row.record)?.label === verifiedMeta.label;
+    if (sameMeta) return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
+    await metaSource.write(metaRow);
+    return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
+  }
+  try {
+    await metaSource.write(metaRow);
+  } catch {
+    throw new SquadCreateError("unavailable");
+  }
   const additions = input.body.rows.map(row => ({ ...row }));
   const next = { ...snapshot, rows: [...snapshot.rows, ...additions] };
   const verified = await authority.refresh(next, at);
-  if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, next, authority.graph)) throw new SquadCreateError("bootstrap");
+  if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, next, authority.graph)) {
+    throw new SquadCreateError("bootstrap");
+  }
   if (authority.graph.ownerOf(forumId) !== input.owner) throw new SquadCreateError("bootstrap");
   const guard = () => { if (clock() !== at) throw new SquadCreateError("unavailable"); };
   const committed = await input.source.append(held.fence, additions, guard, AbortSignal.timeout(5000));
-  if (!committed) throw new SquadCreateError("conflict");
-  const metaSource = resolveSquadForumMetaSource(input.metaSource);
-  if (!metaSource.write) throw new SquadCreateError("unavailable");
-  await metaSource.write({
-    record: verifiedMeta,
-    ownerSignOff: input.body.meta.ownerSignOff,
-  });
+  if (!committed) {
+    if (authority.graph.ownerOf(forumId) === input.owner) {
+      const row = await metaSource.read(forumId);
+      if (row && row.ownerSignOff === metaRow.ownerSignOff) {
+        return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
+      }
+    }
+    throw new SquadCreateError("conflict");
+  }
   return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
 }
 
@@ -235,7 +277,12 @@ export function createSquadForumHandler(
         return reply(400, { error: "request" });
       }
       const body = parseSquadCreateRequest(raw);
-      if (!body) return reply(400, { error: "request" });
+      if (!body?.forumId) return reply(400, { error: "request" });
+      try {
+        squadView({ forumId: body.forumId, owner, label: body.label.trim() });
+      } catch {
+        return reply(400, { error: "request" });
+      }
       const spec = await createSquadForum({ owner, body, source, clock: () => at, metaSource });
       return Response.json({ squad: spec }, { status: 201, headers: { "Cache-Control": "no-store" } });
     } catch (error) {

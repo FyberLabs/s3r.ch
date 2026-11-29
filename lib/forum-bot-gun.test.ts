@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { BotTaskMessage } from "./forum-bot-protocol";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { createForumBotGunTransport } from "./forum-bot-gun";
 import { readForumSignature } from "./forum-sign";
 import type { createForumBotWorker } from "./forum-bot-worker";

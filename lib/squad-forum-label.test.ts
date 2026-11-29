@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import { p256 } from "@noble/curves/nist.js";
+import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { forumAuthorityRowPurpose, parseForumAuthority } from "./identity/forum-authority-records";
+import { ownerSignRow } from "./identity/forum-owner-chain";
 import { createMemoryForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
+import { mintSquadForumId } from "./squad-forum-mint";
 import { createHarnessSquadForumMetaGraphSource } from "./squad-forum-meta-graph";
 import {
   parseSquadForumMetaRecord,
@@ -14,6 +18,30 @@ import { seaToPrincipalKey } from "./identity/forum-check";
 
 const time = 1_700_000_700;
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const key = (n: number) => {
+  const bytes = p256.getPublicKey(secret(n), false);
+  return Buffer.from(bytes.slice(1, 33)).toString("base64url") + "." + Buffer.from(bytes.slice(33)).toString("base64url");
+};
+const ownedObject = (
+  forumId: string,
+  owner: string,
+  signerN: number,
+  at: number,
+): ForumAuthoritySnapshot["rows"][number] => {
+  const record = { object: forumId, owner, issuedAt: at - 10, sig: "pending" };
+  const parsed = parseForumAuthority("object", record);
+  assert.ok(parsed);
+  const sig = ownerSignRow(
+    secret(signerN),
+    owner,
+    forumAuthorityRowPurpose("object", parsed.bytes),
+    parsed.bytes,
+    forumRotationTestPub(signerN),
+  );
+  assert.ok(sig);
+  record.sig = sig;
+  return { kind: "object", soul: parsed.soul, record };
+};
 
 function snapshot(owner: string, rotations: readonly unknown[]) {
   return {
@@ -57,6 +85,42 @@ test("missing graph meta falls back to default label", async () => {
   assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snapshot(owner, []), time, source), "Squad");
 });
 
+test("meta naming a foreign owner falls back to default label", async () => {
+  const ownerA = forumRotationTestPub(30);
+  const ownerC = forumRotationTestPub(31);
+  const forumId = mintSquadForumId(ownerA);
+  const record = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner: ownerC,
+    label: "Impostor",
+    issuedAt: time,
+    stated: 1,
+  });
+  assert.ok(record);
+  const signOff = signSquadForumMetaSignOff(secret(31), record, ownerC);
+  assert.ok(signOff);
+  const nodes = new Map<string, unknown>();
+  const source = createHarnessSquadForumMetaGraphSource(nodes);
+  await source.write!({ record, ownerSignOff: signOff });
+  const snap = {
+    completeThrough: time,
+    rows: [ownedObject(forumId, ownerA, 30, time)],
+    history: {
+      completeThrough: time,
+      links: [],
+      accounts: [
+        { principal: ownerA, rotations: [], revocations: [], genesisEpubBindings: [] },
+        { principal: ownerC, rotations: [], revocations: [], genesisEpubBindings: [] },
+      ],
+    },
+  };
+  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
+  await authority.refresh(snap, time);
+  assert.equal(authority.graph.ownerOf(forumId), ownerA);
+  assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Squad");
+});
+
 test("retired signing key meta falls back to default label", async () => {
   const principal = forumRotationTestPub(20);
   const currentKey = forumRotationTestPub(21);
@@ -76,15 +140,54 @@ test("retired signing key meta falls back to default label", async () => {
   const nodes = new Map<string, unknown>();
   const source = createHarnessSquadForumMetaGraphSource(nodes);
   await source.write!({ record, ownerSignOff: signOff });
-  const snap = snapshot(principal, [rotation]);
+  const snap = {
+    ...snapshot(principal, [rotation]),
+    rows: [ownedObject(forumId, principal, 20, time)],
+  };
   const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
   await authority.refresh(snap, time);
   assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Squad");
 });
 
+test("meta signed with a retired key still verifies at issuedAt", async () => {
+  const principal = forumRotationTestPub(22);
+  const rotation = mintOwnerForumRotation({ principal, owner: 22, prev: 22, next: 23, at: time - 20, seq: 1 });
+  const forumId = mintSquadForumId(principal);
+  const issuedAt = time - 50;
+  const record = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner: principal,
+    label: "Rotated",
+    issuedAt,
+    stated: 1,
+  });
+  assert.ok(record);
+  const signOff = signSquadForumMetaSignOff(secret(22), record, forumRotationTestPub(22));
+  assert.ok(signOff);
+  const nodes = new Map<string, unknown>();
+  const source = createHarnessSquadForumMetaGraphSource(nodes);
+  await source.write!({ record, ownerSignOff: signOff });
+  const snap = {
+    completeThrough: time,
+    rows: [ownedObject(forumId, principal, 23, time)],
+    history: {
+      completeThrough: time,
+      links: [],
+      accounts: [{ principal, rotations: [rotation], revocations: [], genesisEpubBindings: [] }],
+    },
+  };
+  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
+  const refreshed = await authority.refresh(snap, time);
+  assert.ok(refreshed.ok, refreshed.ok ? "" : refreshed.reason);
+  assert.equal(authority.graph.ownerOf(forumId), principal);
+  assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Rotated");
+});
+
 test("verified graph meta survives second reader after simulated restart", async () => {
   const owner = forumRotationTestPub(6);
-  const forumId = `forum_${seaToPrincipalKey(owner)}_${"f".repeat(32)}`;
+  const forumId = mintSquadForumId(owner);
+  const owned = ownedObject(forumId, owner, 6, time);
   const record = parseSquadForumMetaRecord({
     type: SQUAD_FORUM_META_TYPE,
     forumId,
@@ -100,7 +203,7 @@ test("verified graph meta survives second reader after simulated restart", async
   const writer = createHarnessSquadForumMetaGraphSource(nodes);
   await writer.write!({ record, ownerSignOff: signOff });
   const reader = createHarnessSquadForumMetaGraphSource(nodes);
-  const snap = snapshot(owner, []);
+  const snap = { ...snapshot(owner, []), rows: [owned] };
   const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
   await authority.refresh(snap, time);
   const label = await squadForumLabelFromMeta(forumId, authority.graph, snap, time, reader);

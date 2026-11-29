@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { currentBotReportReaders, createBotAuthorityRefresh } from "./forum-bot-runtime";
 test("revoking an unrelated bot excludes it from reports without blocking current readers", async t => {
   const f = await forumBotFixture(t), principals = [f.owner.pub, f.a.pub, f.b.pub];

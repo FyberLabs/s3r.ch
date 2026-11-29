@@ -13,6 +13,7 @@ import { createIdentityTokenVerifier } from "./identity/sea-session-verifier";
 import { readSeaSessionCookie } from "./identity/sea-session-http";
 import { identitySessionNamespace } from "./identity/replay-namespace";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
+import { adoptRegistryCell } from "./runtime-registry";
 
 export type SquadForumServer = Readonly<{
   backend: "acl";
@@ -111,33 +112,17 @@ const registryCell: SquadServerRegistryCell = {
   server: null,
 };
 
-type GlobalSquadServerRegistry = typeof globalThis & {
-  [SQUAD_SERVER_REGISTRY]?: SquadServerRegistryCell;
-};
-
-function registry(): SquadServerRegistryCell | null {
-  const bag = globalThis as GlobalSquadServerRegistry;
-  if (!Object.prototype.hasOwnProperty.call(bag, SQUAD_SERVER_REGISTRY)) return null;
-  const cell = bag[SQUAD_SERVER_REGISTRY];
-  return cell && typeof cell === "object" ? cell : null;
+function serverCellWellFormed(cell: SquadServerRegistryCell): boolean {
+  return typeof cell === "object" && "identityDigest" in cell && "server" in cell;
 }
 
-function ensureRegistryCell(): SquadServerRegistryCell {
-  const existing = registry();
-  if (existing) {
-    if (existing !== registryCell) {
-      throw new Error("Squad forum server registry was planted before startup");
-    }
-    return existing;
-  }
-  const bag = globalThis as GlobalSquadServerRegistry;
-  Object.defineProperty(bag, SQUAD_SERVER_REGISTRY, {
-    value: registryCell,
-    writable: false,
-    configurable: false,
-    enumerable: false,
-  });
-  return registryCell;
+function squadServerCell(): SquadServerRegistryCell {
+  return adoptRegistryCell(
+    SQUAD_SERVER_REGISTRY,
+    registryCell,
+    serverCellWellFormed,
+    "Squad forum server registry was planted before startup",
+  );
 }
 
 function squadRuntimeIdentityDigest(): string {
@@ -162,7 +147,7 @@ function squadRuntimeIdentityDigest(): string {
 export function getSquadForumServer(): SquadForumServer | null {
   if (process.env.S3RCH_AUTHORITY_BACKEND !== "acl") return null;
   const digest = squadRuntimeIdentityDigest();
-  const cell = ensureRegistryCell();
+  const cell = squadServerCell();
   if (cell.identityDigest === digest && cell.server) return cell.server;
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;

@@ -1,5 +1,10 @@
 import { parsePrincipalId } from "sociacl-ids";
-import { ownerSignRow, verifyOwnerCurrentKeyRowSignOff, ownerChainContext } from "./identity/forum-owner-chain";
+import {
+  ownerSignRow,
+  verifyOwnerCurrentKeyRowSignOff,
+  verifyOwnerSignOff,
+  ownerChainContext,
+} from "./identity/forum-owner-chain";
 import { isForumObjectId } from "./identity/forum-check";
 
 export const SQUAD_FORUM_META_TYPE = "s3rch-forum-meta-v1" as const;
@@ -66,28 +71,34 @@ export function signSquadForumMetaSignOff(
   return sig ? `${SQUAD_FORUM_META_SIGNOFF_PREFIX}${sig}` : null;
 }
 
+/** Verify OSF1 against the owner rotation chain at `at` (any non-retired key valid then). */
+function ownerRotationsAt(rotations: readonly unknown[], at: number): readonly unknown[] {
+  return rotations.filter(entry => {
+    if (!entry || typeof entry !== "object") return false;
+    const rotationIssuedAt = (entry as { issuedAt?: unknown }).issuedAt;
+    return typeof rotationIssuedAt === "number" && rotationIssuedAt <= at;
+  });
+}
+
 export function verifySquadForumMetaSignOff(
   signOff: unknown,
   record: SquadForumMetaRecord,
   rotations: readonly unknown[],
   at: number,
-  currentKey: string,
 ): SquadForumMetaRecord | null {
   if (typeof signOff !== "string" || !signOff.startsWith(SQUAD_FORUM_META_SIGNOFF_PREFIX)) return null;
   const parsed = parseSquadForumMetaRecord(record);
   if (!parsed) return null;
   const signature = signOff.slice(SQUAD_FORUM_META_SIGNOFF_PREFIX.length);
   const ownerId = parsePrincipalId(parsed.owner);
-  const keyId = parsePrincipalId(currentKey);
-  if (!ownerId.ok || !keyId.ok) return null;
-  const verified = verifyOwnerCurrentKeyRowSignOff(
+  if (!ownerId.ok) return null;
+  const verified = verifyOwnerSignOff(
     ownerId.value,
-    rotations,
+    ownerRotationsAt(rotations, at),
     ownerChainContext(at),
     SQUAD_FORUM_META_PURPOSE,
     squadForumMetaBytes(parsed),
     signature,
-    keyId.value,
   );
   if (!verified.ok) return null;
   return parsed;

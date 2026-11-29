@@ -11,7 +11,7 @@ const REGISTRY_KEY = Symbol.for("s3rch.forum.ownerChainFloorStore.runtime.v1");
 test("floor registry rejects a pre-planted cell and requires a configured getter", async () => {
   clearRuntimeForumOwnerChainFloorStoreForTests();
   Object.defineProperty(globalThis, REGISTRY_KEY, {
-    value: { getter: null },
+    value: { forged: true },
     writable: false,
     configurable: false,
     enumerable: false,

@@ -17,6 +17,7 @@ const ALLOWED: ReadonlyArray<{ file: RegExp; reason: string; allowAllPatterns?: 
   { file: /gun-server\.ts$/, reason: "Azure test-origin deployment hook", allowAllPatterns: true },
   { file: /squad-forum-server\.ts$/, reason: "squad forum runtime registry symbol" },
   { file: /squad-forum-meta-store\.ts$/, reason: "squad forum meta runtime registry symbol" },
+  { file: /runtime-registry\.ts$/, reason: "shared globalThis registry installers" },
 ];
 
 const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
@@ -31,12 +32,17 @@ const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: "test global s3rch symbol", pattern: /Symbol\.for\(\s*['"]s3rch\.[^'"]*test/i },
 ];
 
-const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.test-helpers|\.harness)(?:\/[^'"]*)?['"]/;
+const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)(?:\/[^'"]*)?['"]/;
+const DYNAMIC_TEST_HELPER_IMPORT =
+  /(?:import|require)\s*\(\s*['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)[^'"]*['"]\s*\)/;
+const FOR_TESTS_CONST = /\bexport\s+const\s+\w*ForTests\b/;
+const ENV_ALIAS = /\b(?:const|let)\s+env\s*=\s*process\.env\b/;
 const FOR_TESTS_EXPORT = /\bexport\s+(?:async\s+)?function\s+\w*ForTests\b/;
 const SYMBOL_FOR = /Symbol\.for\(\s*['"]([^'"]+)['"]\s*\)/g;
 const HARNESS_TEST_IN_NAME = /(?:^|[.])(?:.*\.)?(?:harness|test)(?:\.|$)|(?:harness|test)/i;
 const GLOBAL_THIS_KEY =
   /(?:globalThis|Object\.defineProperty\(\s*globalThis)[\s\S]{0,120}?['"]([^'"]+)['"]/g;
+const GLOBAL_THIS_HOOK = /\bglobalThis\.[A-Za-z_$]/;
 
 function isProductionSource(path: string): boolean {
   if (!/\.(ts|tsx|js|jsx)$/.test(path)) return false;
@@ -44,7 +50,6 @@ function isProductionSource(path: string): boolean {
   if (/\.test-helpers\.(ts|tsx|js|jsx)$/.test(path)) return false;
   if (/\.harness\.(ts|tsx|js|jsx)$/.test(path)) return false;
   if (/\.test-fixture\.(ts|tsx|js|jsx)$/.test(path)) return false;
-  if (/forum-bot-test-fixture\.(ts|tsx)$/.test(path)) return false;
   return true;
 }
 
@@ -104,6 +109,9 @@ test("production sources do not import test helpers or harness modules", () => {
       if (TEST_HELPER_IMPORT.test(source)) {
         violations.push(relative(ROOT, file));
       }
+      if (DYNAMIC_TEST_HELPER_IMPORT.test(source)) {
+        violations.push(`${relative(ROOT, file)}: dynamic test helper import`);
+      }
     }
   }
   assert.deepEqual(violations, []);
@@ -115,6 +123,29 @@ test("production sources do not export ForTests reset hooks", () => {
     for (const file of walk(join(ROOT, root))) {
       const source = readFileSync(file, "utf8");
       if (FOR_TESTS_EXPORT.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_EXPORT)?.[0]}`);
+      if (FOR_TESTS_CONST.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_CONST)?.[0]}`);
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("squad runtime modules avoid env aliases and ad hoc globalThis harness hooks", () => {
+  const scoped = [
+    "lib/squad-forum-meta-runtime.ts",
+    "lib/squad-forum-meta-store.ts",
+    "lib/squad-forum-server.ts",
+    "lib/identity/forum-owner-chain-floor-resolve.ts",
+    "lib/runtime-registry.ts",
+  ];
+  const violations: string[] = [];
+  for (const rel of scoped) {
+    const source = readFileSync(join(ROOT, rel), "utf8");
+    if (ENV_ALIAS.test(source)) violations.push(`${rel}: process.env alias`);
+    if (/\bglobalThis\.[A-Za-z_$]/.test(source) && !/Object\.defineProperty\(\s*globalThis/.test(source)) {
+      violations.push(`${rel}: unquoted globalThis hook`);
+    }
+    if (/process\.env\.NODE_ENV\s*!==\s*['"]production['"]/.test(source)) {
+      violations.push(`${rel}: NODE_ENV production branch`);
     }
   }
   assert.deepEqual(violations, []);

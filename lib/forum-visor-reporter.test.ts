@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { forumReportStatementAdmissionBody, openArtifactSignatures, parseVisorForumReport, parseVisorReporterRequest } from "./forum-visor-reporter";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { parseSignedBriefDraft, verifyBriefDraft } from "./squad-brief";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { signForumRecord } from "./forum-sign";
 import { createRoomChatAdmission, type SignedRoomChat } from "./room-chat-admission";
 import { createNativeRoomBotReply } from "./native-room-bot-reply";

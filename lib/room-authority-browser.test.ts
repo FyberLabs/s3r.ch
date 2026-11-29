@@ -4,7 +4,7 @@ import { parseForumAuthority } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { admitBrowserRoom } from "./room-authority-browser";
 import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";

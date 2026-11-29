@@ -1,4 +1,5 @@
 import type { ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
+import { adoptRegistryCell, readRegistryCell, sealRegistryCell } from "../runtime-registry";
 
 /**
  * Next standalone may load duplicate copies of small server modules across the
@@ -10,42 +11,25 @@ const RUNTIME_FLOOR_GETTER = Symbol.for("s3rch.forum.ownerChainFloorStore.runtim
 type FloorGetter = () => ForumOwnerChainFloorStore;
 
 type RegistryCell = { getter: FloorGetter | null };
-/** Frozen global property holds this cell; the cell itself stays mutable for one-time getter install. */
 const registryCell: RegistryCell = { getter: null };
-
-type GlobalFloorRegistry = typeof globalThis & {
-  [RUNTIME_FLOOR_GETTER]?: RegistryCell;
-};
 
 let runtimeFloorStore: FloorGetter | null = null;
 
-function registry(): RegistryCell | null {
-  const bag = globalThis as GlobalFloorRegistry;
-  if (!Object.prototype.hasOwnProperty.call(bag, RUNTIME_FLOOR_GETTER)) return null;
-  const cell = bag[RUNTIME_FLOOR_GETTER];
-  return cell && typeof cell === "object" ? cell : null;
+function floorCellWellFormed(cell: RegistryCell): boolean {
+  return typeof cell === "object" && (cell.getter === null || typeof cell.getter === "function");
 }
 
-function ensureRegistryCell(): RegistryCell {
-  const existing = registry();
-  if (existing) {
-    if (existing !== registryCell) {
-      throw new Error("Forum owner-chain floor registry was planted before startup");
-    }
-    return existing;
-  }
-  const bag = globalThis as GlobalFloorRegistry;
-  Object.defineProperty(bag, RUNTIME_FLOOR_GETTER, {
-    value: registryCell,
-    writable: false,
-    configurable: false,
-    enumerable: false,
-  });
-  return registryCell;
+function metaCell(): RegistryCell {
+  return adoptRegistryCell(
+    RUNTIME_FLOOR_GETTER,
+    registryCell,
+    floorCellWellFormed,
+    "Forum owner-chain floor registry was planted before startup",
+  );
 }
 
 function readGlobalGetter(): FloorGetter | null {
-  return registry()?.getter ?? null;
+  return readRegistryCell<RegistryCell>(RUNTIME_FLOOR_GETTER)?.getter ?? null;
 }
 
 function assertProductionStore(getter: () => ForumOwnerChainFloorStore): FloorGetter {
@@ -61,12 +45,16 @@ function assertProductionStore(getter: () => ForumOwnerChainFloorStore): FloorGe
 /** Production Postgres branding is enforced in `forum-authority-runtime` (server-only). */
 export function registerRuntimeForumOwnerChainFloorStore(getter: () => ForumOwnerChainFloorStore) {
   const wrapped = assertProductionStore(getter);
-  const cell = ensureRegistryCell();
-  if (cell.getter || runtimeFloorStore) {
+  const cell = metaCell();
+  if (cell.getter) {
+    return;
+  }
+  if (runtimeFloorStore) {
     throw new Error("Forum owner-chain floor store already registered");
   }
   cell.getter = wrapped;
   runtimeFloorStore = wrapped;
+  sealRegistryCell(cell);
 }
 
 export function resolveForumOwnerChainFloorStore(explicit?: ForumOwnerChainFloorStore): ForumOwnerChainFloorStore {

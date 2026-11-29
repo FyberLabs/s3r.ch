@@ -1,7 +1,7 @@
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { admitBrowserStatement } from "./forum-statement-browser";
 import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
