@@ -77,7 +77,7 @@ test("null account rotations fail closed", async () => {
     ...snap,
     history: {
       ...snap.history,
-      accounts: [{ principal: owner, rotations: null, revocations: [], genesisEpubBindings: [] }],
+      accounts: [{ principal: owner, rotations: null as unknown as readonly unknown[], revocations: [], genesisEpubBindings: [] }],
     },
   }, time);
   assert.equal(result.ok, false);
