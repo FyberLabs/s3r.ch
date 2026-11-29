@@ -37,10 +37,10 @@ export async function signForumAuthorityRowWebCrypto(
   if (!writer.ok) throw new Error("bad writer key");
   const principal = parsePrincipalId(kind === "object" ? String(row.owner) : parsed.signer);
   if (!principal.ok) throw new Error("bad principal");
-  const jwk = await crypto.subtle.exportKey("jwk", key);
-  if (jwk.kty !== "EC" || jwk.crv !== "P-256" || typeof jwk.x !== "string" || typeof jwk.y !== "string") throw new Error("bad signing key");
-  const x = Buffer.from(jwk.x, "base64url");
-  const y = Buffer.from(jwk.y, "base64url");
+  const [pubX, pubY] = currentKey.split(".");
+  if (!pubX || !pubY) throw new Error("bad writer key");
+  const x = Buffer.from(pubX, "base64url");
+  const y = Buffer.from(pubY, "base64url");
   const sec1 = new Uint8Array(65);
   sec1[0] = 0x04;
   sec1.set(x, 1);
