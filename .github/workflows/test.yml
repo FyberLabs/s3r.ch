@@ -75,7 +75,7 @@ jobs:
             lib/identity/forum-owner-chain-floor-rollback.test.ts
           for i in $(seq 1 25); do
             node --import tsx --test --test-timeout=120000 \
-              --test-name-pattern="postgres store: concurrent CAS" \
+              --test-name-pattern="postgres (store: concurrent CAS|persist: CAS uses)" \
               lib/identity/forum-owner-chain-floor-rollback.test.ts || exit 1
           done
 

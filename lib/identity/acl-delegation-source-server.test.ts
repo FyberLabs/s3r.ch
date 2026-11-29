@@ -108,19 +108,41 @@ test("empty delegation trust resolves owner genesis without witness JWKS", async
   assert.ok(resolved.ok);
 });
 
-test("genesis-bound owners require resolved epub in peer history", async () => {
+test("unrelated genesis binding does not break empty-JWKS agent sign-in", async () => {
+  const h = await setup();
+  const { forumRotationTestPub } = await import("./forum-rotation-test-helpers");
+  const foreign = forumRotationTestPub(88);
+  h.document.snapshot.history.accounts.push({
+    principal: foreign,
+    rotations: [],
+    revocations: [],
+    genesisEpubBindings: [{ v: 1, kind: "genesis-epub", principal: foreign, epub: "bad", issuedAt: f.now, keySig: "bad", attest: "bad" }],
+  });
+  assert.ok(await h.source(h.id, f.now));
+  assert.ok(await h.sessions.agentChallenge(h.id, ["forum:read"]));
+});
+
+test("bad delegating owner history still fails closed with empty JWKS", async () => {
+  const h = await setup();
+  const { mintOwnerForumRotation } = await import("./forum-rotation-test-helpers");
+  const row = parseAgentDelegation(h.document.snapshot.rows[0].record);
+  assert.ok(row.ok);
+  const owner = row.value.delegation.principal;
+  const broken = mintOwnerForumRotation({ principal: owner, owner: 103, prev: 103, next: 104, at: f.now - 10, seq: 1 });
+  (broken as { sig: string }).sig = "broken";
+  h.document.snapshot.history.accounts[0].rotations = [broken];
+  await assert.rejects(h.source(h.id, f.now), /Delegation history unavailable|Invalid owner history/);
+});
+
+test("genesis-bound delegating owner requires epub when witness JWKS present", async () => {
   const h = await setup();
   const row = parseAgentDelegation(h.document.snapshot.rows[0].record); assert.ok(row.ok);
   const owner = row.value.delegation.principal;
   const { binding, jwk } = await ownerGenesisBinding(owner);
-  const history = structuredClone(h.document.snapshot.history) as { completeThrough: number; links: unknown[]; accounts: { principal: string; rotations: unknown[]; revocations: unknown[]; genesisEpubBindings: unknown[] }[] };
-  history.accounts[0].genesisEpubBindings = [binding];
+  h.document.snapshot.history.accounts[0].genesisEpubBindings = [binding];
   const trust: DelegationTrust = { jwks: { keys: [jwk as DelegationTrust["jwks"]["keys"][number]] }, policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIss: new Set() };
-  const { contextFor } = authenticatedHistoryContexts(history, trust, f.now);
-  const resolved = contextFor(owner, f.now).history!(owner, f.now, f.now);
-  assert.ok(resolved.ok);
-  assert.throws(() => authenticatedHistoryContexts({
-    ...history,
-    accounts: [{ ...history.accounts[0], genesisEpubBindings: [{ ...binding, attest: "broken" }] }],
-  }, trust, f.now), /Invalid owner history/);
+  const { createAclDelegationSource } = await import("./acl-delegation-source-server");
+  const source = createAclDelegationSource(h.sourceConfig, h.document.snapshot.audience, trust, async () => Response.json(h.document), () => f.now);
+  h.document.snapshot.history.accounts[0].genesisEpubBindings = [{ ...binding, attest: "broken" }];
+  await assert.rejects(source(h.id, f.now), /Invalid owner history|Delegation history unavailable/);
 });

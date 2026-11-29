@@ -70,6 +70,7 @@ export function authenticatedHistoryContexts(snapshot: ForumRecoverySnapshot, tr
     budget(links.length + 1);
     const account = accounts.get(principal);
     if (!account) throw Error("Missing account");
+    // TODO(SociACL#237 https://github.com/FyberLabs/SociACL/issues/237): drop empty-JWKS owner-chain cast once SociACL ships genesis-free agent resolution.
     const own = links.filter(link => link.row.principal === principal);
     const wallets = new Set(own.filter(link => link.row.kind === "wallet").map(link => link.row.address));
     const selected = links.filter(link => link.row.principal === principal || (link.row.kind === "wallet" && wallets.has(link.row.address)));
@@ -90,21 +91,32 @@ export function authenticatedHistoryContexts(snapshot: ForumRecoverySnapshot, tr
             const result = resolveAuthenticatedOwner(owner, prior, contextFor(owner, until), until, trust);
             budget();
             if (result.rotations.length !== prior.length) return { ok: false, reason: "missing-history" };
-            if (peer.genesisEpubBindings.length > 0 && !result.bindingEpub) return { ok: false, reason: "missing-history" };
+            if (trust.jwks.keys.length > 0 && peer.genesisEpubBindings.length > 0 && !result.bindingEpub) {
+              return { ok: false, reason: "missing-history" };
+            }
             verified.set(key, result.rotations);
           } finally { visiting.delete(key); }
         }
         return { ok: true, value: historyState(owner, verified.get(key)!, issuedAt, until) };
       } };
   };
-  for (const [principal, account] of accounts) {
-    budget(account.rotations.length + 1);
-    const resolved = resolveAuthenticatedOwner(principal, account.rotations, contextFor(principal, at), at, trust);
-    budget();
-    if (resolved.rotations.length !== account.rotations.length) throw Error("Invalid owner history");
-    if (account.genesisEpubBindings.length === 1 && !resolved.bindingEpub) throw Error("Invalid owner history");
-  }
   return { accounts, contextFor };
+}
+
+function verifyDelegationOwnerHistory(
+  owner: PrincipalId,
+  accounts: Map<PrincipalId, ForumRecoverySnapshot["accounts"][number]>,
+  contextFor: (principal: PrincipalId, now: number) => ResolutionContext,
+  at: number,
+  trust: DelegationTrust,
+) {
+  const account = accounts.get(owner);
+  if (!account) throw Error("Invalid owner history");
+  const resolved = resolveAuthenticatedOwner(owner, account.rotations, contextFor(owner, at), at, trust);
+  if (resolved.rotations.length !== account.rotations.length) throw Error("Invalid owner history");
+  if (trust.jwks.keys.length > 0 && account.genesisEpubBindings.length === 1 && !resolved.bindingEpub) {
+    throw Error("Invalid owner history");
+  }
 }
 
 export function createAclDelegationSource(config: AclStatementConfig, audience: string, suppliedTrust: DelegationTrust,
@@ -132,8 +144,11 @@ export function createAclDelegationSource(config: AclStatementConfig, audience: 
     }
     const found = delegations.get(id);
     if (!found) return null;
-    const owner = found.delegation.principal, account = accounts.get(owner);
-    if (!account || clock() !== at) throw Error("Delegation history unavailable");
+    const owner = found.delegation.principal;
+    if (clock() !== at) throw Error("Delegation history unavailable");
+    verifyDelegationOwnerHistory(owner, accounts, contextFor, at, trust);
+    const account = accounts.get(owner);
+    if (!account) throw Error("Delegation history unavailable");
     return { completeThrough: at, delegation: found.delegation, rotations: account.rotations,
       context: contextFor(owner, at), revocations: revocations.filter(row => row.revocation.principal === owner).map(row => row.revocation) };
   };

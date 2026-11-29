@@ -11,6 +11,8 @@ import { test } from "node:test";
 import { p256 } from "@noble/curves/nist.js";
 import { createAssignmentJournal, MAX_ASSIGNMENT_DESTINATIONS } from "./delegation-journal";
 import { createDelegationRuntime } from "./delegation-runtime";
+import type { DrawerRecord } from "./forum-drawer";
+import { signDrawerOwnerSignOff } from "./forum-drawer-sign";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
@@ -365,6 +367,45 @@ test("signed material parser and verifier reject malformed, extra and mismatched
   assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => null }, at, floor), /signature/);
   for (const time of [NaN, at - 1, at + 301]) assert.throws(() => verifyAssignmentSignedMaterial(material, plan, graph, time, floor), /expired/);
   assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at, floor), /expired/);
+});
+
+test("publishChild commits OSF1 child writes for assignee", async () => {
+  const h = await setup();
+  const child = `update_${seaToPrincipalKey(owner)}_${"3".repeat(32)}`;
+  let revision = (await h.journal.load()).revision;
+  await h.journal.admit(owner, revision, child, [
+    sign("object", { owner, object: child, issuedAt: at }),
+    sign("post", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+    sign("see", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+  ]);
+  revision = (await h.journal.load()).revision;
+  const record: DrawerRecord = {
+    domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
+    rev: 1, issuedAt: at - 5, stated: 1, body: "member write", state: "", target: "",
+  };
+  const signature = signDrawerOwnerSignOff(secret(2), record);
+  assert.ok(signature);
+  await h.runtime.publishChild(old, revision, record, signature);
+  const saved = await h.runtime.readChild(old, child);
+  assert.equal(saved?.record.body, "member write");
+});
+
+test("publishChild rejects legacy SEA drawer signatures", async () => {
+  const h = await setup();
+  const child = `update_${seaToPrincipalKey(owner)}_${"4".repeat(32)}`;
+  let revision = (await h.journal.load()).revision;
+  await h.journal.admit(owner, revision, child, [
+    sign("object", { owner, object: child, issuedAt: at }),
+    sign("post", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+    sign("see", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+  ]);
+  revision = (await h.journal.load()).revision;
+  const record: DrawerRecord = {
+    domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
+    rev: 1, issuedAt: at - 5, stated: 1, body: "legacy", state: "", target: "",
+  };
+  const legacy = `SEA${JSON.stringify([record, old])}`;
+  await assert.rejects(h.runtime.publishChild(old, revision, record, legacy), /invalid child signature/);
 });
 
 test("signed start preserves completed receipts after a later assignment", async () => {

@@ -207,8 +207,11 @@ export function createDelegationRuntime(input: {
         if (!admitted.ok || admitted.diagnostics.length || !key ||
             !checkForumChildWrite(authority.graph, state.forum, state.owner, record.id, actor, at).allowed ||
             (record.kind === "artifact" && !authority.graph.checkDirectSee(record.target, actor, at).allowed)) throw Error("child access denied");
-        const rotations = snap.history?.accounts?.find(row => row.principal === state.owner)?.rotations ?? [];
-        const verified = await readDrawerSignature(signature, key, record, rotations, at);
+        const historyAccounts = snap.history?.accounts ?? [];
+        const writerAccount = historyAccounts.find(row => row.principal === actor)
+          ?? historyAccounts.find(row => authority.graph.writerKey(row.principal, record.issuedAt, at) === actor);
+        const rotations = writerAccount?.rotations ?? [];
+        const verified = readDrawerSignature(signature, record.writer, record, rotations, at);
         if (clock() !== at) continue;
         if (!verified || JSON.stringify(verified) !== JSON.stringify(record)) throw Error("invalid child signature");
         return input.journal.writeChild(expectedRevision, record, signature);

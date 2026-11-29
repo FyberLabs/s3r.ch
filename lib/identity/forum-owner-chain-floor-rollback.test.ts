@@ -126,7 +126,7 @@ test("postgres persist: CAS uses validated first read (fork rejected after hones
   const store = createPostgresForumOwnerChainFloorStore(pool);
   try {
     await store.ready;
-    const keyN = randomOwnerKeyN(50, 199);
+    const keyN = randomPgRaceOwnerKeyN();
     const pgOwner = pub(keyN);
     const { r1, r2, rotations } = mintOwnerChainRaceRotations(keyN, time);
     assert.ok(await persistOwnerChainFloor(store, pgOwner, [r1], time));
@@ -146,6 +146,7 @@ test("postgres persist: CAS uses validated first read (fork rejected after hones
       },
     };
     assert.equal((await attacker.refresh(snapFork, time)).ok, false);
+    await pool.query("DELETE FROM forum_owner_chain_floor WHERE principal = $1", [pgOwner]);
   } finally {
     await store.close();
   }
