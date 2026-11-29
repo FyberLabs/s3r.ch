@@ -21,7 +21,7 @@ async function nativeGET(request: Request, context: { params: Promise<{ path: st
       const at = Math.floor(Date.now() / 1000);
       let snapshot;
       try {
-        snapshot = (await server.source.read(at, AbortSignal.timeout(5000))).snapshot;
+        snapshot = await server.source.read(at, AbortSignal.timeout(5000));
       } catch {
         return deny(503);
       }
