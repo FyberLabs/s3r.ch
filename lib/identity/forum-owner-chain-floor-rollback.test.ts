@@ -159,7 +159,7 @@ test("postgres persist: CAS uses validated first read (fork rejected after hones
   try {
     await store.ready;
     const pgOwner = pub(3);
-    const r1 = mintOwnerForumRotation({ owner: 3, at: time - 40, seq: 1 });
+    const r1 = mintOwnerForumRotation({ owner: 3, prev: 3, next: 4, at: time - 40, seq: 1 });
     const r2 = mintOwnerForumRotation({ owner: 3, prev: 3, next: 4, at: time - 30, seq: 2, prevId: ownerRotateId(r1) });
     const forkTip = mintOwnerForumRotation({ owner: 3, prev: 3, next: 10, at: time - 20, seq: 2, prevId: ownerRotateId(r1) });
     const forkNext = mintOwnerForumRotation({ owner: 3, prev: 10, next: 10, at: time - 10, seq: 3, prevId: ownerRotateId(forkTip) });

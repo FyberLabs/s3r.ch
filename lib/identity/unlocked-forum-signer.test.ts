@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import vector from "./vectors/forums.json";
 import { observeUnlockedForumSigner, publishBrowserForumRecord } from "./browser-forum-signer";
+import type { SeaPair } from "./sea";
 import { forgetUnlockedMeshPair, rememberUnlockedMeshPair } from "./unlocked-mesh";
 const pair = { pub: vector.seaPubkey, priv: "private", epub: "encryption", epriv: "private-encryption" };
 

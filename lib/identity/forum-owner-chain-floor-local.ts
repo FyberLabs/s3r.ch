@@ -10,14 +10,9 @@ type OnDisk = {
 };
 
 function parseOnDisk(raw: string): OnDisk {
-  const doc = JSON.parse(raw) as OnDisk & { v?: number; required?: string[] };
-  if (doc.v === 2 && typeof doc.floors === "object") {
-    return { v: 2, floors: doc.floors };
-  }
-  if (doc.v === 1 && typeof doc.floors === "object") {
-    return { v: 2, floors: doc.floors };
-  }
-  throw new Error("bad floor file");
+  const doc = JSON.parse(raw) as { v?: number; floors?: Record<string, ForumOwnerChainFloor>; required?: string[] };
+  if (typeof doc.floors !== "object") throw new Error("bad floor file");
+  return { v: 2, floors: doc.floors };
 }
 
 function emptyDisk(): OnDisk {
