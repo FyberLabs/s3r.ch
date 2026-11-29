@@ -44,7 +44,7 @@ globalThis.fetch = async (url, init = {}) => {
       snapshot: {
         completeThrough: at,
         rows: overlay.rows ?? [],
-        history,
+        history: { ...history, completeThrough: at },
       },
       fence: "a".repeat(64),
     });

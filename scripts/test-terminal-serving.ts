@@ -45,7 +45,7 @@ const floorCasRotation = mintOwnerForumRotation({
   seq: 1,
 });
 const terminalAclSnapshot = JSON.stringify({
-  rows: [floorCasRotation],
+  rows: [],
   history: {
     completeThrough: floorCasAt,
     links: [],
