@@ -18,6 +18,7 @@ import {
   clearRuntimeForumOwnerChainFloorStoreForTests,
   registerRuntimeForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
+import { createMemoryForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import { createGunBackedForumOwnerChainFloorStore } from "./forum-owner-chain-floor-gun";
 import { createNodeGunFloorMirror } from "./forum-owner-chain-floor-gun-node";
 import { createLocalFileForumOwnerChainFloorStore, defaultForumOwnerChainFloorPath } from "./forum-owner-chain-floor-local";
@@ -69,6 +70,11 @@ export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFlo
 export function bootstrapForumOwnerChainFloorStoreSync(): ForumOwnerChainFloorStore {
   if (floorStore) return floorStore;
   if (postgresFloorConfigured()) throw new Error("Postgres floor store requires bootstrapForumOwnerChainFloorStore()");
+  if (process.env.NODE_TEST_CONTEXT) {
+    floorStore = createMemoryForumOwnerChainFloorStore();
+    registerRuntimeForumOwnerChainFloorStore(() => floorStore!);
+    return floorStore;
+  }
   const local = createLocalFileForumOwnerChainFloorStore(defaultForumOwnerChainFloorPath());
   const gun = createNodeGunFloorMirror();
   floorStore = createGunBackedForumOwnerChainFloorStore(local, gun);

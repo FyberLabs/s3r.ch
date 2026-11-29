@@ -12,7 +12,7 @@ export function clearRuntimeForumOwnerChainFloorStoreForTests() {
 
 export function resolveForumOwnerChainFloorStore(explicit?: ForumOwnerChainFloorStore): ForumOwnerChainFloorStore {
   if (explicit) return explicit;
-  if (runtimeFloorStore) {
+  if (!process.env.NODE_TEST_CONTEXT && runtimeFloorStore) {
     try {
       return runtimeFloorStore();
     } catch {
