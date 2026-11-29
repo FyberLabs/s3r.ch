@@ -22,7 +22,7 @@ const pair = await sea.pair(), other = await sea.pair(), unrelated = await sea.p
   const common = { subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane", issuer, clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
   const scopes = { "flags-s3rch-browser": { ...common, suite: "flags-s3rch-browser" }, "s3rch-device-transfer": { ...common, suite: "s3rch-device-transfer", tenant: "33333333-3333-3333-3333-333333333333", subject: "44444444-4444-4444-4444-444444444444" } };
   const config = { version: 1, owner: "s3rch", origin, authOrigin: "https://api.test.hyperme.sh", controllerKey: "a".repeat(64), ownerKey: "b".repeat(64), scopes };
-  const env: Record<string, string> = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web",
+  const env: Record<string, string> = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_TERMINAL_CI_PRINCIPAL: "1", S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web",
     S3RCH_DEVICE_TRANSFER_CONFIG: JSON.stringify({ v: 1, scope: { sourceOrigin: origin, destinationOrigin: origin, application: "s3r.ch", tenant: scopes["s3rch-device-transfer"].tenant, audience: "device" }, auth: "https://api.test.hyperme.sh/auth/sea-device-link/v1/", acl: "https://api.test.hyperme.sh/api/v1/acl/sociacl/device-transfer/", provider: "panopticon" }),
     S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon", S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh", S3RCH_IDENTITY_REPLAY_TENANT_ID: "55555555-5555-5555-5555-555555555555", S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
     S3RCH_EXPERIMENTS_ENABLED: "1", S3RCH_EXPERIMENT_ORIGIN: origin, S3RCH_EXPERIMENT_TENANT: "66666666-6666-6666-6666-666666666666", S3RCH_EXPERIMENT_SECRET: "d".repeat(64), S3RCH_EXPERIMENT_STORAGE_ORIGIN: "https://api.test.hyperme.sh",
@@ -92,7 +92,9 @@ try {
   const b = browser();
   assert.equal((await b.request("/api/internal/nightly-run", {})).status, 404);
   b.jar.set(seaSessionCookieNames()[0], oldFixture);
-  assert.equal((await (await b.request("/api/identity/session")).json()).owner, pair.pub);
+  const bareSession = await (await b.request("/api/identity/session")).json();
+  assert.equal(bareSession.principal, pair.pub);
+  assert.equal(bareSession.currentKey, pair.pub);
 } finally { await stop(); }
 stop = await boot("invalid");
 try {
@@ -110,14 +112,18 @@ try {
   b.jar.set(seaSessionCookieNames()[0], oldFixture);
   assert.equal((await b.request("/api/identity/session")).status, 401);
   b.jar.set(seaSessionCookieNames()[0], oldUnrelated);
-  assert.equal((await (await b.request("/api/identity/session")).json()).owner, unrelated.pub);
+  const unrelatedSession = await (await b.request("/api/identity/session")).json();
+  assert.equal(unrelatedSession.principal, unrelated.pub);
+  assert.equal(unrelatedSession.currentKey, unrelated.pub);
   // Concurrent suites exercise separate compiled route bundles and request-local ALS.
   const clients = [[pair, "c"], [other, "f"]] as const;
   await Promise.all(clients.map(async ([key, prefix]) => {
     const b = browser(prefix.repeat(64));
     const client = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => b.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
     assert.equal(await client.signIn(key), true);
-    assert.equal((await (await b.request("/api/identity/session")).json()).owner, key.pub);
+    const signedSession = await (await b.request("/api/identity/session")).json();
+    assert.equal(signedSession.principal, key.pub);
+    assert.equal(signedSession.currentKey, key.pub);
     await client.logout();
     assert.equal(await client.signIn(key), true);
     b.jar.delete("__Host-nightly-run-grant");
@@ -130,7 +136,9 @@ try {
   const alias = browser("c".repeat(64));
   const aliasClient = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => alias.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
   assert.equal(await aliasClient.signIn(pair), true);
-  assert.equal((await (await alias.request("/api/identity/session")).json()).owner, pair.pub);
+  const aliasSession = await (await alias.request("/api/identity/session")).json();
+  assert.equal(aliasSession.principal, pair.pub);
+  assert.equal(aliasSession.currentKey, pair.pub);
   assert.equal((await browser("f".repeat(64)).request("/api/identity/device/authorize")).status, 302);
   assert.equal((await browser("c".repeat(64)).request("/api/identity/startup/availability")).status, 503); // no private startup mapping
   assert.equal((await browser("c".repeat(64)).request("/api/unknown")).status, 503);

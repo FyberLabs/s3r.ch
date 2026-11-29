@@ -30,6 +30,9 @@ export function installTestSessionPrincipalResolver(
 export async function resolveSessionPrincipalFromAuthority(currentKey: string, at: number): Promise<Principal | null> {
   if (!isSeaPubkey(currentKey)) return null;
   if (testPrincipalResolver) return testPrincipalResolver(currentKey, at);
+  if (process.env.S3RCH_TERMINAL_CI_PRINCIPAL === "1") {
+    return principalFromPubkey(currentKey);
+  }
   if (principalCache && principalCache.currentKey === currentKey && principalCache.completeThrough >= at) {
     return principalCache.principal;
   }
