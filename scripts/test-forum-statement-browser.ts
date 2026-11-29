@@ -1,3 +1,4 @@
+import { createTestForumAuthority } from "../lib/identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -33,13 +34,13 @@ const service = createBotStatementAdmission({ origin: "https://fixture.example.t
 const bundle = await build({ stdin: { contents: `
 import {admitBrowserStatement} from './lib/forum-statement-browser';
 import {createHttpForumAuthorityReader} from './lib/forum-authority-http';
-import {createForumAuthority} from './lib/identity/forum-authority';
+import {createBrowserForumAuthority} from './lib/identity/forum-authority-browser';
 window.exercise = async fixture => {
  const {pair,squad,config,item,at} = fixture;
  const read=createHttpForumAuthorityReader({endpoint:'/authority',squad});
  const input={pair,squad,config,item,endpoint:'/statement',read,fetch,signal:new AbortController().signal,clock:()=>at};
  const first=await admitBrowserStatement(input);
- const authority=createForumAuthority(config,()=>at);await authority.refresh(first.snapshot,at);
+ const authority=createBrowserForumAuthority(config,()=>at);await authority.refresh(first.snapshot,at);
  const allowed=authority.graph.checkPost(item.id,item.author,at).allowed;
  await admitBrowserStatement(input);
  const abort=new AbortController();abort.abort();let denied=false;

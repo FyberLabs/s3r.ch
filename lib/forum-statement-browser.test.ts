@@ -1,9 +1,10 @@
+import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { forumBotFixture } from "./forum-bot-test-fixture";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { admitBrowserStatement } from "./forum-statement-browser";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import vectors from "./identity/vectors/forum-authority.json";
 async function setup(t: test.TestContext) {
@@ -28,7 +29,7 @@ async function setup(t: test.TestContext) {
 }
 test("browser WebCrypto signatures admit a human statement and only current forum readers; retry is idempotent", async t => {
   const s = await setup(t), result = await admitBrowserStatement(s.input);
-  const authority = createForumAuthority(s.input.config, s.f.now);
+  const authority = createTestForumAuthority(s.input.config, s.f.now);
   assert.equal((await authority.refresh(result.snapshot, result.at)).ok, true);
   for (const pair of [s.f.owner, s.f.a, s.f.b]) assert.equal(authority.graph.checkDirectSee(s.input.item.id, pair.pub, result.at).allowed, true);
   assert.equal(authority.graph.checkPost(s.input.item.id, s.f.a.pub, result.at).allowed, true);

@@ -4,7 +4,7 @@ import { roomAuthorityDiagnosticsBlock } from "@/lib/room-authority-diagnostics"
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { mineOwnerChanged } from "@/lib/mine-session";
 import type { IdentitySession } from "./useIdentitySession";
-import { createForumAuthority } from "@/lib/identity/forum-authority";
+import { createBrowserForumAuthority } from "@/lib/identity/forum-authority-browser";
 import { observeUnlockedForumSigner } from "@/lib/identity/browser-forum-signer";
 import { createSquadBrowserSource } from "@/lib/squad-browser-source";
 import { createHttpForumAuthorityReader } from "@/lib/forum-authority-http";
@@ -15,7 +15,7 @@ import type { Room } from "@/lib/rooms";
 
 type Controller = ReturnType<typeof controller>;
 function controller(config: Config, session: () => string | null) {
-  const authority = createForumAuthority(config.config);
+  const authority = createBrowserForumAuthority(config.config);
   const browser = createSquadBrowserSource(config);
   const read = createHttpForumAuthorityReader({ endpoint: config.authorityEndpoint, squad: config.squad });
   let generation = 0, active = true, pending = new AbortController();

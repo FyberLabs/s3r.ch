@@ -1,7 +1,7 @@
 import { objectPrincipal } from "./identity/forum-authority-records";
 import { mediaRegistration } from "./media-registration-store";
 import type { UnverifiedObjectRecord } from "./identity/forum-object-record";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { type ForumAuthorityConfig, type ForumAuthorityHandle, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 /** Only a deployment-provisioned complete primary source may implement read.
  * This adapter never treats a caller snapshot or Gun peers as complete history. */
@@ -11,8 +11,10 @@ export function createMediaAuthority(input: {
   read(at: number, signal: AbortSignal): Promise<ForumAuthoritySnapshot>;
   registration?(object: string, signal: AbortSignal): Promise<UnverifiedObjectRecord | null>;
   clock?: () => number;
+  forumAuthority?: (config: ForumAuthorityConfig, clock: () => number) => ForumAuthorityHandle;
 }) {
   const config = structuredClone(input.config), clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  const authorityFor = input.forumAuthority ?? getProductionForumAuthority;
   return async (request: Request, object: string, action: "read" | "write" | "register", signal: AbortSignal, candidate?: UnverifiedObjectRecord): Promise<boolean> => {
     signal.throwIfAborted();
     // This authority is browser-only. Bearer requests must use an explicitly
@@ -28,9 +30,7 @@ export function createMediaAuthority(input: {
     if (registration && (!parsed || parsed.object !== object)) return false;
     const snapshot = parsed ? { ...source, rows: [...source.rows, { kind: "object" as const, soul: object, record: parsed }] } : source;
     if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024 || JSON.stringify(snapshot).length > 4 * 1024 * 1024) return false;
-    const authority = (typeof process !== "undefined" && process.env.NODE_TEST_CONTEXT)
-      ? createForumAuthority(config, clock)
-      : getProductionForumAuthority(config, clock);
+    const authority = authorityFor(config, clock);
     const result = await authority.refresh(snapshot, at);
     signal.throwIfAborted();
     if (!result.ok || result.diagnostics.length || clock() !== at) return false;

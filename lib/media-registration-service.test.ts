@@ -9,6 +9,7 @@ import { seaToPrincipalKey } from "./identity/forum-check";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { createMediaAuthority } from "./media-authority-server";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 
 const secret = new Uint8Array(32).fill(53), point = p256.getPublicKey(secret, false);
 const owner = Buffer.from(point.slice(1,33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url");
@@ -36,6 +37,7 @@ function setup() {
   };
   const store = createMediaRegistrationStore(records);
   const verify = createMediaAuthority({ config: FORUM_AUTHORITY_CONFIG,
+    forumAuthority: (c, clk) => createTestForumAuthority(c, clk),
     clock: () => at, authenticate: async () => allowed ? { key: identity } : null,
     read: async () => ({ completeThrough: at, rows: [], history: { completeThrough: at, links: [], accounts: [...new Set([owner, identity])].map(principal => ({ principal, rotations: [], revocations: [], genesisEpubBindings: [] })) } }) });
   const service = createMediaRegistrationService({ origin: "https://s3r.ch", store,

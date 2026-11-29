@@ -1,3 +1,4 @@
+import { createTestForumAuthority } from "../lib/identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import { writeNightlyCaseResults } from "./nightly-case-results.mjs";
 import { createServer } from "node:http";
@@ -45,13 +46,13 @@ const service = createBotStatementAdmission({ origin: "https://fixture.example.t
 const bundle = await build({ stdin: { contents: `
 import {admitBrowserRoom} from './lib/room-authority-browser';
 import {createHttpForumAuthorityReader} from './lib/forum-authority-http';
-import {createForumAuthority} from './lib/identity/forum-authority';
+import {createBrowserForumAuthority} from './lib/identity/forum-authority-browser';
 import {createRoomChatAdmission} from './lib/room-chat-admission';
 import {encodeKey} from './lib/identity/check';
 window.initialize = async fixture => {
  const {pair,squad,config,item,at} = fixture;
  const read=createHttpForumAuthorityReader({endpoint:'/authority',squad});
- const authority=createForumAuthority(config,()=>at);
+ const authority=createBrowserForumAuthority(config,()=>at);
  const refresh=async()=>authority.refresh(await read(at,new AbortController().signal),at);
  if(fixture.create) await admitBrowserRoom({pair,squad,config,item,share:true,endpoint:'/statement',read,fetch,signal:new AbortController().signal,clock:()=>at});
  await refresh();

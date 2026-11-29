@@ -1,7 +1,12 @@
+import {
+  createTestForumAuthority,
+  installTestRuntimeFloorStore,
+  resetProductionForumAuthorityForTests,
+} from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
-import { createForumAuthority, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import {  type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
@@ -64,11 +69,14 @@ test("two owners cannot write each other's squad forums without a grant", async 
   const statementsB = createBotStatementAdmission({
     origin, config: FORUM_AUTHORITY_CONFIG, authenticate: auth(ownerB.pub), source, clock: () => 100,
   });
+  resetProductionForumAuthorityForTests();
+  installTestRuntimeFloorStore();
   const authority = createForumAuthorityService({
     origin, config: FORUM_AUTHORITY_CONFIG, authenticate: auth(ownerA.pub),
+    forumAuthority: (c, clk) => createTestForumAuthority(c, clk),
     read: async at => (await source.read(at, new AbortController().signal)).snapshot, clock: () => 100,
   });
-  const graph = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => 100);
+  const graph = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => 100);
   const verified = await graph.refresh((await source.read(100, new AbortController().signal)).snapshot, 100);
   assert.ok(verified.ok);
   assert.equal(graph.graph.ownerOf(forumA), ownerA.pub);

@@ -1,3 +1,4 @@
+import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, chmodSync, rmSync } from "node:fs";
@@ -5,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import {  FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
@@ -23,7 +24,7 @@ export async function forumBotFixture(t: test.TestContext) {
   const tenant = randomUUID(), botA = randomUUID(), botB = randomUUID();
   const forum = `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`;
   let at = 1700000060, consent = true, handles = true;
-  const auth = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
+  const auth = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
   const sign = (kind: AuthorityKind, value: object, signer = owner) => {
     const row = { issuedAt: at - 10, ...value, sig: "pending" };
     const parsed = parseForumAuthority(kind, row); assert.ok(parsed);

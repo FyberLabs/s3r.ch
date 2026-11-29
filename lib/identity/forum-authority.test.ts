@@ -1,8 +1,9 @@
+import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { offerForumHelp, acceptForumOffer, declineForumOffer, continueForumOfferCancellation } from "./forum-transitions";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./forum-authority";
+import {  FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./forum-authority";
 import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind, forumAuthorityRowPurpose } from "./forum-authority-records";
 import { ownerSignRow } from "./forum-owner-chain";
@@ -49,7 +50,7 @@ const offerInput = { writer: helper, need, body: "help", now: time, entropy: "f"
 
 for (const c of vectors.cases) test(`upstream forum admission: ${c.name}`, async () => {
   type Step = { op: string; row?: unknown; record?: unknown; rotations?: string; object?: string; accessor?: string; allowed?: boolean; reason?: string };
-  const a = createForumAuthority(config, () => time), rows: ForumAuthoritySnapshot["rows"][number][] = [];
+  const a = createTestForumAuthority(config, () => time), rows: ForumAuthoritySnapshot["rows"][number][] = [];
   const rotations = new Map<string, unknown[]>();
   for (const step of c.steps as Step[]) {
     const kind = ({ put: "object", "admit-member": "membership", "admit-object-set": "object-set", "admit-cancel": "cancel", admit: "see" } as Record<string, AuthorityKind>)[step.op];
@@ -71,7 +72,7 @@ for (const c of vectors.cases) test(`upstream forum admission: ${c.name}`, async
 
 test("unsigned legacy persistence and sample owners cannot enter the authority graph", async () => {
   const legacy = createMemorySeeAcl(); legacy.putObject(object, owner); legacy.stateSeeGrant(owner, { claimId: object, accessor: helper, from: 0, until: time + 100 });
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   assert.equal((await a.refresh(legacy.snapshot() as unknown as ForumAuthoritySnapshot, time)).ok, false);
   assert.equal(a.graph.ownerOf(object), undefined);
   assert.equal("putObject" in a.graph, false);
@@ -81,7 +82,7 @@ test("unsigned legacy persistence and sample owners cannot enter the authority g
 });
 
 test("signed ownership is required and collisions/wrong transport souls deny", async () => {
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   assert.ok((await a.refresh(snapshot([direct()]), time)).ok); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
   const good = owned();
   for (const bad of [{ ...good, soul: id("need", 1, "2") }, { ...good, record: { ...(good.record as object), owner: outsider } }, { ...good, record: { ...(good.record as object), sig: "forged" } }]) {
@@ -92,7 +93,7 @@ test("signed ownership is required and collisions/wrong transport souls deny", a
 });
 
 test("group admission needs both assents plus exact owner-signed binding", async () => {
-  const a = createForumAuthority(config, () => time), rows = group();
+  const a = createTestForumAuthority(config, () => time), rows = group();
   for (const missing of [0, 1, 2, 3]) {
     await a.refresh(snapshot(rows.filter((_, i) => i !== missing)), time);
     assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
@@ -105,7 +106,7 @@ test("group admission needs both assents plus exact owner-signed binding", async
 });
 
 test("direct, post and group cancellations remain independent", async () => {
-  const a = createForumAuthority(config, () => time), rows = [...group(), direct(), direct("post")];
+  const a = createTestForumAuthority(config, () => time), rows = [...group(), direct(), direct("post")];
   await a.refresh(snapshot([...rows, direct("see", 0)]), time);
   assert.equal(checkForumSee(a.graph, object, helper, time).reason, "same-group");
   assert.equal(a.graph.checkPost(object, helper, time).allowed, true);
@@ -117,7 +118,7 @@ test("direct, post and group cancellations remain independent", async () => {
 });
 
 test("cancel-before-join and high-HAM unobserved rejoin cannot erase cancellation", async () => {
-  const a = createForumAuthority(config, () => time), revoked = cancel("membership", "a".repeat(64), 2);
+  const a = createTestForumAuthority(config, () => time), revoked = cancel("membership", "a".repeat(64), 2);
   const rows = [revoked, ...group(), member("member", 1, [], 100), member("set", 1, [], 100)];
   await a.refresh(snapshot(rows), time); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
   await a.refresh(snapshot([...rows, member("member", 1, ["a".repeat(64)], 101), member("set", 1, ["a".repeat(64)], 101)]), time);
@@ -126,7 +127,7 @@ test("cancel-before-join and high-HAM unobserved rejoin cannot erase cancellatio
 });
 
 test("offer preparation and acceptance both use live group authority and never mint ownership", async () => {
-  const a = createForumAuthority(config, () => time); await a.refresh(snapshot(group()), time);
+  const a = createTestForumAuthority(config, () => time); await a.refresh(snapshot(group()), time);
   const offer = offerForumHelp({ ...offerInput, graph: a.graph }); assert.ok(offer.ok && offer.offer);
   assert.equal(a.graph.ownerOf(offer.offer.id), undefined);
   const input = { graph: a.graph, writer: owner, need, offer: offer.offer, postedOffers: new Map([[offer.offer.id, offer.offer]]), now: time };
@@ -137,7 +138,7 @@ test("offer preparation and acceptance both use live group authority and never m
 
 test("expired clocks, missing/forked history and in-flight refreshes revoke old authority", async () => {
   let now = time;
-  const a = createForumAuthority(config, () => now), s = snapshot(group()); await a.refresh(s, time);
+  const a = createTestForumAuthority(config, () => now), s = snapshot(group()); await a.refresh(s, time);
   now++; assert.equal(checkForumSee(a.graph, object, helper, now).allowed, false); assert.equal(a.graph.ownerOf(object), undefined);
   now = time;
   const pending = a.refresh(s, time); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
@@ -148,7 +149,7 @@ test("expired clocks, missing/forked history and in-flight refreshes revoke old 
 });
 
 test("snapshot mutation during verification and superseded refresh cannot install stale grants", async () => {
-  const a = createForumAuthority(config, () => time), rows = group(), s = snapshot(rows);
+  const a = createTestForumAuthority(config, () => time), rows = group(), s = snapshot(rows);
   const pending = a.refresh(s, time); rows.length = 0;
   assert.ok((await pending).ok); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
   const first = a.refresh(snapshot(group()), time), second = a.refresh(snapshot([owned()]), time);
@@ -186,7 +187,7 @@ async function attest(row: ForumAuthoritySnapshot["rows"][number], signingKey = 
 }
 
 test("after owner key rotation, retired-key grants reject and current-key grants accept", async () => {
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   const currentObject = sign("object", { object, owner }, 2);
   const newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 2);
   const oldGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100, issuedAt: time - 40 }, 1);
@@ -197,7 +198,7 @@ test("after owner key rotation, retired-key grants reject and current-key grants
 });
 
 test("missing recovery evidence denies ownership and forged witness cannot preserve an old cancellation", async () => {
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   const input = rotatedSnapshot([sign("object", { object, owner }, 2)]);
   // A witnessed transition with missing authorizer evidence must not emit a key.
   const gap = { ...vectors.context.rotationSets.rotated[0], nextSig: "forged" };
@@ -211,7 +212,7 @@ test("missing recovery evidence denies ownership and forged witness cannot prese
 });
 
 test("grant windows and cancellation tie-breaks are independent of arrival order", async () => {
-  const a = createForumAuthority(config, () => time), allow = direct(), stop = direct("see", 0);
+  const a = createTestForumAuthority(config, () => time), allow = direct(), stop = direct("see", 0);
   for (const rows of [[owned(), allow, stop], [stop, owned(), allow]]) {
     await a.refresh(snapshot(rows), time); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
   }
@@ -223,7 +224,7 @@ test("grant windows and cancellation tie-breaks are independent of arrival order
 
 test("getters, oversized lists and stale watermarks never establish authority", async () => {
   let reads = 0;
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   const r = Object.defineProperty({}, "kind", { get() { reads++; return "object"; } });
   await a.refresh(snapshot([r] as unknown as ForumAuthoritySnapshot["rows"]), time); assert.equal(a.graph.hasObject(object), false);
   assert.equal(reads, 0);
@@ -232,14 +233,14 @@ test("getters, oversized lists and stale watermarks never establish authority", 
 });
 
  test("direct Check cannot bypass exact-time binding through owner or grant shortcuts", async () => {
-  const a = createForumAuthority(config, () => time); await a.refresh(snapshot([owned(), direct()]), time);
+  const a = createTestForumAuthority(config, () => time); await a.refresh(snapshot([owned(), direct()]), time);
   assert.equal(checkSee(a.graph, object, owner, time).allowed, true);
   assert.equal(checkSee(a.graph, object, owner, time - 1).allowed, false);
   assert.equal(checkSee(a.graph, object, helper, time - 1).allowed, false);
 });
 
 test("complete cancellation history must include predecessors and cannot cycle", async () => {
-  const a = createForumAuthority(config, () => time), first = cancel("membership");
+  const a = createTestForumAuthority(config, () => time), first = cancel("membership");
   const linked = (id: string, prior: string[]) => sign("cancel", { ...(first.record as object), cancelId: id, prior });
   const second = linked("b".repeat(64), ["a".repeat(64)]);
   assert.equal((await a.refresh(snapshot([...group(), second]), time)).ok, false);
@@ -250,7 +251,7 @@ test("complete cancellation history must include predecessors and cannot cycle",
 
 import { offerSeeWait, authorizeForumOffer } from "../forum-squad";
 test("receive paths defer offers until signed grants arrive, then recheck the same helper", async () => {
-  const a = createForumAuthority(config, () => time); await a.refresh(snapshot(group()), time);
+  const a = createTestForumAuthority(config, () => time); await a.refresh(snapshot(group()), time);
   const prepared = offerForumHelp({ ...offerInput, graph: a.graph }); assert.ok(prepared.ok && prepared.offer);
   const offer = prepared.offer;
   await a.refresh(snapshot([owned()]), time);
@@ -278,7 +279,7 @@ for (const [name, rows, futureIndex, check] of [
   ["object-set", group(), 3, "forum"],
 ] as const) test(`future-issued ${name} cannot authorize before its issuance boundary`, async () => {
   let now = time;
-  const a = createForumAuthority(config, () => now);
+  const a = createTestForumAuthority(config, () => now);
   const records = rows.map((row, index) => index === futureIndex ? issued(row, time + 1) : row);
   const allowed = () => (check === "post" ? a.graph.checkPost(object, helper, now) :
     check === "see" ? checkSee(a.graph, object, helper, now) : checkForumSee(a.graph, object, helper, now)).allowed;
@@ -295,7 +296,7 @@ for (const row of [direct("see", 0, 2), direct("post", 0, 2), member("member", 0
   member("set", 0, [], 2), binding(0, [], 2), cancel("membership"), cancel("object-set")]) {
   test(`future-issued cancellation is inactive: ${row.kind} ${(row.record as { role?: string; kind?: string }).role ?? (row.record as { kind?: string }).kind ?? ""}`, async () => {
     let now = time;
-    const a = createForumAuthority(config, () => now);
+    const a = createTestForumAuthority(config, () => now);
     const directKind = row.kind === "see" || row.kind === "post" ? row.kind : null;
     const rows = [...(directKind ? [owned(), direct(directKind)] : group()), issued(row, time + 1)];
     const allowed = () => (directKind === "post" ? a.graph.checkPost(object, helper, now) :
@@ -311,7 +312,7 @@ for (const row of [direct("see", 0, 2), direct("post", 0, 2), member("member", 0
 }
 
 test("cancellation tail survives its self-echo but rechecks current authority and parent state", async () => {
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   await a.refresh(snapshot([owned(), direct()]), time);
   const offered = offerForumHelp({ ...offerInput, graph: a.graph });
   assert.ok(offered.ok && offered.offer);
@@ -357,7 +358,7 @@ test("cancellation tail survives its self-echo but rechecks current authority an
 
 test("drawer key lookup requires authenticated delegate history and current evaluation time", async () => {
   let now = time;
-  const a = createForumAuthority(config, () => now);
+  const a = createTestForumAuthority(config, () => now);
   const source = snapshot([owned(), direct(), direct("post")]);
   const missing = { ...source, history: { ...source.history,
     accounts: source.history.accounts.filter(account => account.principal !== helper) } };
@@ -378,7 +379,7 @@ test("drawer key lookup requires authenticated delegate history and current eval
 });
 
 test("a key shared by two authenticated principals has no inferred publication identity", async () => {
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   const rows = [sign("object", { object, owner }, 2),
     sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: 0, until: time + 100 }, 2)];
   assert.ok((await a.refresh(rotatedSnapshot(rows), time)).ok);
@@ -388,7 +389,7 @@ test("a key shared by two authenticated principals has no inferred publication i
 });
 
 test("roster principals resolve from authenticated history before owning objects or receiving grants", async () => {
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   assert.ok((await a.refresh(snapshot([owned(forum)]), time)).ok);
   assert.equal(a.graph.writerKey(outsider, time, time), outsider);
   assert.equal(a.graph.principalForKey(outsider, time), outsider);
@@ -405,7 +406,7 @@ test("polled source admits signed authority and withdraws it on a failed next re
     if (at !== time) throw Error("history service unavailable");
     return snapshot([owned(), direct()], at);
   } });
-  const authority = createForumAuthority(source.config);
+  const authority = createTestForumAuthority(source.config);
   let refreshed: Promise<unknown> | undefined;
   const stop = source.subscribe((input, at) => {
     if (input) refreshed = authority.refresh(input, at);
@@ -422,7 +423,7 @@ test("polled source admits signed authority and withdraws it on a failed next re
 });
 
 test("retained retired ownership is excluded while reissued current ownership resolves", async () => {
-  const a = createForumAuthority(config, () => time);
+  const a = createTestForumAuthority(config, () => time);
   const oldObject = sign("object", { object, owner, issuedAt: time - 40 });
   const currentObject = sign("object", { object, owner }, 2);
   const accepted = await a.refresh(rotatedSnapshot([oldObject, currentObject]), time);
@@ -442,7 +443,7 @@ test("report hops require separate destination admission and lose access on sign
   const grant = (kind: "see" | "post", object: string, stated = 1) => sign(kind, { owner: ownerId, object, accessor: reader,
     from: time - 1, until: time + 100, issuedAt: time - 1, hamState: stated ? 1 : 2, stated }, 54);
   const rows = [report.id, ...Object.values(path).map(f => f.forumId)].flatMap(id => [owned(id, 54), grant("see", id)]);
-  const authority = createForumAuthority(config, () => time);
+  const authority = createTestForumAuthority(config, () => time);
   async function refresh() {
     const input = snapshot(rows);
     const accounts = [ownerId, reader].map(principal => ({ principal, rotations: [], revocations: [], genesisEpubBindings: [] }));

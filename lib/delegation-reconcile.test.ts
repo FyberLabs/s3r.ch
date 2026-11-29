@@ -12,6 +12,7 @@ import { recoveryId } from "./identity/forum-recovery-records";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
+import { installTestRuntimeFloorStore, resetProductionForumAuthorityForTests } from "./identity/forum-authority.test-helpers";
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = (n: number) => { const k = p256.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
 const owner = pub(1), agent = pub(2), at = 1700000060, operationId = "a".repeat(32);
@@ -33,6 +34,8 @@ const group = (member = agent, key = 2) => [
   sign("object-set", { owner, object: destination, predicate: "same-group", set, stated: 1, hamState: 1, cancels: [] }),
 ];
 async function harness(destinations = [destination], subject = agent, replacement?: string, cancellationRows?: Row[]) {
+  resetProductionForumAuthorityForTests();
+  installTestRuntimeFloorStore();
   let state: { text: string; etag: string } | null = null, revision = 0, now = at;
   const inventory = createDelegationInventory({ async read() { return state; }, async compareAndSwap(etag, text) {
     if ((state?.etag ?? null) !== etag) return false; state = { text, etag: String(++revision) }; return true;

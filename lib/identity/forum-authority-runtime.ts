@@ -17,23 +17,18 @@ import { type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import {
   clearRuntimeForumOwnerChainFloorStoreForTests,
   registerRuntimeForumOwnerChainFloorStore,
+  resolveForumOwnerChainFloorStore,
 } from "./forum-owner-chain-floor-resolve";
-import { createMemoryForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import { createGunBackedForumOwnerChainFloorStore } from "./forum-owner-chain-floor-gun";
 import { createNodeGunFloorMirror } from "./forum-owner-chain-floor-gun-node";
 import { createLocalFileForumOwnerChainFloorStore, defaultForumOwnerChainFloorPath } from "./forum-owner-chain-floor-local";
 
 type Clock = () => number;
 
-function nodeTestWorker(): boolean {
-  return typeof process !== "undefined" && !!process.env.NODE_TEST_CONTEXT;
-}
-
 function postgresFloorConfigured(): boolean {
   if (typeof process === "undefined") return false;
   const url = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
-  if (!url) return false;
-  return !nodeTestWorker();
+  return Boolean(url);
 }
 
 let floorStore: ForumOwnerChainFloorStore | null = null;
@@ -72,14 +67,15 @@ export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFlo
 }
 
 /** Synchronous bootstrap for local file + Gun (no Postgres). Used when async startup is unavailable. */
+/** Adopt a provisioned floor store for this process (production bootstrap or explicit test wiring). */
+export function adoptForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore): void {
+  floorStore = store;
+  registerRuntimeForumOwnerChainFloorStore(() => store);
+}
+
 export function bootstrapForumOwnerChainFloorStoreSync(): ForumOwnerChainFloorStore {
   if (floorStore) return floorStore;
   if (postgresFloorConfigured()) throw new Error("Postgres floor store requires bootstrapForumOwnerChainFloorStore()");
-  if (nodeTestWorker()) {
-    floorStore = createMemoryForumOwnerChainFloorStore();
-    registerRuntimeForumOwnerChainFloorStore(() => floorStore!);
-    return floorStore;
-  }
   const local = createLocalFileForumOwnerChainFloorStore(defaultForumOwnerChainFloorPath());
   const gun = createNodeGunFloorMirror();
   floorStore = createGunBackedForumOwnerChainFloorStore(local, gun);
@@ -89,10 +85,10 @@ export function bootstrapForumOwnerChainFloorStoreSync(): ForumOwnerChainFloorSt
 
 export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {
   if (floorStore) return floorStore;
-  if (!postgresFloorConfigured()) {
-    return bootstrapForumOwnerChainFloorStoreSync();
+  if (postgresFloorConfigured()) {
+    throw new Error("Forum owner-chain floor store is not initialized; call bootstrapForumOwnerChainFloorStore()");
   }
-  throw new Error("Forum owner-chain floor store is not initialized; call bootstrapForumOwnerChainFloorStore()");
+  return resolveForumOwnerChainFloorStore();
 }
 
 /** Shared production forum authority (one graph + floor store per process). */

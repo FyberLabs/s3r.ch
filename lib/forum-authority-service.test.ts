@@ -9,11 +9,21 @@ import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import {
+  createTestForumAuthority,
+  installTestRuntimeFloorStore,
+  resetProductionForumAuthorityForTests,
+} from "./identity/forum-authority.test-helpers";
 const secret = (n: number) => new Uint8Array(32).fill(n);
 const pub = (n: number) => { const p = p256.getPublicKey(secret(n), false); return Buffer.from(p.slice(1,33)).toString("base64url") + "." + Buffer.from(p.slice(33)).toString("base64url"); };
 const owner = pub(53), member = pub(54), outsider = pub(55), at = 1700000060;
 const squad = { owner, forumId: `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, label: "Synthetic service Squad" };
 const config = FORUM_AUTHORITY_CONFIG;
+const forumAuthority = (c: typeof config, clk: () => number) => createTestForumAuthority(c, clk);
+test.beforeEach(() => {
+  resetProductionForumAuthorityForTests();
+  installTestRuntimeFloorStore();
+});
 const sign = (kind: AuthorityKind, fields: object) => {
   const record = { ...fields, issuedAt: at - 1, sig: "pending" };
   const parsed = parseForumAuthority(kind, record)!; assert.ok(parsed);
@@ -28,6 +38,7 @@ const request = (value: unknown = body, origin = "https://s3r.ch") => new Reques
 function setup(key: string | null = member, data = snapshot()) {
   let reads = 0;
   const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => at,
+    forumAuthority: (c, clk) => createTestForumAuthority(c, clk),
     authenticate: async () => key ? { key } : null, read: async () => { reads++; return data; } });
   return { handle, reads: () => reads };
 }
@@ -69,7 +80,7 @@ test("incomplete or forged source evidence fails closed", async () => {
 
 test("a snapshot arriving after the evaluation second cannot authorize a response", async () => {
   let now = at;
-  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now,
+  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now, forumAuthority,
     authenticate: async () => ({ key: member }), read: async () => { now++; return snapshot(); } });
   assert.equal((await handle(request())).status, 503);
 });
@@ -120,7 +131,7 @@ for (const boundary of ["authentication", "body"] as const) test(`session evalua
   let now = at, reads = 0;
   const original = snapshot();
   const data = { ...original, completeThrough: at + 1, history: { ...original.history, completeThrough: at + 1 } };
-  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now,
+  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now, forumAuthority,
     authenticate: async () => { if (boundary === "authentication") now++; return { key: member }; },
     read: async () => { reads++; return data; } });
   const bytes = new TextEncoder().encode(JSON.stringify({ ...body, evaluatedAt: at + 1 }));

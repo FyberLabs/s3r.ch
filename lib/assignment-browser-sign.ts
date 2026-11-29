@@ -1,6 +1,7 @@
 /** Client custody only. WebCrypto imports the locally unlocked SEA pair; neither
  * the pair nor a signing key is passed to the authority reader or HTTP client. */
 import type { SeaPair } from "./identity/sea";
+import { createSessionForumOwnerChainFloorStore } from "./identity/forum-authority-browser";
 import { createForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
@@ -46,7 +47,8 @@ export async function signBrowserAssignment(input: {
   const received = await input.read(at, input.signal);
   const snapshot = received ? structuredClone(received) : null;
   if (!snapshot) throw Error("Assignment signing authority unavailable");
-  const authority = createForumAuthority(config, clock), admitted = await authority.refresh(snapshot, at);
+  const floorStore = createSessionForumOwnerChainFloorStore();
+  const authority = createForumAuthority(config, clock, floorStore), admitted = await authority.refresh(snapshot, at);
   if (!admitted.ok || admitted.diagnostics.length || clock() !== at || authority.graph.ownerOf(plan.forum) !== plan.owner ||
       authority.graph.writerKey(plan.owner, plan.issuedAt, at) !== pair.pub || destinations.some(object => authority.graph.ownerOf(object as string) !== plan.owner))
     throw Error("Assignment signing authority changed");
@@ -81,5 +83,5 @@ export async function signBrowserAssignment(input: {
   const material = { issuedAt: plan.issuedAt, cancellations: await sign(expected.cancellations), grants: await sign(expected.grants) };
   input.signal.throwIfAborted();
   if (clock() !== at) throw Error("Assignment signing authority expired");
-  return verifyAssignmentSignedMaterial(material, expected, authority.graph, at);
+  return verifyAssignmentSignedMaterial(material, expected, authority.graph, at, floorStore);
 }

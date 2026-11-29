@@ -1,3 +1,4 @@
+import { createTestForumAuthority, memoryFloorStore } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
@@ -6,7 +7,7 @@ import { assignmentCancellationIntents, assignmentReplacementIntents } from "./a
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { verifyAssignmentSignedMaterial } from "./assignment-signed-material";
 const secret = (n: number) => new Uint8Array(32).fill(n);
 const pair = (n: number) => { const key = p256.getPublicKey(secret(n), false); const pub = Buffer.from(key.slice(1,33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url"); return { pub, priv: Buffer.from(secret(n)).toString("base64url"), epub: pub, epriv: "unused" }; };
@@ -20,7 +21,8 @@ async function fixture() {
     sign("object", { owner: owner.pub, object: forum, issuedAt: at - 1 }),
     ...(["post", "see"] as const).map(kind => sign(kind, { owner: owner.pub, object: forum, accessor: old.pub, stated: 1, hamState: 1, issuedAt: at - 1, from: at - 1, until: at + 1000 })),
   ] };
-  const authority = createForumAuthority(config, () => at); assert.ok((await authority.refresh(snapshot, at)).ok);
+  const floorStore = memoryFloorStore();
+  const authority = createTestForumAuthority(config, () => at, floorStore); assert.ok((await authority.refresh(snapshot, at)).ok);
   const requested = { forum, owner: owner.pub, operationId: "a".repeat(32), replacement: replacement.pub, revision: 0 };
   const state = { owner: owner.pub, destinations: [forum], rows: snapshot.rows };
   const plan = { version: 1 as const, ...requested, previous: old.pub, issuedAt: at,
@@ -28,12 +30,12 @@ async function fixture() {
   let reads = 0, approvals = 0; const controller = new AbortController();
   const input = { plan, requested, pair: owner, config, signal: controller.signal, clock: () => at,
     read: async () => { reads++; return snapshot; }, approve: async () => { approvals++; return true; } };
-  return { input, authority, controller, snapshot, sign, get reads() { return reads; }, get approvals() { return approvals; } };
+  return { input, authority, floorStore, controller, snapshot, sign, get reads() { return reads; }, get approvals() { return approvals; } };
 }
 test("WebCrypto signs only the recomputed approved plan and exports no private key", async () => {
   const h = await fixture(); let preview: unknown;
   const material = await signBrowserAssignment({ ...h.input, approve: async p => { preview = p; return true; } });
-  assert.deepEqual(verifyAssignmentSignedMaterial(material, h.input.plan, h.authority.graph, at), material);
+  assert.deepEqual(verifyAssignmentSignedMaterial(material, h.input.plan, h.authority.graph, at, h.floorStore), material);
   assert.equal(h.reads, 1); assert.ok(Object.isFrozen(preview));
   assert.equal(JSON.stringify(material).includes(owner.priv), false);
   assert.deepEqual((preview as { destinations: string[] }).destinations, [forum]);
@@ -64,7 +66,7 @@ test("browser rejects forged intents, wrong key, incomplete history and expired 
 test("caller mutation during confirmation cannot change the signed action", async () => {
   const h = await fixture(), plan = { ...structuredClone(h.input.plan), grants: [...h.input.plan.grants] };
   const signed = await signBrowserAssignment({ ...h.input, plan, approve: async () => { plan.grants[0] = { ...plan.grants[0], fields: { ...plan.grants[0].fields, accessor: old.pub } }; return true; } });
-  assert.deepEqual(verifyAssignmentSignedMaterial(signed, h.input.plan, h.authority.graph, at), signed);
+  assert.deepEqual(verifyAssignmentSignedMaterial(signed, h.input.plan, h.authority.graph, at, h.floorStore), signed);
 });
 
 test("changed intent counts and evaluation deadlines cannot produce a bundle", async () => {

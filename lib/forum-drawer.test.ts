@@ -1,8 +1,9 @@
+import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
 import { createForumDrawer, drawerSoul, parseDrawerRecord, DRAWER_LIMIT, DRAWER_PENDING_MS, type DrawerRecord, type DrawerAuthority } from "./forum-drawer";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import {  FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
@@ -59,7 +60,7 @@ class Wire {
 }
 async function setup(evidence: readonly Evidence[] = [owned(), grant("see"), grant("post")], verifier = verify, publishChild?: DrawerAuthority["publishChild"], readChild?: DrawerAuthority["readChild"]) {
   let now = time, ms = time * 1000, active = true, viewer: string | null = writer;
-  const authority = createForumAuthority(config, () => now);
+  const authority = createTestForumAuthority(config, () => now);
   assert.ok((await authority.refresh(snapshot(evidence), now)).ok);
   const wire = new Wire();
   const c = createForumDrawer({ forum, agent: owner, authority: { ...authority, publishChild, readChild }, verify: verifier, clock: () => now, millis: () => ms,

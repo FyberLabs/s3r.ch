@@ -1,3 +1,9 @@
+import {
+  createTestForumAuthority,
+  installTestRuntimeFloorStore,
+  memoryFloorStore,
+  resetProductionForumAuthorityForTests,
+} from "./identity/forum-authority.test-helpers";
 import { parseAssignmentSignedMaterial, verifyAssignmentSignedMaterial } from "./assignment-signed-material";
 import { assignmentCancellationIntents, assignmentReplacementIntents } from "./assignment-signing-plan";
 import assert from "node:assert/strict";
@@ -7,7 +13,7 @@ import { createAssignmentJournal, MAX_ASSIGNMENT_DESTINATIONS } from "./delegati
 import { createDelegationRuntime } from "./delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import type { InventoryStore } from "./delegation-inventory";
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
@@ -27,6 +33,8 @@ function cas() {
   } } satisfies InventoryStore;
 }
 async function setup() {
+  resetProductionForumAuthorityForTests();
+  installTestRuntimeFloorStore();
   let signed = 0, writes = 0, failAt = -1, dropAck = false, clockAt = at;
   const base = cas();
   const backing = { ...base, async compareAndSwap(etag: string | null, text: string) {
@@ -50,7 +58,7 @@ async function setup() {
   return { journal, runtime, dependencies, stores, backing: base, get signed() { return signed; },
     tick(seconds: number) { clockAt += seconds; },
     failAfter(n: number, ack = false) { failAt = writes + n; dropAck = ack; },
-    async graph() { const a = createForumAuthority(config, () => at); const r = await a.refresh({ completeThrough: at, history: await history(at), rows: (await journal.load()).rows }, at); assert.ok(r.ok); return a.graph; } };
+    async graph() { const a = createTestForumAuthority(config, () => at); const r = await a.refresh({ completeThrough: at, history: await history(at), rows: (await journal.load()).rows }, at); assert.ok(r.ok); return a.graph; } };
 }
 async function finish(h: Awaited<ReturnType<typeof setup>>, op = id, target = replacement) {
   for (let n = 0; n < 5; n++) { const r = await h.runtime.resume(owner, op, target); if (r.status === "complete") return r; }
@@ -350,12 +358,13 @@ test("signed material parser and verifier reject malformed, extra and mismatched
     { ...material, grants: [{ ...material.grants[0], record: { ...material.grants[0].record, issuedAt: at + 1 } }, material.grants[1]] },
     { ...material, grants: [{ ...material.grants[0], record: { ...material.grants[0].record, attest: "untrusted" } }, material.grants[1]] }])
     assert.throws(() => parseAssignmentSignedMaterial(bad));
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [] }, graph, at), /changed/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [...plan.grants].reverse() }, graph, at), /changed/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => other }, at), /signature/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => null }, at), /signature/);
-  for (const time of [NaN, at - 1, at + 301]) assert.throws(() => verifyAssignmentSignedMaterial(material, plan, graph, time), /expired/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at), /expired/);
+  const floor = memoryFloorStore();
+  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [] }, graph, at, floor), /changed/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [...plan.grants].reverse() }, graph, at, floor), /changed/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => other }, at, floor), /signature/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => null }, at, floor), /signature/);
+  for (const time of [NaN, at - 1, at + 301]) assert.throws(() => verifyAssignmentSignedMaterial(material, plan, graph, time, floor), /expired/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at, floor), /expired/);
 });
 
 test("signed start preserves completed receipts after a later assignment", async () => {

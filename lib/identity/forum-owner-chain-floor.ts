@@ -67,7 +67,9 @@ export function persistOwnerChainFloor(
 let defaultFloorStore: ForumOwnerChainFloorStore | null = null;
 
 export function getForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {
-  if (!defaultFloorStore) defaultFloorStore = createMemoryForumOwnerChainFloorStore();
+  if (!defaultFloorStore) {
+    throw new Error("Forum owner-chain floor store is not configured; call setForumOwnerChainFloorStore first");
+  }
   return defaultFloorStore;
 }
 

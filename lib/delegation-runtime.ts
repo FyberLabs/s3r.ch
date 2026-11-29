@@ -11,7 +11,12 @@ import { createCancellationOutbox, type CancellationOutboxStore } from "./delega
 import { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import { createReplacementGrantOutbox } from "./delegation-replacement-grants";
 import { createCancellationReconciler } from "./delegation-reconcile";
-import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
+import {
+  getProductionForumAuthority,
+  getRuntimeForumOwnerChainFloorStore,
+  type ForumAuthorityConfig,
+  type ForumAuthoritySnapshot,
+} from "./identity/forum-authority-runtime";
 import type { AuthorityKind } from "./identity/forum-authority-records";
 import { recoveryBytes, recoveryId } from "./identity/forum-recovery-records";
 
@@ -133,7 +138,7 @@ export function createDelegationRuntime(input: {
       const authority = getProductionForumAuthority(input.config, clock);
       const admitted = await authority.refresh(await source(at), at);
       if (!admitted.ok || admitted.diagnostics.length || clock() !== at) throw Error("Signed assignment authority expired");
-      const verified = verifyAssignmentSignedMaterial(material, plan, authority.graph, at);
+      const verified = verifyAssignmentSignedMaterial(material, plan, authority.graph, at, getRuntimeForumOwnerChainFloorStore());
       if (clock() !== at) throw Error("Signed assignment authority expired");
       await input.journal.claim(actor, id, replacement, expectedRevision, verified);
       return this.resume(actor, id, replacement);

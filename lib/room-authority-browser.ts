@@ -1,6 +1,7 @@
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 import type { SeaPair } from "./identity/sea";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { createBrowserForumAuthority } from "./identity/forum-authority-browser";
+import { type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRowWebCrypto } from "./identity/forum-authority-sign";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
@@ -26,7 +27,7 @@ export async function admitBrowserRoom(input: {
       !Number.isSafeInteger(item.ts) || item.ts < 0 || item.ts > at) throw Error("Invalid room admission");
   const snapshot = await input.read(at, signal);
   if (!snapshot) throw Error("Room authority unavailable");
-  const authority = createForumAuthority(config, clock), result = await authority.refresh(snapshot, at);
+  const authority = createBrowserForumAuthority(config, clock), result = await authority.refresh(snapshot, at);
   current();
   const permitted = () => authority.graph.ownerOf(squad.forumId) === squad.owner &&
     authority.graph.principalForKey(pair.pub, at) === item.author && authority.graph.writerKey(item.author, at, at) === pair.pub &&

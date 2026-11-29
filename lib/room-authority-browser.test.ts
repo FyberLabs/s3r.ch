@@ -1,3 +1,4 @@
+import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import { p256 } from "@noble/curves/nist.js";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
@@ -6,7 +7,7 @@ import test from "node:test";
 import { forumBotFixture } from "./forum-bot-test-fixture";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { admitBrowserRoom } from "./room-authority-browser";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import vectors from "./identity/vectors/forum-authority.json";
 async function setup(t: test.TestContext) {
@@ -31,7 +32,7 @@ async function setup(t: test.TestContext) {
 }
 test("browser WebCrypto signatures admit a room and current parent see/post grants; exact-second retry is idempotent", async t => {
   const s = await setup(t), result = await admitBrowserRoom(s.input);
-  const authority = createForumAuthority(s.input.config, s.f.now);
+  const authority = createTestForumAuthority(s.input.config, s.f.now);
   assert.equal((await authority.refresh(result.snapshot, result.at)).ok, true);
   for (const pair of [s.f.owner, s.f.a, s.f.b]) assert.equal(authority.graph.checkDirectSee(s.input.item.id, pair.pub, result.at).allowed, true);
   assert.equal(authority.graph.checkPost(s.input.item.id, s.f.a.pub, result.at).allowed, true);
@@ -76,7 +77,7 @@ test("a Mine room admits ownership only and parent revocation dominates child gr
   const s = await setup(t);
   const mine = await admitBrowserRoom({ ...s.input, share: false });
   assert.equal(s.posted().rows.length, 1);
-  const authority = createForumAuthority(s.input.config, s.f.now);
+  const authority = createTestForumAuthority(s.input.config, s.f.now);
   await authority.refresh(mine.snapshot, mine.at);
   assert.equal(authority.graph.checkForumSee(s.input.item.id, s.f.b.pub, mine.at).allowed, false);
   const shared = await admitBrowserRoom(s.input);

@@ -1,7 +1,8 @@
+import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { p256 } from "@noble/curves/nist.js";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./forum-authority";
+import {  FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import { forumAuthorityRowPurpose, parseForumAuthority } from "./forum-authority-records";
 import { seaToPrincipalKey } from "./forum-check";
 import { parsePrincipalId } from "sociacl-ids";
@@ -52,7 +53,7 @@ test("forged owner sign-off on a grant is rejected", async () => {
   const rotation = mintOwnerForumRotation({ at: time - 30 });
   const forged = signRow("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 2);
   (forged.record as { sig: string }).sig = "forged";
-  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
+  const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
   const snap = {
     completeThrough: time,
     rows: [signRow("object", { object, owner }, 2), forged],
@@ -79,9 +80,9 @@ test("truncated rotation below stored headId floor fails closed", async () => {
     rows: [liveObject],
     history: { completeThrough: time, links: [], accounts: [{ principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] }] },
   };
-  const full = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, floorStore);
+  const full = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, floorStore);
   assert.ok((await full.refresh(snap, time)).ok);
-  const truncated = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, floorStore);
+  const truncated = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, floorStore);
   assert.equal((await truncated.refresh({ ...snap, history: { ...snap.history, accounts: [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }] } }, time)).ok, false);
 });
 
