@@ -7,15 +7,25 @@ import test from "node:test";
 const ROOT = join(import.meta.dirname, "..");
 
 const NODE_ENV_BRANCH_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
-  { label: "NODE_ENV === production", pattern: /process\.env\.NODE_ENV\s*(?:===|==)\s*['"]production['"]/ },
-  { label: "NODE_ENV !== production", pattern: /process\.env\.NODE_ENV\s*(?:!==|!=)\s*['"]production['"]/ },
-  { label: "production !== NODE_ENV", pattern: /['"]production['"]\s*(?:!==|!=)\s*process\.env\.NODE_ENV/ },
-  { label: "NODE_ENV === development", pattern: /process\.env\.NODE_ENV\s*(?:===|==)\s*['"]development['"]/ },
+  { label: "NODE_ENV === production", pattern: /(?:process\.env|\w+)\.NODE_ENV\s*(?:===|==)\s*['"]production['"]/ },
+  { label: "NODE_ENV !== production", pattern: /(?:process\.env|\w+)\.NODE_ENV\s*(?:!==|!=)\s*['"]production['"]/ },
+  { label: "production !== NODE_ENV", pattern: /['"]production['"]\s*(?:!==|!=)\s*(?:process\.env|\w+)\.NODE_ENV/ },
+  { label: "NODE_ENV === development", pattern: /(?:process\.env|\w+)\.NODE_ENV\s*(?:===|==)\s*['"]development['"]/ },
+  { label: "NODE_ENV !== development", pattern: /(?:process\.env|\w+)\.NODE_ENV\s*(?:!==|!=)\s*['"]development['"]/ },
+  { label: "development === NODE_ENV", pattern: /['"]development['"]\s*(?:===|==)\s*(?:process\.env|\w+)\.NODE_ENV/ },
+  { label: "NODE_ENV dev prefix", pattern: /\.NODE_ENV\s*\.\s*startsWith\s*\(\s*['"]dev/ },
+  { label: "NODE_ENV includes", pattern: /\.NODE_ENV\s*\.\s*includes\s*\(/ },
+  { label: "NODE_ENV template", pattern: /`[^`]*\$\{[^}]*\.NODE_ENV[^}]*\}`/ },
+  { label: "NODE_ENV newline access", pattern: /process\.env\s*\n\s*\.NODE_ENV/ },
+  { label: "NODE_ENV bracket access", pattern: /process\.env\s*\[\s*['"]NODE_ENV['"]\s*\]/ },
+  { label: "production includes NODE_ENV", pattern: /\[\s*['"]production['"]\s*\]\s*\.\s*includes\s*\([^)]*\.NODE_ENV/ },
 ];
 
 const NODE_ENV_BRANCH_ALLOWLIST: Readonly<Record<string, string>> = {
   "lib/auth.ts": "legacy auth mode switch",
   "lib/identity/link.ts": "identity link store dev paths",
+  "lib/identity/secret.ts": "session signing key production gate",
+  "lib/identity/media-signing-secret.ts": "media signing key production gate",
   "app/views/picker-preview/page.tsx": "picker preview route",
 };
 
@@ -165,6 +175,21 @@ test("production sources do not export ForTests reset hooks", () => {
   assert.deepEqual(violations, []);
 });
 
+test("allowlisted privileged modules do not declare S3RCH bypass env reads", () => {
+  const bypass = /S3RCH_[A-Z0-9_]*BYPASS[A-Z0-9_]*/;
+  const violations: string[] = [];
+  for (const rule of ALLOWED) {
+    for (const root of ["lib", "app", "components"]) {
+      for (const file of walk(join(ROOT, root))) {
+        if (!rule.file.test(relative(ROOT, file))) continue;
+        const source = readFileSync(file, "utf8");
+        if (bypass.test(source)) violations.push(`${relative(ROOT, file)}: S3RCH bypass env`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
 test("squad runtime modules avoid env aliases and ad hoc globalThis harness hooks", () => {
   const scoped = [
     "lib/squad-forum-meta-runtime.ts",
@@ -227,11 +252,23 @@ test("prod guard self-test catches planted NODE_ENV and ForTests patterns", () =
     writeFileSync(absolute, [
       'export const probe = (globalThis as any).__plantedForTests;',
       'export const branch = process.env.NODE_ENV === "development";',
+      "const runtimeEnv = process.env; export const alias = runtimeEnv.NODE_ENV !== 'development';",
     ].join("\n"));
     const source = readFileSync(absolute, "utf8");
     assert.ok(GLOBALTHIS_FOR_TESTS.test(source));
     assert.ok(/process\.env\.NODE_ENV\s*(?:===|==)\s*['"]development['"]/.test(source));
-    assert.deepEqual(nodeEnvBranchViolations(rel, source), ["NODE_ENV === development"]);
+    assert.deepEqual(nodeEnvBranchViolations(rel, source), ["NODE_ENV === development", "NODE_ENV !== development"]);
+    const violations: string[] = [];
+    for (const file of walk(join(dir, "lib"))) {
+      const s = readFileSync(file, "utf8");
+      for (const forbidden of FORBIDDEN) {
+        if (forbidden.pattern.test(s)) violations.push(`${relative(dir, file)}: ${forbidden.label}`);
+      }
+      for (const hit of nodeEnvBranchViolations(relative(dir, file), s)) {
+        violations.push(`${relative(dir, file)}: ${hit}`);
+      }
+    }
+    assert.ok(violations.length >= 2);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

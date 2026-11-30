@@ -158,12 +158,8 @@ export function getSquadForumServer(): SquadForumServer | null {
   const digest = squadRuntimeIdentityDigest();
   const cell = squadServerCell();
   if (cell.server) {
-    if (cell.identityDigest !== digest) {
-      registryRuntime.identityDigest = null;
-      registryRuntime.server = null;
-    } else {
-      return cell.server;
-    }
+    if (cell.identityDigest !== digest) return null;
+    return cell.server;
   }
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;

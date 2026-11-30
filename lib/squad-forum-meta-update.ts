@@ -1,8 +1,13 @@
 import { isForumObjectId } from "./identity/forum-check";
 import { getProductionForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority-runtime";
-import { resolveSquadForumMetaSource, type SquadForumMetaRow } from "./squad-forum-meta-store";
-import { parseSquadForumMetaRecord, squadLabelWithinCap } from "./squad-forum-meta";
-import { verifySquadForumMeta } from "./squad-forum-create";
+import { resolveSquadForumMetaSource, type SquadForumMetaRow, type SquadForumMetaSource } from "./squad-forum-meta-store";
+import {
+  parseSquadForumMetaRecord,
+  squadLabelWithinCap,
+  verifySquadForumMetaSignOff,
+  verifySquadForumMetaSignOffCurrentKey,
+} from "./squad-forum-meta";
+import { verifySquadForumMetaUpdate } from "./squad-forum-create";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
 
 export type SquadMetaUpdateRequest = Readonly<{
@@ -33,6 +38,7 @@ export async function updateSquadForumMeta(input: {
   body: SquadMetaUpdateRequest;
   source: BotStatementSource;
   clock?: () => number;
+  metaSource?: SquadForumMetaSource;
 }): Promise<{ forumId: string; label: string }> {
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const at = clock();
@@ -48,12 +54,42 @@ export async function updateSquadForumMeta(input: {
   }
   const writerKey = authority.graph.writerKey(input.owner, at, at);
   if (!writerKey) throw new SquadMetaUpdateError("forbidden");
-  const verified = verifySquadForumMeta(input.owner, forumId, record.label, input.body.meta, held.snapshot, at, writerKey);
-  if (!verified) throw new SquadMetaUpdateError("invalid");
-  const metaSource = resolveSquadForumMetaSource();
+  const metaSource = resolveSquadForumMetaSource(input.metaSource);
   const prior = await metaSource.read(forumId);
-  const expectedSeq = (prior?.record.seq ?? 0) + 1;
-  if (verified.seq !== expectedSeq) throw new SquadMetaUpdateError("invalid");
+  const account = held.snapshot.history?.accounts?.find(
+    entry => entry && typeof entry === "object" && (entry as { principal?: string }).principal === input.owner,
+  );
+  const rotations = Array.isArray((account as { rotations?: unknown } | undefined)?.rotations)
+    ? (account as { rotations: readonly unknown[] }).rotations
+    : [];
+  let priorSeq = 0;
+  if (prior) {
+    const withCurrent = verifySquadForumMetaSignOffCurrentKey(
+      prior.ownerSignOff,
+      prior.record,
+      rotations,
+      at,
+      writerKey,
+    );
+    const withIssued = verifySquadForumMetaSignOff(
+      prior.ownerSignOff,
+      prior.record,
+      rotations,
+      prior.record.issuedAt,
+    );
+    if (withCurrent) priorSeq = withCurrent.seq;
+    else if (withIssued) priorSeq = withIssued.seq;
+  }
+  const verified = verifySquadForumMetaUpdate(
+    input.owner,
+    forumId,
+    input.body.meta,
+    held.snapshot,
+    at,
+    writerKey,
+    priorSeq,
+  );
+  if (!verified || !squadLabelWithinCap(verified.label)) throw new SquadMetaUpdateError("invalid");
   if (!metaSource.write) throw new SquadMetaUpdateError("unavailable");
   const row: SquadForumMetaRow = { record: verified, ownerSignOff: input.body.meta.ownerSignOff };
   await metaSource.write(row);

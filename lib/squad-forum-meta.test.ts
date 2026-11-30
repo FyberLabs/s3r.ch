@@ -78,6 +78,41 @@ test("meta sign-off verifies against owner chain at issuedAt after rotation", ()
   assert.equal(verifySquadForumMetaSignOff(resigned, reissued, [rotation], time)?.label, "Re-signed");
 });
 
+test("seq-1 replay cannot hide a durable seq-2 name in a fresh reader", async () => {
+  const owner = forumRotationTestPub(14);
+  const forumId = mintSquadForumId(owner);
+  const nodes = new Map<string, unknown>();
+  const writer = createHarnessSquadForumMetaGraphSource(nodes);
+  const reader = createHarnessSquadForumMetaGraphSource(nodes);
+  const record1 = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner,
+    label: "Legit",
+    issuedAt: time,
+    seq: 1,
+    stated: 1,
+  });
+  const record2 = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner,
+    label: "Two",
+    issuedAt: time + 1,
+    seq: 2,
+    stated: 1,
+  });
+  assert.ok(record1 && record2);
+  const sign1 = signSquadForumMetaSignOff(secret(14), record1, owner);
+  const sign2 = signSquadForumMetaSignOff(secret(14), record2, owner);
+  assert.ok(sign1 && sign2);
+  await writer.write!({ record: record1, ownerSignOff: sign1 });
+  await writer.write!({ record: record2, ownerSignOff: sign2 });
+  assert.equal((await reader.read(forumId))?.record.label, "Two");
+  await writer.write!({ record: record1, ownerSignOff: sign1 });
+  assert.equal((await reader.read(forumId))?.record.label, "Two");
+});
+
 test("80 code-point label is accepted; UTF-16 surrogate pairs count as two", () => {
   const owner = forumRotationTestPub(9);
   const forumId = `forum_${seaToPrincipalKey(owner)}_${"b".repeat(32)}`;

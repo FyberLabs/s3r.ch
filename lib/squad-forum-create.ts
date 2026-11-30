@@ -126,17 +126,14 @@ export async function verifySquadBootstrapRows(
   return objectOk && seeOk && postOk;
 }
 
-export function verifySquadForumMeta(
+function verifySquadForumMetaSignoff(
   owner: string,
-  forumId: string,
-  label: string,
-  meta: SquadCreateRequest["meta"],
+  record: SquadForumMetaRecord,
+  meta: { ownerSignOff?: unknown },
   snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
   at: number,
   writerKey: string,
 ): SquadForumMetaRecord | null {
-  const record = parseSquadForumMetaRecord(meta.record);
-  if (!record || record.forumId !== forumId || record.owner !== owner || record.label !== label.trim() || record.seq !== 1) return null;
   const account = snapshot.history?.accounts?.find(a => a.principal === owner);
   const rotations = Array.isArray(account?.rotations) ? account.rotations : [];
   if (typeof meta.ownerSignOff !== "string" || !meta.ownerSignOff.startsWith("OSF1:")) return null;
@@ -155,6 +152,47 @@ export function verifySquadForumMeta(
   );
   if (!verified.ok) return null;
   return record;
+}
+
+export function verifySquadForumMetaCreate(
+  owner: string,
+  forumId: string,
+  label: string,
+  meta: SquadCreateRequest["meta"],
+  snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
+  at: number,
+  writerKey: string,
+): SquadForumMetaRecord | null {
+  const record = parseSquadForumMetaRecord(meta.record);
+  if (!record || record.forumId !== forumId || record.owner !== owner || record.label !== label.trim() || record.seq !== 1) return null;
+  return verifySquadForumMetaSignoff(owner, record, meta, snapshot, at, writerKey);
+}
+
+export function verifySquadForumMetaUpdate(
+  owner: string,
+  forumId: string,
+  meta: SquadCreateRequest["meta"],
+  snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
+  at: number,
+  writerKey: string,
+  priorSeq: number,
+): SquadForumMetaRecord | null {
+  const record = parseSquadForumMetaRecord(meta.record);
+  if (!record || record.forumId !== forumId || record.owner !== owner || record.seq !== priorSeq + 1) return null;
+  return verifySquadForumMetaSignoff(owner, record, meta, snapshot, at, writerKey);
+}
+
+/** @deprecated use verifySquadForumMetaCreate or verifySquadForumMetaUpdate */
+export function verifySquadForumMeta(
+  owner: string,
+  forumId: string,
+  label: string,
+  meta: SquadCreateRequest["meta"],
+  snapshot: { history?: { accounts?: readonly { principal: string; rotations?: unknown }[] } },
+  at: number,
+  writerKey: string,
+): SquadForumMetaRecord | null {
+  return verifySquadForumMetaCreate(owner, forumId, label, meta, snapshot, at, writerKey);
 }
 
 export async function createSquadForum(input: {

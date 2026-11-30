@@ -2,6 +2,7 @@ import type { GunRoot } from "./gun-server";
 import { putForumSoulAcknowledged, forumSoulNode } from "./forum-transport";
 import {
   parseSquadForumMetaRecord,
+  squadForumMetaSeqSoul,
   squadForumMetaSoul,
   type SquadForumMetaRecord,
 } from "./squad-forum-meta";
@@ -45,17 +46,64 @@ function readGunOnce(gun: GunRoot, soul: string): Promise<unknown> {
   });
 }
 
+function pickHighestMetaRow(rows: readonly (SquadForumMetaRow | null)[]): SquadForumMetaRow | null {
+  let best: SquadForumMetaRow | null = null;
+  for (const row of rows) {
+    if (!row) continue;
+    if (!best || row.record.seq > best.record.seq) best = row;
+  }
+  return best;
+}
+
+function readGunMetaChildren(gun: GunRoot, forumId: string): Promise<SquadForumMetaRow | null> {
+  return new Promise(resolve => {
+    const base = forumSoulNode(gun, squadForumMetaSoul(forumId));
+    if (!base?.map) {
+      resolve(null);
+      return;
+    }
+    const rows: SquadForumMetaRow[] = [];
+    let pending = 1;
+    const done = () => {
+      pending--;
+      if (pending <= 0) resolve(pickHighestMetaRow(rows));
+    };
+    base.map().once((data: unknown, key?: string) => {
+      if (!key || key === "_") return;
+      pending++;
+      const seq = Number(key);
+      if (Number.isSafeInteger(seq) && seq >= 1) {
+        const row = parseSquadForumMetaWire(data);
+        if (row) rows.push(row);
+      }
+      done();
+    });
+    done();
+    setTimeout(() => resolve(pickHighestMetaRow(rows)), 2_000);
+  });
+}
+
+async function readGraphMetaHighest(gun: GunRoot, forumId: string): Promise<SquadForumMetaRow | null> {
+  const byChild = await readGunMetaChildren(gun, forumId);
+  const legacy = parseSquadForumMetaWire(await readGunOnce(gun, squadForumMetaSoul(forumId)));
+  return pickHighestMetaRow([byChild, legacy]);
+}
+
 export function createSquadForumMetaGraphSource(gun: GunRoot | null): SquadForumMetaSource {
   return {
     async read(forumId) {
       if (!gun) return null;
-      const wire = await readGunOnce(gun, squadForumMetaSoul(forumId));
-      return parseSquadForumMetaWire(wire);
+      return readGraphMetaHighest(gun, forumId);
     },
     async write(row) {
       if (!gun) throw new Error("Gun graph is not available for squad forum meta publish");
       const wire = encodeSquadForumMetaWire(row);
-      const ok = await putForumSoulAcknowledged(gun, squadForumMetaSoul(row.record.forumId), wire, true);
+      const ok = await putForumSoulAcknowledged(
+        gun,
+        squadForumMetaSeqSoul(row.record.forumId, row.record.seq),
+        wire,
+        true,
+      );
       if (!ok) throw new Error("Squad forum meta graph publish failed");
     },
   };
@@ -65,13 +113,23 @@ export function createSquadForumMetaGraphSource(gun: GunRoot | null): SquadForum
 export function createHarnessSquadForumMetaGraphSource(
   nodes: Map<string, unknown>,
 ): SquadForumMetaSource {
-  const soul = (forumId: string) => squadForumMetaSoul(forumId);
+  const readHighest = (forumId: string): SquadForumMetaRow | null => {
+    const prefix = `${squadForumMetaSoul(forumId)}/`;
+    const rows: (SquadForumMetaRow | null)[] = [
+      parseSquadForumMetaWire(nodes.get(squadForumMetaSoul(forumId)) ?? null),
+    ];
+    for (const [key, wire] of nodes) {
+      if (!key.startsWith(prefix)) continue;
+      rows.push(parseSquadForumMetaWire(wire));
+    }
+    return pickHighestMetaRow(rows);
+  };
   return {
     async read(forumId) {
-      return parseSquadForumMetaWire(nodes.get(soul(forumId)) ?? null);
+      return readHighest(forumId);
     },
     async write(row) {
-      nodes.set(soul(row.record.forumId), encodeSquadForumMetaWire(row));
+      nodes.set(squadForumMetaSeqSoul(row.record.forumId, row.record.seq), encodeSquadForumMetaWire(row));
     },
   };
 }
@@ -80,36 +138,22 @@ const CACHE_TTL_MS = 5_000;
 
 type CacheEntry = { wire: unknown; readAt: number };
 
-export function withVerifiedReadCache(
-  source: SquadForumMetaSource,
-  accept: (row: SquadForumMetaRow, prior: SquadForumMetaRow | null) => boolean = () => true,
-): SquadForumMetaSource {
+export function withVerifiedReadCache(source: SquadForumMetaSource): SquadForumMetaSource {
   const cache = new Map<string, CacheEntry>();
-  const lastGood = new Map<string, SquadForumMetaRow>();
   return {
     async read(forumId) {
       const now = Date.now();
       const hit = cache.get(forumId);
-      const prior = lastGood.get(forumId) ?? null;
       if (hit && now - hit.readAt < CACHE_TTL_MS) {
-        const parsed = parseSquadForumMetaWire(hit.wire);
-        if (parsed && accept(parsed, prior)) return parsed;
-        return prior;
+        return parseSquadForumMetaWire(hit.wire);
       }
       const fresh = await source.read(forumId);
-      if (fresh && accept(fresh, prior)) {
-        lastGood.set(forumId, fresh);
-        cache.set(forumId, { wire: encodeSquadForumMetaWire(fresh), readAt: now });
-        return fresh;
-      }
       if (fresh) {
         cache.set(forumId, { wire: encodeSquadForumMetaWire(fresh), readAt: now });
-        return prior;
       }
-      return prior;
+      return fresh;
     },
     write: async row => {
-      lastGood.set(row.record.forumId, row);
       await (source.write?.(row) ?? Promise.resolve());
     },
   };

@@ -37,7 +37,7 @@ const absentMetaSource: SquadForumMetaSource = {
 };
 
 function monotonicMetaSource(source: SquadForumMetaSource): SquadForumMetaSource {
-  return withVerifiedReadCache(source, (row, prior) => !prior || row.record.seq > prior.record.seq);
+  return withVerifiedReadCache(source);
 }
 
 export function registerSquadForumMetaSource(source: SquadForumMetaSource): void {

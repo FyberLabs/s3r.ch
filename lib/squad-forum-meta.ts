@@ -27,8 +27,14 @@ export type SquadForumMetaRecord = Readonly<{
   stated: 1;
 }>;
 
+/** Append-only meta index soul (per-seq children are authoritative). */
 export function squadForumMetaSoul(forumId: string): string {
   return `s3rch/forum/${forumId}/meta`;
+}
+
+export function squadForumMetaSeqSoul(forumId: string, seq: number): string {
+  if (!Number.isSafeInteger(seq) || seq < 1) throw new Error("bad squad forum meta seq");
+  return `${squadForumMetaSoul(forumId)}/${seq}`;
 }
 
 export function parseSquadForumMetaRecord(input: unknown): SquadForumMetaRecord | null {

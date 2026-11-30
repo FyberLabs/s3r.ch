@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { forumAuthorityRowPurpose, parseForumAuthority } from "./identity/forum-authority-records";
 import { ownerSignRow } from "./identity/forum-owner-chain";
 import { createMemoryForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
@@ -14,6 +14,9 @@ import {
   SQUAD_FORUM_META_TYPE,
 } from "./squad-forum-meta";
 import { squadForumLabelFromMeta } from "./squad-forum-label";
+import { updateSquadForumMeta } from "./squad-forum-meta-update";
+import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
+import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { seaToPrincipalKey } from "./identity/forum-check";
 
 const time = 1_700_000_700;
@@ -246,4 +249,70 @@ test("verified graph meta survives second reader after simulated restart", async
   await authority.refresh(snap, time);
   const label = await squadForumLabelFromMeta(forumId, authority.graph, snap, time, reader);
   assert.equal(label, "Original");
+});
+
+test("owner meta re-sign after rotation accepts seq 2 on the server route", async () => {
+  const principal = forumRotationTestPub(40);
+  const rotation = mintOwnerForumRotation({ principal, owner: 40, prev: 40, next: 41, at: time - 30, seq: 1 });
+  const forumId = mintSquadForumId(principal);
+  const nodes = new Map<string, unknown>();
+  const source = createHarnessSquadForumMetaGraphSource(nodes);
+  const snap: ForumAuthoritySnapshot = {
+    completeThrough: time,
+    rows: [ownedObject(forumId, principal, 41, time)],
+    history: {
+      completeThrough: time,
+      links: [],
+      accounts: [{ principal, rotations: [rotation], revocations: [], genesisEpubBindings: [] }],
+    },
+  };
+  const readSource = {
+    async read() {
+      return { snapshot: snap, fence: "meta-update-test" };
+    },
+    async append() {
+      return true;
+    },
+  };
+  const record1 = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner: principal,
+    label: "Alpha",
+    issuedAt: time - 40,
+    seq: 1,
+    stated: 1,
+  });
+  assert.ok(record1);
+  const sign1 = signSquadForumMetaSignOff(secret(40), record1, forumRotationTestPub(40));
+  assert.ok(sign1);
+  await source.write!({ record: record1, ownerSignOff: sign1 });
+  const record2 = parseSquadForumMetaRecord({
+    type: SQUAD_FORUM_META_TYPE,
+    forumId,
+    owner: principal,
+    label: "Beta",
+    issuedAt: time,
+    seq: 2,
+    stated: 1,
+  });
+  assert.ok(record2);
+  const sign2 = signSquadForumMetaSignOff(secret(41), record2, forumRotationTestPub(41));
+  assert.ok(sign2);
+  installTestRuntimeFloorStore(createMemoryForumOwnerChainFloorStore());
+  const result = await updateSquadForumMeta({
+    owner: principal,
+    body: {
+      version: 1,
+      forumId,
+      meta: { record: record2, ownerSignOff: sign2 },
+    },
+    source: readSource,
+    metaSource: source,
+    clock: () => time,
+  });
+  assert.equal(result.label, "Beta");
+  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
+  await authority.refresh(snap, time);
+  assert.equal(await squadForumLabelFromMeta(forumId, authority.graph, snap, time, source), "Beta");
 });
