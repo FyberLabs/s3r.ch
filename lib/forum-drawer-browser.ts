@@ -35,7 +35,7 @@ export function verifyDrawerRecordMesh(
 
 /** Verify historical display only. The writer still needs current authority on this child. */
 export function verifyDrawerDisplay(record: DrawerRecord, sig: string, graph: ForumAuthorityGraph, at: number, acceptance: unknown): boolean {
-  if (!sig.startsWith(DRAWER_OWNER_SIGNOFF_PREFIX) ||
+  if (acceptance === undefined || !sig.startsWith(DRAWER_OWNER_SIGNOFF_PREFIX) ||
       !checkForumChildWrite(graph, record.forumId, record.agent, record.id, record.writer, at).allowed) return false;
   return !!graph.verifyAsPrincipal?.({
     expectedPrincipal: record.writer, purpose: DRAWER_SIGNOFF_PURPOSE, payload: drawerRecordBytes(record),

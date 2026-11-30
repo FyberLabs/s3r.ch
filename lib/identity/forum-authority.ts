@@ -154,7 +154,7 @@ export function createForumAuthority(
       if (!s || s.at !== now || !principal.ok || !rotations || !recoveryInteger(issuedAt) || issuedAt > now) return null;
       const ctx = ownerChainContext(now, s.floors.get(expectedPrincipal));
       const key = s.resolver(expectedPrincipal, issuedAt, now);
-      if (key && key.keyAtIssuedAt === key.currentKey) {
+      if (proof.acceptance === undefined && key && key.keyAtIssuedAt === key.currentKey) {
         const verified = verifyOwnerCurrentKeyRowSignOff(principal.value, rotations, ctx, purpose, payload, signature);
         if (verified.ok) return verified.value.key;
       }

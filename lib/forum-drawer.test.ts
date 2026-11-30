@@ -2,14 +2,17 @@ import { createTestForumAuthority } from "./identity/forum-authority.test-helper
 import assert from "node:assert/strict";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
+import { parsePrincipalId } from "sociacl-ids";
+import { ownerAcceptanceReceiptBytes } from "sociacl-ids/owner-chain";
 import { createForumDrawer, drawerSoul, parseDrawerRecord, DRAWER_LIMIT, DRAWER_PENDING_MS, type DrawerRecord, type DrawerAuthority } from "./forum-drawer";
-import {  FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { FORUM_AUTHORITY_CONFIG, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey, forumAgentSoul } from "./identity/forum-check";
 import type { FeedGun } from "../components/GunPeerProvider";
-import { readDrawerSignature, signDrawerOwnerSignOff } from "./forum-drawer-sign";
+import { drawerRecordBytes, DRAWER_OWNER_SIGNOFF_PREFIX, DRAWER_SIGNOFF_PURPOSE, readDrawerSignature, signDrawerOwnerSignOff } from "./forum-drawer-sign";
+import { verifyDrawerDisplay } from "./forum-drawer-browser";
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
@@ -69,9 +72,9 @@ class Wire {
 }
 async function setup(evidence: readonly Evidence[] = [owned(), grant("see"), grant("post")],
   verifier?: (input: DrawerVerifyContext) => Promise<DrawerRecord | null>,
-  publishChild?: DrawerAuthority["publishChild"], readChild?: DrawerAuthority["readChild"]) {
+  publishChild?: DrawerAuthority["publishChild"], readChild?: DrawerAuthority["readChild"], receiptConfig: ForumAuthorityConfig = config) {
   let now = time, ms = time * 1000, active = true, viewer: string | null = writer;
-  const authority = createTestForumAuthority(config, () => now);
+  const authority = createTestForumAuthority(receiptConfig, () => now);
   assert.ok((await authority.refresh(snapshot(evidence), now)).ok);
   const verifyDrawer = verifier
     ? (record: DrawerRecord, sig: string, currentKey: string) => verifier({ record, sig, currentKey, authority, now })
@@ -81,6 +84,7 @@ async function setup(evidence: readonly Evidence[] = [owned(), grant("see"), gra
     };
   const wire = new Wire();
   const c = createForumDrawer({ forum, agent: owner, authority: { ...authority, publishChild, readChild }, verify: verifyDrawer, clock: () => now, millis: () => ms,
+    verifyDisplay: (row, sig, acceptance) => verifyDrawerDisplay(row, sig, authority.graph, now, acceptance),
     viewer: () => viewer, active: () => active });
   c.connect(wire.node());
   return { c, authority, wire,
@@ -229,6 +233,35 @@ test("disconnect fences an in-flight signature and publication", async () => {
   h.c.disconnect(); h.c.connect(h.wire.node()); release(); finish(drawerSignature(record()));
   assert.equal(await publish, "denied"); await flush(); assert.equal(h.c.rows().length, 0);
   assert.equal(h.wire.puts.length, 0); h.c.dispose();
+});
+test("a late receipt keeps a verified drawer item visible when its writer rotates", async () => {
+  const principal = parsePrincipalId(owner), observer = parsePrincipalId(pub(7));
+  assert.ok(principal.ok && observer.ok);
+  const audience = "s3rch-drawer-test";
+  const h = await setup([owned()], undefined, undefined, undefined, { acceptance: { audience, observerKeys: [observer.value] } });
+  h.setViewer(owner);
+  const row = record({ writer: owner }), sig = drawerSignature(row);
+  const bytes = ownerAcceptanceReceiptBytes(audience, principal.value, DRAWER_SIGNOFF_PURPOSE, drawerRecordBytes(row),
+    sig.slice(DRAWER_OWNER_SIGNOFF_PREFIX.length), time);
+  assert.ok(bytes.ok);
+  const receiptSig = b64(p256.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" }));
+  const acceptance = { acceptedAt: time, observerKey: observer.value, sig: receiptSig };
+  assert.equal(verifyDrawerDisplay(row, sig, h.authority.graph, time, { ...acceptance, sig: "invalid" }), false);
+  await h.send(row);
+  h.wire.emit(drawerSoul(row), { ...row, sig, acceptance });
+  await flush();
+  h.wire.emit(drawerSoul(row), { ...row, sig, acceptance: { ...acceptance, sig: "invalid" } });
+  await flush();
+  assert.deepEqual(h.c.rows(), [row]);
+
+  const after = time + 2;
+  h.setClock(after);
+  const rotated = snapshot([proof("object", { owner, object: child, issuedAt: after }, 5)], after);
+  const rotation = mintOwnerForumRotation({ next: 5, at: time + 1 });
+  const accounts = rotated.history.accounts.map(account => account.principal === owner ? { ...account, rotations: [rotation] } : account);
+  assert.ok((await h.authority.refresh({ ...rotated, history: { ...rotated.history, accounts } }, after)).ok);
+  assert.deepEqual(h.c.rows(), [row]);
+  h.c.dispose();
 });
 test("unwitnessed owner-chain rotation keeps authority unavailable and clears dependent drawer rows", async () => {
   const h = await setup([owned()]);

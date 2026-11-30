@@ -39,7 +39,7 @@ export type DrawerAuthority = {
   graph: ForumAuthorityGraph;
   subscribe(fn: () => void): () => void;
 };
-type Held = { row: DrawerRecord; key: string; sig: string; acceptance?: unknown };
+type Held = { row: DrawerRecord; key: string; sig: string; historical: boolean; acceptance?: unknown };
 /** One open drawer's subscriptions, replay floors and publication boundary.
  * No persisted cache is accepted as evidence. Floors survive reconnect within
  * this controller. At capacity, refuse new IDs instead of forgetting deletions.
@@ -79,7 +79,7 @@ export function createForumDrawer(input: {
       (!r.target || g.checkDirectSee(r.target, viewer, now).allowed);
   }
   function verifiedDisplay(held: Held) {
-    return nowKey(held.row) === held.key || (held.acceptance !== undefined &&
+    return (!held.historical && nowKey(held.row) === held.key) || (held.acceptance !== undefined &&
       input.verifyDisplay?.(held.row, held.sig, held.acceptance) === true);
   }
   function wins(row: DrawerRecord, prev: Held | undefined) {
@@ -127,17 +127,23 @@ export function createForumDrawer(input: {
     try {
       const current = await input.verify(hinted, sig, key);
       if (disposed || epoch !== token) return false;
-      const archived = !current && acceptance !== undefined && input.verifyDisplay?.(hinted, sig, acceptance);
-      const row = current ?? (archived ? hinted : null);
+      // A second delivery can attach a receipt while the first signature check runs.
+      const latest = pending.get(slot);
+      const receipt = [acceptance, latest?.sig === sig ? latest.acceptance : undefined]
+        .find(candidate => candidate !== undefined && input.verifyDisplay?.(hinted, sig, candidate) === true);
+      const usesCurrentKey = !!current && nowKey(current) === key;
+      const row = usesCurrentKey ? current : receipt !== undefined ? hinted : null;
       if (!row || row.writer !== writer || row.id !== id || drawerSoul(row) !== path || (tail && row.stated !== 0)) {
         if (pending.get(slot)?.sig === sig) pending.delete(slot);
         return false;
       }
-      if (!authorized(row) || (!archived && nowKey(row) !== key)) return false;
+      if (!authorized(row)) return false;
       if (!held.has(id) && held.size >= DRAWER_LIMIT) return false;
       const previous = held.get(id);
-      if (wins(row, previous) || (acceptance && previous?.sig === sig && JSON.stringify(previous.row) === JSON.stringify(row))) {
-        held.set(id, { row, sig, key, acceptance });
+      if (wins(row, previous)) {
+        held.set(id, { row, sig, key, historical: !usesCurrentKey, acceptance: receipt });
+      } else if (receipt !== undefined && previous?.sig === sig && JSON.stringify(previous.row) === JSON.stringify(row)) {
+        held.set(id, { row, sig, key, historical: !usesCurrentKey, acceptance: receipt });
       }
       const winner = held.get(id);
       // Reverification of the same winning payload is fresh evidence too.
@@ -207,7 +213,7 @@ export function createForumDrawer(input: {
       const accepted = await receive({ ...row, sig: saved.signature, acceptance: saved.acceptance }, id, drawerSoul(row));
       const verified = held.get(id);
       if (accepted && verified && JSON.stringify(verified.row) === JSON.stringify(row) &&
-          token === epoch && gun && readable(verified.row) && nowKey(verified.row) === verified.key) {
+          token === epoch && gun && readable(verified.row) && !verified.historical && nowKey(verified.row) === verified.key) {
         const value = { ...verified.row, sig: verified.sig };
         if (!row.stated) forumSoulNode(gun, drawerSoul(row) + "/remove")?.put(value);
         forumSoulNode(gun, drawerSoul(row))?.put(value);
