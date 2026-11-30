@@ -6,12 +6,12 @@ import {
   GRANT_DELIVERED_COPY,
   GRANT_DELIVERY_WAIT_COPY,
   GRANT_REVOKED_COPY,
+  GRANT_REVOKE_PENDING_COPY,
   prepareGrantItemDelivery,
   prepareGrantRetract,
   putGrantDelivery,
 } from "@/lib/grant-delivery";
-import { grantNamesObject, itemSoul } from "@/lib/identity/check";
-import { cancelSeeOnMesh, stateSeeGrantOnMesh } from "@/lib/identity/mesh-acl";
+import { applySeeGrant, cancelSee, grantNamesObject, itemSoul } from "@/lib/identity/check";
 import {
   grantWindowFromHours,
   parseGrantAccessor,
@@ -87,7 +87,7 @@ export function PostSeeGrantControls({
         from: window.from,
         until: window.until,
       };
-      stateSeeGrantOnMesh(see.acl, see.mesh, address, grant, peer?.gun);
+      applySeeGrant(see.acl, address, grant);
       const prepared = prepareGrantItemDelivery(
         see.acl,
         item,
@@ -100,8 +100,8 @@ export function PostSeeGrantControls({
       } else if (!peer?.gun) {
         setMessage(GRANT_DELIVERY_WAIT_COPY);
       } else {
-        putGrantDelivery(peer.gun, prepared);
-        setMessage(GRANT_DELIVERED_COPY);
+        setMessage(await putGrantDelivery(peer.gun, prepared)
+          ? GRANT_DELIVERED_COPY : GRANT_DELIVERY_WAIT_COPY);
       }
       setAccessorInput("");
       await persistAndRefresh();
@@ -119,14 +119,6 @@ export function PostSeeGrantControls({
     setBusy(true);
     setMessage(null);
     try {
-      cancelSeeOnMesh(
-        see.acl,
-        see.mesh,
-        address,
-        grant.accessor,
-        grant.claimId,
-        peer?.gun,
-      );
       const retract = prepareGrantRetract(
         address,
         grant,
@@ -134,9 +126,11 @@ export function PostSeeGrantControls({
         itemId,
         Math.floor(Date.now() / 1000),
       );
-      if (!("denied" in retract) && peer?.gun) {
-        putGrantDelivery(peer.gun, retract);
+      if (peer?.gun && ("denied" in retract || !await putGrantDelivery(peer.gun, retract))) {
+        setMessage(GRANT_REVOKE_PENDING_COPY);
+        return;
       }
+      cancelSee(see.acl, address, grant.accessor, grant.claimId);
       setMessage(GRANT_REVOKED_COPY);
       await persistAndRefresh();
     } finally {

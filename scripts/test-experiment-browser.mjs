@@ -67,7 +67,7 @@ else {
     await page.getByTestId("sea-identity-session").getByRole("button", { name: "Use saved identity", exact: true }).click();
     assert.equal((await exchange).ok(), true);
     const native = await context.request.get(fixture.site_origin + "/api/identity/sea/session");
-    assert.equal(native.ok(), true); assert.equal((await native.json()).principal, fixture.expected.sea_public_key);
+    assert.equal(native.ok(), true); assert.equal((await native.json()).currentKey, fixture.expected.sea_public_key);
     const count = evaluations.length; await page.goto(fixture.site_origin);
     await until(() => evaluations.length > count && evaluations.at(-1).authenticated === true);
     assert.equal(evaluations.at(-1).cohort, original.cohort); assert.equal(evaluations.at(-1).variant, original.variant);

@@ -6,6 +6,8 @@ import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { readForumSignature } from "../forum-sign";
 import { isSeaPubkey } from "./forum-check";
+import type { lookupSessionPrincipal } from "./resolve-session-principal";
+import type { IdentityReplay } from "./spanopticon-replay-server";
 
 /** Trusted service adapter, never a request body or unverified mesh response.
  * It must return complete current owner history and delegation revocations.
@@ -15,6 +17,10 @@ export type AgentDelegationSource = (id: string, at: number) => Promise<Readonly
   completeThrough: number; delegation: unknown; rotations: readonly unknown[];
   context: Omit<ResolutionContext, "now">; revocations: readonly unknown[];
 }> | null>;
+type HumanExchangeResult = { status: "issued"; token: string } | { status: "unauthorized" | "unavailable" };
+const denied = { status: "unauthorized" } as const;
+const unavailable = { status: "unavailable" } as const;
+
 const idPattern = /^[0-9a-f]{64}$/;
 function agentScopes(value: unknown): readonly string[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > 32 ||
@@ -25,15 +31,17 @@ function agentScopes(value: unknown): readonly string[] {
 /** Server-side proof-of-possession sessions. consume must atomically record a
  * previously unused challenge ID until expiresAt, across all service instances.
  * Failure or unavailable storage must return false or throw, never grant reuse.
- * This proves key possession only; current principal/ACL checks remain mandatory.
+ * Human exchanges require a complete current-principal authority lookup.
  */
 export function createIdentitySessions(input: {
   origin: string; secret: string;
   challengeDomain?: string;
   consume(id: string, expiresAt: number): Promise<boolean>;
+  claimReplay?: IdentityReplay["claim"];
   clock?: () => number;
   delegationSource?: AgentDelegationSource;
   linkedAdmission?: LinkedSessionAdmission;
+  principalAuthority?: typeof lookupSessionPrincipal;
 }) {
   if (typeof input.secret !== "string" || new TextEncoder().encode(input.secret).length < 32) throw Error("Explicit identity session configuration required");
   const origin = new URL(input.origin);
@@ -49,6 +57,21 @@ export function createIdentitySessions(input: {
     return new SignJWT({ ...extra, ...await terminalTokenClaims({ kind: type, subject: typeof extra.agent === "string" ? extra.agent : key }) }).setSubject(key).setProtectedHeader({ alg: "HS256", typ: type })
       .setIssuer(issuer).setAudience(audience).setIssuedAt(now).setExpirationTime(expiresAt)
       .setJti(randomBytes(32).toString("hex")).sign(secret);
+  }
+  async function humanSession(key: string, checkProof: () => Promise<unknown>,
+    revalidateClaim = checkProof): Promise<HumanExchangeResult> {
+    if (!input.principalAuthority) return unavailable;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await revalidateClaim();
+      const at = clock();
+      const owner = await input.principalAuthority(key, at).catch(() => ({ ok: false, reason: "unavailable" } as const));
+      if (clock() !== at) continue;
+      if (!owner.ok) return { status: owner.reason };
+      await checkProof();
+      if (clock() !== at) continue;
+      return { status: "issued", token: await token(sessionType, key, 300, { principal: owner.principal }) };
+    }
+    return unavailable;
   }
   if (input.linkedAdmission && input.linkedAdmission.origin !== issuer) throw Error("Linked admission origin mismatch");
   const linkedType = "s3rch-linked-challenge-v2" + domain;
@@ -103,6 +126,24 @@ export function createIdentitySessions(input: {
     if (ttl <= 0) throw Error("Expired delegation");
     return token(type, record.principal, ttl, { agent: record.agent, delegationId: id, scopes }, record.expiresAt);
   }
+  async function exchangeResult(challenge: string, signature: string): Promise<HumanExchangeResult> {
+    try {
+      const proof = await claims(challenge, challengeType, 60);
+      if (typeof signature !== "string" || signature.length > 16384 || await readForumSignature(signature, proof.key) !== challenge) return denied;
+      await claims(challenge, challengeType, 60);
+      if (!input.principalAuthority) return unavailable;
+      // Atomically claim the proof before any protected owner lookup. Internal
+      // rollover retries share that claim and never consume it again.
+      let claim;
+      try {
+        claim = input.claimReplay ? await input.claimReplay(proof.id, proof.expiresAt)
+          : await consume(proof.id, proof.expiresAt) ? "claimed" : "rejected";
+      } catch { return unavailable; }
+      if (claim === "unavailable") return unavailable;
+      if (claim !== "claimed") return denied;
+      return await humanSession(proof.key, () => claims(challenge, challengeType, 60));
+    } catch { return denied; }
+  }
   return Object.freeze({
     /** Backend-only broker input: cryptographically verify the original challenge. */
     linkedProofChallenge: linkedClaims,
@@ -132,10 +173,11 @@ export function createIdentitySessions(input: {
         }
         await current();
         if (!await consume(proof.id, proof.expiresAt)) return null;
-        // Revocation, expiry or rotation while consuming burns the challenge and denies.
-        if (!await admission.verify(proof.credential, credentialProof, proof, clock())) return null;
-        await current();
-        return token(sessionType, selected!.key, 300);
+        const result = await humanSession(selected!.key, () => linkedClaims(challenge), async () => {
+          if (!await admission.verify(proof.credential, credentialProof, proof, clock())) throw Error("Linked credential stale");
+          await current();
+        });
+        return result.status === "issued" ? result.token : null;
       } catch { return null; }
     },
     /** Caller-selected scopes may only narrow the signed grant. This challenge
@@ -168,16 +210,10 @@ export function createIdentitySessions(input: {
       // Sign this exact opaque string with signForumRecord(token, pair).
       return token(challengeType, key, 60);
     },
+    exchangeResult,
     async exchange(challenge: string, signature: string): Promise<string | null> {
-      try {
-        const proof = await claims(challenge, challengeType, 60);
-        if (typeof signature !== "string" || signature.length > 16384 || await readForumSignature(signature, proof.key) !== challenge) return null;
-        // Verification and storage can cross expiration; recheck both sides of consume.
-        await claims(challenge, challengeType, 60);
-        if (!await consume(proof.id, proof.expiresAt)) return null;
-        await claims(challenge, challengeType, 60);
-        return token(sessionType, proof.key, 300);
-      } catch { return null; }
+      const result = await exchangeResult(challenge, signature);
+      return result.status === "issued" ? result.token : null;
     },
     async authenticate(value: string): Promise<{ key: string } | null> {
       try { return { key: (await claims(value, sessionType, 300)).key }; } catch { return null; }

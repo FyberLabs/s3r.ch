@@ -1,3 +1,4 @@
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -15,14 +16,14 @@ const env = { NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: secret };
 const request = (token: string, url = origin, name = "__Host-s3rch-squad-session") =>
   new Request(url + "/api/turn/allocate", { headers: { cookie: `${name}=${token}` } });
 async function setup() {
-  const pair = await sea.pair(), sessions = createIdentitySessions({ origin, secret, clock: () => now, consume: async () => true });
+  const pair = await sea.pair(), sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret, clock: () => now, consume: async () => true });
   const challenge = await sessions.challenge(pair.pub), signature = await signForumRecord(challenge, pair);
   const token = await sessions.exchange(challenge, signature!); assert.ok(token);
   return { pair, challenge, token };
 }
 test("TURN reads the existing issuer's SEA session without minting another token", async () => {
   const h = await setup();
-  assert.deepEqual(await readSeaRequestSession(request(h.token), env, () => now), { key: h.pair.pub, expiresAt: (now+300)*1000 });
+  assert.deepEqual(await readSeaRequestSession(request(h.token), env, () => now, fixtureUnrotatedPrincipal), { principal: h.pair.pub, currentKey: h.pair.pub, expiresAt: (now+300)*1000 });
   const reader = createIdentityTokenVerifier({ origin, secret, clock: () => now });
   assert.deepEqual(await reader.authenticate(h.token), { key: h.pair.pub });
   assert.ok(!("challenge" in reader) && !("exchange" in reader));

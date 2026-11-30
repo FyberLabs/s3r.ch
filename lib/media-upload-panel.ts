@@ -3,7 +3,7 @@ import { createPrivateMediaBrowser } from "./media-browser-session";
 import { subscribeUnlockedMeshPair } from "./identity/unlocked-mesh";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { MediaQuotaExceeded } from "./media-client";
-import { isSeaPubkey } from "./identity/forum-check";
+import { parseSiteSeaSessionStatus } from "./identity/site-sea-session-status";
 
 export type UploadPanelState={busy:boolean;message:string;allocationConfirmed:boolean;pending:{object:string;name:string}|null};
 export function createMediaUploadPanel(tenant:string,changed:(state:UploadPanelState)=>void,options:{fetcher?:typeof fetch;browser?:typeof createPrivateMediaBrowser;clock?:()=>number}={}) {
@@ -27,10 +27,9 @@ export function createMediaUploadPanel(tenant:string,changed:(state:UploadPanelS
       if(!response.ok||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
         await response.body?.cancel().catch(()=>{});throw Error("Identity unavailable");
       }
-      const session=await readBoundedIdentityJson(response,4096,signal) as Record<string,unknown>;
-      if(!session||session.enabled!==true||typeof session.principal!=="string"||!isSeaPubkey(session.principal)||
-          !Number.isSafeInteger(session.expiresAt)||(session.expiresAt as number)<=clock()||(session.expiresAt as number)>clock()+300000)throw Error("Identity unavailable");
-      signal.throwIfAborted();if(!current())return;key=session.principal;expires=session.expiresAt as number;
+      const session=parseSiteSeaSessionStatus(await readBoundedIdentityJson(response,4096,signal),clock());
+      if(!session?.currentKey)throw Error("Identity unavailable");
+      signal.throwIfAborted();if(!current())return;key=session.currentKey;expires=session.expiresAt;
       if(expiry)clearTimeout(expiry);expiry=setTimeout(reset,Math.max(0,expires-clock()));
       await work(signal,progress,()=>{signal.throwIfAborted();if(current())publish({...state,allocationConfirmed:true});});
       return current();

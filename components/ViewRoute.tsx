@@ -20,7 +20,6 @@ import type { SourceRef } from "@/lib/views-source-ref";
 import { createIndexedDbViewsStore, resolveConflict, touchRecent, type ViewsState, type ViewsStore, type ViewVersion } from "@/lib/views-store";
 import type { LayoutTree, Notice, View } from "@/lib/views-window";
 import { GunPeerProvider } from "./GunPeerProvider";
-import { MeshAclSync } from "./MeshAclSync";
 import { SeeAclProvider } from "./SeeAclProvider";
 import { useViewLiveData } from "./useViewLiveData";
 import { ViewsPicker } from "./ViewsPicker";
@@ -68,7 +67,6 @@ export function ViewRoute({ id, data }: { id: string; data?: ViewData }) {
   return (
     <SeeAclProvider>
       <GunPeerProvider>
-        <MeshAclSync />
         <ViewRouteBody id={id} data={data} />
       </GunPeerProvider>
     </SeeAclProvider>

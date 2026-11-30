@@ -78,7 +78,7 @@ Components here are written so they can be extracted into a shared kit later. Th
 - After a SIWE session exists: a **Gun user node** (`GunUserNode` on `s3rch/users/<wallet>`, `v: 1`). Verified held indicators **assemble/update the Mine overlay** with linked claim ids after successful lookups (wallet + ENS / Unstoppable / Farcaster / Lens / RSS3) and after email / phone / KYC confirm. That overlay is local Gun-shaped state (dest ACL + origin IndexedDB) — not session-display-only, and **not** an automatic public put. Explicit share-into-mesh of the user node or of an individual claim is confirm + admit + put — same pattern as a native post or room. Holding a claim is not publishing it. Unshare retracts the user node (tombstone) or republishes without one claim. Session chrome shows **Held.** vs **Public.** without architecture essays.
 - **ERC-1271** (and EIP-6492 via the same viem path) so a smart-account wallet can SIWE. Session subject stays the checksummed contract or EOA address.
 - **Paper-backup UI** for the wrap secondary KEK (`s3rch-wrap-v1:<base64url>`). Recovery, not login. Random 32-byte paper IKM (not a wallet-signature export). Shown once on wrap/export; paste unlocks.
-- Light SociACL **Check see-grants** in the browser (`CHECK(see, object, accessor)` at `now`). Quiet `/feed` grant / revoke after SIWE on **held claims** and on **own native posts**. Grants are `IdentitySeeGrant` records on an in-memory / IndexedDB dest ACL **and** `MeshSeeGrant` rows on Gun `s3rch/acl`. Optional Social Light hop may factor Check; it never mints. Not login. Not share-into-mesh.
+- Light SociACL **Check see-grants** in the browser (`CHECK(see, object, accessor)` at `now`). Quiet `/feed` grant and revoke for **held claims** and **own native posts**. Owner state lives in the in-memory and IndexedDB destination ACL. Recipients verify signed inbox delivery against current owner authority before updating their view.
 - **Live mesh delivery** of granted Gun-stored objects: holder put onto `s3rch/granted/<accessor>/{items|rooms|users}` (`v: 1`). Accessor **Granted** tab after SIWE. Privilege-down is immediate on dest ACL; first delivery can wait. URL fetches stay handoffs. Chat / presence are not grant-delivered. No `/api/deliver`.
 - **Native s3r.ch posts** (`source: "s3rch"`) onto Mine (personal overlay) after a live SIWE cookie session. Same FeedItem / GunFeedNode shape. Default visibility is mine.
 - **Rooms as Gun threads** (`gun.get('s3rch').get('rooms')`). Mine by default after `admitRoomNode`. Check see-grants on the room object. Explicit share of the **room node** onto the public rooms graph. Posts belong by tag (`room:{slug}`); sharing a room does not share unpublished Mine posts. Creating or posting in a room requires a live SIWE cookie session.
@@ -134,7 +134,7 @@ Components here are written so they can be extracted into a shared kit later. Th
 | Paper backup is recovery | Same wrap slot as wallet secondary. Never login. Never persist the paper string, DEK, KEKs, or SEA `priv` / `epriv` in Gun, cookies, or `sessionStorage` |
 | `lib/auth.ts` is seed authorize | User identity lives in `lib/identity/` |
 | Check is grants, not login | Session subject stays the checksummed address. A live `IdentitySeeGrant` is not a session. hopcap 1. Revoke is immediate. URL 200 / ingest / seeder fetch is not `see` |
-| Dest ACL is local + mesh | See-grants live in memory / origin IndexedDB (immediate privilege-down) and HAM-merge on Gun `s3rch/acl` as `MeshSeeGrant` (`stated` 1\|0). Cancel is owner-only and bumps `hamState`. Never write SIWE signatures, SEA `priv` / `epriv`, wrap envelopes, or paper strings onto public Gun. Hop never lands as a grant row |
+| Dest ACL is local | Owner grants live in memory and origin IndexedDB. Recipients verify signed grants and revocations in their inbox and keep the latest accepted delivery per scope in IndexedDB. Hop can inform Check and cannot create grants |
 | Outbound is explicit and session-gated | Farcaster hub submitMessage / ATProto PDS createRecord run only after SIWE on an owned native post. Server env only. Share ≠ outbound. Never put signer keys, app passwords, or PDS JWTs on Gun |
 
 ## Libraries
@@ -188,8 +188,7 @@ WalletConnect is **gated**. Never commit a Reown project id to this repo or CI. 
 | `lib/identity/rss3-claim.ts` | Optional GI overlay reverse + owner forward. Quiet label, not a feed |
 | `lib/identity/indicators.ts` | Session-gated Farcaster / Lens / RSS3 in one trip. Isolates GI misses |
 | `lib/identity/check.ts` | Consume-contract Check: `checkSee`, `checkSeeGrant`, `applySeeGrant`, `cancelSee`, `admitFeedNode`, `admitRoomNode`, `admitChatNode`, `admitPresenceNode`, `admitUserNode`, `acceptHint`, `acceptHop`, `decodeHop`, souls (`itemSoul`, `roomSoul`, `chatSoul`, `presenceSoul`, `userSoul`, `grantedSoul`, `aclSoul`, `grantSoul`) |
-| `lib/identity/mesh-acl.ts` | Gun `s3rch/acl` `MeshSeeGrant` put / read / HAM-merge. Bridges lab IndexedDB dest ACL. Hop never mints |
-| `lib/grant-delivery.ts` | Holder prepare + accessor accept for grant-inbox envelopes (`v: 1`). Native posts, rooms, user/claim only. Tombstone retract. Does not write Public |
+| `lib/grant-delivery.ts` | Prepare and verify signed grant and revocation deliveries for native posts, rooms, and held claims. Recipients retain delivery ordering across reloads |
 | `lib/users.ts` | User node builder, GunUserNode csv indicators, assemble/link held claims onto the Mine overlay after SIWE lookups, admit-before-overlay / admit-before-share / admit-before-unshare of the user node or an individual claim. Mine overlay until explicit put. No `/api/users` |
 | `lib/identity/user-overlay.ts` | Origin IndexedDB / memory store for the Mine overlay `GunUserNode`. Same wire shape as `s3rch/users/<wallet>`. Fail closed on secrets. Not a public put |
 | `lib/unshare.ts` | HAM tombstone helpers (`unshared: 1`, `v: 1`), drop-by-id, honest copy. Fail closed for unknown `v` / unknown `unshared` |
@@ -246,8 +245,7 @@ WalletConnect is **gated**. Never commit a Reown project id to this repo or CI. 
 | `components/RoomChat.tsx` | Live chat pane on an open room. Gun `.map().on` / put when the room is on `s3rch/rooms`; overlay while Mine-only. SIWE to send. Unsigned read on public rooms. Public copy is a short UX hint |
 | `components/RoomPresence.tsx` | Quiet who-is-here line on an open room. Gun `.map().on` / put when the room is on `s3rch/rooms`; overlay while Mine-only. SIWE to announce. Unsigned read on public rooms |
 | `components/RoomSeeGrantControls.tsx` | Grant see / revoke on an owned Mine room (`claimId` = room id / room soul). Dest ACL + grant-inbox put. Public copy is a short UX hint |
-| `components/SeeAclProvider.tsx` | Shared dest ACL + mesh HAM index for IdentityBar claims and feed post objects |
-| `components/MeshAclSync.tsx` | Subscribe to Gun `s3rch/acl` and merge `MeshSeeGrant` into dest ACL |
+| `components/SeeAclProvider.tsx` | Shared local destination ACL for IdentityBar claims and feed post objects |
 
 ## Cookies
 
@@ -524,7 +522,7 @@ Source of truth: [s3rch-check.md](s3rch-check.md) / [s3rch-check.d.ts](s3rch-che
 `CHECK(see, object, accessor)` at `now`:
 
 - Owner sees their object.
-- Else a live `IdentitySeeGrant` / `MeshSeeGrant` must name the pair and `now ∈ [from, until)` (`until` exclusive).
+- Else a live `IdentitySeeGrant` must name the pair and `now ∈ [from, until)` (`until` exclusive).
 - Hint never sets `allowed`. Hop missing does not fail. Hop alone never allows. hopcap **1** — do not walk friend edges.
 - `meta`, dest ACL souls, and `UrlLeaf` fail closed. A URL 200 is not `see`.
 - `admitFeedNode` re-authorizes at dest before `put` into `items`.
@@ -534,7 +532,7 @@ Source of truth: [s3rch-check.md](s3rch-check.md) / [s3rch-check.d.ts](s3rch-che
 - `admitUserNode` re-authorizes at dest before overlay register or `put` onto `s3rch/users/<wallet>`. Owner must be the wallet on the node. Linked indicators are claim ids.
 - Privilege-down (`cancelSee`) is immediate.
 
-Dest ACL is lab-local (memory / IndexedDB) for immediate privilege-down, plus Gun `s3rch/acl` `MeshSeeGrant` so peers evaluate the same Check after HAM-merge. Grants are `IdentitySeeGrant` / `MeshSeeGrant` records only. Public mesh vs mine still applies: a grant is not share-into-mesh and is not written onto `s3rch/items|rooms|users`. Delivery is a separate holder put onto `s3rch/granted/<accessor>`. Share-into-mesh is a separate confirm + `items.put` of an already-admitted GunFeedNode, `rooms.put` of an already-admitted GunRoomNode, or `users.put` of an already-admitted GunUserNode (full node or a selected claim). Unshare is a separate confirm + tombstone / republish put on those same public paths. It does not call `cancelSee`. Observation can wait. Delivery must not resurrect those unshare tombstones. Grant ≠ share ≠ delivery ≠ unshare.
+The local destination ACL stores `IdentitySeeGrant` records in memory and IndexedDB. Delivery is a signed holder put onto `s3rch/granted/<accessor>`. Recipients check the owner key and the inbox scope before accepting the grant or revocation. Share-into-mesh is a separate confirm + `items.put` of an already-admitted GunFeedNode, `rooms.put` of an already-admitted GunRoomNode, or `users.put` of an already-admitted GunUserNode (full node or a selected claim). Unshare is a separate confirm + tombstone / republish put on those same public paths. It does not call `cancelSee`. Observation can wait. Delivery must not resurrect those unshare tombstones. Grant ≠ share ≠ delivery ≠ unshare.
 
 Claim object id is the claim id, linked from the user node (`ens:name.eth`, `email:…`, `phone:…`, `kyc:<issuer>:…`). There is no `s3rch/users/{wallet}/claims/…` path.
 

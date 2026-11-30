@@ -17,8 +17,12 @@ import {
   rotationSnapshot,
 } from "./session-principal-acl.test-helpers";
 
-async function seaSessionCookie(pair: SeaPair, origin: string, secret: string): Promise<string> {
-  const sessions = createIdentitySessions({ origin, secret, consume: async () => true });
+async function seaSessionCookie(pair: SeaPair, origin: string, secret: string, owner: string): Promise<string> {
+  const principal = principalFromPubkey(owner);
+  assert.ok(principal);
+  const sessions = createIdentitySessions({
+    origin, secret, consume: async () => true, principalAuthority: async () => ({ ok: true, principal }),
+  });
   const challenge = await sessions.challenge(pair.pub);
   const exchange = await sessions.exchange(challenge, (await signForumRecord(challenge, pair))!);
   assert.ok(exchange);
@@ -76,9 +80,9 @@ async function main() {
   );
 
   try {
-    const cookie = await seaSessionCookie(pair, origin, secret);
+    const cookie = await seaSessionCookie(pair, origin, secret, principal);
     const outsider = forumRotationTestPub(3);
-    const outsiderCookie = await seaSessionCookie({ pub: outsider, priv: scalar(3), epub: outsider, epriv: scalar(3) }, origin, secret);
+    const outsiderCookie = await seaSessionCookie({ pub: outsider, priv: scalar(3), epub: outsider, epriv: scalar(3) }, origin, secret, outsider);
     assert.equal((await readClientConfig()).status, 401);
     assert.equal(snapshotReads, 0);
     const [sessionRes, config, denied] = await Promise.all([
@@ -88,7 +92,7 @@ async function main() {
     ]);
     assert.equal(config.status, 200);
     assert.equal((await config.json()).config.squad, null);
-    assert.equal(denied.status, 403);
+    assert.equal(denied.status, 401);
     assert.equal(snapshotReads, 1);
     const sessionText = await sessionRes.text();
     assert.equal(sessionRes.status, 200, sessionText);

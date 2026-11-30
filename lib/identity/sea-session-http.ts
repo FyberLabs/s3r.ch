@@ -74,9 +74,10 @@ export function createSeaSessionHandlers(input: { origin: string; sessions: Retu
       }
       if (keys !== "challenge,signature" || typeof body.challenge !== "string" || typeof body.signature !== "string") return response(400, { error: "request" });
       if (body.challenge !== readCookie(request, challengeCookie)) return response(403, { error: "challenge" });
-      const token = await sessions.exchange(body.challenge, body.signature);
-      if (!token) return response(403, { error: "proof" }, [cookie(challengeCookie, "", 0)]);
-      return response(200, { ok: true }, [cookie(sessionCookie, token, 300), cookie(challengeCookie, "", 0)]);
+      const result = await sessions.exchangeResult(body.challenge, body.signature);
+      if (result.status === "unavailable") return response(503, { error: "session-unavailable" }, [cookie(challengeCookie, "", 0)]);
+      if (result.status !== "issued") return response(403, { error: "proof" }, [cookie(challengeCookie, "", 0)]);
+      return response(200, { ok: true }, [cookie(sessionCookie, result.token, 300), cookie(challengeCookie, "", 0)]);
     } catch { return response(503, { error: "session-unavailable" }); }
   }
   return Object.freeze({

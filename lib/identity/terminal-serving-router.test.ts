@@ -1,5 +1,6 @@
 // Native HTTP/HMAC/signing/issuer/outbox contracts: CI only. Registry/provider
 // transports and page rendering are named substitutes; session GET is the app route.
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -128,7 +129,7 @@ test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA
     applySessionPrincipalAclEnv();
     const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(unrelated.pub, at));
     try {
-      h.jar.clear(); const sessions = createIdentitySessions({ origin, secret: h.env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
+      h.jar.clear(); const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret: h.env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
       async function legacy(pair: SeaPair) { const challenge = await sessions.challenge(pair.pub); return sessions.exchange(challenge, (await signForumRecord(challenge, pair))!); }
       const old = await legacy(h.pair); assert.ok(old); h.jar.set(seaSessionCookieNames()[0], old);
       assert.equal((await h.request("/api/identity/session")).status, 401);

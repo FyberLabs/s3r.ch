@@ -1,3 +1,4 @@
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -12,7 +13,7 @@ const req = (body: unknown, cookie = "", origin = "https://s3r.ch") => new Reque
   method: "POST", headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie }, body: JSON.stringify(body) });
 async function setup() {
   const pair = await sea.pair(); const used = new Set<string>();
-  const sessions = createIdentitySessions({ origin: "https://s3r.ch", secret: "s".repeat(32),
+  const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32),
     consume: async id => { if (used.has(id)) return false; used.add(id); return true; } });
   return { pair, handlers: createSquadSessionHandlers({ origin: "https://s3r.ch", sessions }) };
 }
@@ -56,7 +57,7 @@ test("composed service admits the proven cookie key and still denies missing for
   const priv = Buffer.from(pair.priv, "base64url");
   record.sig = ownerSignRow(priv, pair.pub, "sociacl-object-v2", parsed.bytes, pair.pub)!;
   let present = true, used = false;
-  const services = createSquadHttpServices({ origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => at,
+  const services = createSquadHttpServices({ principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => at,
     config: FORUM_AUTHORITY_CONFIG,
     consume: async () => { if (used) return false; used = true; return true; },
     read: async () => ({ completeThrough: at, history: { completeThrough: at, links: [], accounts: [{ principal: pair.pub, rotations: [], revocations: [], genesisEpubBindings: [] }] },

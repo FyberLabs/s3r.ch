@@ -15,7 +15,7 @@ function setup(extra:{fetcher?:typeof fetch;upload?:(...args:unknown[])=>Promise
       if(extra.upload)return extra.upload(...args);(args[4] as ()=>void)();(args[3] as (message:string)=>void)("Uploading…");return {object:"object"};},
   } as unknown as ReturnType<typeof createPrivateMediaBrowser>);
   const panel=createMediaUploadPanel(tenant,next=>{state=next;},{browser,clock:()=>0,
-    fetcher:extra.fetcher??(async()=>Response.json({enabled:true,principal:pub,expiresAt:1000}))});
+    fetcher:extra.fetcher??(async()=>Response.json({enabled:true,principal:pub,currentKey:pub,expiresAt:1000}))});
   return {panel,state:()=>state!,calls,held:()=>held};
 }
 test.afterEach(()=>forgetUnlockedMeshPair());
@@ -38,11 +38,11 @@ test("failed upload retains recovery, clears plaintext and never automatically r
 });
 test("bad sessions refuse and identity changes suppress a late result",async()=>{
   for(const response of [new Response(null,{status:403}),new Response("not JSON"),Response.json(null),
-    Response.json({enabled:true,principal:"bad",expiresAt:1000}),Response.json({enabled:true,principal:pub,expiresAt:300001})]) {
+    Response.json({enabled:true,principal:"bad",expiresAt:1000}),Response.json({enabled:true,principal:pub,currentKey:pub,expiresAt:300001})]) {
     const f=setup({fetcher:async()=>response});await f.panel.inspect();assert.equal(f.state().pending,null);f.panel.dispose();
   }
   let release!:()=>void;const waiting=new Promise<void>(resolve=>{release=resolve;});
-  const f=setup({fetcher:async()=>{await waiting;return Response.json({enabled:true,principal:pub,expiresAt:1000});}});
+  const f=setup({fetcher:async()=>{await waiting;return Response.json({enabled:true,principal:pub,currentKey:pub,expiresAt:1000});}});
   const pending=f.panel.inspect();await f.panel.inspect();
   rememberUnlockedMeshPair("switch",{pub,priv:"key",epub:pub,epriv:"key"});release();await pending;
   assert.equal(f.state().pending,null);assert.equal(f.state().busy,false);f.panel.dispose();await f.panel.resume();
@@ -88,7 +88,7 @@ test("quota refusal preserves pending recovery, clears plaintext and reports no 
 
 test("audio tags are captured before session awaits and sent only inside file metadata",async()=>{
   const tags=["Team","demo"];let captured:unknown;
-  const f=setup({fetcher:async()=>{tags.push("late");return Response.json({enabled:true,principal:pub,expiresAt:1000});},
+  const f=setup({fetcher:async()=>{tags.push("late");return Response.json({enabled:true,principal:pub,currentKey:pub,expiresAt:1000});},
     upload:async(...args)=>{captured=(args[1] as {description:unknown}).description;}});
   try {
     await f.panel.upload(new File([new Uint8Array([1])],"voice.webm",{type:"audio/webm"}),tags);

@@ -20,7 +20,7 @@ function fixture(){
   const revoked:string[]=[],bytes=new Uint8Array([1,2,3]);
   const browser:typeof createPrivateMediaBrowser=()=>({groupGrantedCatalog:async()=>{calls++;await reading?.();return {at:time/1000,entries:granted?[entry]:[],nextPage:1};},
     openGroup:async()=>{opens++;await opening?.();if(!granted)throw Error('revoked');return {description:{name:'photo.png',mediaType:'image/png'},bytes};}} as any);
-  const memory=createForumMemory({key,tenant:'fixture',current:()=>allowed,collections:()=>linked?[scope]:[],changed:next=>{state=next;}},
+  const memory=createForumMemory({currentKey:key,principal:key,tenant:'fixture',current:()=>allowed,collections:()=>linked?[scope]:[],changed:next=>{state=next;}},
     {browser,clock:()=>time,makeUrl:()=> 'blob:fixture',revokeUrl:url=>revoked.push(url)});
   return {memory,state:()=>state!,bytes,revoked,calls:()=>calls,opens:()=>opens,setAllowed:(value:boolean)=>{allowed=value;},
     setLinked:(value:boolean)=>{linked=value;},setGranted:(value:boolean)=>{granted=value;},advance:(ms:number)=>{time+=ms;},

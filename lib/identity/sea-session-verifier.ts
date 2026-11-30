@@ -20,7 +20,11 @@ export function createIdentityTokenVerifier(input: { origin: string; secret: str
         !Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp) || payload.iat! > now ||
         payload.exp! - payload.iat! !== ttl || typeof payload.jti !== "string" || !/^[0-9a-f]{64}$/.test(payload.jti)) throw Error("Invalid session");
     await verifyTerminalToken(payload, { kind: type, subject: payload.sub });
-    return { key: payload.sub, id: payload.jti, expiresAt: payload.exp! };
+    if (payload.principal !== undefined &&
+        (type !== "s3rch-identity-session-v1" || typeof payload.principal !== "string" || !isSeaPubkey(payload.principal))) {
+      throw Error("Invalid session principal");
+    }
+    return { key: payload.sub, principal: payload.principal as string | undefined, id: payload.jti, expiresAt: payload.exp! };
   }
   return Object.freeze({ claims, async authenticate(value: string): Promise<{ key: string } | null> {
     try { return { key: (await claims(value, "s3rch-identity-session-v1", 300)).key }; } catch { return null; }

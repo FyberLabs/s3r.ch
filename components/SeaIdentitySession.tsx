@@ -6,12 +6,10 @@ import { createSeaSessionClient } from "@/lib/identity/sea-session-client";
 import { createSeaIdentityActivation } from "@/lib/identity/sea-identity-activation";
 import { readSingleUnlockedIdentity, subscribeUnlockedMeshPair } from "@/lib/identity/unlocked-mesh";
 import { readBoundedIdentityJson } from "@/lib/identity/bounded-json";
-import { isSeaPubkey } from "@/lib/identity/forum-check";
-
-type Status = { enabled: boolean; principal: string | null; expiresAt: number | null };
+import { parseSiteSeaSessionStatus, type SiteSeaSessionStatus } from "@/lib/identity/site-sea-session-status";
 
 export function SeaIdentitySession() {
-  const [status, setStatus] = useState<Status | null>(null), [revision, setRevision] = useState(0);
+  const [status, setStatus] = useState<SiteSeaSessionStatus | null>(null), [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const generation = useRef(0);
   const client = useRef<ReturnType<typeof createSeaSessionClient> | null>(null);
@@ -37,14 +35,11 @@ export function SeaIdentitySession() {
       try {
         const response = await fetch("/api/identity/sea/session", { cache: "no-store", credentials: "same-origin", redirect: "error", signal });
         if (!response.ok) throw Error();
-        const value = await readBoundedIdentityJson(response, 4096, signal) as Partial<Status> | null;
+        const value = parseSiteSeaSessionStatus(await readBoundedIdentityJson(response, 4096, signal), Date.now());
         if (attempt !== generation.current) return;
-        if (!value || typeof value.enabled !== "boolean") throw Error();
-        if (!value.enabled) { setStatus(null); return; }
-        if (value.principal !== null && (typeof value.principal !== "string" || !isSeaPubkey(value.principal) ||
-            !Number.isSafeInteger(value.expiresAt) || value.expiresAt! <= Date.now() || value.expiresAt! > Date.now() + 300000)) throw Error();
-        setStatus({ enabled: true, principal: value.principal, expiresAt: value.principal ? value.expiresAt! : null });
-        if (value.principal) expiry = setTimeout(() => setRevision(number => number + 1), Math.max(0, value.expiresAt! - Date.now()));
+        if (!value) throw Error();
+        setStatus(value);
+        if (value.expiresAt !== null) expiry = setTimeout(() => setRevision(number => number + 1), Math.max(0, value.expiresAt! - Date.now()));
       } catch {
         if (attempt === generation.current && !abort.signal.aborted) {
           setStatus(null);
@@ -60,7 +55,7 @@ export function SeaIdentitySession() {
     if (!activation.current || busy || !selected) return;
     setBusy(true); setMessage("");
     try {
-      const result = await activation.current.activate(AbortSignal.timeout(10_000), { principal: selected.pair.pub, revision: selected.revision });
+      const result = await activation.current.activate(AbortSignal.timeout(10_000), { currentKey: selected.pair.pub, revision: selected.revision });
       setMessage(result === "ready" ? "Identity session ready." : result === "changed" ? "Your saved identity changed. Retry with the identity you want to use." :
         result === "locked" ? "Unlock one saved identity to continue." : "Identity sign-in is unavailable. Try again.");
       if (result === "ready" || result === "changed") identitySessionChanged();
@@ -81,7 +76,7 @@ export function SeaIdentitySession() {
     {status.principal && <p>Identity <span className="font-mono">{status.principal.slice(0, 12)}…</span> is signed in.</p>}
     {selected && <p>Saved identity <span className="font-mono">{selected.pair.pub.slice(0, 12)}…</span></p>}
     <button type="button" disabled={busy || !selected} onClick={() => void activate()} className="underline disabled:opacity-50">
-      {status.principal === selected?.pair.pub ? "Refresh identity session" : "Use saved identity"}
+      {status.currentKey === selected?.pair.pub ? "Refresh identity session" : "Use saved identity"}
     </button>
     {!selected && <p className="text-xs text-ink-muted">Unlock one saved identity to continue.</p>}
     {status.principal && <button type="button" disabled={busy} onClick={() => void logout()} className="ml-2 underline disabled:opacity-50">Sign out identity</button>}

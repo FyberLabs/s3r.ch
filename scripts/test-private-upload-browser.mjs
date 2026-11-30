@@ -17,7 +17,7 @@ const server=createServer(async(req,res)=>{
   if(req.url==="/app.js"){res.setHeader("content-type","text/javascript");res.end(result.outputFiles[0].contents);return;}
   if(req.url==="/"||req.url==="/resume"){res.setHeader("content-type","text/html");res.end('<!doctype html><div id="root"></div><script src="/app.js"></script>');return;}
   if(req.url==="/favicon.ico"){res.writeHead(204);res.end();return;}
-  if(req.url==="/api/identity/sea/session"){json({enabled:true,principal:pair.pub,expiresAt:Date.now()+120000});return;}
+  if(req.url==="/api/identity/sea/session"){json({enabled:true,principal:pair.pub,currentKey:pair.pub,expiresAt:Date.now()+120000});return;}
   const chunks=[];for await(const chunk of req)chunks.push(chunk);const raw=Buffer.concat(chunks);
   const body=req.headers['content-type']==='application/json'?JSON.parse(raw):null;
   if(body){assert.ok(!raw.toString().includes(pair.priv));assert.ok(!raw.toString().includes(pair.epriv));}

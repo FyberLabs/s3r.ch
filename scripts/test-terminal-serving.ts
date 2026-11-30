@@ -1,4 +1,5 @@
 // Built Next HTTP/native signing contracts: CI only. Remote owners are explicit substitutes.
+import { fixtureUnrotatedPrincipal } from "../lib/identity/sea-session.test-helpers";
 import { request as httpRequest } from "node:http";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -33,7 +34,7 @@ const pair = await sea.pair(), other = await sea.pair(), unrelated = await sea.p
     APPLICATIONINSIGHTS_CONNECTION_STRING: "InstrumentationKey=11111111-1111-4111-8111-111111111111" };
 
 config.scopes["s3rch-device-transfer"].identities = { sea: [other.pub] };
-const sessions = createIdentitySessions({ origin, secret: env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
+const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret: env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
 async function legacy(key: SeaPair) { const challenge = await sessions.challenge(key.pub); return (await sessions.exchange(challenge, (await signForumRecord(challenge, key))!))!; }
 const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
 const { forumRotationTestPub, mintOwnerForumRotation } = await import("../lib/identity/forum-rotation-test-helpers");
