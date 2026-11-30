@@ -28,3 +28,10 @@ summaries. Send that cursor the next time to check for changes. Use
 source links, and handoff notes on demand. Reassignment removes access to
 the former task. Each request revalidates the signed delegation and current
 forum grants.
+
+A task owner or the Squad owner can create and revise its Markdown brief.
+Contributors can add comments and request changes to its shape or details.
+The task or Squad owner records the shape decision first, then the detail
+decision and draft approval. Every decision points to one revision. Saving
+a new revision opens its own review, and a later shape decision calls for
+a new detail decision.

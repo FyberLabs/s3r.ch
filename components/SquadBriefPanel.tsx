@@ -6,7 +6,11 @@ import { shortSea } from "@/lib/forum-squad";
 import type { BriefAnnotation, BriefView } from "@/lib/squad-brief";
 
 type BriefResponse = { brief: BriefView | null; canRevise: boolean; canReview: boolean };
-const reviewNames = { comment: "Comment", approve: "Approve draft", "request-changes": "Request changes" } as const;
+const reviewNames: Record<BriefAnnotation["kind"], string> = {
+  comment: "Comment", "shape-approve": "Approve shape", "shape-changes": "Request shape changes",
+  "detail-approve": "Approve details", "detail-changes": "Request detail changes",
+  approve: "Approve draft", "request-changes": "Request changes",
+};
 
 export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: string }) {
   const [view, setView] = useState<BriefResponse | null>(null);
@@ -18,6 +22,7 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
+  const newArtifactId = useRef("");
   const mutation = useRef<{ key: string; id: string } | null>(null);
 
   function apply(value: BriefResponse) {
@@ -70,7 +75,14 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
 
   function save(event: FormEvent) {
     event.preventDefault();
-    if (!brief || !canEdit) return;
+    if (!brief) {
+      if (!view?.canRevise) return;
+      const artifactId = newArtifactId.current ||= crypto.randomUUID();
+      const fields = { action: "brief-create", artifactId, markdown };
+      void select({ ...fields, revisionId: operationId(fields) }, () => { mutation.current = null; });
+      return;
+    }
+    if (!canEdit) return;
     const fields = { action: "brief-revise", base: brief.selected.id, markdown };
     void select({ ...fields, revisionId: operationId(fields) }, () => {
       mutation.current = null;
@@ -114,10 +126,14 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
   return <section className="mt-3 space-y-2 border-t border-rule pt-3">
     <h3 className="font-semibold">Partner brief</h3>
     {!brief && <div className="flex flex-wrap items-center gap-2">
-      {view?.brief === null && <p className="text-sm">Waiting for a draft from the delegated run.</p>}
       <button type="button" className={btnSecondary} disabled={busy}
         onClick={() => void select({ action: "brief-read", revisionId: null })}>Refresh brief</button>
     </div>}
+    {view?.brief === null && view.canRevise && <form className="grid gap-2" onSubmit={save}>
+      <label>Draft Markdown <textarea required className={field} value={markdown}
+        onChange={event => setMarkdown(event.currentTarget.value)} /></label>
+      <button type="submit" className={btnSecondary} disabled={busy}>Create draft</button>
+    </form>}
     {brief && <>
       <div className="flex flex-wrap items-center gap-2">
         <label>Revision <select className={field} disabled={busy} value={brief.selected.id}
@@ -145,9 +161,11 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
       {view?.canReview && <form className="grid gap-2" onSubmit={review}>
         <label>Review <select className={field} value={kind}
           onChange={event => setKind(event.currentTarget.value as BriefAnnotation["kind"])}>
-          {Object.entries(reviewNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          {Object.entries(reviewNames).filter(([key]) => key === "comment" ||
+            (current && key !== "request-changes" && (view.canRevise || key.endsWith("-changes"))))
+            .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select></label>
-        <label>Feedback <textarea className={field} value={text} maxLength={1000} required={kind !== "approve"}
+        <label>Feedback <textarea className={field} value={text} maxLength={1000} required={kind === "comment" || kind.endsWith("changes")}
           onChange={event => setText(event.currentTarget.value)} /></label>
         <div className="flex flex-wrap gap-2">
           <label>First line <input type="number" min="1" className={field} value={start} onChange={event => setStart(event.currentTarget.value)} /></label>
@@ -162,7 +180,7 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
 
 class BriefRequestError extends Error {
   constructor(readonly status: number) {
-    super(status === 409 ? "The brief changed. Refresh to see the latest revision."
+    super(status === 409 ? "Check that the selected revision has completed its previous review stage."
       : status === 403 ? "Your session cannot access the brief."
       : status === 400 ? "Check the Markdown or the selected line range."
       : "The brief request could not be confirmed.");

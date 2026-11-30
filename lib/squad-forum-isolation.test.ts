@@ -163,4 +163,22 @@ test("project records and task ownership stay inside the requested Squad", async
   const board = await (await post(ownerA.pub, forumA, { action: "board" })).json();
   assert.equal(board.tasks[0].owner, ownerA.pub);
   assert.deepEqual(board.activity.map((entry: { operation: string }) => entry.operation), ["create", "release", "claim"]);
+
+  const artifactId = "44444444-4444-4444-8444-444444444444";
+  const revisionId = "55555555-5555-4555-8555-555555555555";
+  const nextRevision = "66666666-6666-4666-8666-666666666666";
+  assert.equal((await post(ownerA.pub, forumA, { action: "brief-create", taskId, artifactId, revisionId,
+    markdown: "# Partner briefing" })).status, 200);
+  const review = (kind: string, revision: string = revisionId) => post(ownerA.pub, forumA, {
+    action: "brief-review", taskId, id: crypto.randomUUID(), kind, revisionId: revision, lines: null, text: "",
+  });
+  assert.equal((await review("detail-approve")).status, 409);
+  assert.equal((await review("shape-approve")).status, 200);
+  assert.equal((await review("approve")).status, 409);
+  assert.equal((await review("detail-approve")).status, 200);
+  assert.equal((await review("approve")).status, 200);
+  assert.equal((await post(ownerA.pub, forumA, { action: "brief-revise", taskId, base: revisionId,
+    revisionId: nextRevision, markdown: "# Revised partner briefing" })).status, 200);
+  assert.equal((await review("approve", nextRevision)).status, 409);
+  assert.equal((await review("approve")).status, 409);
 });
