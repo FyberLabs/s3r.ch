@@ -151,9 +151,6 @@ export async function createSquadForum(input: {
       forumSnapshotResponseBytes(forumId, input.owner, at, snapshot) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP) {
     throw new SquadCreateError("unavailable");
   }
-  if (forumOwnerQuotaExceeded(snapshot, input.owner, Math.max(1, accounts.length), input.body.rows.length)) {
-    throw new SquadCreateError("unavailable");
-  }
   const writerKey = authority.graph.writerKey(input.owner, at, at);
   const runtimeFloor = getRuntimeForumOwnerChainFloorStore();
   const bootstrapOk = writerKey &&
@@ -169,6 +166,11 @@ export async function createSquadForum(input: {
   }
   const additions = input.body.rows.map(row => ({ ...row }));
   const next = { ...snapshot, rows: [...snapshot.rows, ...additions] };
+  if (next.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
+      forumSnapshotResponseBytes(forumId, input.owner, at, next) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP ||
+      forumOwnerQuotaExceeded(next, input.owner, enrolled.size)) {
+    throw new SquadCreateError("unavailable");
+  }
   const verified = await authority.refresh(next, at);
   if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, next, authority.graph)) {
     throw new SquadCreateError("bootstrap");

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSquadForum } from "./squad-forum-create";
+import { createSquadForum, SquadCreateError } from "./squad-forum-create";
+import { FORUM_SNAPSHOT_RESPONSE_BYTE_CAP, forumSnapshotResponseBytes } from "./forum-statement-owner-quota";
 import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
 import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { mintSquadForumId } from "./squad-forum-mint";
@@ -14,7 +15,7 @@ const pair = (n: number) => {
   return { pub, priv, epub: pub, epriv: priv };
 };
 
-test("create is idempotent when owner and bootstrap rows already committed", async () => {
+test("create enforces snapshot capacity and accepts idempotent retries", async () => {
   installTestRuntimeFloorStore();
   const owner = forumRotationTestPub(14);
   const forumId = mintSquadForumId(owner);
@@ -23,7 +24,7 @@ test("create is idempotent when owner and bootstrap rows already committed", asy
   const snapshot: {
     completeThrough: number;
     rows: Awaited<ReturnType<typeof squadForumBootstrapRows>>;
-    history: { completeThrough: number; links: []; accounts: { principal: string; rotations: []; revocations: []; genesisEpubBindings: [] }[] };
+    history: { completeThrough: number; links: unknown[]; accounts: { principal: string; rotations: []; revocations: []; genesisEpubBindings: [] }[] };
   } = {
     completeThrough: time,
     rows: [],
@@ -43,8 +44,15 @@ test("create is idempotent when owner and bootstrap rows already committed", asy
     },
   };
   const body = { version: 1 as const, label, forumId, rows };
-  await createSquadForum({ owner, body, source, clock: () => time });
-  const second = await createSquadForum({ owner, body, source, clock: () => time });
+  const create = () => createSquadForum({ owner, body, source, clock: () => time });
+  snapshot.history.links = [""];
+  const overhead = forumSnapshotResponseBytes(forumId, owner, time, snapshot);
+  snapshot.history.links = ["a".repeat(FORUM_SNAPSHOT_RESPONSE_BYTE_CAP - overhead)];
+  await assert.rejects(create, (error: unknown) => error instanceof SquadCreateError && error.code === "unavailable");
+  assert.equal(snapshot.rows.length, 0);
+  snapshot.history.links = [];
+  await create();
+  const second = await create();
   assert.equal(second.label, label);
   assert.equal(second.forumId, forumId);
 });

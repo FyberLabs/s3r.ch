@@ -37,7 +37,6 @@ export function forumOwnerQuotaExceeded(
   snapshot: { rows: readonly AuthorityEnvelope[] },
   principal: string,
   enrolledPrincipals: number,
-  additionalRows = 0,
 ): boolean {
   const { rowQuota, byteQuota } = forumOwnerQuotaLimits(enrolledPrincipals);
   const { rows, bytes } = ownedForumAuthorityRows(snapshot, principal);
@@ -45,5 +44,5 @@ export function forumOwnerQuotaExceeded(
     rows.filter(row => row.kind === "object" && isForumObjectId((row.record as { object: string }).object, "room")).map(row => row.soul),
   );
   if (roomObjects.size > 32) return true;
-  return rows.length + additionalRows > rowQuota || bytes > byteQuota;
+  return rows.length > rowQuota || bytes > byteQuota;
 }
