@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parsePrincipalId } from "sociacl-ids";
+import { ownerAcceptanceReceiptBytes } from "sociacl-ids/owner-chain";
 import { p256 } from "@noble/curves/nist.js";
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
@@ -8,11 +10,11 @@ import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import type { DrawerRecord } from "./forum-drawer";
-import { signDrawerRecordBrowser, verifyDrawerRecordMesh, seaPairP256Secret } from "./forum-drawer-browser";
+import { signDrawerRecordBrowser, verifyDrawerDisplay, verifyDrawerRecordMesh, seaPairP256Secret } from "./forum-drawer-browser";
 import type { SeaPair } from "./identity/sea";
 import { createDelegationRuntime } from "./delegation-runtime";
 import { createAssignmentJournal } from "./delegation-journal";
-import { signDrawerOwnerSignOff } from "./forum-drawer-sign";
+import { drawerRecordBytes, DRAWER_OWNER_SIGNOFF_PREFIX, DRAWER_SIGNOFF_PURPOSE, signDrawerOwnerSignOff } from "./forum-drawer-sign";
 
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = (n: number) => {
@@ -27,7 +29,7 @@ const child = `update_${seaToPrincipalKey(owner)}_${"3".repeat(32)}`;
 function sign(kind: AuthorityKind, fields: Record<string, unknown>, key = 1) {
   const row = { ...fields, sig: "pending" };
   const parsed = parseForumAuthority(kind, row)!;
-  row.sig = signForumAuthorityRow(kind, row, secret(key), parsed.signer);
+  row.sig = signForumAuthorityRow(kind, row, secret(key), pub(key));
   return { kind, soul: parsed.soul, record: row };
 }
 
@@ -105,4 +107,33 @@ test("rotated browser writer uses new key; old key signature is rejected", async
   assert.ok(verifyDrawerRecordMesh(record, good, authority.graph, at, current));
   assert.equal(verifyDrawerRecordMesh(record, stale!, authority.graph, at, current), null);
   assert.equal(seaPairP256Secret(pair(3))?.[31], 3);
+});
+
+test("historical drawer display requires a receipt and current authority on the child", async () => {
+  const observer = parsePrincipalId(pub(7)), principal = parsePrincipalId(owner);
+  assert.ok(observer.ok && principal.ok);
+  const audience = "s3rch-drawer-test", atIssued = at - 60, acceptedAt = at - 59;
+  const rotation = mintOwnerForumRotation({ at: at - 50 });
+  const authority = createTestForumAuthority({ acceptance: { audience, observerKeys: [observer.value] } }, () => at);
+  const snapshot: ForumAuthoritySnapshot = {
+    completeThrough: at, rows: [sign("object", { owner, object: child, issuedAt: at }, 2)],
+    history: { completeThrough: at, links: [], accounts: [
+      { principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] },
+    ] },
+  };
+  assert.ok((await authority.refresh(snapshot, at)).ok);
+  const record: DrawerRecord = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child,
+    writer: owner, rev: 1, issuedAt: atIssued, stated: 1, body: "prior update", state: "", target: "" };
+  const sig = signDrawerOwnerSignOff(secret(1), record, owner);
+  assert.ok(sig);
+  const bytes = ownerAcceptanceReceiptBytes(audience, principal.value, DRAWER_SIGNOFF_PURPOSE,
+    drawerRecordBytes(record), sig.slice(DRAWER_OWNER_SIGNOFF_PREFIX.length), acceptedAt);
+  assert.ok(bytes.ok);
+  const acceptance = { acceptedAt, observerKey: observer.value,
+    sig: Buffer.from(p256.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" })).toString("base64url") };
+  assert.equal(verifyDrawerDisplay(record, sig, authority.graph, at, undefined), false);
+  assert.equal(verifyDrawerDisplay(record, sig, authority.graph, at, acceptance), true);
+  assert.equal(verifyDrawerDisplay({ ...record, rev: 2 }, sig, authority.graph, at, acceptance), false);
+  assert.ok((await authority.refresh({ ...snapshot, rows: [] }, at)).ok);
+  assert.equal(verifyDrawerDisplay(record, sig, authority.graph, at, acceptance), false);
 });

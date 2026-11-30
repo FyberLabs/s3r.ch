@@ -1,4 +1,5 @@
-import type { OwnerSignOffEvidence } from "sociacl-ids";
+import { parsePrincipalId, type OwnerSignOffEvidence } from "sociacl-ids";
+import { verifyOwnerCurrentKeyRowSignOff, verifyOwnerSignOffAt } from "sociacl-ids/owner-chain";
 import { forumAcceptancePolicy, ownerAcceptanceEvidence, type ForumAcceptancePolicy } from "./forum-acceptance-receipt";
 import type { SeeGraph, CheckResult } from "./check";
 import { createForumKeyResolver } from "./forum-history-adapter";
@@ -48,7 +49,12 @@ export type ForumAuthorityConfig = Readonly<{ acceptance?: ForumAcceptancePolicy
 export const FORUM_AUTHORITY_CONFIG: ForumAuthorityConfig = Object.freeze({});
 /** Fail closed when graph reads are far past the last successful refresh second. */
 export const FORUM_AUTHORITY_MAX_EVAL_AGE_SEC = 86_400;
+type PrincipalContentProof = Readonly<{
+  expectedPrincipal: string; purpose: string; payload: Uint8Array; signature: string;
+  issuedAt: number; now: number; acceptance?: unknown;
+}>;
 export type ForumAuthorityGraph = SeeGraph & {
+  verifyAsPrincipal?(proof: PrincipalContentProof): string | null;
   groupMembership(object: string, accessor: string, now: number): Readonly<{ set: string; predicate: string; soul: string; setOwner: string }> | null;
   writerKey(principal: string, issuedAt: number, now: number): string | null;
   principalForKey(key: string, now: number): string | null;
@@ -94,6 +100,7 @@ export function createForumAuthority(
     resolver: ForumKeyResolver;
     principalsByKey: ReadonlyMap<string, string | null>;
     accountRotations: ReadonlyMap<string, readonly unknown[]>;
+    floors: ReadonlyMap<string, ForumOwnerChainFloor | null>;
   } | null = null;
   const listeners = new Set<() => void>();
   const notify = () => { for (const fn of listeners) fn(); };
@@ -138,6 +145,24 @@ export function createForumAuthority(
       if (!recoveryInteger(issuedAt) || issuedAt > now) return null;
       const key = current(now)?.resolver(principal, issuedAt, now);
       return key && key.keyAtIssuedAt === key.currentKey ? key.currentKey : null;
+    },
+    verifyAsPrincipal(proof: PrincipalContentProof) {
+      const { expectedPrincipal, purpose, payload, signature, issuedAt, now } = proof;
+      const s = current(now);
+      const principal = parsePrincipalId(expectedPrincipal);
+      const rotations = s?.accountRotations.get(expectedPrincipal);
+      if (!s || s.at !== now || !principal.ok || !rotations || !recoveryInteger(issuedAt) || issuedAt > now) return null;
+      const ctx = ownerChainContext(now, s.floors.get(expectedPrincipal));
+      const key = s.resolver(expectedPrincipal, issuedAt, now);
+      if (key && key.keyAtIssuedAt === key.currentKey) {
+        const verified = verifyOwnerCurrentKeyRowSignOff(principal.value, rotations, ctx, purpose, payload, signature);
+        if (verified.ok) return verified.value.key;
+      }
+      const receipt = accepted && ownerAcceptanceEvidence(accepted, proof.acceptance);
+      const acceptedAt = receipt && recoveryObject(receipt.receipt)?.acceptedAt;
+      if (!receipt || !recoveryInteger(acceptedAt) || acceptedAt < issuedAt) return null;
+      const verified = verifyOwnerSignOffAt(principal.value, rotations, ctx, purpose, payload, signature, receipt);
+      return verified.ok ? verified.value.key : null;
     },
     principalForKey(key: string, now: number) {
       const s = current(now);
@@ -397,7 +422,7 @@ export function createForumAuthority(
         if (generation !== token || at !== clock()) return fail("superseded");
         state = {
           at, owners, rows: admitted, cancels, resolver, principalsByKey,
-          accountRotations: new Map(accountRotations),
+          accountRotations: new Map(accountRotations), floors: floorByOwner,
         }; notify();
         return Object.freeze({ ok: true as const, diagnostics: Object.freeze(diagnostics) });
       } catch { return fail("bad-input"); }

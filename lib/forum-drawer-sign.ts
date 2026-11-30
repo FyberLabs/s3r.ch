@@ -3,7 +3,7 @@ import { ownerSignRow, verifyOwnerCurrentKeyRowSignOff, ownerChainContext } from
 import { parseDrawerRecord, type DrawerRecord } from "./forum-drawer";
 
 export const DRAWER_OWNER_SIGNOFF_PREFIX = "OSF1:";
-const DRAWER_SIGNOFF_PURPOSE = "s3rch-forum-child-v1";
+export const DRAWER_SIGNOFF_PURPOSE = "s3rch-forum-child-v1";
 const FIELD_ORDER = ["domain", "kind", "forumId", "agent", "id", "writer", "rev", "issuedAt", "stated", "body", "state", "target"] as const;
 
 export function drawerRecordBytes(record: DrawerRecord): Uint8Array {
