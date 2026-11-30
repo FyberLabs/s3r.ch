@@ -49,6 +49,8 @@ test("native agent challenge exchanges once and every bearer use rechecks cancel
   assert.equal((await h.call("exchange",{challenge,signature})).status,403);
   const req=new Request(origin+"/api/rooms",{headers:{Authorization:"Bearer "+token}});
   assert.ok(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now));
+  assert.ok(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now,"a".repeat(32)));
+  assert.equal(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now,"b".repeat(32)),null);
   assert.equal(await authenticateAgentRequest(req,["forum:write"],h.env,h.fetcher,()=>f.now),null);
   const before=h.reads();h.document.snapshot.rows.push({kind:"revocation",record:h.revocation});
   assert.equal(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now),null);assert.ok(h.reads()>before);

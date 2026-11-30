@@ -17,6 +17,12 @@ export function squadForumIds(rows: ForumAuthoritySnapshot["rows"]): readonly st
   return [...ids].sort((a, b) => a.localeCompare(b, "en"));
 }
 
+export function squadForForum(graph: ForumAuthorityGraph, forumId: string, principal: string, at: number): LiveSquadSpec | null {
+  const owner = graph.ownerOf(forumId, at);
+  if (!owner || (owner !== principal && !graph.checkForumSee(forumId, principal, at).allowed)) return null;
+  return Object.freeze({ forumId, owner, label: DEFAULT_SQUAD_LABEL });
+}
+
 /** Select an owned forum first, then a forum the enrolled principal may read and post in. */
 export function selectSquadForum(
   graph: ForumAuthorityGraph,

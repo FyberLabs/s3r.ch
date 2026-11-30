@@ -1,10 +1,15 @@
 import { applyBriefRevision, briefDigest, briefView, isBriefMarkdown, refuseBrief, type BriefAnnotation } from "./squad-brief";
-import { latestProjectDelegation, projectUuid, type SquadProject } from "./squad-project";
+import { isAssignedProjectContributor, projectUuid, type SquadProject } from "./squad-project";
 
 export const briefReadAction = (action: unknown) => action === "brief-read" || action === "brief-export";
-export const isBriefAction = (action: unknown) => briefReadAction(action) || action === "brief-revise" || action === "brief-review";
+export const isBriefAction = (action: unknown) => briefReadAction(action) || action === "brief-revise" || action === "brief-review" || action === "brief-create";
 const exact = (body: Record<string, unknown>, fields: string) =>
   Object.keys(body).sort((left, right) => left.localeCompare(right, "en")).join() === fields;
+
+function isBriefReviewKind(value: unknown): value is BriefAnnotation["kind"] {
+  return value === "comment" || value === "shape-approve" || value === "shape-changes" ||
+    value === "detail-approve" || value === "detail-changes" || value === "approve" || value === "request-changes";
+}
 
 export function handleBriefAction(body: Record<string, unknown>, project: SquadProject,
   actor: { principal: string; agent: boolean; at: number }, forumOwner: string) {
@@ -12,8 +17,7 @@ export function handleBriefAction(body: Record<string, unknown>, project: SquadP
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseBrief(404, "brief-task");
   if (actor.agent) {
-    const assignment = latestProjectDelegation(project, task.id);
-    if (assignment?.status !== "accepted" || assignment.delegate !== actor.principal) return refuseBrief(404, "brief-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseBrief(404, "brief-task");
   }
   const brief = project.briefs?.find(row => row.taskId === task.id);
   if (briefReadAction(body.action)) {
@@ -29,6 +33,18 @@ export function handleBriefAction(body: Record<string, unknown>, project: SquadP
   }
 
   if (actor.agent) return refuseBrief(403, "brief-editor");
+  if (body.action === "brief-create") {
+    if (actor.principal !== task.owner && actor.principal !== forumOwner) return refuseBrief(403, "brief-editor");
+    if (!exact(body, "action,artifactId,forum,markdown,revisionId,taskId") ||
+        !projectUuid(body.artifactId) || !projectUuid(body.revisionId) || !isBriefMarkdown(body.markdown))
+      return refuseBrief(400, "brief-fields");
+    if (brief && brief.revisions[0]?.id !== body.revisionId) return refuseBrief(409, "brief-initial-draft");
+    const result = applyBriefRevision(project, { artifactId: body.artifactId, taskId: task.id,
+      revision: { id: body.revisionId, parent: null, author: actor.principal, createdAt: actor.at,
+        markdown: body.markdown, sha256: briefDigest(body.markdown), sources: task.sources, run: null },
+    });
+    return { changed: result.changed, view: briefView(result.brief, body.revisionId) };
+  }
   if (!brief) return refuseBrief(404, "brief");
   if (body.action === "brief-revise") {
     if (actor.principal !== task.owner && actor.principal !== forumOwner) return refuseBrief(403, "brief-editor");
@@ -44,8 +60,8 @@ export function handleBriefAction(body: Record<string, unknown>, project: SquadP
   }
 
   if (!exact(body, "action,forum,id,kind,lines,revisionId,taskId,text") || !projectUuid(body.id) ||
-      !projectUuid(body.revisionId) || (body.kind !== "comment" && body.kind !== "approve" && body.kind !== "request-changes") ||
-      typeof body.text !== "string" || body.text.length > 1000 || (body.kind !== "approve" && !body.text.trim()) ||
+      !projectUuid(body.revisionId) || !isBriefReviewKind(body.kind) ||
+      typeof body.text !== "string" || body.text.length > 1000 || ((body.kind === "comment" || body.kind.endsWith("changes")) && !body.text.trim()) ||
       body.text.includes("\0")) return refuseBrief(400, "brief-review");
   const selected = brief.revisions.find(row => row.id === body.revisionId);
   if (!selected) return refuseBrief(404, "brief-revision");
@@ -62,6 +78,20 @@ export function handleBriefAction(body: Record<string, unknown>, project: SquadP
   if (prior) {
     if (JSON.stringify(prior) !== JSON.stringify({ ...note, createdAt: prior.createdAt })) return refuseBrief(409, "brief-retry");
     return { changed: false, view: briefView(brief, selected.id) };
+  }
+  if (body.kind !== "comment") {
+    if (selected.id !== brief.revisions.at(-1)?.id) return refuseBrief(409, "brief-current-revision");
+    if ((body.kind === "approve" || body.kind.endsWith("-approve")) &&
+        actor.principal !== task.owner && actor.principal !== forumOwner) return refuseBrief(403, "brief-reviewer");
+    const decisions = brief.annotations.filter(entry => entry.revision === selected.id);
+    const shape = decisions.findLast(entry => entry.kind === "shape-approve" || entry.kind === "shape-changes");
+    const detail = decisions.findLast(entry =>
+      (entry.kind === "detail-approve" || entry.kind === "detail-changes" || entry.kind === "request-changes") &&
+      shape !== undefined && decisions.indexOf(entry) > decisions.indexOf(shape));
+    if ((body.kind === "approve" || body.kind.startsWith("detail-")) && shape?.kind !== "shape-approve")
+      return refuseBrief(409, "brief-shape-review-required");
+    if (body.kind === "approve" && detail?.kind !== "detail-approve")
+      return refuseBrief(409, "brief-detail-review-required");
   }
   if (brief.annotations.length >= 80) return refuseBrief(409, "brief-capacity");
   brief.annotations.push(note);

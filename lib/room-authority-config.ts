@@ -23,9 +23,10 @@ function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
 }
 
 /** Runtime-only public projection; the static feed never embeds deployment config. */
-export async function readRoomAuthorityConfig(signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<RoomAuthorityConfig | null> {
+export async function readRoomAuthorityConfig(signal: AbortSignal, fetcher: typeof fetch = fetch, forum?: string): Promise<RoomAuthorityConfig | null> {
   signal.throwIfAborted();
-  const response = await fetcher("/api/squad/client-config", { method: "GET", mode: "same-origin", credentials: "same-origin",
+  const endpoint = forum === undefined ? "/api/squad/client-config" : `/api/squad/client-config?forum=${encodeURIComponent(forum)}`;
+  const response = await fetcher(endpoint, { method: "GET", mode: "same-origin", credentials: "same-origin",
     redirect: "error", cache: "no-store", signal });
   if (!response.ok || response.redirected ||
       response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {

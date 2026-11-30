@@ -1,5 +1,7 @@
 # Squad forum task intake and bot control
 
+See [user-owned Squad projects](squad-project.md) for the current board and task routes.
+
 **Retired.** The `S3RCH_SQUAD_PILOT` environment variable and `/api/squad/pilot/*`
 routes are removed. Forum statement admission, authority, and meeting signaling
 now use `/api/squad/*` when ACL mode is configured ([configuration.md](configuration.md)). `/api/site/*` forum ACL is retired.

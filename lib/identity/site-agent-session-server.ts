@@ -67,11 +67,11 @@ export async function siteAgentSession(request: Request, action: string,
  * result.principal is the delegating owner, not permission to borrow owner ACL. */
 export async function authenticateAgentRequest(request: Request, scopes: readonly string[],
   env: Readonly<Record<string,string|undefined>> = process.env, fetcher: typeof fetch = fetch,
-  clock = () => Math.floor(Date.now()/1000)) {
+  clock = () => Math.floor(Date.now()/1000), noncePrefix?: string) {
   try {
     const header=request.headers.get("authorization");
     if(!header || !/^Bearer [A-Za-z0-9_.-]{1,8192}$/.test(header)) return null;
-    const result=await engine(request,env,fetcher,clock).authenticateAgent(header.slice(7),scopes);
+    const result=await engine(request,env,fetcher,clock).authenticateAgent(header.slice(7),scopes,noncePrefix);
     request.signal.throwIfAborted();return result;
   } catch {return null;}
 }

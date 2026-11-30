@@ -14,7 +14,7 @@ import { readSeaSessionCookie } from "./identity/sea-session-http";
 import { identitySessionNamespace } from "./identity/replay-namespace";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 import { adoptRegistryCell, sealRegistryCell } from "./runtime-registry";
-import { selectSquadForum, squadForumIds, type SquadForumSessionResolution } from "./squad-forum-client-squad";
+import { selectSquadForum, squadForForum, squadForumIds, type SquadForumSessionResolution } from "./squad-forum-client-squad";
 import type { LiveSquadSpec } from "./squad-view";
 
 let squadIdentityDigest: string | null = null;
@@ -33,7 +33,7 @@ export type SquadForumServer = Readonly<{
   services: Readonly<{
     authenticate(request: Request): Promise<{ key: string } | null>;
     sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined>;
-    squadForSessionKey(key: string, at: number): Promise<SquadForumSessionResolution>;
+    squadForSessionKey(key: string, at: number, forum?: string): Promise<SquadForumSessionResolution>;
     grantKeyForReader(readerKey: string, owner: string, issuedAt: number, at: number): Promise<GrantKeyLookup>;
     authority: ReturnType<typeof createForumAuthorityService>;
     statements: ReturnType<typeof createBotStatementAdmission>;
@@ -106,7 +106,7 @@ export function createSquadForumServer(
     return key ? { status: "ready", key } : { status: "missing" };
   }
 
-  async function squadForSessionKey(key: string, at: number): Promise<SquadForumSessionResolution> {
+  async function squadForSessionKey(key: string, at: number, forum?: string): Promise<SquadForumSessionResolution> {
     let authority = await sessionAuthorityAt(at);
     const now = clock();
     if (!authority && now > at) {
@@ -118,6 +118,10 @@ export function createSquadForumServer(
     const principal = graph.principalForKey(key, at);
     if (!principal) return { status: "unauthorized" };
 
+    if (forum !== undefined) {
+      const requested = forumIds.includes(forum) ? squadForForum(graph, forum, principal, at) : null;
+      return requested ? { status: "ready", squad: requested } : { status: "unauthorized" };
+    }
     let squad = squadsByPrincipal.get(principal);
     if (squad === undefined) {
       squad = selectSquadForum(graph, forumIds, principal, at);

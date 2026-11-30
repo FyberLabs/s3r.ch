@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
-import { selectSquadForum, squadForumIds } from "./squad-forum-client-squad";
+import { selectSquadForum, squadForForum, squadForumIds } from "./squad-forum-client-squad";
 import { createMemoryForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { ownerSignRow } from "./identity/forum-owner-chain";
@@ -75,4 +75,19 @@ test("client-config payload allows null squad for create path", async () => {
   assert.equal(config.squad, null);
   assert.equal(config.origin, "https://s3r.ch");
   assert.equal(config.config, FORUM_AUTHORITY_CONFIG);
+});
+test("a task deep link selects only the requested readable forum", async () => {
+  const owner = pub(1), reader = pub(2);
+  const shared = forum(1, "a"), privateForum = forum(1, "b");
+  const rows = [
+    sign("object", { object: shared, owner }, 1),
+    sign("object", { object: privateForum, owner }, 1),
+    sign("see", { object: shared, owner, accessor: reader, stated: 1, hamState: 1, from: time - 1, until: time + 100 }, 1),
+  ];
+  const accounts = [owner, reader].map(principal => ({ principal, rotations: [], revocations: [], genesisEpubBindings: [] }));
+  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
+  assert.ok((await authority.refresh(snapshot(rows, accounts), time)).ok);
+  assert.equal(squadForForum(authority.graph, shared, reader, time)?.forumId, shared);
+  assert.equal(squadForForum(authority.graph, privateForum, reader, time), null);
+  assert.equal(squadForForum(authority.graph, privateForum, owner, time)?.forumId, privateForum);
 });
