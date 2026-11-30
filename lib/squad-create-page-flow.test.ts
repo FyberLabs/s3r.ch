@@ -11,6 +11,7 @@ import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-r
 import { mintSquadForumId } from "./squad-forum-mint";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
+import { signForumRecord } from "./forum-sign";
 import { forgetUnlockedMeshPair, rememberUnlockedMeshPair } from "./identity/unlocked-mesh";
 
 const time = 1700000060;
@@ -71,14 +72,35 @@ test("rotated session route fields drive page signer and create handler", async 
       return true;
     },
   };
-  const handler = createSquadForumHandler(async () => ({ key: currentKey }), source, () => time);
-  const response = await handler(new Request("https://s3r.ch/api/squad/create", {
+  const nameSig = await signForumRecord({ forumId, label }, unlocked);
+  const wrongName = await signForumRecord({ forumId, label: "Wrong name" }, unlocked);
+  assert.ok(nameSig && wrongName);
+  let acknowledged = false;
+  const publish = test.mock.fn(async (target: string, proof: { sig: string }) => {
+    assert.equal(target, forumId);
+    assert.deepEqual(proof, { sig: nameSig });
+    assert.equal(held.rows.length, rows.length);
+    return acknowledged;
+  });
+  const handler = createSquadForumHandler(async () => ({ key: currentKey }), source, () => time, publish);
+  const create = (sig: string) => handler(new Request("https://s3r.ch/api/squad/create", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ version: 1, label, forumId, rows }),
+    body: JSON.stringify({ version: 1, label, forumId, rows, nameSig: sig }),
   }));
+  assert.equal((await create(wrongName)).status, 403);
+  assert.equal(held.rows.length, 0);
+  assert.equal(publish.mock.callCount(), 0);
+
+  const failed = await create(nameSig);
+  assert.equal(failed.status, 503);
+  assert.deepEqual(await failed.json(), { error: "name-unavailable" });
+  acknowledged = true;
+  const response = await create(nameSig);
   assert.equal(response.status, 201);
   const body = await response.json();
   assert.equal(body.squad.owner, principal);
-  assert.equal(heldPair.pub, currentKey);
+  assert.equal(body.squad.label, label);
+  assert.equal(publish.mock.callCount(), 2);
+  assert.equal(held.rows.length, rows.length);
 });

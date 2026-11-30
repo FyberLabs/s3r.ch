@@ -4,6 +4,9 @@ import { createSquadForumHandler } from "@/lib/squad-forum-create";
 import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
 import { resolveSquadForumForSession } from "@/lib/squad-forum-client-squad";
+import { forumNameSoul } from "@/lib/identity/forum-check";
+import { putForumSoulAcknowledged } from "@/lib/forum-transport";
+import { getGunSeedPeer } from "@/lib/gun-seed-peer-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,7 +46,8 @@ async function nativePOST(request: Request, context: { params: Promise<{ path: s
     const server = getSquadForumServer();
     if (!server) return deny(503);
     if (path.length === 1 && path[0] === "create") {
-      return createSquadForumHandler(server.services.authenticate, server.statements)(request);
+      return createSquadForumHandler(server.services.authenticate, server.statements, undefined,
+        (forumId, proof) => putForumSoulAcknowledged(getGunSeedPeer(server.origin), forumNameSoul(forumId), proof, true))(request);
     }
     if (path.length === 1 && path[0] === "statement") return server.services.statements(request);
     if (path.length === 1 && path[0] === "room") return server.services.rooms(request);

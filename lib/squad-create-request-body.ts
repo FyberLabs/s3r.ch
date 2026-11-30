@@ -9,11 +9,16 @@ export async function readBoundedSquadCreateBody(request: Request, maximum = SQU
   }
   const reader = request.body?.getReader();
   if (!reader) throw new SquadCreateBodyError("empty");
+  const deadline = AbortSignal.any([request.signal, AbortSignal.timeout(2000)]);
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  deadline.addEventListener("abort", cancel, { once: true });
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     for (;;) {
+      deadline.throwIfAborted();
       const part = await reader.read();
+      deadline.throwIfAborted();
       if (part.done) break;
       size += part.value.byteLength;
       if (size > maximum) throw new SquadCreateBodyError("too-large");
@@ -27,6 +32,8 @@ export async function readBoundedSquadCreateBody(request: Request, maximum = SQU
     }
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } finally {
+    deadline.removeEventListener("abort", cancel);
+    cancel();
     reader.releaseLock();
   }
 }

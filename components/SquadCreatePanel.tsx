@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
 import { mintSquadForumId } from "@/lib/squad-forum-mint";
 import { squadForumBootstrapRows } from "@/lib/squad-forum-bootstrap";
 import type { LiveSquadSpec } from "@/lib/squad-view";
+import { signForumRecord } from "@/lib/forum-sign";
+import { squadLabelWithinCap } from "@/lib/squad-forum-name";
+import { readSingleUnlockedIdentity } from "@/lib/identity/unlocked-mesh";
 
 type Props = {
   pair: SeaPair | null;
@@ -17,27 +20,43 @@ export function SquadCreatePanel({ pair, owner, onCreated }: Props) {
   const [label, setLabel] = useState("My squad");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const attempt = useRef<{ owner: string; forumId: string } | null>(null);
 
   async function create() {
     if (!pair || !owner || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const at = Math.floor(Date.now() / 1000);
-      const forumId = mintSquadForumId(owner);
       const trimmed = label.trim();
-      const rows = await squadForumBootstrapRows(pair, at, owner, forumId);
+      if (!squadLabelWithinCap(trimmed)) {
+        setError("Enter a squad name of 1 to 80 characters.");
+        return;
+      }
+      const identity = readSingleUnlockedIdentity();
+      if (!identity || identity.pair.pub !== pair.pub) {
+        setError("Unlock your SEA identity to create a squad.");
+        return;
+      }
+      if (attempt.current?.owner !== owner) attempt.current = { owner, forumId: mintSquadForumId(owner) };
+      const { forumId } = attempt.current;
+      const nameSig = await signForumRecord({ forumId, label: trimmed }, identity.pair);
+      const rows = await squadForumBootstrapRows(identity.pair, Math.floor(Date.now() / 1000), owner, forumId);
+      if (!nameSig || readSingleUnlockedIdentity()?.revision !== identity.revision) {
+        setError("Unlock your SEA identity to create a squad.");
+        return;
+      }
       const response = await fetch("/api/squad/create", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version: 1, label: trimmed, forumId, rows }),
+        body: JSON.stringify({ version: 1, label: trimmed, forumId, rows, nameSig }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok || !body?.squad) {
-        setError("Could not create squad.");
+        setError(body?.error === "name-unavailable" ? "Could not save the squad name. Try again." : "Could not create squad.");
         return;
       }
+      attempt.current = null;
       onCreated(body.squad as LiveSquadSpec);
     } catch {
       setError("Could not create squad.");

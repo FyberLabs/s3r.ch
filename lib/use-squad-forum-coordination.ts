@@ -20,7 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useGunPeer, type FeedGun } from "@/components/GunPeerProvider";
 import { observeUnlockedForumSigner, publishBrowserForumRecord } from "@/lib/identity/browser-forum-signer";
 import { useForumAuthority } from "@/components/ForumAuthorityProvider";
-import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
+import { sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { forumAuthorityGraphNow } from "@/lib/forum-authority-graph-now";
 import { parseForumSquadName } from "@/lib/squad-forum-name";
 import { toGunNode, type FeedItem } from "@/lib/feed-types";
@@ -109,7 +109,6 @@ import { acquireBrowserGun } from "@/lib/browser-gun";
 import {
   forumAgentSoul,
   forumAlarmSoul,
-  forumNameSoul,
   forumEmergencyAlarm,
   forumNeedSoul,
   forumOfferSoul,
@@ -238,28 +237,6 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
     signerRef.current = signer;
     return () => { signer.stop(); if (signerRef.current === signer) signerRef.current = null; };
   }, [sessionKey, liveEnabled]);
-
-  const squadNameBootstrapRef = useRef(false);
-  useEffect(() => {
-    if (!liveEnabled || !session || forumLabel === "Squad" || squadNameBootstrapRef.current) return;
-    const principal = sessionPrincipal(session);
-    if (principal !== view.owner) return;
-    const writer = signingPrincipal();
-    if (!writer) return;
-    squadNameBootstrapRef.current = true;
-    void putAuthedRecord(
-      forumNameSoul(forumId),
-      { forumId, label: forumLabel },
-      writer,
-      () => {
-        const owner = graphRef.current?.ownerOf(forumId, graphAt());
-        const record = parseForumSquadName({ forumId, label: forumLabel }, forumId);
-        const graph = graphRef.current;
-        return !!record && !!graph && !!owner &&
-          authorizeForumSquadName(record, writer, forumId, owner, { graph, now: graphAt() });
-      },
-    );
-  }, [session, liveEnabled, forumId, forumLabel, view.owner]);
 
   useEffect(() => {
     let cancelled = false;

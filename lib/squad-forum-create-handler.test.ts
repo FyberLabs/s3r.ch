@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SQUAD_CREATE_BODY_BYTE_CAP } from "./squad-create-request-body";
+import { readBoundedSquadCreateBody, SQUAD_CREATE_BODY_BYTE_CAP } from "./squad-create-request-body";
 import { createSquadForumHandler } from "./squad-forum-create";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
@@ -50,4 +50,19 @@ test("create handler returns 400 for invalid JSON body under cap", async () => {
   }));
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "request" });
+});
+
+test("aborting a squad request cancels a pending body read", async () => {
+  const controller = new AbortController();
+  const cancelled = test.mock.fn();
+  const request = new Request("https://s3r.ch/api/squad/create", {
+    method: "POST",
+    body: new ReadableStream({ cancel: cancelled }),
+    signal: controller.signal,
+    ...{ duplex: "half" },
+  });
+  const read = readBoundedSquadCreateBody(request);
+  controller.abort();
+  await assert.rejects(read, { name: "AbortError" });
+  assert.equal(cancelled.mock.callCount(), 1);
 });

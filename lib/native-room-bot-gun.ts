@@ -1,26 +1,10 @@
 import { encodeKey } from "./identity/check";
-import { sameOriginGunPeerUrl } from "./gun-peer";
+import { getGunSeedPeer } from "./gun-seed-peer-server";
 import { fromGunRoomNode } from "./rooms";
 import type { SignedRoomChat } from "./room-chat-admission";
 
-type GunRef = {
-  get(key: string): GunRef;
-  map(): { on(callback: (value: unknown, key: string, at: unknown, event: { off(): void }) => void): void };
-  once(callback: (value: Record<string, unknown> | undefined) => void): void;
-  put(value: SignedRoomChat, callback: (ack: { err?: unknown }) => void): void;
-};
-
-let peer: { url: string; root: GunRef } | undefined;
-
 function roomRef(origin: string, room: string) {
-  const url = sameOriginGunPeerUrl(origin);
-  if (!peer || peer.url !== url) {
-    // Gun stays external to the Next.js bundle and connects only when used.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Gun = require("gun") as (options: Record<string, unknown>) => GunRef;
-    peer = { url, root: Gun({ peers: [url], radisk: false, localStorage: false, multicast: false, axe: false }) };
-  }
-  return peer.root.get("s3rch").get("rooms").get(encodeKey(room));
+  return getGunSeedPeer(origin).get("s3rch").get("rooms").get(encodeKey(room));
 }
 
 function withGunAck<T>(signal: AbortSignal, start: (resolve: (value: T) => void, reject: (error: unknown) => void) => void) {
