@@ -4,9 +4,10 @@ import {
   readSessionFromRequest,
   secretFailureResponse,
 } from "@/lib/identity/http";
-import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
+import { readSeaRequestSessionResult } from "@/lib/identity/sea-request-session";
 import { readSessionToken } from "@/lib/identity/session";
-import { seaIdentitySessionPayload, walletIdentitySessionPayload } from "@/lib/identity/identity-session-get";
+import { walletIdentitySessionPayload } from "@/lib/identity/identity-session-get";
+import { identitySessionWire } from "@/lib/identity/identity-session-response";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -25,19 +26,17 @@ async function nativeGET(request: Request) {
     );
   }
 
-  const sea = await readSeaRequestSession(request);
+  const result = await readSeaRequestSessionResult(request);
+  if (!result.ok && result.reason === "unavailable") return Response.json({ error: "identity-unavailable" }, { status: 503 });
+  const sea = result.ok ? result.session : null;
   const token = await readSessionFromRequest(request);
   if (sea) {
     const credential = token ? await readSessionToken(token, secret).catch(() => null) : null;
-    const at = Math.floor(Date.now() / 1000);
-    const payload = await seaIdentitySessionPayload({
-      seaKey: sea.key,
-      expiresAt: sea.expiresAt,
+    return Response.json(identitySessionWire({
+      ...sea,
       address: credential?.address ?? "",
       chainId: credential?.chainId ?? 1,
-      at,
-    });
-    return Response.json(payload.body, { status: payload.status });
+    }));
   }
   if (!token) {
     return Response.json({ error: "unauthorized" }, { status: 401 });

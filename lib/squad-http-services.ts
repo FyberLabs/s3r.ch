@@ -10,6 +10,7 @@ export function createSquadHttpServices(input: Omit<Parameters<typeof createForu
   secret: string;
   challengeDomain?: string;
   consume: Parameters<typeof createIdentitySessions>[0]["consume"];
+  principalAuthority: NonNullable<Parameters<typeof createIdentitySessions>[0]["principalAuthority"]>;
 }) {
   const sessions = createIdentitySessions(input);
   const handlers = createSquadSessionHandlers({ origin: input.origin, sessions });

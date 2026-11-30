@@ -38,7 +38,7 @@ const server=createServer(async(req,res)=>{
   if(req.url==='/'){res.setHeader('content-type','text/html');res.end('<!doctype html><div id="root"></div><script src="/app.js"></script>');return;}
   if(req.url==='/app.js'){res.setHeader('content-type','text/javascript');res.end(result.outputFiles[0].contents);return;}
   if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return;}
-  if(req.url==='/api/identity/sea/session'){json({enabled:true,principal:pair.pub,expiresAt:Date.now()+120000});return;}
+  if(req.url==='/api/identity/sea/session'){json({enabled:true,principal:pair.pub,currentKey:pair.pub,expiresAt:Date.now()+120000});return;}
   if(req.url==='/api/media/config'){json({tenant});return;}
   if(req.url==='/api/media/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:catalog?[object]:[],nextPage:1});return;}
   if(req.url==='/api/media/groups/item-reader-catalog'){json({at:Math.floor(Date.now()/1000),entries:groupCatalog?[groupSeed.entry]:[],nextPage:1});return;}

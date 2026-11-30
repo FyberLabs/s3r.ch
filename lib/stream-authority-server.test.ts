@@ -1,4 +1,5 @@
 // Native SEA/Check cryptography; protected HTTP and replay persistence are unit doubles.
+import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -41,7 +42,7 @@ async function setup() {
     serviceKey:"c".repeat(32),signingKey:key.privateKey,source:{origin:"https://acl.example",tenant,scope:"stream",apiKey:"fixture-key"},
     authority:FORUM_AUTHORITY_CONFIG},fetcher,()=>now);
   const used=new Set<string>();
-  const sessions=createIdentitySessions({origin:"https://s3r.ch",secret:"s".repeat(32),clock:()=>now,
+  const sessions=createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal,origin:"https://s3r.ch",secret:"s".repeat(32),clock:()=>now,
     consume:async id=>{if(used.has(id))return false;used.add(id);return true;}});
   async function token(pair:SeaPair) {
     const challenge=await sessions.challenge(pair.pub), signature=await signForumRecord(challenge,pair);assert.ok(signature);

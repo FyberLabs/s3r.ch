@@ -7,6 +7,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { createRequire } from "node:module";
 import { SignJWT } from "jose";
 import { createExperimentApplication } from "./experiment-application";
+import { principalFromPubkey } from "./identity/session-keys";
 import { createExperimentPrivacy } from "./experiment-privacy";
 const signing=generateKeyPairSync("ed25519"), site="https://s3r.ch", tenant="12345678-1234-4234-8234-123456789abc";
 const env={S3RCH_EXPERIMENT_ORIGIN:site,S3RCH_EXPERIMENT_TENANT:tenant,S3RCH_EXPERIMENT_SECRET:"a".repeat(64),
@@ -61,7 +62,12 @@ for(const mode of ["disabled","active","withdrawn","invalid","failed"]) test(`na
     }
     assert.equal(target,"https://dc.applicationinsights.azure.com/v2/track");telemetry.push(JSON.parse(String(init?.body)).data.baseData);return Response.json({itemsReceived:1,itemsAccepted:1,errors:[]});
   };
-  const app=await createExperimentApplication(appEnv),jar=new Map<string,string>();
+  const sea=createRequire(import.meta.url)("gun/sea");
+  const principal=principalFromPubkey((await sea.pair()).pub)!;
+  let currentKey=(await sea.pair()).pub as string;
+  const app=await createExperimentApplication(appEnv,globalThis.fetch,async key=>key===currentKey
+    ? {ok:true,principal}
+    : {ok:false,reason:"unauthorized"}),jar=new Map<string,string>();
   const cookie=()=>[...jar].map(([k,v])=>`${k}=${v}`).join("; ");
   async function post(body:unknown,enabled=true){
     const response=await app.post(new Request(site+"/api/experiments",{method:"POST",headers:{origin:site,"content-type":"application/json",cookie:cookie()},body:JSON.stringify(body)}),enabled);
@@ -96,10 +102,14 @@ for(const mode of ["disabled","active","withdrawn","invalid","failed"]) test(`na
     assert.equal(exposed.status,200);
     assert.equal(observations>0,mode==="active");assert.equal(uploads>0,mode==="active");
     assert.equal((await post({action:"conversion",display:shown.display,eventId:"22345678-1234-4234-8234-123456789abc"})).status,400);
-    const pair=await createRequire(import.meta.url)("gun/sea").pair();jar.set("__Host-s3rch-squad-session",await native(pair.pub));
+    jar.set("__Host-s3rch-squad-session",await native(currentKey));
     const signed=await (await post({action:"evaluate"})).json();assert.equal(signed.cohort,shown.cohort);assert.equal(signed.authenticated,true);assert.ok(signed.expiresAt<=now+300);
     assert.equal((await post({action:"conversion",display:shown.display,eventId:"22345678-1234-4234-8234-123456789abc"})).status,200);
-    assert.equal(telemetry.length,2);assert.equal(telemetry[1].properties.assignment_hash,shown.cohort);assert.equal(telemetry[1].properties.conversion_key,"feed_opened");assert.ok(!JSON.stringify(telemetry).includes(pair.pub));
+    assert.equal(telemetry.length,2);assert.equal(telemetry[1].properties.assignment_hash,shown.cohort);assert.equal(telemetry[1].properties.conversion_key,"feed_opened");assert.ok(!JSON.stringify(telemetry).includes(currentKey));assert.ok(!JSON.stringify(telemetry).includes(principal));
+    currentKey=(await sea.pair()).pub;
+    jar.set("__Host-s3rch-squad-session",await native(currentKey));
+    const rotated=await (await post({action:"evaluate"})).json();
+    assert.equal(rotated.authenticated,true);assert.equal(rotated.cohort,signed.cohort);
     jar.set("__Host-s3rch-squad-session",await native("keycloak-account"));assert.equal((await post({action:"evaluate"})).status,401);
     jar.set("__Host-s3rch-squad-session","malformed");assert.equal((await post({action:"evaluate"})).status,401);
     const status=await app.get(new Request(site+"/api/experiments",{headers:{cookie:cookie()}}),false);assert.equal((await status.json()).consented,true);

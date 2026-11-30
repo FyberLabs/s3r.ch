@@ -122,7 +122,7 @@ export async function roomWebhookRequest(request: Request, action: "manage" | "r
     if (typeof body.room !== "string" || !isForumObjectId(body.room, "room")) return reply(400, { error: "room" });
     const session = await readSeaRequestSession(request);
     const { at, graph } = await authorityFor(site, body.room, signal);
-    const owner = session && graph.principalForKey(session.key, at);
+    const owner = session && graph.principalForKey(session.currentKey, at);
     if (!owner || owner !== graph.ownerOf(body.room, at)) return reply(403, { error: "room-owner" });
     if (body.action === "list") return reply(200, { subscriptions: await delivery.list(body.room, owner, signal) });
     if (body.action === "remove" && typeof body.id === "string") {

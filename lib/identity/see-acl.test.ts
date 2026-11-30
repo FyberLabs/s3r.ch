@@ -1,3 +1,4 @@
+import { IDBFactory } from "fake-indexeddb";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { applySeeGrant, cancelSee, checkSee } from "./check";
@@ -6,6 +7,11 @@ import {
   grantsOwnedBy,
   isIdentitySeeGrant,
   sanitizeSeeAclSnapshot,
+  readSeeAclSnapshot,
+  writeSeeAclSnapshot,
+  SEE_ACL_IDB_NAME,
+  SEE_ACL_IDB_VERSION,
+  SEE_ACL_STORE_NAME,
 } from "./see-acl";
 import {
   heldClaimOptions,
@@ -19,6 +25,27 @@ const BOB = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7
 const CLAIM = "ens:vitalik.eth";
 
 describe("SeeAcl dest store", () => {
+  it("leaves the old graph cache on disk and hydrates only the current slot", async () => {
+    const factory = new IDBFactory();
+    const snapshot = { objects: [{ object: CLAIM, owner: ALICE }],
+      grants: [{ claimId: CLAIM, accessor: BOB, from: 0, until: 80 }] };
+    await new Promise<void>((resolve, reject) => {
+      const request = factory.open(SEE_ACL_IDB_NAME, SEE_ACL_IDB_VERSION);
+      request.onupgradeneeded = () => request.result.createObjectStore(SEE_ACL_STORE_NAME);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(SEE_ACL_STORE_NAME, "readwrite");
+        tx.objectStore(SEE_ACL_STORE_NAME).put(snapshot, "lab");
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+    assert.deepEqual(await readSeeAclSnapshot(factory), { objects: [], grants: [] });
+    await writeSeeAclSnapshot(snapshot, factory);
+    assert.deepEqual(await readSeeAclSnapshot(factory), snapshot);
+  });
+
   it("snapshots IdentitySeeGrant records only — no SIWE / SEA / wrap / paper", () => {
     const acl = createMemorySeeAcl();
     acl.putObject(CLAIM, ALICE);

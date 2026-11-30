@@ -7,7 +7,7 @@
  * The accessor `.map().on` that inbox after SIWE. Public / Network /
  * Discover never read this path. URL fetches stay handoffs.
  *
- * Privilege-down (`cancelSee`) is immediate on dest ACL. First delivery
+ * A verified tombstone replaces the latest inbox grant. First delivery
  * / privilege-up can wait on the mesh. Unshare tombstones on
  * `s3rch/items|rooms|users` stay there — this path must not resurrect
  * those public rows.
@@ -15,6 +15,10 @@
  * Writes `v: 1`. Unknown `v` fails closed. No SIWE / SEA secrets.
  */
 
+import { authenticateGrantNode, expectedGrantPrincipal, grantClaimName, scopedGrantClaim, signGrantNode, type GrantProofGraph } from "./grant-delivery-proof";
+import { readGrantKey } from "./grant-key-client";
+import { createMemorySeeAcl, ownerSeeGraph, updateSeeAclSlot, type InboxGrantHead, type MemorySeeAcl } from "./identity/see-acl";
+import { readSingleUnlockedIdentity, readUnlockedMeshRevision } from "./identity/unlocked-mesh";
 import { legacyUserSoul } from "./identity/legacy-user-soul";
 import { isSeaPubkey } from "./identity/forum-check";
 import { isNativePost } from "./compose";
@@ -29,8 +33,6 @@ import {
   type IdentitySeeGrant,
 } from "./feed-types";
 import {
-  applySeeGrant,
-  cancelSee,
   checkSee,
   encodeKey,
   grantLiveAt,
@@ -48,6 +50,7 @@ import {
   type AccessorId,
   type CheckObjectId,
   type SeeAcl,
+  type SeeGraph,
 } from "./identity/check";
 import {
   fromGunRoomNode,
@@ -90,9 +93,13 @@ export const GRANT_DELIVERY_WAIT_COPY =
 export const GRANT_REVOKED_COPY =
   "Revoked.";
 
+export const GRANT_REVOKE_PENDING_COPY =
+  "Reconnect your saved identity and retry the revocation.";
+
 export type GrantDeliveryKind = "item" | "room" | "user";
 
 export type GunGrantDeliveryNode = {
+  retracted?: 0;
   kind: GrantDeliveryKind;
   objectId: string;
   owner: string;
@@ -134,7 +141,7 @@ export type AcceptedGrantDelivery =
 
 export type AcceptGrantResult =
   | AcceptedGrantDelivery
-  | { retracted: true; objectId: string; kind: GrantDeliveryKind }
+  | { retracted: true; objectId: string; owner: string; kind: GrantDeliveryKind }
   | { denied: true; reason: string };
 
 const FORBIDDEN_SECRET_KEYS = [
@@ -217,7 +224,7 @@ function decodePayload(raw: string): Record<string, unknown> | null {
 }
 
 function resolveDeliveryObject(
-  acl: SeeAcl,
+  acl: SeeGraph,
   kind: GrantDeliveryKind,
   objectId: string,
 ): CheckObjectId | undefined {
@@ -277,10 +284,11 @@ function requireLiveGrant(
   const dest = checksumAccessor(owner);
   const who = checksumAccessor(accessor);
   if (!dest || !who || sameAccessor(dest, who)) return undefined;
-  const object = resolveDeliveryObject(acl, kind, objectId);
+  const ownerGraph = ownerSeeGraph(acl);
+  const object = resolveDeliveryObject(ownerGraph, kind, objectId);
   if (!object) return undefined;
-  if (!sameAccessor(acl.ownerOf(object, now), dest)) return undefined;
-  const result = checkSee(acl, object, who, now);
+  if (!sameAccessor(ownerGraph.ownerOf(object, now), dest)) return undefined;
+  const result = checkSee(ownerGraph, object, who, now);
   if (!result.allowed) return undefined;
   return object;
 }
@@ -425,7 +433,7 @@ export function prepareGrantUserDelivery(
   if (!payload) return { denied: true, reason: "payload" };
   const node = composeDeliveryNode({
     kind: "user",
-    objectId: claimId,
+    objectId: scopedGrantClaim(dest, claimId),
     owner: dest,
     accessor,
     from: grant.from,
@@ -434,7 +442,7 @@ export function prepareGrantUserDelivery(
     ts: now,
   });
   if (!node) return { denied: true, reason: "node" };
-  return putTarget("user", claimId, accessor, node);
+  return putTarget("user", node.objectId, accessor, node);
 }
 
 /** Privilege-down on the mesh: tombstone the grant-inbox row. */
@@ -448,7 +456,8 @@ export function prepareGrantRetract(
   const accessor = checksumAccessor(grant.accessor);
   const dest = checksumAccessor(owner);
   if (!accessor || !dest) return { denied: true, reason: "bad-accessor" };
-  const id = objectId.trim() || grant.claimId.trim();
+  const claim = objectId.trim() || grant.claimId.trim();
+  const id = kind === "user" && claim ? scopedGrantClaim(dest, claim) : claim;
   if (!id) return { denied: true, reason: "object" };
   const node: GunGrantTombstone = {
     retracted: 1,
@@ -538,96 +547,82 @@ function decodeUserPayload(payload: string): User | null {
   return fromGunUserNode(parsed as Partial<GunUserNode> & Record<string, unknown>);
 }
 
-/**
- * Accessor: jointly state the received grant on the dest ACL, then
- * Check at now. Tombstones retract immediately. Does not write Public.
- */
-export function acceptGrantDelivery(
-  acl: SeeAcl,
-  value: unknown,
-  accessor: AccessorId,
-  now: number,
-): AcceptGrantResult {
+type GrantTransport = { kind: GrantInboxKind; key: string; graph: GrantProofGraph };
+
+function verifyDelivery(value: unknown, accessor: AccessorId, now: number, transport?: GrantTransport):
+  { head: InboxGrantHead; result: AcceptGrantResult } | { denied: true; reason: string } {
   const who = checksumAccessor(accessor);
   if (!who) return { denied: true, reason: "bad-accessor" };
+  const row = isGrantTombstone(value) ? value : fromGrantDeliveryNode(value);
+  const proof = value && typeof value === "object" && "ownerProof" in value ? value.ownerProof : null;
+  if (!row || !transport || transport.kind !== grantKindKey(row.kind) || transport.key !== encodeKey(row.objectId) ||
+      typeof proof !== "string" || !authenticateGrantNode(row, proof, transport.graph, now)) return { denied: true, reason: "owner-proof" };
+  if (!sameAccessor(row.accessor, who)) return { denied: true, reason: "accessor" };
+  const { owner, kind, objectId, ts } = row;
+  const head: InboxGrantHead = { owner, accessor: who, kind, objectId, ts, proof, retracted: row.retracted === 1 };
+  const claim = kind === "user" ? grantClaimName(objectId, owner) : objectId;
+  if (!claim) return { denied: true, reason: "object" };
+  if (row.retracted === 1) return { head, result: { retracted: true, objectId: claim, owner, kind } };
 
-  if (isGrantTombstone(value)) {
-    if (!sameAccessor(value.accessor, who)) {
-      return { denied: true, reason: "accessor" };
-    }
-    cancelSee(acl, value.owner, who, value.objectId);
-    const aliases = objectAliases(value.kind, value.objectId);
-    for (const object of aliases) {
-      cancelSee(acl, value.owner, who, object);
-    }
-    return { retracted: true, objectId: value.objectId, kind: value.kind };
+  const grant = deliveryGrant(objectId, who, row.from, row.until);
+  if (!grantLiveAt(grant, now)) return { denied: true, reason: now < grant.from ? "future-from" : "expired" };
+  head.grant = grant;
+  if (kind === "item") {
+    const item = decodeItemPayload(row.payload);
+    if (!item || item.id !== objectId || item.author !== owner) return { denied: true, reason: "payload" };
+    head.objects = [itemSoul(objectId), objectId];
+    return { head, result: { kind, item, grant, owner } };
   }
-
-  const node = fromGrantDeliveryNode(value);
-  if (!node) return { denied: true, reason: "node" };
-  if (!sameAccessor(node.accessor, who)) {
-    return { denied: true, reason: "accessor" };
+  if (kind === "room") {
+    const room = decodeRoomPayload(row.payload);
+    if (!room || room.id !== objectId || room.owner !== owner) return { denied: true, reason: "payload" };
+    head.objects = [roomSoul(objectId), objectId];
+    return { head, result: { kind, room, grant, owner } };
   }
-  const grant = deliveryGrant(node.objectId, node.accessor, node.from, node.until);
-  if (!grantLiveAt(grant, now)) {
-    return { denied: true, reason: now < grant.from ? "future-from" : "expired" };
+  const user = decodeUserPayload(row.payload);
+  if (!user || user.id !== owner ||
+      (claim === owner ? user.indicators.length !== 0 : user.indicators.length !== 1 || user.indicators[0] !== claim)) {
+    return { denied: true, reason: "payload" };
   }
-
-  if (node.kind === "item") {
-    const item = decodeItemPayload(node.payload);
-    if (!item || item.id !== node.objectId) {
-      return { denied: true, reason: "payload" };
-    }
-    const object = itemSoul(item.id);
-    acl.putObject(object, node.owner);
-    acl.putObject(item.id, node.owner);
-    applySeeGrant(acl, node.owner, grant);
-    if (!checkSee(acl, object, who, now).allowed) {
-      return { denied: true, reason: "check" };
-    }
-    return { kind: "item", item, grant, owner: node.owner };
-  }
-
-  if (node.kind === "room") {
-    const room = decodeRoomPayload(node.payload);
-    if (!room || room.id !== node.objectId) {
-      return { denied: true, reason: "payload" };
-    }
-    const object = roomSoul(room.id);
-    acl.putObject(object, node.owner);
-    acl.putObject(room.id, node.owner);
-    applySeeGrant(acl, node.owner, grant);
-    if (!checkSee(acl, object, who, now).allowed) {
-      return { denied: true, reason: "check" };
-    }
-    return { kind: "room", room, grant, owner: node.owner };
-  }
-
-  const user = decodeUserPayload(node.payload);
-  if (!user) return { denied: true, reason: "payload" };
-  const object = legacyUserSoul(user.id);
-  acl.putObject(object, node.owner);
-  acl.putObject(user.id, node.owner);
-  acl.putObject(node.objectId, node.owner);
-  for (const claim of user.indicators) {
-    acl.putObject(claim, node.owner);
-  }
-  applySeeGrant(acl, node.owner, grant);
-  const checked = acl.hasObject(node.objectId, now)
-    ? checkSee(acl, node.objectId, who, now)
-    : checkSee(acl, object, who, now);
-  if (!checked.allowed) return { denied: true, reason: "check" };
-  return { kind: "user", user, grant, owner: node.owner };
+  head.objects = [legacyUserSoul(owner), owner, objectId];
+  return { head, result: { kind, user, grant, owner } };
 }
 
-function objectAliases(
-  kind: GrantDeliveryKind,
-  objectId: string,
-): CheckObjectId[] {
-  if (kind === "item") return [itemSoul(objectId)];
-  if (kind === "room") return [roomSoul(objectId)];
-  const user = userObjectId(objectId);
-  return user ? [user] : [];
+function projectDelivery(acl: MemorySeeAcl, delivery: { head: InboxGrantHead; result: AcceptGrantResult }, now: number): AcceptGrantResult {
+  const { head, result } = delivery;
+  if (head.retracted) return result;
+  const object = head.kind === "user" ? head.objectId : head.objects?.[0];
+  return object && checkSee(acl, object, head.accessor, now).allowed ? result : { denied: true, reason: "check" };
+}
+
+/** Apply a verified delivery once. Equal tombstones supersede equal grants. */
+export function acceptGrantDelivery(acl: MemorySeeAcl, value: unknown, accessor: AccessorId, now: number,
+  transport?: GrantTransport): AcceptGrantResult {
+  const delivery = verifyDelivery(value, accessor, now, transport);
+  if ("denied" in delivery) return delivery;
+  return acl.advanceInbox(delivery.head) === "applied" ? projectDelivery(acl, delivery, now) : { denied: true, reason: "replay" };
+}
+
+/** Compare and commit in IndexedDB before projecting data into the receiving UI. */
+export async function acceptPersistedGrantDelivery(acl: MemorySeeAcl, value: unknown, accessor: AccessorId, now: number,
+  transport: GrantTransport, signal?: AbortSignal, factory = globalThis.indexedDB): Promise<AcceptGrantResult> {
+  const delivery = verifyDelivery(value, accessor, now, transport);
+  if ("denied" in delivery) return delivery;
+  try {
+    const { decision, inbox } = await updateSeeAclSlot(factory, snapshot => {
+      signal?.throwIfAborted();
+      const current = createMemorySeeAcl(snapshot);
+      const decision = current.advanceInbox(delivery.head);
+      const write = decision === "applied" ? current.snapshot() : undefined;
+      return { write, result: { decision, inbox: write?.inbox ?? snapshot.inbox } };
+    });
+    signal?.throwIfAborted();
+    if (inbox) acl.mergeInbox(inbox);
+    // Reconstruct the view from the exact current signed row without applying it again.
+    return decision === "stale" ? { denied: true, reason: "replay" } : projectDelivery(acl, delivery, now);
+  } catch {
+    return { denied: true, reason: "storage" };
+  }
 }
 
 export type GrantGunRef = {
@@ -638,15 +633,100 @@ export type GrantGunRef = {
   };
 };
 
-/** Client put helper. Azure is not a delivery server. */
-export function putGrantDelivery(gun: GrantGunRef, target: GrantPutTarget): void {
-  gun
-    .get(S3RCH_ROOT)
-    .get(S3RCH_GRANTED)
-    .get(target.accessorKey)
-    .get(target.kindKey)
-    .get(target.objectKey)
-    .put(target.node);
+function keyForDelivery(owner: string, issuedAt: number, key: string): GrantProofGraph {
+  return { writerKey: (principal, at) => principal === owner && at === issuedAt ? key : null };
+}
+
+const MAX_ACTIVE_GRANT_PROOFS = 32;
+const MAX_PENDING_GRANT_PROOFS = 256;
+
+type QueuedGrantProof = { address: string; retracted: boolean; run: () => Promise<void>; cancel: () => void };
+
+/** Bound work from the public inbox and preserve delivery order per address. */
+export function createGrantInboxReader(signal: AbortSignal) {
+  const waiting: QueuedGrantProof[] = [];
+  const active = new Set<string>();
+  const scheduled = new Set<string>();
+  const keyReads = new Map<string, ReturnType<typeof readGrantKey>>();
+  signal.addEventListener("abort", () => {
+    for (const work of waiting.splice(0)) work.cancel();
+  }, { once: true });
+
+  function readOwnerKey(owner: string, issuedAt: number) {
+    const address = `${owner}/${issuedAt}`;
+    const existing = keyReads.get(address);
+    if (existing) return existing;
+    const read = readGrantKey(owner, issuedAt, signal).finally(() => keyReads.delete(address));
+    keyReads.set(address, read);
+    return read;
+  }
+
+  function drain() {
+    while (!signal.aborted && active.size < MAX_ACTIVE_GRANT_PROOFS) {
+      const index = waiting.findIndex(work => !active.has(work.address));
+      if (index < 0) return;
+      const [work] = waiting.splice(index, 1);
+      active.add(work.address);
+      void work.run().finally(() => {
+        active.delete(work.address);
+        drain();
+      });
+    }
+  }
+
+  return (value: unknown, accessor: string, kind: GrantInboxKind, key: string) => {
+    const parsed = isGrantTombstone(value) ? value : fromGrantDeliveryNode(value);
+    const signature = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "ownerProof")?.value : null;
+    if (signal.aborted || !parsed || typeof signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(signature) ||
+        (!parsed.retracted && parsed.payload.length > 128 * 1024) || !sameAccessor(parsed.accessor, accessor) ||
+        kind !== grantKindKey(parsed.kind) || key !== encodeKey(parsed.objectId)) return Promise.resolve(null);
+    const owner = expectedGrantPrincipal(parsed.kind, parsed.objectId);
+    const address = `${kind}/${key}`, proof = `${address}/${signature}`;
+    if (!owner || owner !== parsed.owner || scheduled.has(proof)) return Promise.resolve(null);
+    const retracted = parsed.retracted === 1;
+    if (scheduled.size >= MAX_PENDING_GRANT_PROOFS) {
+      // Preserve capacity for revocations during a burst of grant deliveries.
+      const replace = retracted ? waiting.findLastIndex(work => !work.retracted) : -1;
+      if (replace < 0) return Promise.resolve(null);
+      waiting.splice(replace, 1)[0].cancel();
+    }
+    const node = retracted
+      ? { retracted: 1 as const, kind: parsed.kind, objectId: parsed.objectId, owner, accessor: parsed.accessor, ts: parsed.ts, ownerProof: signature, v: parsed.v }
+      : { ...parsed, ownerProof: signature };
+    return new Promise<{ node: typeof node; transport: { kind: GrantInboxKind; key: string; graph: GrantProofGraph } } | null>(resolve => {
+      scheduled.add(proof);
+      waiting.push({
+        address,
+        retracted,
+        cancel() { scheduled.delete(proof); resolve(null); },
+        async run() {
+          const currentKey = await readOwnerKey(owner, node.ts);
+          scheduled.delete(proof);
+          resolve(currentKey && !signal.aborted ? { node, transport: { kind, key, graph: keyForDelivery(owner, node.ts, currentKey) } } : null);
+        },
+      });
+      drain();
+    });
+  };
+}
+
+/** Resolve the owner key again before sending an authenticated inbox row. */
+export async function putGrantDelivery(gun: GrantGunRef, target: GrantPutTarget): Promise<boolean> {
+  const selected = readSingleUnlockedIdentity();
+  const owner = expectedGrantPrincipal(target.node.kind, target.node.objectId);
+  if (!selected || !owner || owner !== target.node.owner) return false;
+  const key = await readGrantKey(owner, target.node.ts);
+  if (!key || readUnlockedMeshRevision() !== selected.revision || key !== selected.pair.pub) return false;
+  const graph = keyForDelivery(owner, target.node.ts, key);
+  const ownerProof = signGrantNode(target.node, selected.pair, graph, Math.floor(Date.now() / 1000));
+  if (!ownerProof) return false;
+  try {
+    gun.get(S3RCH_ROOT).get(S3RCH_GRANTED).get(target.accessorKey).get(target.kindKey).get(target.objectKey)
+      .put({ ...target.node, retracted: target.node.retracted ?? 0, ownerProof });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function grantInboxRef(

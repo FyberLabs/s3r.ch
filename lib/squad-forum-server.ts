@@ -20,6 +20,10 @@ import type { LiveSquadSpec } from "./squad-view";
 let squadIdentityDigest: string | null = null;
 let squadServer: SquadForumServer | null = null;
 
+type GrantKeyLookup =
+  | { status: "ready"; key: string }
+  | { status: "unavailable" | "unauthorized" | "missing" };
+
 export type SquadForumServer = Readonly<{
   backend: "acl";
   origin: string;
@@ -30,6 +34,7 @@ export type SquadForumServer = Readonly<{
     authenticate(request: Request): Promise<{ key: string } | null>;
     sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined>;
     squadForSessionKey(key: string, at: number): Promise<SquadForumSessionResolution>;
+    grantKeyForReader(readerKey: string, owner: string, issuedAt: number, at: number): Promise<GrantKeyLookup>;
     authority: ReturnType<typeof createForumAuthorityService>;
     statements: ReturnType<typeof createBotStatementAdmission>;
     rooms: ReturnType<typeof createBotStatementAdmission>;
@@ -90,6 +95,15 @@ export function createSquadForumServer(
   async function sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined> {
     const authority = await sessionAuthorityAt(at);
     return clock() === at ? authority?.graph.principalForKey(key, at) : undefined;
+  }
+
+  async function grantKeyForReader(readerKey: string, owner: string, issuedAt: number, at: number): Promise<GrantKeyLookup> {
+    const authority = await sessionAuthorityAt(at);
+    if (!authority || clock() !== at) return { status: "unavailable" };
+    const { graph } = authority;
+    if (!graph.principalForKey(readerKey, at)) return { status: "unauthorized" };
+    const key = graph.writerKey(owner, issuedAt, at);
+    return key ? { status: "ready", key } : { status: "missing" };
   }
 
   async function squadForSessionKey(key: string, at: number): Promise<SquadForumSessionResolution> {
@@ -159,7 +173,7 @@ export function createSquadForumServer(
     })
     : undefined;
   const services = Object.freeze({
-    authenticate, sessionPrincipalForKey, squadForSessionKey,
+    authenticate, sessionPrincipalForKey, squadForSessionKey, grantKeyForReader,
     ...(meeting ? { meeting } : {}),
     authority: createForumAuthorityService({ ...common, read: source.read }),
     statements: createBotStatementAdmission({ ...common, source: statements }),

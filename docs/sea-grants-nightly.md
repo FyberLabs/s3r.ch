@@ -19,9 +19,11 @@ contacted. The buttons substitute session principals; they are not real login ac
 The selector tests continuity after session resolution, not linked-login issuance. `lib/forum-route.test.ts` independently exercises the existing SEA JWT
 reader and rejects wallet/OIDC-only and mixed delegated credentials.
 
-Legacy feed grant delivery remains its existing unsigned wire format. This scenario
-does not claim signed grant admission. Canonical signed forum authority and scoped
-agent delegation keep their separate verification contracts and tests.
+A loopback endpoint supplies the enrolled ephemeral sender’s key. The fixture passes the
+observed inbox kind and object key into admission. Grant and revocation signatures
+are produced and verified by the ordinary application code. The revoke case first
+locks the signing key, confirms the action remains available, then unlocks and retries. Canonical signed forum
+authority and scoped agent delegation keep their separate verification contracts and tests.
 
 Lifecycle: build the browser bundle in memory, bind one random loopback port, create
 a fresh browser context, and wait for the grant form as readiness. All requests must

@@ -1,3 +1,4 @@
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -10,7 +11,7 @@ async function setup() {
   const owner = await sea.pair(), other = await sea.pair();
   const squad = { owner: owner.pub, forumId: `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`, label: "Session test" };
   const used = new Set<string>(); let now = 1700000060;
-  const options = { origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => now,
+  const options = { principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => now,
     consume: async (id: string) => { if (used.has(id)) return false; used.add(id); return true; } };
   return { owner, other, options, sessions: createIdentitySessions(options), advance: (seconds: number) => { now += seconds; } };
 }
@@ -88,4 +89,64 @@ test("backend-bound challenges cannot be exchanged across replay stores during m
   assert.deepEqual(await remote.authenticate(oldSession), { key: h.owner.pub });
   assert.deepEqual(await legacy.authenticate(newSession), { key: h.owner.pub });
   assert.throws(() => createIdentitySessions({ ...h.options, challengeDomain: "not-a-domain" }));
+});
+
+
+test("a current signing key receives a session bound to its stable principal", async () => {
+  const h = await setup(), principal = h.owner.pub;
+  const stable = await fixtureUnrotatedPrincipal(principal);
+  const sessions = createIdentitySessions({ ...h.options,
+    principalAuthority: async key => key === h.other.pub ? stable : { ok: false, reason: "unauthorized" },
+  });
+  const challenge = await sessions.challenge(h.other.pub);
+  const proof = await signForumRecord(challenge, h.other);
+  assert.ok(proof);
+  const token = await sessions.exchange(challenge, proof);
+  assert.ok(token);
+  const { decodeJwt } = await import("jose");
+  assert.equal(decodeJwt(token).principal, principal);
+  assert.equal(decodeJwt(token).sub, h.other.pub);
+});
+
+test("human exchange claims once and retries authority rollover before issuance", async () => {
+  const h = await setup();
+  let lookups = 0, consumed = 0;
+  const sessions = createIdentitySessions({ ...h.options,
+    async principalAuthority(key) {
+      assert.equal(consumed, 1);
+      if (++lookups < 3) {
+        h.advance(1);
+        return { ok: false, reason: "unavailable" };
+      }
+      return fixtureUnrotatedPrincipal(key);
+    },
+    async consume() {
+      assert.equal(lookups, 0);
+      consumed++;
+      h.advance(1);
+      return true;
+    },
+  });
+  const challenge = await sessions.challenge(h.owner.pub);
+  const signature = await signForumRecord(challenge, h.owner);
+  assert.ok(signature && await sessions.exchange(challenge, signature));
+  assert.equal(consumed, 1);
+  assert.equal(lookups, 3);
+});
+
+test("a claimed proof cannot repeat protected reads when authority is unavailable", async () => {
+  const h = await setup();
+  let lookups = 0;
+  const sessions = createIdentitySessions({ ...h.options,
+    async principalAuthority() {
+      lookups++;
+      return { ok: false, reason: "unavailable" };
+    },
+  });
+  const challenge = await sessions.challenge(h.owner.pub);
+  const signature = await signForumRecord(challenge, h.owner);
+  assert.ok(signature);
+  assert.deepEqual(await sessions.exchangeResult(challenge, signature), { status: "unavailable" });
+  assert.deepEqual(await sessions.exchangeResult(challenge, signature), { status: "unauthorized" });
+  assert.equal(lookups, 1);
 });

@@ -1,3 +1,5 @@
+import { IDBFactory } from "fake-indexeddb";
+import { scopedGrantClaim, signGrantNode, type GrantProofGraph } from "./grant-delivery-proof";
 import { legacyUserSoul } from "./identity/legacy-user-soul";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -5,6 +7,8 @@ import { admitNativePost, composeNativePost } from "./compose";
 import {
   grantedSoul,
   acceptGrantDelivery,
+  acceptPersistedGrantDelivery,
+  createGrantInboxReader,
   fromGrantDeliveryNode,
   isGrantDeliverableItem,
   isGrantTombstone,
@@ -13,6 +17,7 @@ import {
   prepareGrantRetract,
   prepareGrantRoomDelivery,
   prepareGrantUserDelivery,
+  type GrantPutTarget,
 } from "./grant-delivery";
 import { itemsForTab } from "./feed-tabs";
 import type { FeedItem } from "./feed-types";
@@ -23,7 +28,7 @@ import {
   itemSoul,
   roomSoul,
 } from "./identity/check";
-import { createMemorySeeAcl } from "./identity/see-acl";
+import { createMemorySeeAcl, grantsOwnedBy, hydrateSeeAcl, persistSeeAcl } from "./identity/see-acl";
 import {
   admitComposedRoom,
   composeRoom,
@@ -39,6 +44,15 @@ const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 const BOB = "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
 const CAROL = "F3yDeuCsSVphgF3y2F7i_HkuKEtl6tWKmOFdnUYHLAE.Y7tYzU6-pViiQJGttA9OcibuFMOh-03znEO74u_Hv9g";
 const NOW = 1_700_000_000;
+const graph: GrantProofGraph = { writerKey: principal => principal === ALICE ? ALICE : null };
+const pair = { pub: ALICE, epub: ALICE, priv: Buffer.from([...Array(31).fill(0), 1]).toString("base64url"), epriv: "" };
+
+function readSigned(acl: ReturnType<typeof createMemorySeeAcl>, target: GrantPutTarget, accessor: string, at: number) {
+  const ownerProof = signGrantNode(target.node, pair, graph, target.node.ts);
+  assert.ok(ownerProof);
+  return acceptGrantDelivery(acl, { ...target.node, ownerProof }, accessor, at,
+    { kind: target.kindKey, key: target.objectKey, graph });
+}
 
 function nativePost(body = "granted body", entropy = "aa11"): FeedItem {
   const item = composeNativePost({
@@ -189,7 +203,7 @@ describe("prepareGrantUserDelivery", () => {
     const prepared = prepareGrantUserDelivery(acl, user, ALICE, grant, NOW);
     assert.ok(!("denied" in prepared));
     assert.equal(prepared.kindKey, "users");
-    assert.equal(prepared.soul, grantedSoul(BOB, "users", "ens:vitalik.eth"));
+    assert.equal(prepared.soul, grantedSoul(BOB, "users", scopedGrantClaim(ALICE, "ens:vitalik.eth")));
     if ("retracted" in prepared.node) return;
     assert.equal(prepared.node.payload.includes("ens:vitalik.eth"), true);
     assert.equal(prepared.node.payload.includes("farcaster:dwr"), false);
@@ -226,7 +240,7 @@ describe("acceptGrantDelivery", () => {
     const prepared = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
     assert.ok(!("denied" in prepared));
 
-    const accepted = acceptGrantDelivery(accessor, prepared.node, BOB, NOW);
+    const accepted = readSigned(accessor, prepared, BOB, NOW);
     assert.ok(!("denied" in accepted));
     assert.ok(!("retracted" in accepted));
     assert.equal(accepted.kind, "item");
@@ -253,7 +267,7 @@ describe("acceptGrantDelivery", () => {
     applySeeGrant(holder, ALICE, grant);
     const prepared = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
     assert.ok(!("denied" in prepared));
-    assert.ok(!("denied" in acceptGrantDelivery(accessor, prepared.node, BOB, NOW)));
+    assert.ok(!("denied" in readSigned(accessor, prepared, BOB, NOW)));
 
     cancelSee(holder, ALICE, BOB, item.id);
     assert.equal(checkSee(holder, itemSoul(item.id), BOB, NOW).allowed, false);
@@ -261,10 +275,11 @@ describe("acceptGrantDelivery", () => {
     const retract = prepareGrantRetract(ALICE, grant, "item", item.id, NOW);
     assert.ok(!("denied" in retract));
     assert.equal(isGrantTombstone(retract.node), true);
-    const dropped = acceptGrantDelivery(accessor, retract.node, BOB, NOW);
+    const dropped = readSigned(accessor, retract, BOB, NOW);
     assert.deepEqual(dropped, {
       retracted: true,
       objectId: item.id,
+      owner: ALICE,
       kind: "item",
     });
     assert.equal(checkSee(accessor, itemSoul(item.id), BOB, NOW).allowed, false);
@@ -279,11 +294,11 @@ describe("acceptGrantDelivery", () => {
     applySeeGrant(holder, ALICE, grant);
     const prepared = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
     assert.ok(!("denied" in prepared));
-    assert.deepEqual(acceptGrantDelivery(accessor, prepared.node, CAROL, NOW), {
+    assert.deepEqual(readSigned(accessor, prepared, CAROL, NOW), {
       denied: true,
       reason: "accessor",
     });
-    assert.deepEqual(acceptGrantDelivery(accessor, prepared.node, BOB, NOW + 5), {
+    assert.deepEqual(readSigned(accessor, prepared, BOB, NOW + 5), {
       denied: true,
       reason: "expired",
     });
@@ -321,8 +336,22 @@ describe("acceptGrantDelivery", () => {
         BOB,
         NOW,
       ),
-      { denied: true, reason: "payload" },
+      { denied: true, reason: "owner-proof" },
     );
+  });
+
+  it("requires an owner sign-off before changing the recipient graph", () => {
+    const holder = createMemorySeeAcl(), recipient = createMemorySeeAcl(), item = nativePost();
+    admitNativePost(holder, item, ALICE_PRINCIPAL);
+    const grant = grantFor(item.id);
+    applySeeGrant(holder, ALICE, grant);
+    const prepared = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
+    assert.ok(!("denied" in prepared));
+    const transport = { kind: prepared.kindKey, key: prepared.objectKey, graph };
+    assert.deepEqual(acceptGrantDelivery(recipient, prepared.node, BOB, NOW, transport),
+      { denied: true, reason: "owner-proof" });
+    assert.deepEqual(recipient.snapshot(), { objects: [], grants: [] });
+    assert.ok(!("denied" in readSigned(recipient, prepared, BOB, NOW)));
   });
 });
 
@@ -340,4 +369,95 @@ describe("grant delivery vs share-into-mesh", () => {
     assert.equal(itemsForTab("network", seed, overlay, []).some((row) => row.id === item.id), false);
     assert.equal(itemsForTab("mine", seed, overlay)[0]?.id, item.id);
   });
+});
+
+it("queues distinct inbox proofs beyond the concurrent read limit", async t => {
+  let completed = 0;
+  let unblock!: () => void;
+  const held = new Promise<void>(resolve => { unblock = resolve; });
+  t.mock.method(globalThis, "fetch", async () => {
+    completed++;
+    await held;
+    return Response.json({ currentKey: ALICE });
+  });
+  const owner = createMemorySeeAcl(), recipient = createMemorySeeAcl();
+  const controller = new AbortController();
+  const receive = createGrantInboxReader(controller.signal);
+  const deliveries = Array.from({ length: 33 }, (_, index) => {
+    const item = nativePost("queued grant", index.toString(16).padStart(4, "0"));
+    admitNativePost(owner, item, ALICE_PRINCIPAL);
+    const grant = grantFor(item.id);
+    applySeeGrant(owner, ALICE, grant);
+    const issuedAt = NOW + index;
+    const delivery = prepareGrantItemDelivery(owner, item, ALICE, grant, issuedAt);
+    assert.ok(!("denied" in delivery));
+    const ownerProof = signGrantNode(delivery.node, pair, graph, issuedAt);
+    assert.ok(ownerProof);
+    return receive({ ...delivery.node, ownerProof }, BOB, delivery.kindKey, delivery.objectKey);
+  });
+  try {
+    assert.equal(completed, 32);
+    unblock();
+    for (const evidence of await Promise.all(deliveries)) {
+      assert.ok(evidence);
+      assert.ok(!("denied" in acceptGrantDelivery(recipient, evidence.node, BOB, NOW + 32, evidence.transport)));
+    }
+    assert.equal(completed, 33);
+  } finally {
+    unblock();
+    controller.abort();
+  }
+});
+
+it("persists the latest owner statement, including equal-time revocations, across reloads and stale writes", async () => {
+  const factory = new IDBFactory(), holder = createMemorySeeAcl(), firstTab = createMemorySeeAcl();
+  const item = nativePost(), grant = grantFor(item.id);
+  admitNativePost(holder, item, ALICE_PRINCIPAL);
+  applySeeGrant(holder, ALICE, grant);
+  const original = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
+  const revoke = prepareGrantRetract(ALICE, grant, "item", item.id, NOW + 10);
+  const regrant = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW + 30);
+  const tie = prepareGrantRetract(ALICE, grant, "item", item.id, NOW + 30);
+  assert.ok(!("denied" in original) && !("denied" in revoke) && !("denied" in regrant) && !("denied" in tie));
+  const accept = (acl: ReturnType<typeof createMemorySeeAcl>, target: GrantPutTarget) => {
+    const ownerProof = signGrantNode(target.node, pair, graph, target.node.ts);
+    assert.ok(ownerProof);
+    return acceptPersistedGrantDelivery(acl, { ...target.node, ownerProof }, BOB, NOW + 30,
+      { kind: target.kindKey, key: target.objectKey, graph }, undefined, factory);
+  };
+  assert.ok(!("denied" in await accept(firstTab, original)));
+  const staleTab = await hydrateSeeAcl(createMemorySeeAcl(), factory);
+  assert.ok("retracted" in await accept(firstTab, revoke));
+  await persistSeeAcl(staleTab, factory);
+  const reloaded = await hydrateSeeAcl(createMemorySeeAcl(), factory);
+  assert.deepEqual(await accept(reloaded, original), { denied: true, reason: "replay" });
+  assert.equal(checkSee(reloaded, itemSoul(item.id), BOB, NOW + 30).allowed, false);
+  assert.ok(!("denied" in await accept(reloaded, regrant)));
+  assert.deepEqual(await accept(staleTab, revoke), { denied: true, reason: "replay" });
+  assert.equal(checkSee(staleTab, itemSoul(item.id), BOB, NOW + 30).allowed, true);
+  assert.ok(!("denied" in await accept(staleTab, regrant)));
+  assert.ok("retracted" in await accept(reloaded, tie));
+  assert.deepEqual(await accept(staleTab, regrant), { denied: true, reason: "replay" });
+  assert.equal(checkSee(staleTab, itemSoul(item.id), BOB, NOW + 30).allowed, false);
+});
+
+it("keeps owner-side edits separate from recipient replay state in one browser profile", () => {
+  const acl = createMemorySeeAcl(), item = nativePost(), grant = grantFor(item.id);
+  admitNativePost(acl, item, ALICE_PRINCIPAL);
+  applySeeGrant(acl, ALICE, grant);
+  const initial = prepareGrantItemDelivery(acl, item, ALICE, grant, NOW);
+  assert.ok(!("denied" in initial));
+  assert.ok(!("denied" in readSigned(acl, initial, BOB, NOW)));
+  cancelSee(acl, ALICE, BOB, item.id);
+  assert.equal(grantsOwnedBy(acl, ALICE).length, 0);
+  assert.ok("denied" in prepareGrantItemDelivery(acl, item, ALICE, grant, NOW + 1));
+  const revoke = prepareGrantRetract(ALICE, grant, "item", item.id, NOW + 2);
+  assert.ok(!("denied" in revoke) && "retracted" in readSigned(acl, revoke, BOB, NOW + 2));
+  applySeeGrant(acl, ALICE, grant);
+  assert.equal(grantsOwnedBy(acl, ALICE).length, 1);
+  assert.equal(checkSee(acl, itemSoul(item.id), BOB, NOW + 3).allowed, false);
+  const newer = prepareGrantItemDelivery(acl, item, ALICE, grant, NOW + 3);
+  assert.ok(!("denied" in newer));
+  assert.ok(!("denied" in readSigned(acl, newer, BOB, NOW + 3)));
+  assert.equal(checkSee(acl, itemSoul(item.id), BOB, NOW + 3).allowed, true);
 });

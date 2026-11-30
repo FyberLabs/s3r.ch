@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FeedStream } from "@/components/FeedStream";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
-import { MeshAclSync } from "@/components/MeshAclSync";
 import { SeeAclProvider } from "@/components/SeeAclProvider";
 
 export const metadata: Metadata = {
@@ -30,7 +29,6 @@ export default function FeedPage() {
 
       <SeeAclProvider>
         <GunPeerProvider>
-          <MeshAclSync />
 
           <FeedStream />
         </GunPeerProvider>

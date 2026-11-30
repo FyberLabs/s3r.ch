@@ -54,7 +54,8 @@ import {
   type PresenceEntry,
 } from "@/lib/presence";
 import {
-  acceptGrantDelivery,
+  acceptPersistedGrantDelivery,
+  createGrantInboxReader,
   grantInboxRef,
   type GrantInboxKind,
 } from "@/lib/grant-delivery";
@@ -364,34 +365,18 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
       setGrantedUsers([]);
       return;
     }
-    let cancelled = false;
+    const pending = new AbortController();
+    const readEvidence = createGrantInboxReader(pending.signal);
     const kinds: GrantInboxKind[] = ["items", "rooms", "users"];
     const offs: Array<() => void> = [];
 
-    const ingest = (kind: GrantInboxKind, data: unknown, key: string) => {
+    const ingest = async (kind: GrantInboxKind, data: unknown, key: string) => {
+      const evidence = await readEvidence(data, address, kind, key);
       const acl = seeRef.current?.acl;
       const who = sessionRef.current ? sessionPrincipal(sessionRef.current) : undefined;
-      if (!active.current || !acl || !who || who !== address || cancelled) return;
-      const now = Math.floor(Date.now() / 1000);
-      if (data == null) {
-        if (kind === "items") {
-          setGrantedItems((prev) => prev.filter((row) => encodeKey(row.id) !== key));
-        } else if (kind === "rooms") {
-          setGrantedRooms((prev) => prev.filter((row) => encodeKey(row.id) !== key));
-        } else {
-          setGrantedUsers((prev) =>
-            prev.filter(
-              (row) =>
-                encodeKey(row.id) !== key &&
-                !row.indicators.some((claim) => encodeKey(claim) === key),
-            ),
-          );
-        }
-        return;
-      }
-      const accepted = acceptGrantDelivery(acl, data, who, now);
-      if ("denied" in accepted) return;
-      void seeRef.current?.persist();
+      if (pending.signal.aborted || !active.current || !evidence || !acl || who !== address) return;
+      const accepted = await acceptPersistedGrantDelivery(acl, evidence.node, who, Math.floor(Date.now() / 1000), evidence.transport, pending.signal);
+      if (pending.signal.aborted || "denied" in accepted) return;
       if ("retracted" in accepted) {
         if (accepted.kind === "item") {
           setGrantedItems((prev) =>
@@ -405,8 +390,8 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
           setGrantedUsers((prev) =>
             prev.filter(
               (row) =>
-                row.id !== accepted.objectId &&
-                !row.indicators.some((claim) => claim === accepted.objectId),
+                row.id !== accepted.owner || (row.id !== accepted.objectId &&
+                !row.indicators.some((claim) => claim === accepted.objectId)),
             ),
           );
         }
@@ -424,14 +409,14 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
     for (const kind of kinds) {
       const inbox = grantInboxRef(gun, address, kind);
       if (!inbox) continue;
-      const listener = inbox.map?.().on((data, key) => ingest(kind, data, key));
+      const listener = inbox.map?.().on((data, key) => { void ingest(kind, data, key); });
       if (typeof listener?.off === "function") {
         offs.push(() => listener.off?.());
       }
     }
 
     return () => {
-      cancelled = true;
+      pending.abort();
       for (const off of offs) off();
     };
   }, [gunReady, session?.principal, session?.address, see?.ready]);

@@ -7,11 +7,11 @@ export function createSeaIdentityActivation(input: {
   client: Pick<ReturnType<typeof createSeaSessionClient>, "signIn" | "logout">;
 }) {
   let busy = false;
-  return Object.freeze({ async activate(signal?: AbortSignal, expected?: { principal: string; revision: number }): Promise<"ready" | "locked" | "changed" | "unavailable"> {
+  return Object.freeze({ async activate(signal?: AbortSignal, expected?: { currentKey: string; revision: number }): Promise<"ready" | "locked" | "changed" | "unavailable"> {
     if (busy) return "unavailable";
     const selected = input.current();
     if (!selected) return "locked";
-    if (expected && (selected.pair.pub !== expected.principal || selected.revision !== expected.revision)) return "changed";
+    if (expected && (selected.pair.pub !== expected.currentKey || selected.revision !== expected.revision)) return "changed";
     const pair = { ...selected.pair }, revision = selected.revision;
     busy = true;
     try {

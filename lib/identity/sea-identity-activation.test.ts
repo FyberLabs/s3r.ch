@@ -40,10 +40,10 @@ test("failed proof and cleanup errors never report an active identity", async ()
 test("the clicked identity snapshot must still be current before signing", async () => {
   let calls=0;
   const activation=createSeaIdentityActivation({current:()=>({pair,revision:2}),client:{signIn:async()=>{calls++;return true;},logout:async()=>true}});
-  assert.equal(await activation.activate(undefined,{principal:pair.pub,revision:1}),"changed");
-  assert.equal(await activation.activate(undefined,{principal:"other",revision:2}),"changed");
+  assert.equal(await activation.activate(undefined,{currentKey:pair.pub,revision:1}),"changed");
+  assert.equal(await activation.activate(undefined,{currentKey:"other",revision:2}),"changed");
   assert.equal(calls,0);
-  assert.equal(await activation.activate(undefined,{principal:pair.pub,revision:2}),"ready");
+  assert.equal(await activation.activate(undefined,{currentKey:pair.pub,revision:2}),"ready");
 });
 
 test("a refused stale-session cleanup is reported as unavailable", async () => {

@@ -93,7 +93,7 @@ function SquadForumView({ view, sessionKey, reportParents }: { view: SquadView; 
     : <ReportList reports={liveReports} authorLabel={authorLabel} />;
   const shell = (
     <div>
-      <ForumShell memory={ledgerReadable ? <div className="space-y-4" key={JSON.stringify([forumId, sessionKey, viewer])}>{sessionKey && <ForumMemoryMap sessionKey={sessionKey} current={memoryCurrent} collections={forumCollections(chat)} writable={ledgerWritable} send={sendCollection}/>}<ForumLedger rows={chat} writable={ledgerWritable} send={sendLedger}/></div> : undefined} reports={reports} tab={tab} onTab={setTab} forum={{ label: forumLabel, href: "/feed/squad" }}
+      <ForumShell memory={ledgerReadable ? <div className="space-y-4" key={JSON.stringify([forumId, sessionKey, viewer])}>{sessionKey && viewer && <ForumMemoryMap currentKey={sessionKey} principal={viewer} current={memoryCurrent} collections={forumCollections(chat)} writable={ledgerWritable} send={sendCollection}/>}<ForumLedger rows={chat} writable={ledgerWritable} send={sendLedger}/></div> : undefined} reports={reports} tab={tab} onTab={setTab} forum={{ label: forumLabel, href: "/feed/squad" }}
         header={<>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

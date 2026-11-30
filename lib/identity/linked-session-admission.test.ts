@@ -61,6 +61,23 @@ for (const kind of ["wallet", "oidc"] as const) {
     h.advance(); assert.equal(await h.sessions.exchangeLinked(challenge, proof), null);
   });
 }
+test("a linked exchange rechecks revocation after a consumed challenge rolls over twice", async () => {
+  const h = await linkedSessionFixture("wallet"), challenge = (await h.sessions.linkedChallenge(h.credential))!;
+  const proof = await h.proof(challenge);
+  h.onConsume(() => h.advance(1));
+  let rolledOverAfterClaim = false;
+  const sessions = createIdentitySessions({ ...h.options, async principalAuthority(key) {
+    if (h.used.size && !rolledOverAfterClaim) {
+      rolledOverAfterClaim = true;
+      h.advance(1);
+      h.revoke();
+    }
+    return h.options.principalAuthority(key);
+  } });
+  assert.equal(await sessions.exchangeLinked(challenge, proof), null);
+  assert.equal(rolledOverAfterClaim, true);
+  assert.equal(h.used.size, 1);
+});
 test("OIDC fresh login binds nonce, tenant, authentication time and issuer-configured audience", async () => {
   const h = await linkedSessionFixture("oidc"), challenge = (await h.sessions.linkedChallenge(h.credential))!;
   for (const override of [{ nonce: "wrong" }, { tenant_id: "other" }, { auth_time: 199 }, { auth_time: 201 },

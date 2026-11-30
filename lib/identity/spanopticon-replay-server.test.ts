@@ -31,6 +31,15 @@ test("replay, storage failures, redirects and expiry during a response never aut
   assert.equal(await createSpanopticonIdentityReplay(config, async () => { now = 160; return new Response(null, { status: 204 }); }, () => now).consume(id, 160), false);
 });
 
+test("reports replay conflicts separately from storage outages", async () => {
+  for (const [status, outcome] of [[204, "claimed"], [409, "rejected"], [500, "unavailable"], [503, "unavailable"], [504, "unavailable"]] as const) {
+    const client = createSpanopticonIdentityReplay(config, async () => new Response(null, { status }), () => 100);
+    assert.equal(await client.claim(id, 160), outcome);
+  }
+  const unreachable = createSpanopticonIdentityReplay(config, async () => { throw Error("offline"); }, () => 100);
+  assert.equal(await unreachable.claim(id, 160), "unavailable");
+});
+
 test("invalid IDs, expiry or clocks never call the network", async () => {
   let calls = 0;
   const fetcher: typeof fetch = async () => { calls++; return new Response(null, { status: 204 }); };

@@ -1,4 +1,5 @@
 // Native cryptographic contracts run in CI only. Local coverage uses terminal-run.test.ts.
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -25,7 +26,7 @@ test("actual SEA issuer and verifier bind challenges and sessions and refuse old
   const h = fixture(), pair = await sea.pair();
   const used = new Set<string>();
   const input = { origin, secret, clock: () => now, consume: async (id: string) => { if (used.has(id)) return false; used.add(id); return true; } };
-  const sessions = createIdentitySessions(input), reader = createIdentityTokenVerifier(input);
+  const sessions = createIdentitySessions({ ...input, principalAuthority: fixtureUnrotatedPrincipal }), reader = createIdentityTokenVerifier(input);
   const legacy = await sessions.challenge(pair.pub);
   await h.run(async () => {
     assert.equal(await sessions.exchange(legacy, (await signForumRecord(legacy, pair))!), null);

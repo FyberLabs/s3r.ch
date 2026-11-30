@@ -1,7 +1,7 @@
 import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { getSquadForumServer } from "@/lib/squad-forum-server";
 import { createSquadForumHandler } from "@/lib/squad-forum-create";
-import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
+import { readSeaRequestSessionResult } from "@/lib/identity/sea-request-session";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
 
 export const runtime = "nodejs";
@@ -13,12 +13,12 @@ async function nativeGET(request: Request, context: { params: Promise<{ path: st
   try {
     const { path } = await context.params;
     if (path.length === 1 && path[0] === "client-config") {
-      const session = await readSeaRequestSession(request);
-      if (!session) return deny(401);
+      const session = await readSeaRequestSessionResult(request);
+      if (!session.ok) return deny(session.reason === "unavailable" ? 503 : 401);
       const server = getSquadForumServer();
       if (!server) return deny(503);
       const at = Math.floor(Date.now() / 1000);
-      const resolution = await server.services.squadForSessionKey(session.key, at);
+      const resolution = await server.services.squadForSessionKey(session.session.currentKey, at);
       if (resolution.status !== "ready" && resolution.status !== "create") {
         return deny(resolution.status === "unauthorized" ? 403 : 503);
       }
