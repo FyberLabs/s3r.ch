@@ -132,17 +132,16 @@ export function createForumDrawer(input: {
       const receipt = [acceptance, latest?.sig === sig ? latest.acceptance : undefined]
         .find(candidate => candidate !== undefined && input.verifyDisplay?.(hinted, sig, candidate) === true);
       const usesCurrentKey = !!current && nowKey(current) === key;
-      const row = usesCurrentKey ? current : receipt !== undefined ? hinted : null;
-      if (!row || row.writer !== writer || row.id !== id || drawerSoul(row) !== path || (tail && row.stated !== 0)) {
+      const row = usesCurrentKey ? current : hinted;
+      if ((!usesCurrentKey && receipt === undefined) || row.writer !== writer || row.id !== id || drawerSoul(row) !== path || (tail && row.stated !== 0)) {
         if (pending.get(slot)?.sig === sig) pending.delete(slot);
         return false;
       }
       if (!authorized(row)) return false;
       if (!held.has(id) && held.size >= DRAWER_LIMIT) return false;
       const previous = held.get(id);
-      if (wins(row, previous)) {
-        held.set(id, { row, sig, key, historical: !usesCurrentKey, acceptance: receipt });
-      } else if (receipt !== undefined && previous?.sig === sig && JSON.stringify(previous.row) === JSON.stringify(row)) {
+      const addsReceipt = receipt !== undefined && previous?.sig === sig && JSON.stringify(previous.row) === JSON.stringify(row);
+      if (wins(row, previous) || addsReceipt) {
         held.set(id, { row, sig, key, historical: !usesCurrentKey, acceptance: receipt });
       }
       const winner = held.get(id);
