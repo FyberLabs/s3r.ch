@@ -1,7 +1,7 @@
 import type { Principal, SigningKey } from "./session-keys";
 import { signingKeyFromPubkey } from "./session-keys";
 import { identitySessionWire, walletCredentialWire } from "./identity-session-response";
-import { lookupSessionPrincipal } from "./resolve-session-principal";
+import { lookupCurrentSessionPrincipal } from "./resolve-session-principal";
 
 export async function seaIdentitySessionPayload(input: {
   seaKey: string;
@@ -14,7 +14,7 @@ export async function seaIdentitySessionPayload(input: {
   | { status: 401; body: { error: string } }
   | { status: 503; body: { error: string } }
 > {
-  const lookup = await lookupSessionPrincipal(input.seaKey, input.at);
+  const lookup = await lookupCurrentSessionPrincipal(input.seaKey, input.at);
   const currentKey = signingKeyFromPubkey(input.seaKey);
   if (!lookup.ok) {
     return lookup.reason === "unavailable"

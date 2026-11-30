@@ -1,6 +1,6 @@
 import { readSeaRequestSession } from "./sea-request-session";
 import type { Principal } from "./session-keys";
-import { lookupSessionPrincipal } from "./resolve-session-principal";
+import { lookupCurrentSessionPrincipal } from "./resolve-session-principal";
 
 export async function requireOutboundPrincipalSession(request: Request): Promise<
   | { ok: true; principal: Principal }
@@ -14,7 +14,7 @@ export async function requireOutboundPrincipalSession(request: Request): Promise
     };
   }
   const at = Math.floor(Date.now() / 1000);
-  const lookup = await lookupSessionPrincipal(session.key, at);
+  const lookup = await lookupCurrentSessionPrincipal(session.key, at);
   if (!lookup.ok) {
     const status = lookup.reason === "unavailable" ? 503 : 401;
     const error = lookup.reason === "unavailable"

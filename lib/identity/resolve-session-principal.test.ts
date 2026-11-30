@@ -3,7 +3,7 @@ import test from "node:test";
 import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import { forumRotationTestPub, mintOwnerForumRotation } from "./forum-rotation-test-helpers";
-import { lookupSessionPrincipal } from "./resolve-session-principal";
+import { lookupCurrentSessionPrincipal, lookupSessionPrincipal } from "./resolve-session-principal";
 import {
   applySessionPrincipalAclEnv,
   installAclSnapshotFetch,
@@ -67,7 +67,7 @@ test("Object.prototype pollution cannot resolve a retired signing key", () => {
   runTsxHarness("identity/resolve-session-principal-pollution.harness.ts");
 });
 
-test("stable principal without rotation resolves through ACL", async (t) => {
+test("session lookup rolls over to a fresh evaluation second once", async (t) => {
   const principal = forumRotationTestPub(4);
   const time = 1_700_000_400;
   await withPinnedWallClockSeconds(t, time, async () => {
@@ -76,11 +76,17 @@ test("stable principal without rotation resolves through ACL", async (t) => {
     const snapshot = stablePrincipalSnapshot(principal, time);
     assert.equal((await authority.refresh(snapshot, time)).ok, true);
     const restore = installAclSnapshotFetch(snapshot);
+    const fetchSnapshot = globalThis.fetch;
+    let reads = 0;
+    const transport = t.mock.method(globalThis, "fetch", (...args: Parameters<typeof fetch>) => {
+      if (++reads === 1) t.mock.timers.tick(1000);
+      return fetchSnapshot(...args);
+    });
     try {
-      const result = await lookupSessionPrincipal(principal, time);
-      assert.equal(result.ok, true);
-      if (result.ok) assert.equal(result.principal, principal);
+      assert.deepEqual(await lookupCurrentSessionPrincipal(principal, time), { ok: true, principal });
+      assert.equal(transport.mock.callCount(), 2);
     } finally {
+      transport.mock.restore();
       restore();
     }
   });

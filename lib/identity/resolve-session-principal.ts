@@ -29,6 +29,17 @@ export async function lookupSessionPrincipal(
   }
 }
 
+/** Retry once after an evaluation boundary using a fresh snapshot. */
+export async function lookupCurrentSessionPrincipal(
+  currentKey: string,
+  at: number,
+): Promise<SessionPrincipalLookup> {
+  const result = await lookupSessionPrincipal(currentKey, at);
+  if (result.ok || result.reason !== "unavailable") return result;
+  const now = Math.floor(Date.now() / 1000);
+  return now > at ? lookupSessionPrincipal(currentKey, now) : result;
+}
+
 export async function resolveSessionPrincipalFromAuthority(
   currentKey: string,
   at: number,
