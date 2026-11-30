@@ -97,6 +97,15 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_SERVICE_CREDENTIAL` | for ACL backend | unset | yes | Single infrastructure credential for ACL statement reads/writes and identity replay consume. Replaces the retired per-hop API keys. |
 | `S3RCH_SITE_ORIGIN` | optional | unset | no | Canonical HTTPS site origin for session CORS and browser clients. When unset, the app infers it from `S3RCH_GUN_HEALTH_URL` (peer health URL host) or `S3RCH_RELEASE_COLOR` (`test` → `https://test.s3r.ch`, production aliases → `https://s3r.ch`). This does not enable a site-wide forum witness policy. |
 
+### Outbound publisher ownership
+
+`MASTODON_OUTBOUND_OWNER` and `NOSTR_OUTBOUND_OWNER` name the stable SociACL
+genesis principal. Update a setting that uses a rotated account's current SEA
+key before deploying this release. Startup checks the configured identities
+against the owning ACL source and reports invalid setting names. An unavailable
+source gets a separate status. See [Mastodon outbound](mastodon-outbound.md) and
+[Nostr outbound](nostr-outbound.md).
+
 ### Public feed storage migration
 
 | Setting | Required | Default | Secret | Meaning |

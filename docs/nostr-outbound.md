@@ -7,7 +7,7 @@ background scheduling never invoke this adapter.
 
 All three server-only settings are required; no signer or relay is enabled by default:
 
-- `NOSTR_OUTBOUND_OWNER`: exact current SEA public key permitted to use this signer.
+- `NOSTR_OUTBOUND_OWNER`: stable SEA principal of the account permitted to use this signer. Use the genesis principal for a rotated account.
 - `NOSTR_SIGNER_KEY`: 32-byte lowercase hexadecimal secp256k1 secret. Never put it
   in a `NEXT_PUBLIC_*` variable, a browser bundle, Gun, or a post.
 - `NOSTR_OUTBOUND_RELAY`: operator-selected `wss://` endpoint, without credentials,
