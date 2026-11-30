@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -223,6 +223,7 @@ test("prod guard self-test catches planted NODE_ENV and ForTests patterns", () =
   try {
     const rel = "lib/planted-guard-violation.ts";
     const absolute = join(dir, rel);
+    mkdirSync(dirname(absolute), { recursive: true });
     writeFileSync(absolute, [
       'export const probe = (globalThis as any).__plantedForTests;',
       'export const branch = process.env.NODE_ENV === "development";',
