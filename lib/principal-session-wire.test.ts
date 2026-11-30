@@ -33,6 +33,9 @@ test("RoomPresence heartbeat uses roomPresencePrincipal", () => {
     "roomPresencePrincipal",
     "const sessionAddress = roomPresencePrincipal",
   ]);
+  mustInclude("lib/room-presence-session.ts", [
+    "return session ? sessionPrincipal(session) : null;",
+  ]);
 });
 
 test("ViewRoute scopes layout to sessionPrincipal", () => {

@@ -35,6 +35,11 @@ test("FeedStream renders and presence publish keeps stable principal after A→B
   assert.match(html, /feed|Feed|stream|discover/i);
   const source = readFileSync(join(import.meta.dirname, "..", "components", "FeedStream.tsx"), "utf8");
   assert.match(source, /sessionPrincipal\(session\)/);
+  assert.match(
+    source,
+    /presencePrincipal = sessionRef\.current \? sessionPrincipal\(sessionRef\.current\)/,
+  );
+  assert.doesNotMatch(source, /presencePrincipal[^\n]*sessionSigningKey/);
   const rotatedPrincipal = principalFromPubkey(currentKey);
   const stablePrincipal = principalFromPubkey(principal);
   assert.ok(rotatedPrincipal && stablePrincipal);

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { identitySessionWire } from "./identity/identity-session-response";
@@ -21,4 +23,10 @@ test("ViewRoute owner scope uses stable principal after A→B rotation", () => {
   assert.equal(owner, principal);
   assert.notEqual(owner, currentKey);
   assert.equal(`${owner}\nview-1`, `${principal}\nview-1`);
+});
+
+test("ViewRoute component scopes IndexedDB to sessionPrincipal", () => {
+  const source = readFileSync(join(import.meta.dirname, "..", "components", "ViewRoute.tsx"), "utf8");
+  assert.match(source, /const owner = session \? sessionPrincipal\(session\) : null;/);
+  assert.doesNotMatch(source, /const owner = session \? sessionSigningKey\(session\)/);
 });
