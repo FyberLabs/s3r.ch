@@ -17,7 +17,7 @@ import { StartupLinkedLogin } from "@/components/StartupLinkedLogin";
 import { SignInOptions } from "@/components/SignInOptions";
 import { IdentityProviders } from "@/components/IdentityProviders";
 import { HeldConfirmControls } from "@/components/HeldConfirmControls";
-import { identitySessionChanged, useIdentitySession } from "./useIdentitySession";
+import { identitySessionChanged, sessionPrincipal, sessionSigningKey, useIdentitySession } from "./useIdentitySession";
 import { SeeGrantControls } from "@/components/SeeGrantControls";
 import { UserNodeControls } from "@/components/UserNodeControls";
 import { useHeldConfirms } from "@/components/useHeldConfirms";
@@ -350,7 +350,7 @@ function IdentityBarInner() {
       indicators.rss3.name,
     ],
   );
-  const objectOwner = session?.owner || null;
+  const overlayPrincipal = session ? sessionPrincipal(session) : null;
   // Confirmation proofs remain bound to the credential that confirmed them.
   const confirms = useHeldConfirms(session?.address || null);
   const overlayLookups = useMemo(
@@ -367,7 +367,7 @@ function IdentityBarInner() {
       confirms.lookups.kyc,
     ],
   );
-  const mineUser = useMineUserOverlay(objectOwner, overlayLookups);
+  const mineUser = useMineUserOverlay(overlayPrincipal, overlayLookups);
 
   const injected = connectors.find((connector) => connector.id === "injected") ?? connectors[0];
   const walletConnectConnector = connectors.find(
@@ -911,9 +911,9 @@ function IdentityBarInner() {
             <p className="text-sm font-medium text-ink">
               {truncateAddress(session.address)}
             </p>
-            {session.owner && session.owner !== session.address ? (
+            {String(sessionSigningKey(session)) !== String(sessionPrincipal(session)) ? (
               <p className="basis-full text-xs text-ink-muted">
-                Owner {truncateAddress(session.owner)}
+                Principal {truncateAddress(sessionPrincipal(session))}
               </p>
             ) : null}
             <button
@@ -1053,12 +1053,12 @@ function IdentityBarInner() {
             onHeld={confirms.putProof}
           />}
           <UserNodeControls
-            address={session.owner}
+            address={sessionPrincipal(session)}
             overlay={mineUser.overlay}
             ready={mineUser.ready}
           />
           <SeeGrantControls
-            address={session.owner}
+            address={sessionPrincipal(session)}
             overlay={mineUser.overlay}
           />
         </>

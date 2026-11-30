@@ -1,6 +1,7 @@
 // Session HTTP and browser state contracts: CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { tagMemePng } from "./meme-png-tags";
 import { createMediaLibrary, type MediaLibraryState } from "./media-library";
 import { createPrivateMediaBrowser } from "./media-browser-session";
@@ -16,7 +17,7 @@ function setup(overrides: Partial<Parameters<typeof createMediaLibrary>[1]> = {}
   } as unknown as ReturnType<typeof createPrivateMediaBrowser>);
   const library=createMediaLibrary(value=>{state=value;},{clock:()=>0,browser,
     fetcher:async(url,init)=>{assert.equal(String(url),"/api/identity/sea/session");assert.equal(init?.cache,"no-store");
-      return Response.json({enabled:true,principal:key,expiresAt:100000});},
+      return Response.json({enabled:true,principal:key,currentKey:key,expiresAt:100000});},
     makeUrl:blob=>{assert.equal(blob.type,"image/png");return "blob:private";},revokeUrl:url=>{revoked.push(url);},...overrides});
   return {library,state:()=>state!,bytes,revoked,pages};
 }
@@ -35,7 +36,7 @@ test("catalog pagination and image bytes stay in temporary browser state",async(
 test("unavailable or malformed sessions clear all private state",async()=>{
   for(const response of [new Response("private",{status:403}),new Response("not json"),
     Response.json(null),Response.json({enabled:false}),Response.json({enabled:true,principal:"bad",expiresAt:1000}),
-    Response.json({enabled:true,principal:key,expiresAt:0}),Response.json({enabled:true,principal:key,expiresAt:300001})]) {
+    Response.json({enabled:true,principal:key,currentKey:key,expiresAt:0}),Response.json({enabled:true,principal:key,currentKey:key,expiresAt:300001})]) {
     const item=setup({fetcher:async()=>response});
     try {await item.library.load();assert.equal(item.state().loaded,false);assert.equal(item.state().busy,false);
       assert.match(item.state().message,/unavailable/);assert.deepEqual(item.pages,[]);
@@ -60,7 +61,7 @@ test("identity changes revoke previews and discard a late decrypted result",asyn
 });
 test("busy and disposed controllers do not start duplicate operations",async()=>{
   let release!:()=>void;const waiting=new Promise<void>(resolve=>{release=resolve;});
-  const item=setup({fetcher:async()=>{await waiting;return Response.json({enabled:true,principal:key,expiresAt:100000});}});
+  const item=setup({fetcher:async()=>{await waiting;return Response.json({enabled:true,principal:key,currentKey:key,expiresAt:100000});}});
   const first=item.library.load();await item.library.load(1);item.library.dispose();release();await first;
   await item.library.load();item.library.dispose();assert.deepEqual(item.pages,[]);
 });
@@ -81,7 +82,7 @@ test("expired session clears an existing preview before another operation",async
 });
 
 test("session timer clears loaded private navigation",async()=>{
-  const item=setup({fetcher:async()=>Response.json({enabled:true,principal:key,expiresAt:10})});
+  const item=setup({fetcher:async()=>Response.json({enabled:true,principal:key,currentKey:key,expiresAt:10})});
   try {await item.library.load();await new Promise(resolve=>setTimeout(resolve,30));
     assert.equal(item.state().loaded,false);assert.match(item.state().message,/expired/);
   } finally {item.library.dispose();}
@@ -89,7 +90,7 @@ test("session timer clears loaded private navigation",async()=>{
 test("default browser adapter refuses a locked identity",async()=>{
   forgetUnlockedMeshPair();let state:MediaLibraryState|undefined;
   const library=createMediaLibrary(value=>{state=value;},{clock:()=>0,
-    fetcher:async()=>Response.json({enabled:true,principal:key,expiresAt:1000})});
+    fetcher:async()=>Response.json({enabled:true,principal:key,currentKey:key,expiresAt:1000})});
   try {await library.load();assert.equal(state?.loaded,false);assert.match(state!.message,/unavailable/);}
   finally {library.dispose();}
 });
@@ -184,7 +185,7 @@ test("temporary session failure retains the original deletion intent without sub
   const item=setup({fetcher:async()=>{
     requests++;if(requests===3)return new Response("unavailable",{status:503});
     if(requests===4)return new Response(new ReadableStream({start(controller){controller.error(Error("connection lost"));}}),{headers:{"content-type":"application/json"}});
-    return Response.json({enabled:true,principal:key,expiresAt:100000});
+    return Response.json({enabled:true,principal:key,currentKey:key,expiresAt:100000});
   },browser:()=>({catalog:async()=>({at:1,objects:["owned"],nextPage:null,principal:key}),
     prepareDeletion:async()=>{prepared++;return intent;},
     submitDeletion:async(value:unknown)=>{assert.equal(value,intent);if(++submitted===1)throw Error("lost");},
@@ -619,9 +620,13 @@ test("pending group file delivery blocks epoch-changing actions",async()=>{
 
 test("group Granted opens only listed scoped entries and clears plaintext and preview",async()=>{
  const entry={object:'shared',predicate:'same-group' as const,set:'set_group'},bytes=new Uint8Array([1,2,3]);let opens=0;
- const f=setup({makeUrl:blob=>{assert.equal(blob.type,'audio/mpeg');return 'blob:group';},browser:()=>({catalog:async()=>({at:1,objects:[],nextPage:null,principal:key}),
-  groupGrantedCatalog:async()=>({at:1,entries:[entry],nextPage:null}),
-  openGroup:async(object:string,_tenant:string,principal:string,scope:unknown)=>{opens++;assert.equal(object,'shared');assert.equal(principal,key);assert.deepEqual(scope,{predicate:entry.predicate,set:entry.set});return {description:{name:'group.mp3',mediaType:'audio/mpeg'},bytes};},
+ const owner=forumRotationTestPub(2);
+ const f=setup({
+  fetcher:async()=>Response.json({enabled:true,principal:owner,currentKey:key,expiresAt:100000}),
+  makeUrl:blob=>{assert.equal(blob.type,'audio/mpeg');return 'blob:group';},browser:sessionKey=>({
+  catalog:async()=>({at:1,objects:[],nextPage:null,principal:owner}),
+  groupGrantedCatalog:async(principal:string)=>{assert.equal(sessionKey(),key);assert.equal(principal,owner);return {at:1,entries:[entry],nextPage:null};},
+  openGroup:async(object:string,_tenant:string,principal:string,scope:unknown)=>{opens++;assert.equal(object,'shared');assert.equal(principal,owner);assert.deepEqual(scope,{predicate:entry.predicate,set:entry.set});return {description:{name:'group.mp3',mediaType:'audio/mpeg'},bytes};},
  } as unknown as ReturnType<typeof createPrivateMediaBrowser>)});
  try{
   await f.library.loadGroupGranted();assert.deepEqual(f.state().groupGranted?.entries,[entry]);

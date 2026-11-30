@@ -7,6 +7,8 @@ import { createCachedExperimentProvider } from "./experiment-cache-provider";
 import { createExperimentRecords } from "./experiment-records";
 import { createExperimentPrivacy, clearExperimentCookies, experimentConsentCookie } from "./experiment-privacy";
 import { createIdentityTokenVerifier } from "./identity/sea-session-verifier";
+import { resolveCurrentSeaSession } from "./identity/current-sea-session";
+import type { lookupSessionPrincipal } from "./identity/resolve-session-principal";
 import { getIdentitySecret } from "./identity/secret";
 import { readSeaSessionCookie, seaSessionCookieNames } from "./identity/sea-session-http";
 import { createExperimentOutbox } from "./experiment-outbox";
@@ -36,7 +38,8 @@ function publicKey(value: string | undefined) {
   return key;
 }
 /** Only server-owned environment variables configure authority and transport. */
-export async function createExperimentApplication(env: Record<string, string | undefined>, transport: typeof fetch = fetch) {
+export async function createExperimentApplication(env: Record<string, string | undefined>, transport: typeof fetch = fetch,
+  lookup?: typeof lookupSessionPrincipal) {
   const site = origin(env.S3RCH_EXPERIMENT_ORIGIN);
   const tenant = env.S3RCH_EXPERIMENT_TENANT ?? "";
   const rawSecret = env.S3RCH_EXPERIMENT_SECRET ?? "";
@@ -55,7 +58,9 @@ export async function createExperimentApplication(env: Record<string, string | u
       return { subject: null, expiresAt: Infinity };
     }
     const claims = await verifier.claims(token, "s3rch-identity-session-v1", 300);
-    return { subject: claims.key, expiresAt: claims.expiresAt };
+    const resolved = await resolveCurrentSeaSession({ ...claims, expiresAt: claims.expiresAt * 1000 }, undefined, lookup);
+    if (!resolved.ok) throw Error("SEA session unavailable");
+    return { subject: resolved.session.principal, expiresAt: claims.expiresAt };
   }
   const measurements = await createS3rchMeasurements(env, transport);
   const records = createExperimentRecords({ origin: env.S3RCH_EXPERIMENT_STORAGE_ORIGIN ?? "", tenant,

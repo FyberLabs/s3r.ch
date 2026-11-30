@@ -1,3 +1,4 @@
+import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -8,7 +9,7 @@ import type { SeaPair } from "./identity/sea";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 test("the bot establishes its own proof-bound session without borrowing browser cookies", async () => {
   const pair = await sea.pair(), origin = "https://bot.example.test";
-  const issuer = createIdentitySessions({ origin, secret: "test-secret-".repeat(8), consume: async () => true });
+  const issuer = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret: "test-secret-".repeat(8), consume: async () => true });
   const handlers = createSeaSessionHandlers({ origin, sessions: issuer }); let authenticated: string | null = null;
   const session = createBotSession({ origin, pair, fetch: async (target, init) => {
     const request = new Request(String(target), init);

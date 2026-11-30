@@ -3,7 +3,7 @@ import {
   handleForumGet,
   handleForumPost,
 } from "@/lib/forum";
-import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
+import { readSeaRequestSessionResult } from "@/lib/identity/sea-request-session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -68,8 +68,10 @@ async function requireSession(request: Request): Promise<
       status: 401, headers: { "Cache-Control": "private, no-store" },
     }) };
   }
-  const session = await readSeaRequestSession(request);
-  return session ? { ok: true, address: session.key } : {
-    ok: false, response: Response.json({ error: "unauthorized" }, { status: 401 }),
-  };
+  const session = await readSeaRequestSessionResult(request);
+  if (session.ok) return { ok: true, address: session.session.principal };
+  const unavailable = session.reason === "unavailable";
+  return { ok: false, response: Response.json({ error: unavailable ? "identity-unavailable" : "unauthorized" }, {
+    status: unavailable ? 503 : 401, headers: { "Cache-Control": "private, no-store" },
+  }) };
 }

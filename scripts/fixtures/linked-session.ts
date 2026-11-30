@@ -8,6 +8,8 @@ import { recoveryId, parseForumRecoveryRecord } from "../../lib/identity/forum-r
 import { parseForumWalletLinkRecord } from "../../lib/identity/forum-wallet-link-record";
 import { parseForumRevoke } from "../../lib/identity/forum-revocation";
 import { createLinkedSessionAdmission, type LinkedCredential, type LinkedSessionSource } from "../../lib/identity/linked-session-admission";
+import { principalFromPubkey } from "../../lib/identity/session-keys";
+import type { SessionPrincipalLookup } from "../../lib/identity/resolve-session-principal";
 import { createIdentitySessions } from "../../lib/identity/sea-session";
 const origin = "https://s3r.ch", issuer = "https://id.example/realms/site", tenant = "01234567-89ab-cdef-0123-456789abcdef";
 const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
@@ -56,7 +58,10 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
     oidc: [{ issuer, tenant, clientId: "site", tenantClaim: "tenant_id", key: verificationKey }] });
   const used = new Set<string>();
   let afterConsume = () => {};
-  const options = { origin, secret: "unit-only-issuer-secret".repeat(3), clock: () => now, linkedAdmission: admission,
+  const principalAuthority = async (key: string): Promise<SessionPrincipalLookup> =>
+    key === (rotated ? pub(102) : principal) ? { ok: true, principal: principalFromPubkey(principal)! }
+      : { ok: false, reason: "unauthorized" };
+  const options = { origin, principalAuthority, secret: "unit-only-issuer-secret".repeat(3), clock: () => now, linkedAdmission: admission,
     consume: async (id: string) => { if (used.has(id)) return false; used.add(id); afterConsume(); return true; } };
   const sessions = createIdentitySessions(options);
   async function proof(challenge: string, overrides: Record<string, unknown> = {}) {
@@ -79,7 +84,7 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
     links = replace ? [other] : [link, other];
   }
   return { signWalletMessage: (message: string) => wallet.signMessage({ message }), conflict: () => conflict(), replace: () => conflict(true), rotate: () => { rotated = true; }, credential, principal, sessions, options, proof, revoke, source, used, admission,
-    advance: () => { now += 60; }, unavailable: () => { available = false; }, stale: () => { stale = true; },
+    advance: (seconds = 60) => { now += seconds; }, unavailable: () => { available = false; }, stale: () => { stale = true; },
     missing: () => { links = []; }, badHistory: () => { missingHistory = true; }, tamper: () => { links = [{ ...link, keySig: "invalid" }]; },
     onConsume: (fn: () => void) => { afterConsume = fn; } };
 }

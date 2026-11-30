@@ -11,6 +11,13 @@ export async function register() {
     startIdentityMonitor();
     const { startRoomWebhookWorker } = await import("./lib/room-webhook-server");
     startRoomWebhookWorker();
+    const { bootstrapForumOwnerChainFloorStore } = await import("./lib/identity/forum-authority-runtime");
+    await bootstrapForumOwnerChainFloorStore();
+    const { outboundOwnerStartup } = await import("./lib/outbound-owner-startup");
+    const outbound = await outboundOwnerStartup(process.env);
+    if (outbound?.invalid.length || outbound?.authorityUnavailable) {
+      console.warn(JSON.stringify({ event: "s3rch.startup.outbound_owner", ...outbound }));
+    }
   }
 }
 

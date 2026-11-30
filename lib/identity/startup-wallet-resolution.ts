@@ -15,7 +15,8 @@ export type StartupWalletSource = Readonly<{
   read(wallet: string, at: number, signal: AbortSignal): Promise<ForumRecoverySnapshot | null>;
 }>;
 export type StartupWalletTrust = Readonly<{
-  keys: readonly ForumWitnessKey[]; policy: ForumSiwePolicy; pinnedIssuers: readonly string[];
+  keys: readonly ForumWitnessKey[];
+  policy: ForumSiwePolicy;
 }>;
 export type StartupWalletResolution =
   | Readonly<{ ok: true; binding: Readonly<{ wallet: string; principal: string; sea_public_key: string; evaluated_at: number }> }>
@@ -26,9 +27,17 @@ export type StartupWalletResolution =
  * enrollment, key access, caching, or newest-account selection occurs here.
  * Results are evaluation-time bindings, not login or provisioning capabilities.
  */
+function normalizedWalletPolicy(policy: ForumSiwePolicy): ForumSiwePolicy {
+  const pinned = policy.pinnedOidcIssuers;
+  if (pinned === undefined) {
+    throw new Error("Startup wallet policy must pin OIDC issuers");
+  }
+  return { ...policy, pinnedOidcIssuers: [...pinned] };
+}
+
 export function createStartupWalletResolver(source: StartupWalletSource | null, suppliedTrust: StartupWalletTrust,
   clock = () => Math.floor(Date.now() / 1000)) {
-  const trust = structuredClone(suppliedTrust);
+  const trust = { keys: [...suppliedTrust.keys], policy: normalizedWalletPolicy(structuredClone(suppliedTrust.policy)) };
   return async (wallet: string, signal: AbortSignal = AbortSignal.timeout(5000)): Promise<StartupWalletResolution> => {
     const deny = (reason: Extract<StartupWalletResolution, { ok: false }>["reason"]): StartupWalletResolution => Object.freeze({ ok: false, reason });
     try {
@@ -63,7 +72,7 @@ export function createStartupWalletResolver(source: StartupWalletSource | null, 
       if (principals.size > 64) return deny("invalid-evidence");
       const accounts = new Map<string, string>();
       for (const principal of principals) {
-        const history = await resolveForumRecoveryHistory(principal, snapshot, trust.keys, trust.policy, [...trust.pinnedIssuers], at);
+        const history = await resolveForumRecoveryHistory(principal, snapshot, trust.keys, trust.policy, at);
         if (!history.ok) return deny("missing-history");
         for (const candidate of candidates.filter(row => row.principal === principal)) {
           const eligible = await checkForumWalletLinkEligibility(candidate, history.provider, trust.keys, trust.policy, at, "present");

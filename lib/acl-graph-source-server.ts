@@ -11,8 +11,12 @@ function validKey(value: unknown): value is string {
 }
 /** The API supplies a complete, protected owner snapshot. This adapter neither
  * manufactures completeness nor retries appends over a changed source. */
-export function createAclGraphSource(input: AclStatementConfig, collection: "statements" | "delegations", fetcher: typeof fetch = fetch,
-  clock = () => Math.floor(Date.now() / 1000)) {
+export function createAclGraphSource(
+  input: AclStatementConfig,
+  collection: "statements" | "delegations",
+  fetcher: typeof fetch = (url, init) => globalThis.fetch(url, init),
+  clock = () => Math.floor(Date.now() / 1000),
+) {
   if (!["statements", "delegations"].includes(collection)) throw Error("Invalid graph collection");
   const config = Object.freeze({ ...input });
   if (Object.values(config).length !== 4 || [config.origin, config.tenant, config.scope].some(value => typeof value !== "string"))
@@ -24,7 +28,10 @@ export function createAclGraphSource(input: AclStatementConfig, collection: "sta
       config.tenant === "00000000-0000-0000-0000-000000000000" || !/^[A-Za-z0-9_-]{1,128}$/.test(config.scope) ||
       (typeof config.apiKey !== "function" && !validKey(config.apiKey))) throw Error("Invalid statement source configuration");
   const base = origin.origin + "/api/v1/acl/sociacl/" + collection + "/" + config.scope + "/";
-  const atNow = (at: number) => { if (!Number.isSafeInteger(at) || at < 0 || clock() !== at) throw new StatementSourceConflict(); };
+  const assertEval = (at: number, evalNow: () => number) => {
+    if (!Number.isSafeInteger(at) || at < 0 || evalNow() !== at) throw new StatementSourceConflict();
+  };
+  const atNow = (at: number) => assertEval(at, clock);
   async function call(operation: "snapshot" | "append" | "forum-update", body: unknown, parent: AbortSignal,
     beforeSend: () => void) {
     const signal = AbortSignal.any([parent, AbortSignal.timeout(1500)]);
@@ -76,10 +83,16 @@ export function createAclGraphSource(input: AclStatementConfig, collection: "sta
     } finally { if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {}); }
   }
   return Object.freeze({
-    async read(at: number, signal: AbortSignal) {
-      atNow(at);
-      const result = await call("snapshot", { evaluatedAt: at }, signal, () => atNow(at));
-      atNow(at); signal.throwIfAborted();
+    async read(at: number, signal: AbortSignal, now?: () => number) {
+      const evalNow = () => {
+        if (clock() !== at) throw new StatementSourceConflict();
+        const tick = now?.() ?? clock();
+        if (tick !== at) throw new StatementSourceConflict();
+        return tick;
+      };
+      assertEval(at, evalNow);
+      const result = await call("snapshot", { evaluatedAt: at }, signal, () => assertEval(at, evalNow));
+      assertEval(at, evalNow); signal.throwIfAborted();
       if (!result || Object.keys(result).sort().join() !== "fence,snapshot" || typeof result.fence !== "string" || !/^[a-f0-9]{64}$/.test(result.fence) ||
           !result.snapshot || Object.keys(result.snapshot).sort().join() !== (collection === "statements" ? "completeThrough,history,rows" : "audience,completeThrough,history,rows") ||
           result.snapshot.completeThrough !== at || result.snapshot.history?.completeThrough !== at ||

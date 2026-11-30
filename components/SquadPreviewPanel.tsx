@@ -59,7 +59,7 @@ export function SquadPreviewPanel({ forum, taskId }: { forum: string; taskId: st
     }
   }
 
-  const taskLink = preview ? `?task=${taskId}&previewRevision=${preview.selected.id}` : "";
+  const taskLink = preview ? "?" + new URLSearchParams({ forum, task: taskId, previewRevision: preview.selected.id }) : "";
   return <section className="mt-3 space-y-2 border-t border-rule pt-3">
     <h3 className="font-semibold">Partner preview</h3>
     <div className="flex flex-wrap items-center gap-2">
@@ -74,7 +74,7 @@ export function SquadPreviewPanel({ forum, taskId }: { forum: string; taskId: st
     </div>
     {data?.preview === null && <p className="text-sm">Waiting for a preview from a delegated run.</p>}
     {preview && <>
-      <p className="text-sm">Author {shortSea(preview.selected.author)} · Task owner {shortSea(preview.owner)}</p>
+      <p className="text-sm">Author {shortSea(preview.selected.author)} · Task owner {preview.owner ? shortSea(preview.owner) : "Unassigned"}</p>
       {preview.newerBrief && <p className="text-sm">A newer brief revision is available.</p>}
       {preview.newerWorkbook && <p className="text-sm">A newer pricing revision is available.</p>}
       <iframe className="h-[32rem] w-full border border-rule bg-ground" title="Private partner one-pager"
@@ -110,7 +110,7 @@ class PreviewRequestError extends Error {
   }
 }
 async function post(forum: string, taskId: string, action: string, revisionId: string | null, signal: AbortSignal) {
-  const response = await fetch("/api/squad/pilot/project", { method: "POST", cache: "no-store", signal,
+  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/project`, { method: "POST", cache: "no-store", signal,
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ forum, taskId, action, revisionId }),
   });
   if (!response.ok) throw new PreviewRequestError(response.status);

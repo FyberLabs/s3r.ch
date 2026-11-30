@@ -9,6 +9,7 @@
 
 import { getAddress } from "viem";
 import { isSeaPubkey, seaToPrincipalKey } from "./identity/forum-check";
+import type { Principal } from "./identity/session-keys";
 import { composeNativePost, type ComposeNativeInput } from "./compose";
 import {
   GUN_PROTOCOL_V,
@@ -169,7 +170,7 @@ export function composeSignedRoom(input: ComposeRoomInput): Room | null {
 export function admitComposedRoom(
   acl: SeeAcl,
   room: Room,
-  owner: string,
+  owner: Principal,
 ): AdmitRoomResult {
   const admitted = admitRoomNode(acl, toGunRoomNode(room), owner);
   if ("denied" in admitted) return { denied: true };
@@ -183,7 +184,7 @@ export function admitComposedRoom(
 export function prepareShareRoomIntoMesh(
   acl: SeeAcl,
   room: Room,
-  owner: string,
+  owner: Principal,
 ): ShareRoomResult {
   const admitted = admitComposedRoom(acl, room, owner);
   if ("denied" in admitted) return { denied: true };
@@ -198,7 +199,7 @@ export function prepareShareRoomIntoMesh(
 export function prepareUnshareRoomIntoMesh(
   acl: SeeAcl,
   room: Room,
-  owner: string,
+  owner: Principal,
   nowSeconds?: number,
 ): UnshareResult {
   if (!ownsRoom(room, owner)) return { denied: true };

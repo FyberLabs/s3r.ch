@@ -20,6 +20,21 @@ jobs:
   test:
     # pull_request runs fork code. Keep this off the org self-hosted runner.
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: s3r
+          POSTGRES_PASSWORD: s3r
+          POSTGRES_DB: s3rch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U s3r -d s3rch"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -47,6 +62,22 @@ jobs:
 
       - name: Run tests
         run: npm test
+
+      - name: Isolated synthetic assignment acceptance
+        run: node --check scripts/test-assignment-acceptance.mjs && node scripts/test-assignment-acceptance.mjs
+
+      - name: Forum owner-chain floor Postgres adapter (CI only)
+        env:
+          S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: postgresql://s3r:s3r@localhost:5432/s3rch
+        run: |
+          node --import tsx --test --test-timeout=120000 \
+            --test-name-pattern="postgres" \
+            lib/identity/forum-owner-chain-floor-rollback.test.ts
+          for i in $(seq 1 25); do
+            node --import tsx --test --test-timeout=120000 \
+              --test-name-pattern="postgres (store: concurrent CAS|persist: CAS uses)" \
+              lib/identity/forum-owner-chain-floor-rollback.test.ts || exit 1
+          done
 
       - name: Native linked OIDC proof consumer coverage (CI only)
         run: >-
@@ -131,26 +162,6 @@ jobs:
         run: |
           npx playwright-core install --with-deps chromium
           sudo apt-get install -y ffmpeg
-      - name: Capture the Squad project and brief
-        if: github.event_name == 'pull_request'
-        id: squad-snapshot
-        timeout-minutes: 2
-        run: |
-          if git diff --quiet HEAD^ HEAD -- components/SquadBriefPanel.tsx components/SquadProjectPanel.tsx components/SquadWorkbookPanel.tsx components/SquadPreviewPanel.tsx scripts/snapshot-squad-project.mjs; then
-            exit 0
-          fi
-          node --import tsx scripts/snapshot-squad-project.mjs
-          echo 'captured=true' >> "$GITHUB_OUTPUT"
-      - name: Upload the Squad project screenshot
-        if: steps.squad-snapshot.outputs.captured == 'true'
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: squad-partner-brief
-          path: |
-            ${{ runner.temp }}/squad-partner-brief.png
-            ${{ runner.temp }}/squad-partner-preview.png
-          if-no-files-found: error
-          retention-days: 7
       - name: Local ciphertext cache browser contracts (CI only)
         timeout-minutes: 2
         run: node scripts/test-ipfs-cache-browser.mjs
@@ -502,9 +513,9 @@ jobs:
           node --import tsx --test --test-isolation=none --experimental-test-coverage
           --test-coverage-include=lib/acl-statement-source-server.ts
           --test-coverage-include=lib/acl-graph-source-server.ts
-          --test-coverage-include=lib/squad-pilot-server.ts
-          lib/acl-statement-source-server.test.ts lib/squad-acl-source.test.ts
-          lib/squad-pilot-config.test.ts lib/forum-authority-service.test.ts lib/squad-http-services.test.ts
+          --test-coverage-include=lib/squad-forum-server.ts
+          lib/acl-statement-source-server.test.ts lib/squad-forum-server.test.ts
+          lib/squad-forum-isolation.test.ts lib/forum-authority-service.test.ts lib/retired-env-vars.test.ts
 
       - name: Delegation consumer coverage (CI only)
         run: >-
@@ -530,6 +541,20 @@ jobs:
   build:
     # Compile the production bundle; runtime acceptance runs in Infra nightly.
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: s3r
+          POSTGRES_PASSWORD: s3r
+          POSTGRES_DB: s3rch
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U s3r -d s3rch"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -547,6 +572,8 @@ jobs:
         run: npm run build
 
       - name: Built Next terminal entry contracts (CI only)
+        env:
+          S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: postgresql://s3r:s3r@localhost:5432/s3rch
         run: node --import tsx scripts/test-terminal-serving.ts
 
       - name: Verify public feed stays static until identity opt-in

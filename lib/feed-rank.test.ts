@@ -4,7 +4,10 @@ import { composeNativePost } from "./compose";
 import { rankFeedItems } from "./feed-rank";
 import type { FeedItem } from "./feed-types";
 
+import { principalFromPubkey } from "./identity/session-keys";
+
 const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 
 function item(overrides: Partial<FeedItem> & Pick<FeedItem, "id" | "ts" | "tags">): FeedItem {
   return {
@@ -50,7 +53,7 @@ describe("rankFeedItems", () => {
     });
     const native = composeNativePost({
       body: "lab note",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       tags: ["social", "lab"],
       nowSeconds: 90,
       entropy: "rank",

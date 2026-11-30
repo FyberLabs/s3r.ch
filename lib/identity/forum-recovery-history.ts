@@ -1,12 +1,14 @@
 import { seaToPrincipalKey } from "./forum-check";
 import { parseForumRotationCandidate, type UnverifiedForumRotation } from "./forum-rotation-record";
+import { FORUM_SEA_SELF_ROTATION_LINK } from "./forum-rotation-record";
 import { verifyForumRotationWitness } from "./forum-rotation-witness";
-import { verifyForumRotationProofBinding } from "./forum-rotation-proof-binding";
 import { parseForumWalletLinkRecord, type UnverifiedForumWalletLink } from "./forum-wallet-link-record";
 import { verifyForumWalletLinkWitness } from "./forum-wallet-link-proof";
 import { parseForumRevoke } from "./forum-revocation";
 import { checkForumLinkRevocations } from "./forum-link-revocations";
 import { verifyForumKeySignature } from "./forum-key-signature";
+import { resolveOwnerChain, OWNER_CHAIN_GENESIS_PREV_ID } from "./forum-owner-chain";
+import { parsePrincipalId } from "sociacl-ids";
 import { verifyForumSiwe, type ForumSiwePolicy } from "./forum-siwe";
 import type { ForumWitnessKey } from "./forum-witness-verification";
 import { createForumLinkKeyResolver, type AuthenticatedForumLinkHistory } from "./forum-link-retention";
@@ -29,7 +31,7 @@ export type ForumRecoverySnapshot = Readonly<{
 type Reason = "bad-input" | "missing-history" | "rotation-fork" | "rotation-conflict" | "resource-limit";
 type Diagnostic = Readonly<{ principal: string; source: "rotation" | "link" | "revoke" | "genesis-epub"; index: number; reason: string }>;
 type Link = Readonly<{ record: UnverifiedForumWalletLink | ForumOidcLink; bytes: Uint8Array; index: number; id: string }>;
-type Account = { principal: string; rotations: (ReturnType<typeof parseForumRotationCandidate>)[];
+type Account = { principal: string; rotations: readonly unknown[];
   bindings: (ReturnType<typeof parseForumRecoveryRecord>)[]; revocations: readonly unknown[] };
 type Resolved = Readonly<{ history: AuthenticatedForumLinkHistory; currentKey: string; currentEpub: string | null; bindingEpub: string | null }>;
 class Denied extends Error { constructor(readonly reason: Reason) { super(reason); } }
@@ -41,7 +43,7 @@ class Denied extends Error { constructor(readonly reason: Reason) { super(reason
  */
 export async function resolveForumRecoveryHistory(
   principal: string, input: ForumRecoverySnapshot, trustedKeys: readonly ForumWitnessKey[],
-  policyInput: ForumSiwePolicy, pinnedIssuers: readonly string[], at: number,
+  policyInput: ForumSiwePolicy, at: number,
 ) {
   const diagnostics: Diagnostic[] = [];
   const reported = new Set<string>();
@@ -62,8 +64,9 @@ export async function resolveForumRecoveryHistory(
     const strings = (x: unknown) => list(x).map(v => typeof v === "string" && v.length <= 2048 ? v : fail("bad-input"));
     const skew = p.clockSkewSeconds ?? 0;
     if (!recoveryInteger(skew) || skew > 300) fail("bad-input");
-    const policy: ForumSiwePolicy = { allowedDomains: strings(p.allowedDomains), allowedUris: strings(p.allowedUris), allowedChainIds: strings(p.allowedChainIds), clockSkewSeconds: skew as number };
-    const issuers = strings(pinnedIssuers);
+    const pinnedOidcIssuers = p.pinnedOidcIssuers === undefined ? [] : strings(p.pinnedOidcIssuers);
+    const policy: ForumSiwePolicy = { allowedDomains: strings(p.allowedDomains), allowedUris: strings(p.allowedUris),
+      allowedChainIds: strings(p.allowedChainIds), clockSkewSeconds: skew as number, pinnedOidcIssuers };
     const keys = list(trustedKeys).map(raw => {
       const k = object(raw);
       if (k.key_ops !== undefined) k.key_ops = strings(k.key_ops);
@@ -81,11 +84,14 @@ export async function resolveForumRecoveryHistory(
       const a = object(raw);
       if (typeof a.principal !== "string" || !seaToPrincipalKey(a.principal) || accounts.has(a.principal)) fail("bad-input");
       const owner = a.principal as string;
-      const rotations = list(a.rotations).map(parseForumRotationCandidate);
+      const rotations = list(a.rotations);
       const bindings = list(a.genesisEpubBindings).map(parseForumRecoveryRecord);
       const revocations = Object.freeze(list(a.revocations).map(r => parseForumRevoke(r)?.record ?? null));
       size += rotations.length + bindings.length + revocations.length + 1;
-      retainedCount += rotations.reduce((n, r) => n + (r?.record.retainedLinks.length ?? 0), 0);
+      retainedCount += rotations.reduce((n: number, r) => {
+        const parsed = parseForumRotationCandidate(r);
+        return n + (parsed?.record.retainedLinks.length ?? 0);
+      }, 0);
       if (size > 4096 || accounts.size >= 128 || retainedCount > 65536) fail("resource-limit");
       accounts.set(owner, { principal: owner, rotations, bindings, revocations });
     }
@@ -109,7 +115,7 @@ export async function resolveForumRecoveryHistory(
       if (independent.has(link.index)) return independent.get(link.index)!;
       spend();
       const r = link.record;
-      const good = r.kind === "wallet" ? !!await verifyForumWalletLinkWitness(r, keys, policy, r.issuedAt) : verifyForumRecoveryWitness(r, keys, issuers);
+      const good = r.kind === "wallet" ? !!await verifyForumWalletLinkWitness(r, keys, policy, r.issuedAt) : verifyForumRecoveryWitness(r, keys, policy.pinnedOidcIssuers);
       independent.set(link.index, good);
       return good;
     }
@@ -132,7 +138,9 @@ export async function resolveForumRecoveryHistory(
       return revokes.revoked ? "revoked" : "valid";
     }
     async function transition(r: UnverifiedForumRotation, owner: string, history: readonly UnverifiedForumRotation[]): Promise<void> {
-      if (!await verifyForumRotationProofBinding(r, keys, r.issuedAt)) fail("missing-history");
+      if (!keys.length) fail("missing-history");
+      if (!verifyForumRotationWitness(r, keys, r.issuedAt)) fail("missing-history");
+      if (r.authorizer.link === FORUM_SEA_SELF_ROTATION_LINK && r.retainedLinks.length === 0 && !byId.has(r.authorizer.link)) return;
       const checked = new Map<string, Link>();
       for (const id of new Set([r.authorizer.link, ...r.retainedLinks])) {
         let valid: Link | undefined, revoked = false;
@@ -171,20 +179,52 @@ export async function resolveForumRecoveryHistory(
       const a = accounts.get(owner) ?? fail("missing-history");
       active.add(cacheKey);
       try {
+        if (!keys.length) {
+          const ownerRotations = list(a.rotations);
+          if (!ownerRotations.length) {
+            const result = Object.freeze({
+              history: project(owner, horizon, []),
+              currentKey: owner,
+              currentEpub: null,
+              bindingEpub: null,
+            });
+            memo.set(cacheKey, result); return result;
+          }
+          const ownerId = parsePrincipalId(owner);
+          if (!ownerId.ok) return fail("missing-history");
+          const chain = resolveOwnerChain(ownerId.value, ownerRotations, {
+            now: horizon,
+            policy: { clockSkewSeconds: policy.clockSkewSeconds ?? 0 },
+          });
+          if (!chain.ok) return fail(chain.reason === "rotation-fork" ? "rotation-fork" : "missing-history");
+          const mapped = chain.value.rotations.map(r => Object.freeze({
+            seq: r.seq, prevKey: r.prevKey, nextKey: r.nextKey, issuedAt: r.issuedAt, retainedLinks: [] as const,
+          }));
+          const result = Object.freeze({
+            history: project(owner, horizon, mapped as unknown as UnverifiedForumRotation[]),
+            currentKey: chain.value.currentKey,
+            currentEpub: null,
+            bindingEpub: null,
+          });
+          memo.set(cacheKey, result); return result;
+        }
         const bindings = new Map<string, { record: ForumGenesisEpub; index: number }>();
         for (const [index, p] of a.bindings.entries()) {
           spend();
-          if (!p || p.record.kind !== "genesis-epub" || p.record.principal !== owner || p.record.issuedAt > horizon || !verifyForumRecoveryWitness(p.record, keys, issuers)) {
+          if (!p || p.record.kind !== "genesis-epub" || p.record.principal !== owner || p.record.issuedAt > horizon || !verifyForumRecoveryWitness(p.record, keys, policy.pinnedOidcIssuers)) {
             report(owner, "genesis-epub", index, "bad-proof"); continue;
           }
           bindings.set(await recoveryId(p.bytes), { record: p.record, index });
         }
         const groups = new Map<number, { record: UnverifiedForumRotation; bytes: Uint8Array; index: number }[]>();
-        for (const [index, p] of a.rotations.entries()) {
+        for (const [index, raw] of a.rotations.entries()) {
           spend();
+          const p = parseForumRotationCandidate(raw);
           if (!p || p.record.principal !== owner) { report(owner, "rotation", index, "bad-record"); continue; }
           if (p.record.issuedAt > horizon) { report(owner, "rotation", index, "future-record"); continue; }
-          if (!verifyForumRotationWitness(p.record, keys, horizon)) { report(owner, "rotation", index, "bad-proof"); continue; }
+          if (!keys.length) fail("missing-history");
+          const ok = verifyForumRotationWitness(p.record, keys, horizon);
+          if (!ok) { report(owner, "rotation", index, "bad-proof"); continue; }
           const group = groups.get(p.record.seq) ?? []; group.push({ record: p.record, bytes: p.bytes, index }); groups.set(p.record.seq, group);
         }
         const history: UnverifiedForumRotation[] = [];

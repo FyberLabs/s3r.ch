@@ -54,7 +54,8 @@ import {
   type PresenceEntry,
 } from "@/lib/presence";
 import {
-  acceptGrantDelivery,
+  acceptPersistedGrantDelivery,
+  createGrantInboxReader,
   grantInboxRef,
   type GrantInboxKind,
 } from "@/lib/grant-delivery";
@@ -76,7 +77,8 @@ import { TagChips } from "@/components/TagChips";
 import { useBrand } from "@/components/brand";
 import { useSeeAcl } from "@/components/SeeAclProvider";
 import { mineOwnerChanged } from "@/lib/mine-session";
-import { objectOwner, useIdentitySessionState, type IdentitySession } from "@/components/useIdentitySession";
+import { sessionPrincipal, sessionSigningKey, useIdentitySessionState, type IdentitySession } from "@/components/useIdentitySession";
+import type { Principal } from "@/lib/identity/session-keys";
 import { acquireBrowserGun } from "@/lib/browser-gun";
 import {
   btnSecondary,
@@ -116,7 +118,31 @@ export function FeedStream() {
   const observingIdentity = tab !== "public" || accountOpen || openRoomId !== null;
   const identity = useIdentitySessionState(observingIdentity);
   const [owner, setOwner] = useState<string | null>(null);
-  const observedOwner = identity === undefined ? undefined : identity?.owner || null;
+  // Keep the published snapshot across account and peer transitions.
+  const [publicSnapshot, setPublicSnapshot] = useState<FeedItem[]>([]);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has("oauth")) setAccountOpen(true);
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch("/feed-cache/snapshot.json", { signal: controller.signal });
+        if (!response.ok) throw new Error("Snapshot unavailable");
+        const snapshot: FeedSnapshot = await response.json();
+        if (!Array.isArray(snapshot.items)) throw new Error("Invalid snapshot");
+        const rows = snapshot.items.map(item => fromGunNode(item)).filter(item => item !== null);
+        if (controller.signal.aborted) return;
+        setPublicSnapshot(mergeItems([], rows));
+        setSnapshotError(snapshot.error);
+      } catch {
+        if (!controller.signal.aborted) setSnapshotError("Could not load the public feed.");
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, []);
+
+  const observedOwner = identity === undefined ? undefined : (identity ? sessionPrincipal(identity) : null);
   if (mineOwnerChanged(owner, observedOwner)) {
     setOwner(observedOwner!);
     setOpenRoomId(null);
@@ -129,6 +155,7 @@ export function FeedStream() {
     <div hidden={observingIdentity && identity === undefined && owner !== null}>
     <RoomAuthorityProvider session={observingIdentity ? identity : null}>
     <FeedStreamBody key={owner ?? "signed-out"} identity={identity}
+      publicSnapshot={publicSnapshot} snapshotError={snapshotError}
       tab={tab} setTab={setTab} accountOpen={accountOpen} setAccountOpen={setAccountOpen}
       sharePeers={sharePeers} setSharePeers={setSharePeers}
       openRoomId={openRoomId} setOpenRoomId={setOpenRoomId} />
@@ -137,9 +164,11 @@ export function FeedStream() {
   </div>;
 }
 
-function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
+function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, accountOpen, setAccountOpen,
   sharePeers, setSharePeers, openRoomId, setOpenRoomId }: {
   identity: IdentitySession | null | undefined;
+  publicSnapshot: readonly FeedItem[];
+  snapshotError: string | null;
   tab: FeedTab; setTab: Dispatch<SetStateAction<FeedTab>>;
   accountOpen: boolean; setAccountOpen: Dispatch<SetStateAction<boolean>>;
   sharePeers: boolean; setSharePeers: Dispatch<SetStateAction<boolean>>;
@@ -149,7 +178,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
   // Every private overlay, child draft, selection and subscription belongs to this
   // mount. A resolved owner change replaces it; a refresh retains but hides it.
   const session = identity ?? null;
-  const roomPrincipal = session?.owner && roomAuthority?.authority.graph.principalForKey(session.owner, Math.floor(Date.now() / 1000)) || undefined;
+  const roomPrincipal = session ? sessionPrincipal(session) : undefined;
   const sessionResolved = identity !== undefined;
   const active = useRef(true);
   useLayoutEffect(() => {
@@ -164,16 +193,18 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
   seeRef.current = see;
   const sessionRef = useRef(session);
   sessionRef.current = session;
-  const mutationOwner = session?.owner;
-  const canMutate = () => active.current && Boolean(mutationOwner) &&
-    sessionRef.current?.owner === mutationOwner;
+  const mutationPrincipal = session ? sessionPrincipal(session) : undefined;
+  const canMutate = (): boolean => (
+    active.current
+    && !!mutationPrincipal
+    && !!sessionRef.current
+    && sessionPrincipal(sessionRef.current) === mutationPrincipal
+  );
   const registerGunRef = useRef(registerGun);
   registerGunRef.current = registerGun;
-  const [seed, setSeed] = useState<FeedItem[]>([]);
   const [overlay, setOverlay] = useState<FeedItem[]>([]);
   const [meshItems, setMeshItems] = useState<FeedItem[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
-  const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [sharedIds, setSharedIds] = useState<string[]>([]);
   const [confirmShareId, setConfirmShareId] = useState<string | null>(null);
   const [confirmUnshareId, setConfirmUnshareId] = useState<string | null>(null);
@@ -203,38 +234,11 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
   const [gunReady, setGunReady] = useState(false);
   const [seedWsUp, setSeedWsUp] = useState(false);
   const seedWsUpRef = useRef(false);
-  const pendingSnapshotChanges = useRef<Set<string> | null>(null);
   const heardItemsRef = useRef<FeedItem[]>([]);
   const heardRoomsRef = useRef<Room[]>([]);
 
   const live = tab === "network" || (tab === "granted" && Boolean(session)) || sharePeers ||
     (openRoomId !== null && publicRooms.some(room => room.id === openRoomId));
-
-  useEffect(() => {
-    if (new URLSearchParams(location.search).has("oauth")) setAccountOpen(true);
-    const controller = new AbortController();
-    const changes = new Set<string>();
-    pendingSnapshotChanges.current = changes;
-    async function load() {
-      try {
-        const response = await fetch("/feed-cache/snapshot.json", { signal: controller.signal });
-        if (!response.ok) throw new Error("Snapshot unavailable");
-        const snapshot: FeedSnapshot = await response.json();
-        if (!Array.isArray(snapshot.items)) throw new Error("Invalid snapshot");
-        const rows = snapshot.items.map(item => fromGunNode(item)).filter(item => item !== null);
-        if (controller.signal.aborted) return;
-        const untouched = rows.filter(item => !changes.has(item.id) && !changes.has(encodeKey(item.id)));
-        setSeed(prev => mergeItems(prev, untouched));
-        setSnapshotError(snapshot.error);
-      } catch {
-        if (!controller.signal.aborted) setSnapshotError("Could not load the public feed.");
-      } finally {
-        if (pendingSnapshotChanges.current === changes) pendingSnapshotChanges.current = null;
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     if (!live || !sessionResolved) return;
@@ -259,9 +263,6 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
         if (cancelled) return;
         const unsharedId = readUnshareId(data, key);
         if (unsharedId) {
-          pendingSnapshotChanges.current?.add(unsharedId);
-          pendingSnapshotChanges.current?.add(key);
-          setSeed((prev) => dropFeedItems(prev, unsharedId));
           heardItemsRef.current = dropFeedItems(heardItemsRef.current, unsharedId);
           if (acceptLiveMeshWrite(seedWsUpRef.current)) {
             setMeshItems(heardItemsRef.current);
@@ -275,8 +276,6 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
           data as Parameters<typeof fromGunNode>[0],
         );
         if (!item) return;
-        pendingSnapshotChanges.current?.add(item.id);
-        setSeed((prev) => mergeItems([item], dropFeedItems(prev, item.id)));
         heardItemsRef.current = mergeItems([item], dropFeedItems(heardItemsRef.current, item.id));
         if (acceptLiveMeshWrite(seedWsUpRef.current)) {
           setMeshItems(heardItemsRef.current);
@@ -352,48 +351,32 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
   useEffect(() => {
     seedWsUpRef.current = seedWsUp;
     if (!acceptLiveMeshWrite(seedWsUp)) return;
-    // Promote Gun-heard rows (not snapshot-only seed) once the wire is up.
+    // Promote Gun-heard rows (not snapshot rows) once the wire is up.
     setMeshItems(heardItemsRef.current);
     setMeshRooms(heardRoomsRef.current);
   }, [seedWsUp]);
 
   useEffect(() => {
     const gun = gunRef.current;
-    const address = session ? objectOwner(session) : undefined;
+    const address = session ? sessionPrincipal(session) : undefined;
     if (!gun || !gunReady || !address || !see?.ready) {
       setGrantedItems([]);
       setGrantedRooms([]);
       setGrantedUsers([]);
       return;
     }
-    let cancelled = false;
+    const pending = new AbortController();
+    const readEvidence = createGrantInboxReader(pending.signal);
     const kinds: GrantInboxKind[] = ["items", "rooms", "users"];
     const offs: Array<() => void> = [];
 
-    const ingest = (kind: GrantInboxKind, data: unknown, key: string) => {
+    const ingest = async (kind: GrantInboxKind, data: unknown, key: string) => {
+      const evidence = await readEvidence(data, address, kind, key);
       const acl = seeRef.current?.acl;
-      const who = sessionRef.current ? objectOwner(sessionRef.current) : undefined;
-      if (!active.current || !acl || !who || who !== address || cancelled) return;
-      const now = Math.floor(Date.now() / 1000);
-      if (data == null) {
-        if (kind === "items") {
-          setGrantedItems((prev) => prev.filter((row) => encodeKey(row.id) !== key));
-        } else if (kind === "rooms") {
-          setGrantedRooms((prev) => prev.filter((row) => encodeKey(row.id) !== key));
-        } else {
-          setGrantedUsers((prev) =>
-            prev.filter(
-              (row) =>
-                encodeKey(row.id) !== key &&
-                !row.indicators.some((claim) => encodeKey(claim) === key),
-            ),
-          );
-        }
-        return;
-      }
-      const accepted = acceptGrantDelivery(acl, data, who, now);
-      if ("denied" in accepted) return;
-      void seeRef.current?.persist();
+      const who = sessionRef.current ? sessionPrincipal(sessionRef.current) : undefined;
+      if (pending.signal.aborted || !active.current || !evidence || !acl || who !== address) return;
+      const accepted = await acceptPersistedGrantDelivery(acl, evidence.node, who, Math.floor(Date.now() / 1000), evidence.transport, pending.signal);
+      if (pending.signal.aborted || "denied" in accepted) return;
       if ("retracted" in accepted) {
         if (accepted.kind === "item") {
           setGrantedItems((prev) =>
@@ -407,8 +390,8 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
           setGrantedUsers((prev) =>
             prev.filter(
               (row) =>
-                row.id !== accepted.objectId &&
-                !row.indicators.some((claim) => claim === accepted.objectId),
+                row.id !== accepted.owner || (row.id !== accepted.objectId &&
+                !row.indicators.some((claim) => claim === accepted.objectId)),
             ),
           );
         }
@@ -426,17 +409,17 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
     for (const kind of kinds) {
       const inbox = grantInboxRef(gun, address, kind);
       if (!inbox) continue;
-      const listener = inbox.map?.().on((data, key) => ingest(kind, data, key));
+      const listener = inbox.map?.().on((data, key) => { void ingest(kind, data, key); });
       if (typeof listener?.off === "function") {
         offs.push(() => listener.off?.());
       }
     }
 
     return () => {
-      cancelled = true;
+      pending.abort();
       for (const off of offs) off();
     };
-  }, [gunReady, session?.owner, session?.address, see?.ready]);
+  }, [gunReady, session?.principal, session?.address, see?.ready]);
 
   useEffect(() => {
     setSelected(readDiscoverTagQuery());
@@ -459,8 +442,8 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
   );
 
   const tabItems = useMemo(
-    () => itemsForTab(tab, seed, overlay, meshItems, grantedItems),
-    [tab, seed, overlay, meshItems, grantedItems],
+    () => itemsForTab(tab, publicSnapshot, overlay, meshItems, grantedItems),
+    [tab, publicSnapshot, overlay, meshItems, grantedItems],
   );
   const hasMeshRows = meshItems.length > 0 || meshRooms.length > 0;
   const hasGrantedRows =
@@ -482,16 +465,16 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
 
   const discovery = useMemo(() => {
     const corpus = discoverCorpus({
-      publicItems: itemsForTab("public", seed, overlay, meshItems),
+      publicItems: itemsForTab("public", publicSnapshot, overlay, meshItems),
       publicRooms: roomsForTab("public", publicRooms, mineRooms, meshRooms),
-      networkItems: itemsForTab("network", seed, overlay, meshItems),
+      networkItems: itemsForTab("network", publicSnapshot, overlay, meshItems),
       networkRooms: roomsForTab("network", publicRooms, mineRooms, meshRooms),
     });
     return {
       tags: aggregateDiscoverTags(corpus.items, corpus.rooms),
       rooms: rankRooms(corpus.rooms, selected),
     };
-  }, [seed, overlay, meshItems, publicRooms, mineRooms, meshRooms, selected]);
+  }, [publicSnapshot, overlay, meshItems, publicRooms, mineRooms, meshRooms, selected]);
 
   const visible = useMemo(
     () => rankFeedItems(threadItems, selected),
@@ -500,9 +483,9 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
 
   const published = useMemo(() => {
     const ids = new Set(sharedIds);
-    for (const item of seed) ids.add(item.id);
+    for (const item of meshItems) ids.add(item.id);
     return ids;
-  }, [seed, sharedIds]);
+  }, [meshItems, sharedIds]);
 
   const publishedRooms = useMemo(() => {
     const ids = new Set(sharedRoomIds);
@@ -522,7 +505,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
         // Fresh proof objects replace objects retained by a previous controller.
         setGraphChat(prev => mergeChat([message], prev).slice(0, 8192));
       },
-      ready: () => !!roomAuthority.authority.graph.principalForKey(session?.owner ?? "", Math.floor(Date.now() / 1000)),
+      ready: () => !!session && !!roomAuthority.authority.graph.principalForKey(sessionSigningKey(session), Math.floor(Date.now() / 1000)),
       observeAuthority: roomAuthority.authority.subscribe,
       subscribe: receive => {
         const listener = gun.get("s3rch").get("rooms").get(encodeKey(roomId)).get("chat").map().on(receive);
@@ -530,7 +513,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
       },
     });
     return () => subscription.close();
-  }, [gunReady, openRoomId, openRoomIsPublic, roomAuthority, session?.owner]);
+  }, [gunReady, openRoomId, openRoomIsPublic, roomAuthority, session?.principal, session?.currentKey]);
 
   useEffect(() => {
     const gun = gunRef.current;
@@ -572,24 +555,24 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
   const publishedRoomsRef = useRef(publishedRooms);
   publishedRoomsRef.current = publishedRooms;
   const roomChatPublic = (room: string) => !!roomAuthority && roomChatPublicationAllowed({
-    room, readerKey: sessionRef.current?.owner ?? null, now: Math.floor(Date.now() / 1000),
+    room, readerKey: sessionRef.current ? sessionSigningKey(sessionRef.current) : null, now: Math.floor(Date.now() / 1000),
     graph: roomAuthority.authority.graph, publishedRooms: publishedRoomsRef.current,
     ownerConfirmedShares: ownerConfirmedRoomShares.current,
   });
 
   const announcePresence = useCallback(
     (entry: PresenceEntry, putOnGun: boolean) => {
-      if (!active.current || !sessionRef.current?.owner || entry.address !== sessionRef.current.owner) return;
+      const presencePrincipal = sessionRef.current ? sessionPrincipal(sessionRef.current) : null;
+      if (!active.current || !presencePrincipal || entry.address !== presencePrincipal) return;
       setOverlayPresence((prev) => mergePresence(prev, [entry]));
       if (!putOnGun) return;
       const acl = seeRef.current?.acl;
-      const address = sessionRef.current?.address;
       const gun = gunRef.current;
-      if (!acl || !address || !gun) return;
+      if (!acl || !gun) return;
       const prepared = preparePublishRoomPresence(
         acl,
         entry,
-        address,
+        presencePrincipal,
         publishedRoomsRef.current,
       );
       if ("denied" in prepared) return;
@@ -629,7 +612,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
     if (tab === "mine") setTab("public");
   }
 
-  async function shareToPublic(item: FeedItem) {
+  async function shareToNetwork(item: FeedItem) {
     if (!canMutate()) return;
     setShareMessage(null);
     if (!session || !see?.acl) {
@@ -640,7 +623,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
       setConfirmShareId(item.id);
       return;
     }
-    const prepared = prepareShareIntoMesh(see.acl, item, objectOwner(session));
+    const prepared = prepareShareIntoMesh(see.acl, item, sessionPrincipal(session));
     if ("denied" in prepared) {
       setShareMessage("Could not share.");
       setConfirmShareId(null);
@@ -654,11 +637,11 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
     gun.get("s3rch").get("items").get(prepared.key).put(prepared.node);
     setSharedIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
     setConfirmShareId(null);
-    setShareMessage("Published. Unshare removes this from public.");
+    setShareMessage("Shared on Network.");
     await see.persist();
   }
 
-  async function unshareFromPublic(item: FeedItem) {
+  async function unshareFromNetwork(item: FeedItem) {
     if (!canMutate()) return;
     setShareMessage(null);
     if (!session || !see?.acl) {
@@ -670,7 +653,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
       setConfirmShareId(null);
       return;
     }
-    const prepared = prepareUnshareIntoMesh(see.acl, item, objectOwner(session));
+    const prepared = prepareUnshareIntoMesh(see.acl, item, sessionPrincipal(session));
     if ("denied" in prepared) {
       setShareMessage("Could not unshare this post.");
       setConfirmUnshareId(null);
@@ -683,12 +666,10 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
     }
     gun.get("s3rch").get("items").get(prepared.key).put(prepared.tombstone);
     setSharedIds((prev) => prev.filter((id) => id !== item.id));
-    pendingSnapshotChanges.current?.add(item.id);
-    setSeed((prev) => dropFeedItems(prev, item.id));
     heardItemsRef.current = dropFeedItems(heardItemsRef.current, item.id);
     setMeshItems(heardItemsRef.current);
     setConfirmUnshareId(null);
-    setShareMessage("Unshare removes this from public.");
+    setShareMessage("Removed from Network.");
   }
 
   async function shareRoomToPublic(room: Room) {
@@ -708,7 +689,8 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
     const admitted = await roomAuthority.admit(room, true);
     if (!canMutate() || roomPublicationEpoch.current !== epoch) return;
     if (!admitted) { setRoomShareMessage("Room access could not be shared."); return; }
-    const prepared = prepareShareRoomIntoMesh(see.acl, room, roomPrincipal ?? "");
+    if (!roomPrincipal) { setRoomShareMessage("Could not share."); return; }
+    const prepared = prepareShareRoomIntoMesh(see.acl, room, roomPrincipal);
     if ("denied" in prepared) {
       setRoomShareMessage("Could not share.");
       setConfirmShareRoomId(null);
@@ -733,7 +715,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
       const preparedPresence = preparePublishRoomPresence(
         see.acl,
         row,
-        objectOwner(session),
+        roomPrincipal,
         publicIds,
       );
       if ("denied" in preparedPresence) continue;
@@ -767,7 +749,8 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
     // A confirmed unshare wins over an earlier share/renewal still awaiting admission.
     roomPublicationEpoch.current++;
     ownerConfirmedRoomShares.current.delete(room.id);
-    const prepared = prepareUnshareRoomIntoMesh(see.acl, room, roomPrincipal ?? "");
+    if (!roomPrincipal) { setRoomShareMessage("Could not unshare this room."); return; }
+    const prepared = prepareUnshareRoomIntoMesh(see.acl, room, roomPrincipal);
     if ("denied" in prepared) {
       setRoomShareMessage("Could not unshare this room.");
       setConfirmUnshareRoomId(null);
@@ -995,12 +978,12 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
         <FeedItems
           items={visible}
           mine={tab === "mine"}
-          sessionAddress={session ? objectOwner(session) : null}
+          sessionAddress={session ? sessionPrincipal(session) : null}
           published={published}
           confirmShareId={confirmShareId}
           confirmUnshareId={confirmUnshareId}
-          onShare={(item) => void shareToPublic(item)}
-          onUnshare={(item) => void unshareFromPublic(item)}
+          onShare={(item) => void shareToNetwork(item)}
+          onUnshare={(item) => void unshareFromNetwork(item)}
         />
       )}
 
@@ -1022,7 +1005,7 @@ function FeedStreamBody({ identity, tab, setTab, accountOpen, setAccountOpen,
               const prepared = prepareSharePulledIntoMesh(
                 see.acl,
                 item,
-                objectOwner(session),
+                sessionPrincipal(session),
               );
               if ("denied" in prepared) continue;
               gun.get("s3rch").get("items").get(prepared.key).put(prepared.node);
@@ -1101,7 +1084,7 @@ function RoomThreadHeader({
   confirmShare: boolean;
   confirmUnshare: boolean;
   shareMessage: string | null;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   onClose: () => void;
   onShare: () => void;
   onUnshare: () => void;
@@ -1193,7 +1176,7 @@ function FeedItems({
 }: {
   items: FeedItem[];
   mine: boolean;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   published: Set<string>;
   confirmShareId: string | null;
   confirmUnshareId: string | null;
@@ -1222,7 +1205,7 @@ function FeedItems({
               const ownNative = mine && ownsNativePost(item, sessionAddress);
               const shared = published.has(item.id);
               return (
-                <tr key={item.id}>
+                <tr key={item.id} data-feed-item={item.id}>
                   <td className="font-data">{item.author || ""}</td>
                   <td>{item.kind}</td>
                   <td className="whitespace-normal">{item.body}<FeedConversation key={`${item.source}:${item.id}`} item={item} /><PublicFeedMedia media={item.media} /></td>
@@ -1287,7 +1270,7 @@ function FeedItems({
   return (
     <ul className="mt-8 space-y-3">
       {items.map((item) => (
-        <li key={item.id}>
+        <li key={item.id} data-feed-item={item.id}>
           <FeedCard
             item={item}
             mine={mine}
@@ -1316,7 +1299,7 @@ function FeedCard({
 }: {
   item: FeedItem;
   mine: boolean;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   shared: boolean;
   confirmShare: boolean;
   confirmUnshare: boolean;
@@ -1342,27 +1325,27 @@ function FeedCard({
           {shared ? (
             <>
               <p className="text-xs text-ink-muted">
-                This post is public.
+                This post is shared on Network.
               </p>
               <button
                 type="button"
                 onClick={onUnshare}
                 className={`mt-2 ${btnSecondary}`}
               >
-                {confirmUnshare ? "Confirm unshare" : "Unshare from public"}
+                {confirmUnshare ? "Confirm unshare" : "Unshare from Network"}
               </button>
             </>
           ) : (
             <>
               <p className="text-xs text-ink-muted">
-                Share this post to make it public.
+                Share this post publicly on Network.
               </p>
               <button
                 type="button"
                 onClick={onShare}
                 className={`mt-2 ${btnSecondary}`}
               >
-                {confirmShare ? "Confirm share" : "Share to public"}
+                {confirmShare ? "Confirm share" : "Share to Network"}
               </button>
             </>
           )}

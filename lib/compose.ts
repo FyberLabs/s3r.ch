@@ -5,6 +5,7 @@
  */
 
 import { isSeaPubkey } from "./identity/forum-check";
+import type { Principal } from "./identity/session-keys";
 import {
   GUN_PROTOCOL_V,
   normalizeTags,
@@ -23,7 +24,7 @@ export const NATIVE_SOURCE = "s3rch" as const;
 
 export type ComposeNativeInput = {
   body: string;
-  address: string;
+  address: Principal;
   tags?: string[];
   nowSeconds?: number;
   entropy?: string;
@@ -85,7 +86,7 @@ export function composeNativePost(input: ComposeNativeInput): FeedItem | null {
 export function admitNativePost(
   acl: SeeAcl,
   item: FeedItem,
-  owner: string,
+  owner: Principal,
 ): AdmitNativeResult {
   if (!ownsNativePost(item, owner)) return { denied: true };
   const admitted = admitFeedNode(acl, toGunNode(item), owner);
@@ -102,7 +103,7 @@ export function admitNativePost(
 export function prepareShareIntoMesh(
   acl: SeeAcl,
   item: FeedItem,
-  owner: string,
+  owner: Principal,
 ): ShareIntoMeshResult {
   const admitted = admitNativePost(acl, item, owner);
   if ("denied" in admitted) return { denied: true };
@@ -116,7 +117,7 @@ export function prepareShareIntoMesh(
 export function prepareUnshareIntoMesh(
   acl: SeeAcl,
   item: FeedItem,
-  owner: string,
+  owner: Principal,
   nowSeconds?: number,
 ): UnshareResult {
   if (!ownsNativePost(item, owner)) return { denied: true };
@@ -134,8 +135,8 @@ export function isNativePost(item: Pick<FeedItem, "source" | "kind">): boolean {
 
 export function ownsNativePost(
   item: Pick<FeedItem, "source" | "author">,
-  address: string | null | undefined,
+  principal: Principal | null | undefined,
 ): boolean {
-  if (!address || item.source !== NATIVE_SOURCE) return false;
-  return isSeaPubkey(address) && item.author === address;
+  if (!principal || item.source !== NATIVE_SOURCE) return false;
+  return item.author === principal;
 }

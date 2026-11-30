@@ -1,9 +1,11 @@
 # Experiment assignment adapter
 
 `createExperimentState` is the server-only assignment adapter for #337. It accepts
-an authenticated SEA principal from the session verifier, the request cookie
-header, and a bounded set of active experiment definitions. Its provider callback
-receives a keyed assignment hash. Assignment remains stable across release versions and colors.
+the verified session stable principal (`principal`), not the unlocked signing key
+(`currentKey`), plus the request cookie header and a bounded set of active
+experiment definitions. Its provider callback receives a keyed assignment hash.
+Assignment remains stable across release versions, colors, and key rotation on the
+same account.
 
 The adapter emits a random UUID in `__Host-s3rch-experiment-id` and authenticated
 cohort state in `__Host-s3rch-experiments`. Both cookies use Secure, HttpOnly,

@@ -1,5 +1,6 @@
 // Native HTTP/HMAC/signing/issuer/outbox contracts: CI only. Registry/provider
 // transports and page rendering are named substitutes; session GET is the app route.
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -14,20 +15,32 @@ import { signSessionToken } from "./session";
 import { seaSessionCookieNames } from "./sea-session-http";
 import { sessionCookieName } from "./cookies";
 import type { SeaPair } from "./sea";
+import {
+  applySessionPrincipalAclEnv,
+  installAclSnapshotFetch,
+  stablePrincipalSnapshot,
+  withPinnedWallClockSeconds,
+} from "./session-principal-acl.test-helpers";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
+let lastAclFixtureSecond = 0;
+function nextAclFixtureSecond() {
+  // An ACL snapshot is complete for its second. Distinct fixtures need distinct seconds.
+  lastAclFixtureSecond = Math.max(lastAclFixtureSecond + 1, Math.floor(Date.now() / 1000));
+  return lastAclFixtureSecond;
+}
 async function fixture() {
-  const pair = await sea.pair(), signing = generateKeyPairSync("ed25519"), oldSecret = process.env.IDENTITY_SESSION_SECRET;
+  const pair = await sea.pair(), signing = generateKeyPairSync("ed25519"), oldSecret = process.env.S3RCH_SESSION_SIGNING_KEY;
   const common = { subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane", issuer, clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
   const scopes = { "flags-s3rch-browser": { ...common, suite: "flags-s3rch-browser" }, "s3rch-device-transfer": { ...common, suite: "s3rch-device-transfer", tenant: "33333333-3333-3333-3333-333333333333", subject: "44444444-4444-4444-4444-444444444444" } };
   const config = { version: 1, owner: "s3rch", origin, authOrigin: "https://api.test.hyperme.sh", controllerKey: "a".repeat(64), ownerKey: "b".repeat(64), scopes };
-  const env = { IDENTITY_SESSION_SECRET: "s".repeat(40), S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web",
+  const env = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web",
     S3RCH_DEVICE_TRANSFER_CONFIG: JSON.stringify({ v: 1, scope: { sourceOrigin: origin, destinationOrigin: origin, application: "s3r.ch", tenant: scopes["s3rch-device-transfer"].tenant, audience: "device" }, auth: "https://api.test.hyperme.sh/auth/sea-device-link/v1/", acl: "https://api.test.hyperme.sh/api/v1/acl/sociacl/device-transfer/", provider: "panopticon" }),
-    S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon", S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh", S3RCH_IDENTITY_REPLAY_TENANT_ID: "55555555-5555-5555-5555-555555555555", S3RCH_IDENTITY_REPLAY_API_KEY: "dedicated-replay",
+    S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon", S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh", S3RCH_IDENTITY_REPLAY_TENANT_ID: "55555555-5555-5555-5555-555555555555", S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
     S3RCH_EXPERIMENT_ORIGIN: origin, S3RCH_EXPERIMENT_TENANT: "66666666-6666-6666-6666-666666666666", S3RCH_EXPERIMENT_SECRET: "d".repeat(64), S3RCH_EXPERIMENT_STORAGE_ORIGIN: "https://api.test.hyperme.sh",
     S3RCH_EXPERIMENT_CACHE_KEY: "cache-key-1234567890", S3RCH_EXPERIMENT_OUTBOX_KEY: "outbox-key-1234567890", S3RCH_EXPERIMENT_PUBLIC_KEY: signing.publicKey.export({ type: "spki", format: "pem" }).toString(),
     APPLICATIONINSIGHTS_CONNECTION_STRING: "InstrumentationKey=11111111-1111-4111-8111-111111111111" };
-  process.env.IDENTITY_SESSION_SECRET = env.IDENTITY_SESSION_SECRET;
+  process.env.S3RCH_SESSION_SIGNING_KEY = env.S3RCH_SESSION_SIGNING_KEY;
   const state = { suite: "flags-s3rch-browser" as keyof typeof scopes, admitted: 0, complete: 0, network: 0, legacy: 0, active: true };
   const records = new Map<string, { value: string; revision: string }>(); let revision = 0;
   const now = Math.floor(Date.now() / 1000), payload = JSON.stringify({ version: 1, audience: "s3r.ch", sequence: 1, issuedAt: now, expiresAt: now + 300,
@@ -64,20 +77,32 @@ async function fixture() {
     for (const cookie of response.headers.getSetCookie()) { const [key, ...values] = cookie.split(";")[0].split("="); const value = values.join("="); if (value) jar.set(key, value); else jar.delete(key); }
     return response;
   }
-  return { router, pair, env, state, jar, records, request, async close() { await router.close(); if (oldSecret === undefined) delete process.env.IDENTITY_SESSION_SECRET; else process.env.IDENTITY_SESSION_SECRET = oldSecret; } };
+  return { router, pair, env, state, jar, records, request, async close() { await router.close(); if (oldSecret === undefined) delete process.env.S3RCH_SESSION_SIGNING_KEY; else process.env.S3RCH_SESSION_SIGNING_KEY = oldSecret; } };
 }
-test("both SEA suites use one admission and the actual auxiliary session route", async () => {
+test("both SEA suites use one admission and the actual auxiliary session route", async (t) => {
   const h = await fixture();
-  try {
-    for (const suite of ["flags-s3rch-browser", "s3rch-device-transfer"] as const) {
-      h.state.suite = suite; const before = h.state.admitted;
-      const client = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => h.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
-      assert.equal(await client.signIn(h.pair), true); assert.equal(h.state.admitted - before, 2); // challenge, exchange; no trial admission.
-      const response = await h.request("/api/identity/session"); assert.equal(response.status, 200); assert.equal((await response.json()).owner, h.pair.pub);
-      await client.logout();
+  const at = nextAclFixtureSecond();
+  await withPinnedWallClockSeconds(t, at, async () => {
+    applySessionPrincipalAclEnv();
+    const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(h.pair.pub, at));
+    try {
+      for (const suite of ["flags-s3rch-browser", "s3rch-device-transfer"] as const) {
+        h.state.suite = suite; const before = h.state.admitted;
+        const client = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => h.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
+        assert.equal(await client.signIn(h.pair), true); assert.equal(h.state.admitted - before, 2); // challenge, exchange; no trial admission.
+        const response = await h.request("/api/identity/session"); assert.equal(response.status, 200);
+        const session = await response.json();
+        assert.equal(session.currentKey, h.pair.pub);
+        assert.equal(session.principal, h.pair.pub);
+        assert.equal(session.currentKey, h.pair.pub);
+        await client.logout();
+      }
+      h.state.suite = "s3rch-device-transfer"; assert.equal((await h.request("/api/identity/device/authorize")).status, 302);
+    } finally {
+      restoreFetch();
+      await h.close();
     }
-    h.state.suite = "s3rch-device-transfer"; assert.equal((await h.request("/api/identity/device/authorize")).status, 302);
-  } finally { await h.close(); }
+  });
 });
 test("absent-grant anonymous consent and withdrawal cannot touch native fixture outbox", async () => {
   const h = await fixture();
@@ -97,20 +122,34 @@ test("absent-grant anonymous consent and withdrawal cannot touch native fixture 
     assert.equal(h.state.network, before); assert.equal(JSON.stringify([...h.records]), saved);
   } finally { await h.close(); }
 });
-test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async () => {
+test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async (t) => {
   const h = await fixture(), unrelated = await sea.pair();
-  try {
-    h.jar.clear(); const sessions = createIdentitySessions({ origin, secret: h.env.IDENTITY_SESSION_SECRET, consume: async () => true });
-    async function legacy(pair: SeaPair) { const challenge = await sessions.challenge(pair.pub); return sessions.exchange(challenge, (await signForumRecord(challenge, pair))!); }
-    const old = await legacy(h.pair); assert.ok(old); h.jar.set(seaSessionCookieNames()[0], old);
-    assert.equal((await h.request("/api/identity/session")).status, 401);
-    const other = await legacy(unrelated); assert.ok(other); h.jar.set(seaSessionCookieNames()[0], other);
-    assert.equal((await (await h.request("/api/identity/session")).json()).owner, unrelated.pub);
-    h.jar.clear(); h.jar.set(sessionCookieName(true), await signSessionToken({ address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", chainId: 1 }, h.env.IDENTITY_SESSION_SECRET));
-    assert.equal((await (await h.request("/api/identity/session")).json()).owner, "");
-    for (const path of ["/api/identity/verify", "/api/identity/oauth/link", "/api/identity/sea/linked-exchange", "/api/identity/agent/exchange"])
-      assert.equal((await h.request(path, {})).status, 503);
-  } finally { await h.close(); }
+  const at = nextAclFixtureSecond();
+  await withPinnedWallClockSeconds(t, at, async () => {
+    applySessionPrincipalAclEnv();
+    const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(unrelated.pub, at));
+    try {
+      h.jar.clear(); const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret: h.env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
+      async function legacy(pair: SeaPair) { const challenge = await sessions.challenge(pair.pub); return sessions.exchange(challenge, (await signForumRecord(challenge, pair))!); }
+      const old = await legacy(h.pair); assert.ok(old); h.jar.set(seaSessionCookieNames()[0], old);
+      assert.equal((await h.request("/api/identity/session")).status, 401);
+      const other = await legacy(unrelated); assert.ok(other); h.jar.set(seaSessionCookieNames()[0], other);
+      const response = await h.request("/api/identity/session");
+      assert.equal(response.status, 200);
+      const seaSession = await response.json();
+      assert.equal(seaSession.principal, unrelated.pub);
+      assert.equal(seaSession.currentKey, unrelated.pub);
+      h.jar.clear(); h.jar.set(sessionCookieName(true), await signSessionToken({ address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", chainId: 1 }, h.env.S3RCH_SESSION_SIGNING_KEY));
+      const walletSession = await (await h.request("/api/identity/session")).json();
+      assert.equal(walletSession.address, "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266");
+      assert.equal("principal" in walletSession, false);
+      for (const path of ["/api/identity/verify", "/api/identity/oauth/link", "/api/identity/sea/linked-exchange", "/api/identity/agent/exchange"])
+        assert.equal((await h.request(path, {})).status, 503);
+    } finally {
+      restoreFetch();
+      await h.close();
+    }
+  });
 });
 test("navigation stays policy-enclosed, unknown API paths refuse and close is not terminal proof", async () => {
   const h = await fixture();

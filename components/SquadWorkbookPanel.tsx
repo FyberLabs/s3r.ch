@@ -45,7 +45,7 @@ export function SquadWorkbookPanel({ forum, taskId }: { forum: string; taskId: s
     return () => controller.abort();
   }, [forum, taskId]);
 
-  async function send(body: object, after?: () => void) {
+  async function send(body: { action: string; revisionId?: string | null } & Record<string, unknown>, after?: () => void) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
     setBusy(true);
@@ -53,7 +53,12 @@ export function SquadWorkbookPanel({ forum, taskId }: { forum: string; taskId: s
     try {
       const response = await post(forum, taskId, body, signal);
       const result = await response.json() as WorkbookResponse;
-      if (!signal.aborted) { apply(result); after?.(); }
+      if (!signal.aborted) {
+        const loadsDraft = body.action === "workbook-read" || body.action === "workbook-revise";
+        if (loadsDraft || result.workbook?.selected.id !== body.revisionId) apply(result);
+        else setView(result);
+        after?.();
+      }
     } catch (error) {
       if (!signal.aborted) {
         setMessage(error instanceof Error ? error.message : "The workbook could not be updated.");
@@ -166,7 +171,7 @@ class WorkbookRequestError extends Error {
   }
 }
 async function post(forum: string, taskId: string, body: object, signal: AbortSignal) {
-  const response = await fetch("/api/squad/pilot/project", { method: "POST", cache: "no-store", signal,
+  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/project`, { method: "POST", cache: "no-store", signal,
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ forum, taskId, ...body }),
   });
   if (!response.ok) throw new WorkbookRequestError(response.status);

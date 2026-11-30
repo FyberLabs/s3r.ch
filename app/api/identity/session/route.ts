@@ -4,15 +4,16 @@ import {
   readSessionFromRequest,
   secretFailureResponse,
 } from "@/lib/identity/http";
-import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
+import { readSeaRequestSessionResult } from "@/lib/identity/sea-request-session";
 import { readSessionToken } from "@/lib/identity/session";
+import { walletIdentitySessionPayload } from "@/lib/identity/identity-session-get";
+import { identitySessionWire } from "@/lib/identity/identity-session-response";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * `address` is the wallet that signed. `owner` is the sociacl owner of
- * Gun and Check objects. The mesh key stays on `address`.
+ * `principal` is the stable Sociacl account. `currentKey` is the unlocked signing key.
  */
 async function nativeGET(request: Request) {
   let secret: string;
@@ -25,12 +26,17 @@ async function nativeGET(request: Request) {
     );
   }
 
-  const sea = await readSeaRequestSession(request);
+  const result = await readSeaRequestSessionResult(request);
+  if (!result.ok && result.reason === "unavailable") return Response.json({ error: "identity-unavailable" }, { status: 503 });
+  const sea = result.ok ? result.session : null;
   const token = await readSessionFromRequest(request);
   if (sea) {
     const credential = token ? await readSessionToken(token, secret).catch(() => null) : null;
-    return Response.json({ owner: sea.key, address: credential?.address ?? "",
-      chainId: credential?.chainId ?? 1, expiresAt: sea.expiresAt });
+    return Response.json(identitySessionWire({
+      ...sea,
+      address: credential?.address ?? "",
+      chainId: credential?.chainId ?? 1,
+    }));
   }
   if (!token) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -38,14 +44,11 @@ async function nativeGET(request: Request) {
 
   try {
     const session = await readSessionToken(token, secret);
-    // A credential-only session may render login controls, never an owner.
-    const owner = "";
-    return Response.json({
+    return Response.json(walletIdentitySessionPayload({
       address: session.address,
       chainId: session.chainId,
-      expiresAt: session.exp * 1000,
-      owner,
-    });
+      expiresAtMs: session.exp * 1000,
+    }));
   } catch {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }

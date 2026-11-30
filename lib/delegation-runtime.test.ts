@@ -1,3 +1,5 @@
+import { createForumAuthority } from "./identity/forum-authority";
+import { createTestForumAuthority, memoryFloorStore } from "./identity/forum-authority.test-helpers";
 import { parseAssignmentSignedMaterial, verifyAssignmentSignedMaterial } from "./assignment-signed-material";
 import { assignmentCancellationIntents, assignmentReplacementIntents } from "./assignment-signing-plan";
 import assert from "node:assert/strict";
@@ -5,18 +7,22 @@ import { test } from "node:test";
 import { p256 } from "@noble/curves/nist.js";
 import { createAssignmentJournal, MAX_ASSIGNMENT_DESTINATIONS } from "./delegation-journal";
 import { createDelegationRuntime } from "./delegation-runtime";
+import type { DrawerRecord } from "./forum-drawer";
+import { signDrawerOwnerSignOff } from "./forum-drawer-sign";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
-import { createForumAuthority } from "./identity/forum-authority";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
+import {  FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { seaToPrincipalKey } from "./identity/forum-check";
+import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import type { InventoryStore } from "./delegation-inventory";
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = (n: number) => { const k = p256.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
 const owner = pub(1), old = pub(2), replacement = pub(3), other = pub(4), at = 1700000060;
 const forum = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`, destination = `need_${seaToPrincipalKey(owner)}_${"2".repeat(32)}`;
-const id = "a".repeat(32), config = { keys: [], policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIssuers: [] };
+const id = "a".repeat(32), config = FORUM_AUTHORITY_CONFIG;
 function sign(kind: AuthorityKind, fields: Record<string, unknown>) {
   const record = { ...fields, sig: "pending" }, parsed = parseForumAuthority(kind, record)!;
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret([owner, old, replacement, other].indexOf(parsed.signer) + 1), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow(kind, record, secret([owner, old, replacement, other].indexOf(parsed.signer) + 1), parsed.signer);
   return { kind, soul: parsed.soul, record };
 }
 function cas() {
@@ -26,6 +32,9 @@ function cas() {
   } } satisfies InventoryStore;
 }
 async function setup() {
+  const floor = memoryFloorStore();
+  const forumAuthority = (authorityConfig: typeof config, clock: () => number) =>
+    createForumAuthority(authorityConfig, clock, floor);
   let signed = 0, writes = 0, failAt = -1, dropAck = false, clockAt = at;
   const base = cas();
   const backing = { ...base, async compareAndSwap(etag: string | null, text: string) {
@@ -41,7 +50,13 @@ async function setup() {
   const stores = new Map<string, { inventory: InventoryStore; cancellations: ReturnType<typeof outbox>; grants: ReturnType<typeof outbox> }>();
   function outbox() { const documents = new Map<string, string>(); return { documents, async read(id: string) { return documents.get(id) ?? null; }, async create(id: string, value: string) { if (!documents.has(id)) documents.set(id, value); } }; }
   const history = async (time: number) => ({ completeThrough: time, links: [], accounts: [owner, old, replacement, other].map(principal => ({ principal, rotations: [], revocations: [], genesisEpubBindings: [] })) });
-  const dependencies = { journal, config, clock: () => clockAt, history,
+  const dependencies = {
+    journal,
+    config,
+    clock: () => clockAt,
+    history,
+    forumAuthority,
+    floorStore: floor,
     operationStores(id: string) { let s = stores.get(id); if (!s) { s = { inventory: cas(), cancellations: outbox(), grants: outbox() }; stores.set(id, s); } return s; },
     async sign(kind: AuthorityKind, fields: Record<string, unknown>) { signed++; return sign(kind, fields); },
   };
@@ -49,7 +64,7 @@ async function setup() {
   return { journal, runtime, dependencies, stores, backing: base, get signed() { return signed; },
     tick(seconds: number) { clockAt += seconds; },
     failAfter(n: number, ack = false) { failAt = writes + n; dropAck = ack; },
-    async graph() { const a = createForumAuthority(config, () => at); const r = await a.refresh({ completeThrough: at, history: await history(at), rows: (await journal.load()).rows }, at); assert.ok(r.ok); return a.graph; } };
+    async graph() { const a = createTestForumAuthority(config, () => at); const r = await a.refresh({ completeThrough: at, history: await history(at), rows: (await journal.load()).rows }, at); assert.ok(r.ok); return a.graph; } };
 }
 async function finish(h: Awaited<ReturnType<typeof setup>>, op = id, target = replacement) {
   for (let n = 0; n < 5; n++) { const r = await h.runtime.resume(owner, op, target); if (r.status === "complete") return r; }
@@ -59,7 +74,7 @@ test("runtime publishes signed revocations and fresh grants before atomic assign
   const h = await setup(), result = await h.runtime.start(owner, id, replacement, 0);
   assert.equal(result.status, "complete", JSON.stringify(result));
   const state = await h.journal.load(), graph = await h.graph();
-  assert.equal(state.assignee, replacement); assert.equal(graph.ownerOf(destination), owner);
+  assert.equal(state.assignee, replacement); assert.equal(graph.ownerOf(destination, at), owner);
   assert.equal(graph.checkPost(destination, old, at).allowed, false); assert.equal(graph.checkDirectSee(destination, old, at).allowed, false);
   assert.equal(graph.checkPost(destination, replacement, at).allowed, true); assert.equal(graph.checkDirectSee(destination, replacement, at).allowed, true);
   assert.equal(h.signed, 4);
@@ -121,7 +136,7 @@ test("owner authentication is mandatory and a second assignment preserves paths"
   const result = await h.runtime.start(owner, "b".repeat(32), other, before.revision);
   assert.equal(result.status, "complete", JSON.stringify(result));
   assert.deepEqual((await h.journal.load()).destinations, before.destinations);
-  const graph = await h.graph(); assert.equal(graph.ownerOf(destination), owner);
+  const graph = await h.graph(); assert.equal(graph.ownerOf(destination, at), owner);
   assert.equal(graph.checkPost(destination, replacement, at).allowed, false); assert.equal(graph.checkPost(destination, other, at).allowed, true);
 });
 
@@ -349,12 +364,83 @@ test("signed material parser and verifier reject malformed, extra and mismatched
     { ...material, grants: [{ ...material.grants[0], record: { ...material.grants[0].record, issuedAt: at + 1 } }, material.grants[1]] },
     { ...material, grants: [{ ...material.grants[0], record: { ...material.grants[0].record, attest: "untrusted" } }, material.grants[1]] }])
     assert.throws(() => parseAssignmentSignedMaterial(bad));
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [] }, graph, at), /changed/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [...plan.grants].reverse() }, graph, at), /changed/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { writerKey: () => other }, at), /signature/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { writerKey: () => null }, at), /signature/);
-  for (const time of [NaN, at - 1, at + 301]) assert.throws(() => verifyAssignmentSignedMaterial(material, plan, graph, time), /expired/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at), /expired/);
+  const floor = memoryFloorStore();
+  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [] }, graph, at, floor), /changed/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [...plan.grants].reverse() }, graph, at, floor), /changed/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => other }, at, floor), /signature/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => null }, at, floor), /signature/);
+  for (const time of [NaN, at - 1, at + 301]) assert.throws(() => verifyAssignmentSignedMaterial(material, plan, graph, time, floor), /expired/);
+  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at, floor), /expired/);
+});
+
+test("publishChild commits OSF1 child writes for assignee", async () => {
+  const h = await setup();
+  const child = `update_${seaToPrincipalKey(owner)}_${"3".repeat(32)}`;
+  let revision = (await h.journal.load()).revision;
+  await h.journal.admit(owner, revision, child, [
+    sign("object", { owner, object: child, issuedAt: at }),
+    sign("post", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+    sign("see", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+  ]);
+  revision = (await h.journal.load()).revision;
+  const record: DrawerRecord = {
+    domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
+    rev: 1, issuedAt: at - 5, stated: 1, body: "member write", state: "", target: "",
+  };
+  const signature = signDrawerOwnerSignOff(secret(2), record, old);
+  assert.ok(signature);
+  await h.runtime.publishChild(old, revision, record, signature);
+  const saved = await h.runtime.readChild(old, child);
+  assert.equal(saved?.record.body, "member write");
+});
+
+test("publishChild accepts OSF1 child signed with rotated writer current key", async () => {
+  const h = await setup();
+  const rotation = mintOwnerForumRotation({ principal: old, owner: 2, prev: 2, next: 3, at: at - 40, seq: 1 });
+  const current = pub(3);
+  const child = `update_${seaToPrincipalKey(owner)}_${"5".repeat(32)}`;
+  let revision = (await h.journal.load()).revision;
+  await h.journal.admit(owner, revision, child, [
+    sign("object", { owner, object: child, issuedAt: at }),
+    sign("post", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+    sign("see", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+  ]);
+  revision = (await h.journal.load()).revision;
+  const record: DrawerRecord = {
+    domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
+    rev: 1, issuedAt: at - 5, stated: 1, body: "rotated child", state: "", target: "",
+  };
+  const signature = signDrawerOwnerSignOff(secret(3), record, current);
+  assert.ok(signature);
+  const history = structuredClone(await h.dependencies.history(at));
+  const assignee = history.accounts.find(a => a.principal === old);
+  assert.ok(assignee);
+  assignee.rotations = [...assignee.rotations, rotation] as typeof assignee.rotations;
+  const delegated = createDelegationRuntime({
+    ...h.dependencies,
+    history: async () => history,
+  });
+  await delegated.publishChild(old, revision, record, signature);
+  const saved = await delegated.readChild(old, child);
+  assert.equal(saved?.record.body, "rotated child");
+});
+
+test("publishChild rejects legacy SEA drawer signatures", async () => {
+  const h = await setup();
+  const child = `update_${seaToPrincipalKey(owner)}_${"4".repeat(32)}`;
+  let revision = (await h.journal.load()).revision;
+  await h.journal.admit(owner, revision, child, [
+    sign("object", { owner, object: child, issuedAt: at }),
+    sign("post", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+    sign("see", { owner, object: child, accessor: old, stated: 1, hamState: 1, from: at - 100, until: at + 1000, issuedAt: at - 100 }),
+  ]);
+  revision = (await h.journal.load()).revision;
+  const record: DrawerRecord = {
+    domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, id: child, writer: old,
+    rev: 1, issuedAt: at - 5, stated: 1, body: "legacy", state: "", target: "",
+  };
+  const legacy = `SEA${JSON.stringify([record, old])}`;
+  await assert.rejects(h.runtime.publishChild(old, revision, record, legacy), /invalid child signature/);
 });
 
 test("signed start preserves completed receipts after a later assignment", async () => {

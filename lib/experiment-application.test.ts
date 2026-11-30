@@ -7,11 +7,12 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { createRequire } from "node:module";
 import { SignJWT } from "jose";
 import { createExperimentApplication } from "./experiment-application";
+import { principalFromPubkey } from "./identity/session-keys";
 import { createExperimentPrivacy } from "./experiment-privacy";
 const signing=generateKeyPairSync("ed25519"), site="https://s3r.ch", tenant="12345678-1234-4234-8234-123456789abc";
 const env={S3RCH_EXPERIMENT_ORIGIN:site,S3RCH_EXPERIMENT_TENANT:tenant,S3RCH_EXPERIMENT_SECRET:"a".repeat(64),
   S3RCH_EXPERIMENT_STORAGE_ORIGIN:"https://storage.example.test",S3RCH_EXPERIMENT_CACHE_KEY:"cache-key-1234567890",S3RCH_EXPERIMENT_OUTBOX_KEY:"outbox-key-1234567890",
-  S3RCH_EXPERIMENT_PUBLIC_KEY:signing.publicKey.export({type:"spki",format:"pem"}).toString(),IDENTITY_SESSION_SECRET:"private-unit-identity-root-1234567890",
+  S3RCH_EXPERIMENT_PUBLIC_KEY:signing.publicKey.export({type:"spki",format:"pem"}).toString(),S3RCH_SESSION_SIGNING_KEY:"private-unit-identity-root-1234567890",
   APPLICATIONINSIGHTS_CONNECTION_STRING:"InstrumentationKey=11111111-1111-4111-8111-111111111111",S3RCH_EXPERIMENT_PRIMARY_V2:"1"};
 for(const mode of ["disabled","active","withdrawn","invalid","failed"]) test(`native product operation with measurements ${mode}`,async()=>{
   const dir=await mkdtemp(join(tmpdir(),"s3rch-measurement-"));
@@ -61,13 +62,18 @@ for(const mode of ["disabled","active","withdrawn","invalid","failed"]) test(`na
     }
     assert.equal(target,"https://dc.applicationinsights.azure.com/v2/track");telemetry.push(JSON.parse(String(init?.body)).data.baseData);return Response.json({itemsReceived:1,itemsAccepted:1,errors:[]});
   };
-  const app=await createExperimentApplication(appEnv),jar=new Map<string,string>();
+  const sea=createRequire(import.meta.url)("gun/sea");
+  const principal=principalFromPubkey((await sea.pair()).pub)!;
+  let currentKey=(await sea.pair()).pub as string;
+  const app=await createExperimentApplication(appEnv,globalThis.fetch,async key=>key===currentKey
+    ? {ok:true,principal}
+    : {ok:false,reason:"unauthorized"}),jar=new Map<string,string>();
   const cookie=()=>[...jar].map(([k,v])=>`${k}=${v}`).join("; ");
   async function post(body:unknown,enabled=true){
     const response=await app.post(new Request(site+"/api/experiments",{method:"POST",headers:{origin:site,"content-type":"application/json",cookie:cookie()},body:JSON.stringify(body)}),enabled);
     for(const row of response.headers.getSetCookie()){const pair=row.split(";")[0],at=pair.indexOf("=");if(row.includes("Max-Age=0"))jar.delete(pair.slice(0,at));else jar.set(pair.slice(0,at),pair.slice(at+1));}return response;
   }
-  const native=async(subject:string)=>new SignJWT({}).setProtectedHeader({alg:"HS256",typ:"s3rch-identity-session-v1"}).setSubject(subject).setIssuer(site).setAudience(site).setIssuedAt(now).setExpirationTime(now+300).setJti("b".repeat(64)).sign(new TextEncoder().encode(env.IDENTITY_SESSION_SECRET));
+  const native=async(subject:string)=>new SignJWT({}).setProtectedHeader({alg:"HS256",typ:"s3rch-identity-session-v1"}).setSubject(subject).setIssuer(site).setAudience(site).setIssuedAt(now).setExpirationTime(now+300).setJti("b".repeat(64)).sign(new TextEncoder().encode(env.S3RCH_SESSION_SIGNING_KEY));
   try{
     const ingress={host:"s3r.ch","x-forwarded-proto":"https"};
     assert.equal((await app.get(new Request("http://localhost:3000/api/experiments",{headers:ingress}))).status,200);
@@ -96,10 +102,14 @@ for(const mode of ["disabled","active","withdrawn","invalid","failed"]) test(`na
     assert.equal(exposed.status,200);
     assert.equal(observations>0,mode==="active");assert.equal(uploads>0,mode==="active");
     assert.equal((await post({action:"conversion",display:shown.display,eventId:"22345678-1234-4234-8234-123456789abc"})).status,400);
-    const pair=await createRequire(import.meta.url)("gun/sea").pair();jar.set("__Host-s3rch-squad-session",await native(pair.pub));
+    jar.set("__Host-s3rch-squad-session",await native(currentKey));
     const signed=await (await post({action:"evaluate"})).json();assert.equal(signed.cohort,shown.cohort);assert.equal(signed.authenticated,true);assert.ok(signed.expiresAt<=now+300);
     assert.equal((await post({action:"conversion",display:shown.display,eventId:"22345678-1234-4234-8234-123456789abc"})).status,200);
-    assert.equal(telemetry.length,2);assert.equal(telemetry[1].properties.assignment_hash,shown.cohort);assert.equal(telemetry[1].properties.conversion_key,"feed_opened");assert.ok(!JSON.stringify(telemetry).includes(pair.pub));
+    assert.equal(telemetry.length,2);assert.equal(telemetry[1].properties.assignment_hash,shown.cohort);assert.equal(telemetry[1].properties.conversion_key,"feed_opened");assert.ok(!JSON.stringify(telemetry).includes(currentKey));assert.ok(!JSON.stringify(telemetry).includes(principal));
+    currentKey=(await sea.pair()).pub;
+    jar.set("__Host-s3rch-squad-session",await native(currentKey));
+    const rotated=await (await post({action:"evaluate"})).json();
+    assert.equal(rotated.authenticated,true);assert.equal(rotated.cohort,signed.cohort);
     jar.set("__Host-s3rch-squad-session",await native("keycloak-account"));assert.equal((await post({action:"evaluate"})).status,401);
     jar.set("__Host-s3rch-squad-session","malformed");assert.equal((await post({action:"evaluate"})).status,401);
     const status=await app.get(new Request(site+"/api/experiments",{headers:{cookie:cookie()}}),false);assert.equal((await status.json()).consented,true);

@@ -1,19 +1,18 @@
 {
   "name": "s3rch-website",
-  "version": "0.1.305",
+  "version": "0.1.440",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/copy-standalone-assets.cjs",
     "start": "node .next/standalone/server.js",
-    "test": "node scripts/check-sociacl-contract.mjs && node scripts/check-config-reference.mjs && node scripts/check-release-template.mjs && node scripts/startup-packages.mjs && bash scripts/deploy-test.test.sh && node --test scripts/web-canary.test.mjs scripts/peer-canary.test.mjs scripts/startup-browser-fixture.test.mjs scripts/check-sociacl-contract.test.mjs edge/public-pages.test.mjs scripts/release-channels.test.mjs scripts/published-image.test.mjs scripts/release-aliases.test.mjs scripts/ghcr-image-version.test.mjs scripts/require-release-gates.test.mjs scripts/version-tag-plan.test.mjs scripts/dispatch-static-publish.test.mjs scripts/report-rollout.test.mjs && tsx --test lib/*.test.ts lib/identity/*.test.ts",
+    "test": "node scripts/check-sociacl-contract.mjs && node scripts/check-config-reference.mjs && node scripts/check-release-template.mjs && node scripts/startup-packages.mjs && bash scripts/deploy-test.test.sh && node --test --test-timeout=120000 scripts/web-canary.test.mjs scripts/peer-canary.test.mjs scripts/startup-browser-fixture.test.mjs scripts/check-sociacl-contract.test.mjs edge/public-pages.test.mjs scripts/release-channels.test.mjs scripts/published-image.test.mjs scripts/release-aliases.test.mjs scripts/ghcr-image-version.test.mjs scripts/require-release-gates.test.mjs scripts/version-tag-plan.test.mjs scripts/dispatch-static-publish.test.mjs scripts/report-rollout.test.mjs && node --experimental-test-module-mocks --import tsx --test --test-timeout=120000 lib/*.test.ts lib/identity/*.test.ts",
     "squad-agent": "tsx scripts/s3rch-squad-agent.ts",
     "forum-bot": "tsx scripts/s3rch-forum-bot.ts",
     "pull-relay": "tsx scripts/s3rch-pull-relay.ts",
     "lint": "next lint"
   },
   "dependencies": {
-    "ws": "8.23.0",
     "@azure/identity": "^4.14.1",
     "@azure/storage-blob": "^12.34.0",
     "@coinbase/wallet-sdk": "^4.4.0",
@@ -27,30 +26,38 @@
     "@peculiar/webcrypto": "^2.0.0",
     "@tanstack/react-query": "^5.108.3",
     "@walletconnect/ethereum-provider": "^2.26.0",
+    "acl-sea-device-authority": "file:vendor/pairing/acl-sea-device-authority-0.0.0.tgz",
+    "auth-sea-relay": "file:vendor/pairing/auth-sea-relay-0.0.0.tgz",
     "gun": "^0.2020.1241",
     "hls.js": "1.7.4",
     "jose": "^6.2.18",
     "next": "^16.4.6",
     "react": "^19",
     "react-dom": "^19",
+    "sea-device-link": "file:vendor/pairing/sea-device-link-0.0.0.tgz",
+    "sea-device-link-ui": "file:vendor/pairing/sea-device-link-ui-0.0.0.tgz",
     "siwe": "^3.0.0",
-    "sociacl-ids": "file:vendor/pairing/sociacl-ids-0.11.1.tgz",
+    "sociacl-ids": "file:vendor/pairing/sociacl-ids-0.11.5.tgz",
     "undici": "7.30.2",
     "viem": "^2.58.4",
     "wagmi": "^3.7.11",
-    "sea-device-link": "file:vendor/pairing/sea-device-link-0.0.0.tgz",
-    "auth-sea-relay": "file:vendor/pairing/auth-sea-relay-0.0.0.tgz",
-    "acl-sea-device-authority": "file:vendor/pairing/acl-sea-device-authority-0.0.0.tgz",
-    "sea-device-link-ui": "file:vendor/pairing/sea-device-link-ui-0.0.0.tgz"
+    "ws": "8.23.0"
+  },
+  "optionalDependencies": {
+    "pg": "^8.16.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/react": "^16.3.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
+    "@types/pg": "^8.15.5",
     "@types/react": "^19",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.6.2",
     "esbuild": "^0.28.2",
     "fake-indexeddb": "6.2.8",
+    "jsdom": "^26.1.0",
     "playwright-core": "1.65.1",
     "postcss": "^8.5.33",
     "tailwindcss": "^4.3.3",
@@ -63,6 +70,7 @@
   "overrides": {
     "axios": ">=1.18.0",
     "@faker-js/faker": "$@faker-js/faker",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "sociacl-ids": "$sociacl-ids"
   }
 }

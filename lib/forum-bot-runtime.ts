@@ -1,9 +1,9 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { p256 } from "@noble/curves/nist.js";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthorityGraph } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthorityGraph } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
 import type { BotInboxScope } from "./forum-bot-inbox";
@@ -24,14 +24,14 @@ export function currentBotReportReaders(authority: ForumAuthorityGraph, forum: s
   return principals.filter(p => p !== principal && authority.checkForumSee(forum, p, at).allowed);
 }
 
-export function createBotAuthorityRefresh(input: { authority: ReturnType<typeof createForumAuthority>;
+export function createBotAuthorityRefresh(input: { authority: ReturnType<typeof getProductionForumAuthority>;
   reader: ReturnType<typeof createHttpForumAuthorityReader>; signIn(): Promise<boolean>;
   forum: string; principal: string; owner: string; key: string; clock?: () => number }) {
   const { authority, reader, signIn, forum, principal, owner, key } = input, clock = input.clock ?? Date.now;
   let last = -1, lastSignInAttempt = 0;
   return async function refresh(force = false): Promise<boolean> {
     let at = Math.floor(clock() / 1000);
-    if (!force && last === at && authority.graph.ownerOf(forum) === owner) return true;
+    if (!force && last === at && authority.graph.ownerOf(forum, at) === owner) return true;
     last = -1; authority.invalidate();
     try {
       let snapshot = await reader(at, AbortSignal.timeout(900));
@@ -41,7 +41,7 @@ export function createBotAuthorityRefresh(input: { authority: ReturnType<typeof 
       }
       if (!snapshot) return false;
       const result = await authority.refresh(snapshot, at);
-      if (!result.ok || result.diagnostics.length || authority.graph.ownerOf(forum) !== owner ||
+      if (!result.ok || result.diagnostics.length || authority.graph.ownerOf(forum, at) !== owner ||
           authority.graph.writerKey(principal, at, at) !== key) { authority.invalidate(); return false; }
       last = at; return true;
     } catch { authority.invalidate(); return false; }
@@ -80,7 +80,7 @@ export async function openForumBotRuntime(configPath: string, artifactOnly = fal
   if (principals.length > 64) throw Error("Bot reader capacity reached");
   const session = createBotSession({ origin: c.origin, pair });
   if (!await session.signIn()) throw Error("Independent bot sign-in unavailable");
-  const authority = createForumAuthority(c.authority), spec = { forumId: c.scope.forum, owner: c.owner, label: "Bot thread" };
+  const authority = getProductionForumAuthority(c.authority), spec = { forumId: c.scope.forum, owner: c.owner, label: "Bot thread" };
   const reader = createHttpForumAuthorityReader({ endpoint: c.authorityEndpoint, squad: spec, fetch: session.fetch });
   const refresh = createBotAuthorityRefresh({ authority, reader, signIn: session.signIn,
     forum: c.scope.forum, principal: c.scope.principal, owner: c.owner, key: pair.pub });
@@ -118,7 +118,7 @@ export async function openForumBotRuntime(configPath: string, artifactOnly = fal
   const signRow = (kind: AuthorityKind, record: Record<string, unknown>) => {
     const row = { ...record, sig: "pending" }, parsed = parseForumAuthority(kind, row);
     if (!parsed) throw Error("Invalid statement grant");
-    row.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(pair.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+    row.sig = signForumAuthorityRow(kind, row, Buffer.from(pair.priv, "base64url"), pair.pub);
     return { kind, soul: parsed.soul, record: row };
   };
   async function flush() {

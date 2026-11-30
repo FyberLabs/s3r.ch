@@ -8,7 +8,7 @@ import { projectUuid, type createSquadProjectStore, type SquadProject } from "./
 export type BriefRevision = ArtifactRevision & { markdown: string };
 export type BriefAnnotation = {
   id: string; revision: string; author: string; createdAt: number; text: string;
-  kind: "comment" | "approve" | "request-changes"; lines: [number, number] | null;
+  kind: "comment" | "shape-approve" | "shape-changes" | "detail-approve" | "detail-changes" | "approve" | "request-changes"; lines: [number, number] | null;
 };
 export type ProjectBrief = {
   id: string; taskId: string; format: "markdown"; revisions: BriefRevision[]; annotations: BriefAnnotation[];

@@ -1,6 +1,6 @@
 import { shortSea } from "./forum-squad";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { LiveSquadSpec } from "./squad-view";
 import { RecordConflict } from "./record-store";
@@ -102,7 +102,7 @@ export function parseVisorCompanionResolveRequest(body: unknown): VisorCompanion
 }
 
 export function squadForumDestination(origin: string): string {
-  const url = new URL("/feed/squad/live", origin);
+  const url = new URL("/feed/squad", origin);
   if (url.origin !== origin || url.protocol !== "https:" || url.search || url.hash || url.username || url.password) throw Error("Canonical squad destination required");
   return url.href;
 }
@@ -193,10 +193,10 @@ export async function resolveVisorCompanionSquad(input: VisorCompanionResolveInp
   const held = await input.store.read(input.request.tenant, input.squad.owner, input.request.machineId);
   const stored = held.snapshot;
   if (staleCompanion(stored, input.request)) return { ok: false, reason: "stale-generation" };
-  const authority = createForumAuthority(input.authority, clock);
+  const authority = getProductionForumAuthority(input.authority, clock);
   const verified = await authority.refresh(structuredClone(input.snapshot), at);
   if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, input.snapshot) ||
-      authority.graph.ownerOf(input.squad.forumId) !== input.squad.owner) return { ok: false, reason: "authority" };
+      authority.graph.ownerOf(input.squad.forumId, at) !== input.squad.owner) return { ok: false, reason: "authority" };
   const roster: VisorCompanionRosterRow[] = [];
   for (const member of input.request.members) {
     if (!authority.graph.checkForumSee(input.squad.forumId, member.principal, at).allowed) continue;

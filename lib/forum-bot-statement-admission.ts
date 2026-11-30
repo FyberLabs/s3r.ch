@@ -1,19 +1,22 @@
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
+import { readForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
+import { getRuntimeForumOwnerChainFloorStore } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type ParsedAuthority } from "./identity/forum-authority-records";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
-import { verifyForumKeySignature } from "./identity/forum-key-signature";
+import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
+import { forumRowEdgeContext } from "./identity/forum-edge-verify";
 import { matchesBrowserOrigin } from "./request-origin";
 import { parseForumUpdateProof, verifyForumUpdate, type VerifiedForumUpdate } from "./forum-plane-update";
-import type { LiveSquadSpec } from "./squad-view";
 import { ArtifactRefusal } from "./squad-artifact";
 import { parseSignedPreview, verifyPreviewDraft, type SignedPreview } from "./squad-preview";
 import { parseSignedBriefDraft, verifyBriefDraft, type SignedBriefDraft } from "./squad-brief";
 import { parseSignedWorkbook, verifyWorkbookDraft, type SignedWorkbook } from "./squad-workbook";
 import { RecordConflict } from "./record-store";
+import { FORUM_SNAPSHOT_RESPONSE_BYTE_CAP, FORUM_SNAPSHOT_ROW_CAP, forumOwnerQuotaExceeded, forumSnapshotResponseBytes } from "./forum-statement-owner-quota";
 export type BotStatementSource = Readonly<{
   /** A provisioned primary snapshot and its opaque concurrency fence. Never Gun. */
-  read(at: number, signal: AbortSignal): Promise<{ snapshot: ForumAuthoritySnapshot; fence: string }>;
+  read(at: number, signal: AbortSignal, now?: () => number): Promise<{ snapshot: ForumAuthoritySnapshot; fence: string }>;
   /** Atomically retain the rows only if ALL history/ACL inputs still match fence.
    * Must not mint enrollment, discard history, or restamp imported completeness. */
   append(fence: string, rows: ForumAuthoritySnapshot["rows"], guard: () => void, signal: AbortSignal): Promise<boolean>;
@@ -37,7 +40,7 @@ export type PlaneForumUpdateAuthority = Readonly<{
 type SaveDraft<T> = (draft: T, update: VerifiedForumUpdate, signal: AbortSignal,
   authorize: () => Promise<boolean>) => Promise<void>;
 
-export function createBotStatementAdmission(input: { origin: string; squad: LiveSquadSpec; config: ForumAuthorityConfig;
+export function createBotStatementAdmission(input: { origin: string; config: ForumAuthorityConfig;
   authenticate(request: Request): Promise<{ key: string } | null>; source: BotStatementSource; clock?: () => number; objectKind?: "stmt" | "room";
   planeUpdates?: PlaneForumUpdateAuthority;
   saveBrief?: SaveDraft<SignedBriefDraft>;
@@ -45,7 +48,7 @@ export function createBotStatementAdmission(input: { origin: string; squad: Live
   savePreview?: SaveDraft<SignedPreview>;
 }) {
   const objectKind = input.objectKind ?? "stmt";
-  const origin = new URL(input.origin), spec = Object.freeze({ ...input.squad }), config = structuredClone(input.config);
+  const origin = new URL(input.origin), config = structuredClone(input.config);
   if (origin.origin !== input.origin || origin.protocol !== "https:") throw Error("HTTPS statement origin required");
   const { authenticate, source, planeUpdates } = input;
   const roster = planeUpdates ? { ...planeUpdates.roster } : {};
@@ -85,8 +88,9 @@ export function createBotStatementAdmission(input: { origin: string; squad: Live
       const keys = ["evaluatedAt", "forumId", "owner", "rows", "version", ...(isUpdate ? ["update"] : []), ...(artifact ? [artifact] : [])]
         .sort((left, right) => left.localeCompare(right, "en")).join();
       if (!body || Object.keys(body).sort((left, right) => left.localeCompare(right, "en")).join() !== keys || body.version !== 1 ||
-          body.forumId !== spec.forumId || body.owner !== spec.owner || body.evaluatedAt !== at ||
+          typeof body.forumId !== "string" || typeof body.owner !== "string" || body.evaluatedAt !== at ||
           !Array.isArray(body.rows) || body.rows.length > 65) return reply(400);
+      const forumId = body.forumId as string, owner = body.owner as string;
       const proof = isUpdate ? parseForumUpdateProof(body.update) : null;
       if (isUpdate && (!proof || body.rows.length === 0)) return reply(400);
       const brief = artifact === "brief" ? parseSignedBriefDraft(body.brief) : null;
@@ -96,13 +100,13 @@ export function createBotStatementAdmission(input: { origin: string; squad: Live
       const held = await bounded(source.read(at, signal));
       if (typeof held.fence !== "string" || !held.fence || held.fence.length > 4096) return reply(503);
       const snapshot = structuredClone(held.snapshot);
-      const responseSize = (value: ForumAuthoritySnapshot) => Buffer.byteLength(JSON.stringify({ version: 1,
-        forumId: spec.forumId, owner: spec.owner, evaluatedAt: at, snapshot: value }), "utf8");
-      if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024 || responseSize(snapshot) > 4 * 1024 * 1024) return reply(507);
-      const authority = createForumAuthority(config, clock), verified = await authority.refresh(snapshot, at);
+      if (!Array.isArray(snapshot.rows) || snapshot.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
+          forumSnapshotResponseBytes(forumId, owner, at, snapshot) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP) return reply(507);
+      const authority = getProductionForumAuthority(config, clock), verified = await authority.refresh(snapshot, at);
       const principal = authority.graph.principalForKey(session.key, at);
-      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) || !principal || authority.graph.ownerOf(spec.forumId) !== spec.owner ||
-          !authority.graph.checkForumSee(spec.forumId, principal, at).allowed || !authority.graph.checkPost(spec.forumId, principal, at).allowed)
+      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) || !principal ||
+          authority.graph.ownerOf(forumId, at) !== owner ||
+          !authority.graph.checkForumSee(forumId, principal, at).allowed || !authority.graph.checkPost(forumId, principal, at).allowed)
         return reply(403);
       if (body.rows.length === 0) return reply(roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) ? 403 : 200); // Authenticated provider readiness; no mutation.
       if (!isUpdate && objectKind === "stmt" && planePrincipals.has(principal)) return reply(403);
@@ -123,10 +127,13 @@ export function createBotStatementAdmission(input: { origin: string; squad: Live
         // This endpoint admits current bot writes, never retired-key history.
         // Verify retries without adding duplicate rows to a full snapshot.
         const key = authority.graph.writerKey(principal, row.issuedAt, at);
-        if (!key || !verifyForumKeySignature(key, row.sig, p.bytes)) return reply(403);
+        if (!key) return reply(403);
+        const edge = forumRowEdgeContext(snapshot, principal, at, key,
+          await readForumOwnerChainFloor(getRuntimeForumOwnerChainFloorStore(), principal));
+        if (!verifyForumAuthorityRowAtEdge(p.kind, row, edge)) return reply(403);
         if ((p.kind === "see" || p.kind === "post") && (p.row.until > at + 3600 || (p.row.stated === 1 &&
-            (!authority.graph.checkForumSee(spec.forumId, p.row.accessor, at).allowed ||
-             (p.kind === "post" && !authority.graph.checkPost(spec.forumId, p.row.accessor, at).allowed))))) return reply(403);
+            (!authority.graph.checkForumSee(forumId, p.row.accessor, at).allowed ||
+             (p.kind === "post" && !authority.graph.checkPost(forumId, p.row.accessor, at).allowed))))) return reply(403);
       }
       let verifiedUpdate: VerifiedForumUpdate | null = null;
       if (proof && planeUpdates) {
@@ -135,7 +142,7 @@ export function createBotStatementAdmission(input: { origin: string; squad: Live
         const issuedAt = objectRow.row.issuedAt, writerKey = authority.graph.writerKey(principal, issuedAt, at);
         if (!writerKey) return reply(403);
         verifiedUpdate = await bounded(verifyForumUpdate(proof, {
-          tenant: planeUpdates.tenant, forumId: spec.forumId, principal, object, issuedAt, writerKey,
+          tenant: planeUpdates.tenant, forumId, principal, object, issuedAt, writerKey,
         }));
         if (!verifiedUpdate || (brief && !verifyBriefDraft(brief, verifiedUpdate, writerKey)) ||
             (workbook && !verifyWorkbookDraft(workbook, verifiedUpdate, writerKey)) ||
@@ -153,24 +160,14 @@ export function createBotStatementAdmission(input: { origin: string; squad: Live
       });
       // The same complete-history fence makes the aggregate check atomic.
       const nextSnapshot = { ...snapshot, rows: [...snapshot.rows, ...additions] };
-      if (nextSnapshot.rows.length > 1024 || responseSize(nextSnapshot) > 4 * 1024 * 1024) return reply(507);
-      // Partition half the store across enrolled principals, leaving room for
-      // enrollment and thread ACL history. Rotation keeps the same principal;
-      // expired/cancelled rows still consume its retained allocation.
+      if (nextSnapshot.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
+          forumSnapshotResponseBytes(forumId, owner, at, nextSnapshot) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP) return reply(507);
       const principals = new Set(snapshot.history.accounts.map(account => account.principal));
       if (!principals.has(principal)) return reply(403);
-      const rowQuota = Math.min(128, Math.floor(512 / principals.size));
-      const byteQuota = Math.min(256 * 1024, Math.floor(2 * 1024 * 1024 / principals.size));
-      const owned = nextSnapshot.rows.filter(envelope => {
-        const value = parseForumAuthority(envelope.kind, envelope.record);
-        return value && (value.kind === "object" || value.kind === "see" || value.kind === "post") &&
-          value.row.owner === principal && (isForumObjectId(value.row.object, "room") || (value.kind !== "post" && isForumObjectId(value.row.object, "stmt")));
-      });
-      if (new Set(owned.filter(row => row.kind === "object" && isForumObjectId((row.record as { object: string }).object, "room")).map(row => row.soul)).size > 32) return reply(507);
-      if (additions.length && (owned.length > rowQuota || Buffer.byteLength(JSON.stringify(owned), "utf8") > byteQuota)) return reply(507);
-      const candidate = createForumAuthority(config, clock);
+      if (additions.length && forumOwnerQuotaExceeded(nextSnapshot, principal, principals.size)) return reply(507);
+      const candidate = getProductionForumAuthority(config, clock);
       const result = await candidate.refresh(nextSnapshot, at);
-      if (!result.ok || roomAuthorityDiagnosticsBlock(result.diagnostics, nextSnapshot, candidate.graph, object) || candidate.graph.ownerOf(object) !== principal) return reply(403);
+      if (!result.ok || roomAuthorityDiagnosticsBlock(result.diagnostics, nextSnapshot, candidate.graph, object) || candidate.graph.ownerOf(object, at) !== principal) return reply(403);
       const guard = () => { signal.throwIfAborted(); if (clock() !== at) throw Error("Statement authority expired"); };
       guard();
       if (verifiedUpdate && planeUpdates) {
@@ -185,13 +182,13 @@ export function createBotStatementAdmission(input: { origin: string; squad: Live
             const evaluatedAt = clock();
             const { snapshot } = await bounded(source.read(evaluatedAt, signal));
             if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024) return false;
-            const authority = createForumAuthority(config, clock);
+            const authority = getProductionForumAuthority(config, clock);
             const refreshed = await authority.refresh(snapshot, evaluatedAt);
             signal.throwIfAborted();
             const graph = authority.graph;
             return refreshed.ok && clock() === evaluatedAt && !roomAuthorityReadDiagnosticsBlock(refreshed.diagnostics, snapshot) &&
-              graph.ownerOf(spec.forumId) === spec.owner && graph.principalForKey(current.key, evaluatedAt) === principal &&
-              graph.checkForumSee(spec.forumId, principal, evaluatedAt).allowed && graph.checkPost(spec.forumId, principal, evaluatedAt).allowed;
+              graph.ownerOf(forumId, evaluatedAt) === owner && graph.principalForKey(current.key, evaluatedAt) === principal &&
+              graph.checkForumSee(forumId, principal, evaluatedAt).allowed && graph.checkPost(forumId, principal, evaluatedAt).allowed;
           };
           if (brief && input.saveBrief) await bounded(input.saveBrief(brief, verifiedUpdate, signal, authorize));
           if (workbook && input.saveWorkbook) await bounded(input.saveWorkbook(workbook, verifiedUpdate, signal, authorize));

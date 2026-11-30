@@ -1,10 +1,10 @@
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createSeaSessionClient } from "./sea-session-client";
 import { createIdentitySessions } from "./sea-session";
 import type { SeaPair } from "./sea";
-import { PILOT_OWNER } from "../forum-squad-fixture";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://s3r.ch";
 
@@ -34,7 +34,7 @@ test("site client rejects failed, malformed and oversized challenge responses", 
 
 test("site client serializes sign-in/logout and snapshots the signing key", async () => {
   const pair = await sea.pair(), original = { ...pair }, other = await sea.pair();
-  const sessions = createIdentitySessions({origin,secret:"s".repeat(32),consume:async()=>true});
+  const sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal,origin,secret:"s".repeat(32),consume:async()=>true});
   let release!: () => void, entered!: () => void;
   const held = new Promise<void>(resolve=>{release=resolve;}), started = new Promise<void>(resolve=>{entered=resolve;});
   let signedFor: string | null = null;
@@ -51,11 +51,10 @@ test("site client serializes sign-in/logout and snapshots the signing key", asyn
   assert.equal(await signing,true); assert.equal(signedFor,original.pub);
 });
 
-test("site client refuses public fixture keys and an invalid private half", async () => {
-  const pair = await sea.pair(); let calls = 0;
-  const sessions = createIdentitySessions({origin,secret:"s".repeat(32),consume:async()=>true});
-  const client = createSeaSessionClient({base:"/session",origin,fetch:async () => {calls++;return Response.json({challenge:await sessions.challenge(pair.pub)});}});
-  assert.equal(await client.signIn({...pair,pub:PILOT_OWNER}),false); assert.equal(calls,0);
+test("site client refuses an invalid private half", async () => {
+  const pair = await sea.pair();
+  const sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal,origin,secret:"s".repeat(32),consume:async()=>true});
+  const client = createSeaSessionClient({base:"/session",origin,fetch:async () => Response.json({challenge:await sessions.challenge(pair.pub)})});
   assert.equal(await client.signIn({...pair,priv:"bad"}),false);
 });
 
@@ -70,7 +69,7 @@ test("site client honors cancellation while reading and never exchanges an inter
 });
 
 test("malformed terminal hints cannot broaden the browser signing intent", async () => {
-  const pair = await sea.pair(), sessions = createIdentitySessions({ origin, secret: "s".repeat(32), consume: async () => true });
+  const pair = await sea.pair(), sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal, origin, secret: "s".repeat(32), consume: async () => true });
   const challenge = await sessions.challenge(pair.pub), parts = challenge.split("."), claims = JSON.parse(Buffer.from(parts[1], "base64url").toString());
   for (const nightly_run of [null, [], "run", {}, { run: "bad run", generation: "a".repeat(64) },
     { run: "valid", generation: "short" }, { run: "valid", generation: "a".repeat(64), extra: true }]) {

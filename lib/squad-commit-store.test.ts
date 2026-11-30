@@ -4,8 +4,10 @@ import { p256 } from "@noble/curves/nist.js";
 import { createSquadCommitStore } from "./squad-commit-store";
 import { createDelegationRuntime } from "./delegation-runtime";
 import { parseForumAuthority } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { createAssignmentJournal } from "./delegation-journal";
 import { seaToPrincipalKey } from "./identity/forum-check";
+import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import type { InventoryStore } from "./delegation-inventory";
 const pub = (n: number) => { const k = p256.getPublicKey(new Uint8Array(32).fill(n), false); return Buffer.from(k.slice(1,33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
 const owner = pub(53), old = pub(54), replacement = pub(55);
@@ -58,12 +60,12 @@ test("actual runtime cannot claim an assignment after its verified history is su
   const seed = createAssignmentJournal(memory(), () => 100);
   const record = { object: forum, owner, issuedAt: 99, sig: "pending" };
   const parsed = parseForumAuthority("object", record)!;
-  record.sig = Buffer.from(p256.sign(parsed.bytes, new Uint8Array(32).fill(53), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow("object", record, new Uint8Array(32).fill(53), owner);
   const journal = await seed.initialize({ forum, owner, assignee: old, destinations: [forum], rows: [{ kind: "object", soul: parsed.soul, record }] });
   const source = createSquadCommitStore(memory(), spec, () => 100); await source.initialize(journal, history);
   const view = await source.open(); let changed = false;
   const runtime = createDelegationRuntime({ ...view, clock: () => 100,
-    config: { keys: [], policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIssuers: [] },
+    config: FORUM_AUTHORITY_CONFIG,
     history: async at => {
       if (!changed) { changed = true; const before = await source.load(); await source.updateHistory(before.etag, { ...history, completeThrough: 101 }); }
       return view.history(at);

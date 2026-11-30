@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
+import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import vectors from "./identity/vectors/forum-authority.json";
 import { createMemoryVisorCompanionSetStore } from "./visor-companion-set-store";
 import {
@@ -41,7 +42,7 @@ test("slice done check: Visor companion binding contract (#551)", async t => {
   const companion = randomUUID();
   const session = randomUUID();
   const generation = gen(1);
-  const common = { squad: { forumId: f.forum, owner: f.owner.pub, label: "Pilot" }, origin, authority: { keys: [], pinnedIssuers: [], policy: vectors.context.policy },
+  const common = { squad: { forumId: f.forum, owner: f.owner.pub, label: "Pilot" }, origin, authority: FORUM_AUTHORITY_CONFIG,
     tenant: f.tenant, ownerPrincipal: f.owner.pub, store, clock: f.now, evaluatedAt: f.now(), snapshot: snapshot() };
   const first = await resolveVisorCompanionSquad({ ...common,
     request: parseVisorCompanionResolveRequest(body(f, [
@@ -111,7 +112,7 @@ test("parser rejects client roster forgery fields and tokenized destinations", (
   assert.equal(parseVisorCompanionResolveRequest(null), null);
   assert.equal(parseVisorCompanionResolveRequest({ version: 1 }), null);
   assert.throws(() => squadForumDestination("http://insecure.example"));
-  assert.equal(squadForumDestination("https://pilot.example.test"), "https://pilot.example.test/feed/squad/live");
+  assert.equal(squadForumDestination("https://pilot.example.test"), "https://pilot.example.test/feed/squad");
   const tenant = randomUUID();
   const valid = parseVisorCompanionResolveRequest({
     version: 1, evaluatedAt: 1, tenant, machineId, setId, setGeneration: gen(1),

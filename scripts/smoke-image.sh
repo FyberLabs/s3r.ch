@@ -70,7 +70,7 @@ docker run --rm --network none --entrypoint node "$image" --input-type=module -e
   }'
 
 docker run -d --name "$name" -p "127.0.0.1:${port}:8080" \
-  -e "IDENTITY_SESSION_SECRET=${secret}" \
+  -e "S3RCH_SESSION_SIGNING_KEY=${secret}" \
   "$image" >/dev/null
 
 # The image must not carry Panopticon configuration.
@@ -101,6 +101,9 @@ if [[ "$web_ready" != true ]]; then
 fi
 
 docker exec "$name" node -e 'const fs = require("node:fs"); if (fs.existsSync(process.env.GUN_FILE) || fs.existsSync(process.env.GUN_SNAPSHOT)) throw Error("web process created peer storage")'
+
+docker exec "$name" node -e 'const fs = require("node:fs"); const path = "/app/migrations/001_forum_owner_chain_floor.sql";
+  if (!fs.existsSync(path)) throw Error("forum owner-chain migrations missing from image");'
 
 node "$root/scripts/check-legal-routes.mjs" "http://127.0.0.1:${port}"
 

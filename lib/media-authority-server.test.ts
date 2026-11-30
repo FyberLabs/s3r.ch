@@ -4,16 +4,17 @@ import { p256 } from "@noble/curves/nist.js";
 import { createMediaAuthority } from "./media-authority-server";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
-import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
+import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 const secret = (n: number) => new Uint8Array(32).fill(n);
 const pub = (n: number) => { const p = p256.getPublicKey(secret(n), false); return Buffer.from(p.slice(1,33)).toString("base64url") + "." + Buffer.from(p.slice(33)).toString("base64url"); };
 const owner = pub(53), member = pub(54), outsider = pub(55), at = 1700000060;
 const squad = { owner, forumId: `media_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, label: "Synthetic service Squad" };
-const config = { keys: [], policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIssuers: [] };
+const config = FORUM_AUTHORITY_CONFIG;
 const sign = (kind: AuthorityKind, fields: object) => {
   const record = { ...fields, issuedAt: at - 1, sig: "pending" };
   const parsed = parseForumAuthority(kind, record)!; assert.ok(parsed);
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret(53), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow(kind, record, secret(53), owner);
   return { kind, soul: parsed.soul, record };
 };
 const snapshot = (): ForumAuthoritySnapshot => ({ completeThrough: at, history: { completeThrough: at, links: [],
@@ -61,8 +62,8 @@ test("every check reads current authority and cancellation denies an earlier rea
 test("missing, forged, expired and incomplete authority never authorize media", async () => {
   const data = snapshot(), forged = structuredClone(data);
   (forged.rows[0].record as { sig: string }).sig = "forged";
-  for (const value of [forged, { ...data, rows: [] }, { ...data, completeThrough: at - 1 },
-    { ...data, history: { ...data.history, completeThrough: at - 1 } }])
+  for (const value of [forged, { ...data, rows: [] },
+    { ...data, completeThrough: at - 1, history: { ...data.history, completeThrough: at - 1 } }])
     assert.equal(await setup(owner, value)(request, squad.forumId, "write", signal), false);
   let now = at;
   const expired = setup(owner, data, async () => { now++; return data; }, () => now);

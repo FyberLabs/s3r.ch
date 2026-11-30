@@ -12,8 +12,10 @@ import { isCanonicalObjectId } from "./identity/object-id";
 import type { MediaCleanupItem } from "./media-catalog";
 import type { MediaDeletionIntent } from "./media-deletion";
 import { readMemePngTags } from "./meme-png-tags";
+import { IPFS_RECORDING_TYPE } from "./ipfs-recording";
 import { mediaPreviewKind } from "./media-preview";
 import { createPrivateMediaBrowser } from "./media-browser-session";
+import { parseSiteSeaSessionStatus } from "./identity/site-sea-session-status";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isSeaPubkey } from "./identity/forum-check";
 import { subscribeUnlockedMeshPair } from "./identity/unlocked-mesh";
@@ -47,14 +49,14 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
 } = {}) {
   const fetcher=options.fetcher ?? fetch, clock=options.clock ?? Date.now;
   const makeUrl=options.makeUrl ?? URL.createObjectURL, revokeUrl=options.revokeUrl ?? URL.revokeObjectURL;
-  let state=empty(), key: string|null=null, owner: string|null=null, expires=0, generation=0, disposed=false;
+  let state=empty(), key: string|null=null, principal: string|null=null, owner: string|null=null, expires=0, generation=0, disposed=false;
   let deletionIntent: MediaDeletionIntent|null=null;
   let pending: AbortController|null=null, expiry: ReturnType<typeof setTimeout>|undefined;
   const browser=(options.browser ?? createPrivateMediaBrowser)(()=>clock()<expires ? key : null,fetcher);
   function publish(next: MediaLibraryState) { state=Object.freeze(next); if(!disposed)changed(state); }
   function clearPreview() { if(state.preview)revokeUrl(state.preview.url); }
   function reset(message="") {
-    generation++;deletionIntent=null;pending?.abort();pending=null;key=null;owner=null;expires=0;
+    generation++;deletionIntent=null;pending?.abort();pending=null;key=null;principal=null;owner=null;expires=0;
     if(expiry)clearTimeout(expiry);expiry=undefined;clearPreview();publish({...empty(),message});
   }
   const unsubscribe=subscribeUnlockedMeshPair(()=>reset("Identity changed. Refresh your media."));
@@ -68,15 +70,14 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
     if(!response.ok || response.headers.get("content-type")?.split(";")[0]!=="application/json") {
       await response.body?.cancel().catch(()=>{});throw Error("Sign in with your saved identity to view media.");
     }
-    let value:Record<string,unknown>|null;
-    try {value=await readBoundedIdentityJson(response,4096,signal) as Record<string,unknown>|null;}
+    let raw:unknown;
+    try {raw=await readBoundedIdentityJson(response,4096,signal);}
     catch {throw new SessionUnavailable();}
     signal.throwIfAborted();
-    if(!value || value.enabled!==true || typeof value.principal!=="string" || !isSeaPubkey(value.principal) ||
-        !Number.isSafeInteger(value.expiresAt) || (value.expiresAt as number)<=clock() ||
-        (value.expiresAt as number)>clock()+300000)throw Error("Sign in with your saved identity to view media.");
-    if(key && key!==value.principal)throw Error("Identity changed");
-    key=value.principal;expires=value.expiresAt as number;
+    const value=parseSiteSeaSessionStatus(raw,clock());
+    if(!value?.currentKey)throw Error("Sign in with your saved identity to view media.");
+    if(key && (key!==value.currentKey || principal!==value.principal))throw Error("Identity changed");
+    key=value.currentKey;principal=value.principal;expires=value.expiresAt;
     if(expiry)clearTimeout(expiry);
     expiry=setTimeout(()=>reset("Your identity session expired. Sign in and refresh your media."),Math.max(0,expires-clock()));
   }
@@ -100,15 +101,18 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
       if(!disposed && attempt===generation){pending=null;publish({...state,busy:false});}
     }
   }
-  function openAuthorized(object: string, tenant: string) {
+  function openAuthorized(object: string, tenant: string, ipfsEndpoint?: string) {
       return operation(async(signal,current)=>{
         if(state.objects.includes(object)) {
           if (!owner) throw Error("Media owner unavailable");
           await browser.status(object,owner,signal);
         }
-        const file=await browser.open(object,tenant,signal);
+        const file=await browser.open(object,tenant,signal,ipfsEndpoint);
         try {
           if(!current())return;
+          if(file.description.mediaType===IPFS_RECORDING_TYPE) {
+            publish({...state,message:"This is an IPFS recording. Enter an approved IPFS endpoint and open the file again."});return;
+          }
           if(!mediaPreviewKind(file.description.mediaType)) {
             publish({...state,message:"This file format cannot be previewed."});return;
           }
@@ -173,16 +177,17 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
     loadGroupGranted(page=0) {
       if(state.deletion)return Promise.resolve();
       return operation(async(signal,current)=>{
-        if(!key)throw Error("Media reader unavailable");const principal=key;
+        if(!principal)throw Error("Media reader unavailable");
         const catalog=await browser.groupGrantedCatalog(principal,page,signal);
         if(current())publish({...state,groupGranted:{entries:catalog.entries,page,nextPage:catalog.nextPage},audience:null});
       });
     },
     openGroup(entry:GroupGrantedEntry,tenant:string){
-      const held={...entry},principal=key;
-      if(state.deletion||!principal||!state.groupGranted?.entries.some(row=>row.object===held.object&&row.predicate===held.predicate&&row.set===held.set))return Promise.resolve();
+      const held={...entry},reader=principal;
+      if(state.deletion||!reader||!state.groupGranted?.entries.some(row=>row.object===held.object&&row.predicate===held.predicate&&row.set===held.set))return Promise.resolve();
       return operation(async(signal,current)=>{
-        const file=await browser.openGroup(held.object,tenant,principal,{predicate:held.predicate,set:held.set},signal);
+        if(principal!==reader)throw Error("Identity changed");
+        const file=await browser.openGroup(held.object,tenant,reader,{predicate:held.predicate,set:held.set},signal);
         try{
           if(!current())return;
           if(!mediaPreviewKind(file.description.mediaType)){publish({...state,message:"This file format cannot be previewed."});return;}
@@ -515,15 +520,15 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
         if(current())publish({...state,audience:null,message:"Sharing stopped for this identity. Copies already saved cannot be removed."});
       });
     },
-    open(object: string, tenant: string) {
+    open(object: string, tenant: string, ipfsEndpoint?: string) {
       if(state.deletion || (!state.objects.includes(object) && !state.granted?.objects.includes(object)))return Promise.resolve();
-      return openAuthorized(object,tenant);
+      return openAuthorized(object,tenant,ipfsEndpoint);
     },
     /** A signed room reference is a locator, never read authority. The browser's
      * existing read-wrap path checks current access before fetching ciphertext. */
-    openReference(object: string, tenant: string) {
+    openReference(object: string, tenant: string, ipfsEndpoint?: string) {
       if(state.deletion || !object.startsWith("media_") || !isCanonicalObjectId(object))return Promise.resolve();
-      return openAuthorized(object,tenant);
+      return openAuthorized(object,tenant,ipfsEndpoint);
     },
     dispose() { if(disposed)return;disposed=true;unsubscribe();reset(); },
   });

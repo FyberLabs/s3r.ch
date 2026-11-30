@@ -6,6 +6,7 @@ import { createCancellationOutbox } from "./delegation-outbox";
 import { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import { createDelegationInventory } from "./delegation-inventory";
 import { parseForumAuthority } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = (n: number) => { const k = p256.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
@@ -15,7 +16,7 @@ const destination = `need_${seaToPrincipalKey(owner)}_${"2".repeat(32)}`;
 function envelope(kind: "post" | "see", accessor = replacement, stated = 1, until = 100, object = destination) {
   const record = { owner, object, accessor, stated, from: 1, until, issuedAt: 2, hamState: 3, sig: "pending" };
   const parsed = parseForumAuthority(kind, record)!;
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret(1), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow(kind, record, secret(1), owner);
   return { kind, soul: parsed.soul, recordJson: JSON.stringify(record) };
 }
 function store() {

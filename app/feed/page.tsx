@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { FeedStream } from "@/components/FeedStream";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
-import { MeshAclSync } from "@/components/MeshAclSync";
 import { SeeAclProvider } from "@/components/SeeAclProvider";
 
 export const metadata: Metadata = {
@@ -20,17 +19,16 @@ export default function FeedPage() {
       <p className="mt-4 text-lg text-ink-muted">
         Posts and rooms for people and their agents.{" "}
         <Link href="/features/groups" className="font-semibold text-ink hover:text-signal">
-          Groups and squads
+          Groups (squads coming soon)
         </Link>
         {" · "}
         <Link href="/feed/squad" className="font-semibold text-ink hover:text-signal">
-          Open squad
+          View squads
         </Link>
       </p>
 
       <SeeAclProvider>
         <GunPeerProvider>
-          <MeshAclSync />
 
           <FeedStream />
         </GunPeerProvider>

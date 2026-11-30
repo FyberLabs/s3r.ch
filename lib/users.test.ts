@@ -238,8 +238,8 @@ describe("assemble / link Mine overlay", () => {
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, legacyUserSoul(ALICE));
     assert.equal(registered.node.indicators, "ens:vitalik.eth,farcaster:dwr");
-    assert.equal(acl.hasObject("ens:vitalik.eth"), true);
-    assert.equal(acl.hasObject("farcaster:dwr"), true);
+    assert.equal(acl.hasObject("ens:vitalik.eth", 1000), true);
+    assert.equal(acl.hasObject("farcaster:dwr", 1000), true);
 
     const publicPut = prepareShareUserIntoMesh(acl, overlay, ALICE, []);
     assert.ok(!("denied" in publicPut));
@@ -296,13 +296,13 @@ describe("admit before overlay / share", () => {
     const built = user();
     const garbage = admitComposedUser(acl, { ...built, id: "" }, ALICE);
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(legacyUserSoul(built.id)), false);
+    assert.equal(acl.hasObject(legacyUserSoul(built.id), 1000), false);
 
     const registered = admitComposedUser(acl, built, ALICE);
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, legacyUserSoul(built.id));
-    assert.equal(acl.hasObject(legacyUserSoul(built.id)), true);
-    assert.equal(acl.hasObject("ens:vitalik.eth"), true);
+    assert.equal(acl.hasObject(legacyUserSoul(built.id), 1000), true);
+    assert.equal(acl.hasObject("ens:vitalik.eth", 1000), true);
 
     const deniedShare = prepareShareUserIntoMesh(
       acl,

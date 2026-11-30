@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { currentBotReportReaders, createBotAuthorityRefresh } from "./forum-bot-runtime";
 test("revoking an unrelated bot excludes it from reports without blocking current readers", async t => {
   const f = await forumBotFixture(t), principals = [f.owner.pub, f.a.pub, f.b.pub];
@@ -20,13 +20,13 @@ test("rejected bot authority never populates the same-second success cache", asy
     clock: () => f.now() * 1000 };
   const rejected = createBotAuthorityRefresh({ ...input, key: f.a.pub });
   assert.equal(await rejected(), false);
-  assert.equal(f.auth.graph.ownerOf(f.forum), undefined);
+  assert.equal(f.auth.graph.ownerOf(f.forum, f.now()), undefined);
   assert.equal(await rejected(), false); assert.equal(reads, 2);
   const accepted = createBotAuthorityRefresh({ ...input, key: f.b.pub });
   assert.equal(await accepted(), true); assert.equal(reads, 3);
   assert.equal(await accepted(), true); assert.equal(reads, 3);
   missing = true;
   assert.equal(await accepted(true), false);
-  assert.equal(f.auth.graph.ownerOf(f.forum), undefined);
+  assert.equal(f.auth.graph.ownerOf(f.forum, f.now()), undefined);
   assert.equal(await accepted(), false); assert.equal(reads, 5);
 });

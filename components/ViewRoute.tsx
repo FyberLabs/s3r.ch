@@ -20,12 +20,11 @@ import type { SourceRef } from "@/lib/views-source-ref";
 import { createIndexedDbViewsStore, resolveConflict, touchRecent, type ViewsState, type ViewsStore, type ViewVersion } from "@/lib/views-store";
 import type { LayoutTree, Notice, View } from "@/lib/views-window";
 import { GunPeerProvider } from "./GunPeerProvider";
-import { MeshAclSync } from "./MeshAclSync";
 import { SeeAclProvider } from "./SeeAclProvider";
 import { useViewLiveData } from "./useViewLiveData";
 import { ViewsPicker } from "./ViewsPicker";
 import { ViewsScreen } from "./ViewsScreen";
-import { objectOwner, useIdentitySession } from "./useIdentitySession";
+import { sessionPrincipal, useIdentitySession } from "./useIdentitySession";
 
 export type ViewData = {
   rows: ObservedRow[];
@@ -68,7 +67,6 @@ export function ViewRoute({ id, data }: { id: string; data?: ViewData }) {
   return (
     <SeeAclProvider>
       <GunPeerProvider>
-        <MeshAclSync />
         <ViewRouteBody id={id} data={data} />
       </GunPeerProvider>
     </SeeAclProvider>
@@ -77,7 +75,7 @@ export function ViewRoute({ id, data }: { id: string; data?: ViewData }) {
 
 function ViewRouteBody({ id, data }: { id: string; data?: ViewData }) {
   const session = useIdentitySession();
-  const owner = session ? objectOwner(session) : null;
+  const owner = session ? sessionPrincipal(session) : null;
   const store = useMemo(() => (typeof indexedDB === "undefined" ? null : createIndexedDbViewsStore()), []);
   if (!owner) return <Shell>Sign in to open your Views. They are saved on this device for your account.</Shell>;
   if (!store) return <Shell>This browser can&apos;t store Views.</Shell>;

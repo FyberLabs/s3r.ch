@@ -122,31 +122,19 @@ test('success waits until the infra run completes', async () => {
   assert.equal(await dispatchAndWatch('test', env, fetchImpl, async () => {}, () => 0), 9);
 });
 
-test('workflows mint an infra-only Actions token and dispatch both surfaces for a tag', () => {
+test('TEST retains Infra static dispatch and a tag does not dispatch production', () => {
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.equal(workflows(deploy).deploy, true);
-  for (const text of [deploy, release]) {
-    assert.match(text, /actions\/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510/);
-    assert.match(text, /repositories: infra\r?\n\s+permission-actions: write/);
-    assert.match(text, /vars\.S3RCH_STATIC_DISPATCH_APP_ID/);
-    assert.match(text, /secrets\.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY/);
-    assert.equal(text.includes('BEGIN OPENSSH'), false);
-    assert.equal(text.includes('ghp_'), false);
-  }
+  assert.match(deploy, /actions\/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510/);
+  assert.match(deploy, /repositories: infra\r?\n\s+permission-actions: write/);
+  assert.match(deploy, /vars\.S3RCH_STATIC_DISPATCH_APP_ID/);
+  assert.match(deploy, /secrets\.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY/);
+  assert.doesNotMatch(deploy, /BEGIN OPENSSH|ghp_/);
   assert.match(deploy, /node scripts\/dispatch-static-publish\.mjs test/);
-  assert.match(release, /node scripts\/dispatch-static-publish\.mjs release/);
-  assert.match(release, /node scripts\/dispatch-static-publish\.mjs reconcile/);
   assert.match(deploy, /needs: \[deploy, publish\]/);
-  const promote = release.indexOf('release-channels.mjs promote');
-  const production = release.indexOf('dispatch-static-publish.mjs release');
-  const reconcile = release.indexOf('dispatch-static-publish.mjs reconcile');
-  assert.ok(promote < production && production < reconcile);
-  assert.ok(release.indexOf('id: static-dispatch') < production);
-  assert.ok(production < release.indexOf('id: static-reconcile') && release.indexOf('id: static-reconcile') < reconcile);
-  assert.match(release.slice(reconcile - 400, reconcile), /steps\.static-reconcile\.outputs\.token/);
+  assert.doesNotMatch(release, /dispatch-static-publish|S3RCH_STATIC_DISPATCH|site-release\.mjs promote/);
 });
-
 
 test('TEST release credentials are repository scoped and isolated from deployment and static dispatch', () => {
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');

@@ -5,7 +5,7 @@ import type { FeedGun } from "./GunPeerProvider";
 import { createForumDrawer, type DrawerAuthority, type DrawerKind, type DrawerRecord } from "@/lib/forum-drawer";
 import { checkForumChildWrite } from "@/lib/identity/forum-child-write";
 import { isForumObjectId } from "@/lib/identity/forum-check";
-import { readForumSignature, signForumRecord } from "@/lib/forum-sign";
+import { signDrawerRecordBrowser, verifyDrawerRecordMesh } from "@/lib/forum-drawer-browser";
 import type { SeaPair } from "@/lib/identity/sea";
 import { btnSecondary, field } from "@/lib/brand-ui";
 import { shortSea, formatClock } from "@/lib/forum-squad";
@@ -29,7 +29,8 @@ export function ForumDrawerRecords(props: {
         const key = latest.current.viewerKey;
         return key ? latest.current.authority.graph.principalForKey(key, Math.floor(Date.now() / 1000)) : null;
       },
-      verify: readForumSignature,
+      verify: (record, sig, currentKey) =>
+        Promise.resolve(verifyDrawerRecordMesh(record, sig, props.authority.graph, Math.floor(Date.now() / 1000), currentKey)),
     });
     setBinding({ authority: props.authority, forum: props.forum, agent: props.agent, controller: c });
     const off = c.subscribe(() => redraw(n => n + 1));
@@ -51,14 +52,15 @@ export function ForumDrawerRecords(props: {
   const [notice, setNotice] = useState("");
   const rows = controller?.rows() ?? [], now = Math.floor(Date.now() / 1000);
   const writer = props.viewerKey ? props.authority.graph.principalForKey(props.viewerKey, now) : null;
-  const destinations = writer && props.active ? props.authority.graph.ownedObjects(props.agent).filter(id =>
+  const destinations = writer && props.active ? props.authority.graph.ownedObjects(props.agent, now).filter(id =>
     isForumObjectId(id, kind) && checkForumChildWrite(props.authority.graph, props.forum, props.agent, id, writer, now).allowed) : [];
   const prompt = rows.filter(r => r.kind === "prompt").at(-1);
   async function publish(remove?: DrawerRecord) {
     if (!controller) return;
     const pair = latest.current.getPair(), at = Math.floor(Date.now() / 1000);
     const principal = pair && latest.current.authority.graph.principalForKey(pair.pub, at);
-    if (!pair || !principal) { setNotice("A current signing key is required."); return; }
+    const currentKey = principal && latest.current.authority.graph.writerKey(principal, at, at);
+    if (!pair || !principal || !currentKey) { setNotice("A current signing key is required."); return; }
     const id = remove?.id ?? destination;
     setBusy(true); setNotice("");
     try {
@@ -67,7 +69,10 @@ export function ForumDrawerRecords(props: {
       const record: DrawerRecord = { domain: "s3rch-forum-child-v1", kind, forumId: props.forum, agent: props.agent,
         id, body: body.trim(), target: kind === "artifact" ? target.trim() : "", state: kind === "subtask" ? state : "",
         ...remove, rev, issuedAt: at, writer: principal, stated: remove ? 0 : 1 };
-      const result = await controller.publish(record, { key: pair.pub, sign: row => signForumRecord(row, pair) });
+      const result = await controller.publish(record, {
+        key: currentKey,
+        sign: row => Promise.resolve(signDrawerRecordBrowser(row, pair, currentKey)),
+      });
       setNotice(result === "signed" ? "Sent. Waiting for a verified copy from the mesh." :
         result === "offline" ? "The mesh is unavailable. Try again after reconnecting." :
           "Current destination, target, or signing authority is unavailable. Refresh before retrying.");

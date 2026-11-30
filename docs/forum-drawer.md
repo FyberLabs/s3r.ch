@@ -2,9 +2,9 @@
 
 The live Squad drawer reads child records through `createForumDrawer` in
 `lib/forum-drawer.ts`. `components/ForumDrawerRecords.tsx` owns its subscriptions
-and publication controls; `SquadForum` mounts it only for the mesh path. The local
-sample presentation stays separate. An unavailable authority source or signing
-identity leaves the drawer status-only.
+and publication controls; `SquadForum` mounts it only for the mesh path on live
+squads. Product UI does not mount fixture drawer content. An unavailable authority
+source or signing identity leaves the drawer status-only.
 
 ## Identity and admission
 
@@ -38,15 +38,16 @@ The four kinds are `subtask`, `update`, `prompt` and `artifact`. Each ID has the
 matching kind prefix. Subtasks carry pending/running/done/failed state; other
 kinds carry an empty state. Only artifacts carry a target object ID. The body is
 bounded to 2,048 characters; revisions and issue times are nonnegative safe
-integers. SEA signs the entire payload; the transport adds `sig`. Unsigned
+integers. SociACL owner sign-off (`OSF1:`) signs the canonical payload bytes;
+the transport adds `sig`. Legacy SEA drawer signatures are ignored. Unsigned
 siblings are ignored. The subscribed collection, agent and map key must match
 the verified payload.
 
-The signer is a stable principal. The authority graph resolves its current key
-from authenticated recovery history. Both the issue-time key and current key
+`record.writer` is the stable principal. Publishing signs with the writer's
+current key from authenticated recovery history; verification resolves that
+principal's owner chain at read time. Both the issue-time key and current key
 must match the verified signature; future-issued or retired-key live content
-cannot display. A key shared by multiple known principals is not automatically
-assigned a publication identity.
+cannot display.
 
 ## Reads, changes and removals
 
@@ -54,7 +55,7 @@ Displaying a row requires current direct see for the viewer, current child-write
 authority for its signer, and a current signing key. An artifact additionally
 requires independent direct see on its target for both writer and viewer; no
 target body is fetched and no target ID is treated as a grant. Last-prompt
-attribution comes from the signed prompt's writer, not from sample role labels.
+attribution comes from the signed prompt's writer, not from fixture role labels.
 
 Signing is asynchronous. The publisher rechecks authority, target access,
 signing key, current publication identity, revision and connection generation
@@ -68,7 +69,7 @@ published to the child's `remove` tail before the main row. Subscribers watch
 both locations. Signed child ownership also opens the removal-tail watch even
 when no main row has arrived. Higher revisions win, removal wins a same-revision tie, and
 canonical payload ordering breaks other ties deterministically. Different valid
-SEA signatures of the same payload count as fresh verification of that payload. A later authorized
+Distinct OSF1 signatures of the same payload count as fresh verification of that payload. A later authorized
 higher-revision live row can deliberately restore the same child. Nulls and
 malformed rows do not remove content. Delayed proof completion cannot override
 a newer removal.
@@ -96,8 +97,10 @@ protocol. Durable delegation inventories remain a separate requirement.
 | Boundary | Executable coverage |
 | --- | --- |
 | Copied owner/delegate, group, cancellation, expiry and malformed-destination rules | `lib/identity/forum-child-write.test.ts`; 11 pinned upstream decision cases |
-| All four child kinds, full SEA segments and actual map/get/put traversal | `all drawer kinds traverse complete SEA keys and display only verified children` |
-| Real SEA payload signature | `actual SEA signature verifies through the subscribed transport path` |
+| All four child kinds, OSF1 paths and actual map/get/put traversal | `all drawer kinds traverse OSF1 paths and display only verified children` |
+| OSF1 payload signature | `OSF1 owner sign-off verifies through the subscribed transport path` |
+| Legacy SEA drawer rows | `mesh rows signed with legacy SEA are rejected` |
+| Browser signer to assignment sink | `lib/forum-drawer-browser.test.ts` |
 | Foreign owner/agent/forum, map-key substitution, unsigned/malformed content | `foreign agent/forum/key substitution and malformed or unsigned data cannot replace evidence` |
 | First put before admission; authority loss during signing | `first create waits for signed object admission and rechecks after signing` |
 | Revoked writers and independent artifact target access | `see and post cancellation each hide received rows and deny publication`; `referenced artifacts require separate current writer and viewer reads` |
@@ -113,9 +116,9 @@ The React view's initial status-only and disabled-publication state is covered b
 `lib/forum-drawer-render.test.ts`. A local Chromium check also mounted the real
 component against an in-memory transport and a controlled authority source:
 all four signed child kinds, publication, removal, stale replay, authority loss
-and reconnect passed. It used real browser SEA signatures and exposed the
-browser bundle's global `window.SEA` API requirement, now handled by the shared
-signature loader. The temporary harness route is not part of the application.
+and reconnect passed. Drawer publication uses SociACL owner sign-off via the unlocked mesh key
+(`lib/forum-drawer-browser.ts`), not Gun SEA. The temporary harness route is
+not part of the application.
 
 The named subscription/publication cases are in `lib/forum-drawer.test.ts`.
 Controlled verifiers are used for interleaving tests; the SEA case uses the real

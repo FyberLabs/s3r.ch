@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fromGunChatNode, type ChatMessage } from "@/lib/chat";
 import { isUnsharePut, type FeedItem } from "@/lib/feed-types";
 import type { ForumMessage } from "@/lib/forum";
-import { acceptGrantDelivery, grantInboxRef } from "@/lib/grant-delivery";
+import { acceptPersistedGrantDelivery, createGrantInboxReader, grantInboxRef } from "@/lib/grant-delivery";
 import { acquireBrowserGun } from "@/lib/browser-gun";
 import { encodeKey } from "@/lib/identity/check";
 import { dropRooms, fromGunRoomNode, mergeRooms, type Room } from "@/lib/rooms";
@@ -150,8 +150,6 @@ export function useViewLiveData(view: View | null, owner: string, enabled: boole
   registerRef.current = peer?.register;
   const aclRef = useRef(see?.acl);
   aclRef.current = see?.acl;
-  const persistRef = useRef(see?.persist);
-  persistRef.current = see?.persist;
 
   const [rooms, setRooms] = useState<Room[]>([]);
   const [channels, setChannels] = useState<CatalogChannel[]>([]);
@@ -317,22 +315,23 @@ export function useViewLiveData(view: View | null, owner: string, enabled: boole
     if (!gun || !acl) return;
     const inbox = grantInboxRef(gun, owner, "rooms");
     if (!inbox?.map) return;
-    let cancelled = false;
-    const listener = inbox.map().on((data, key) => {
-      if (cancelled) return;
+    const pending = new AbortController();
+    const readEvidence = createGrantInboxReader(pending.signal);
+    const ingest = async (data: unknown, key: string) => {
+      const evidence = await readEvidence(data, owner, "rooms", key);
       const graph = aclRef.current;
-      if (!graph) return;
-      const accepted = acceptGrantDelivery(graph, data, owner, Math.floor(Date.now() / 1000));
-      if ("denied" in accepted) return;
-      void persistRef.current?.();
+      if (pending.signal.aborted || !evidence || !graph) return;
+      const accepted = await acceptPersistedGrantDelivery(graph, evidence.node, owner, Math.floor(Date.now() / 1000), evidence.transport, pending.signal);
+      if (pending.signal.aborted || "denied" in accepted) return;
       if ("retracted" in accepted) {
-        setRooms((prev) => prev.filter((room) => room.id !== accepted.objectId && encodeKey(room.id) !== key));
+        setRooms((prev) => prev.filter((room) => room.id !== accepted.objectId));
         return;
       }
       if (accepted.kind === "room") setRooms((prev) => mergeRooms(prev, [accepted.room]));
-    });
+    };
+    const listener = inbox.map().on((data, key) => { void ingest(data, key); });
     return () => {
-      cancelled = true;
+      pending.abort();
       if (typeof listener.off === "function") listener.off();
     };
   }, [enabled, gunReady, owner, see?.ready]);

@@ -19,7 +19,7 @@ import {
 } from "@/lib/chat";
 import { useBrand } from "@/components/brand";
 import { useSeeAcl } from "@/components/SeeAclProvider";
-import { useIdentitySession } from "@/components/useIdentitySession";
+import { sessionPrincipal, useIdentitySession } from "@/components/useIdentitySession";
 import { panel } from "@/lib/brand-ui";
 import { MessageComposer } from "../packages/forum-ui/src";
 
@@ -124,8 +124,9 @@ function ChatCompose({
   const [message, setMessage] = useState<string | null>(null);
   const mounted = useRef(true);
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const current = useRef({ owner: session?.owner, roomId, roomAuthority });
-  current.current = { owner: session?.owner, roomId, roomAuthority };
+  const principal = session ? sessionPrincipal(session) : undefined;
+  const current = useRef({ principal, roomId, roomAuthority });
+  current.current = { principal, roomId, roomAuthority };
 
   if (!session) {
     return (
@@ -142,7 +143,7 @@ function ChatCompose({
     try {
       if (!roomAuthority) { setMessage("Room access is unavailable."); return; }
       const next = await roomAuthority.admission.compose(roomId, body, roomAuthority.pair);
-      if (!mounted.current || current.current.owner !== session?.owner || current.current.roomId !== roomId || current.current.roomAuthority !== roomAuthority) return;
+      if (!mounted.current || current.current.principal !== principal || current.current.roomId !== roomId || current.current.roomAuthority !== roomAuthority) return;
       if (!next || !roomAuthority.admission.valid(next)) {
         setMessage("Could not send. Unlock your identity and check room access."); return;
       }

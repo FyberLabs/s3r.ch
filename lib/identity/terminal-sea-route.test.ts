@@ -4,13 +4,24 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { createTerminalSeaRoute } from "./terminal-sea-route";
 import { createSeaSessionClient } from "./sea-session-client";
+import { applySessionPrincipalAclEnv, installAclSnapshotFetch, stablePrincipalSnapshot,
+  withPinnedWallClockSeconds } from "./session-principal-acl.test-helpers";
 import type { SeaPair } from "./sea";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", tenant = "22222222-2222-2222-2222-222222222222";
-const env = { IDENTITY_SESSION_SECRET: "s".repeat(40), S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
-  S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant, S3RCH_IDENTITY_REPLAY_API_KEY: "dedicated-replay" };
-test("native browser client exchanges admitted challenges through site and Squad aliases", async () => {
-  for (const path of ["/api/identity/sea", "/api/squad/pilot/session"]) {
+const env = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
+  S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant, S3RCH_SERVICE_CREDENTIAL: "dedicated-replay" };
+test("replay storage is not implied by service credential alone", () => {
+  const scope = { suite: "flags-s3rch-browser", subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "",
+    realm: "controlplane", issuer: "https://auth.test.hyperme.sh/realms/controlplane", clients: ["s3rch-web"],
+    origins: [origin], identities: { sea: ["pubkey.placeholder"] } };
+  assert.throws(() => createTerminalSeaRoute({ serviceKey: "a".repeat(64), scope, env: {
+    S3RCH_SERVICE_CREDENTIAL: "dedicated-replay", S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh" } }),
+    /Terminal (SEA configuration|run authority) unavailable/);
+});
+
+test("native browser client exchanges admitted challenges through the site endpoint", async t => {
+  for (const path of ["/api/identity/sea"]) {
     const pair = await sea.pair(), scope = { suite: "flags-s3rch-browser", subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane",
       issuer: "https://auth.test.hyperme.sh/realms/controlplane", clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
     const state = { run: "1-1-flags-s3rch-browser", active: true, completed: 0, replays: 0, loseReplay: false };
@@ -35,10 +46,19 @@ test("native browser client exchanges admitted challenges through site and Squad
       return response;
     };
     const client = createSeaSessionClient({ base: path, origin, fetch: transport });
-    assert.equal(await client.signIn(pair), true); assert.equal(state.replays, 1);
-    assert.equal((await (await transport("/api/identity/sea/session")).json()).principal, pair.pub);
-    state.run = "2-1-flags-s3rch-browser";
-    assert.equal((await (await transport("/api/identity/sea/session")).json()).principal, null);
+    const at = Math.floor(Date.now() / 1000);
+    await withPinnedWallClockSeconds(t, at, async () => {
+      applySessionPrincipalAclEnv();
+      const restore = installAclSnapshotFetch(stablePrincipalSnapshot(pair.pub, at));
+      try {
+        assert.equal(await client.signIn(pair), true); assert.equal(state.replays, 1);
+        const active = await (await transport("/api/identity/sea/session")).json();
+        assert.equal(active.principal, pair.pub);
+        assert.equal(active.currentKey, pair.pub);
+        state.run = "2-1-flags-s3rch-browser";
+        assert.equal((await (await transport("/api/identity/sea/session")).json()).principal, null);
+      } finally { restore(); }
+    });
     state.active = false; assert.equal(await client.signIn(pair), false); assert.equal(state.replays, 1);
     state.active = true; state.loseReplay = true; const before = state.completed;
     assert.equal(await client.signIn(pair), false); assert.equal(state.completed, before + 1); // Only the challenge, never the uncertain exchange.

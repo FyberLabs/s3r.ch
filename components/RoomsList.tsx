@@ -12,7 +12,7 @@ import {
 } from "@/lib/rooms";
 import { useBrand } from "@/components/brand";
 import { useSeeAcl } from "@/components/SeeAclProvider";
-import { objectOwner, useIdentitySession } from "@/components/useIdentitySession";
+import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { btnPrimary, btnTabOff, btnTabOn, field, panel } from "@/lib/brand-ui";
 
 export function RoomsList({
@@ -131,7 +131,7 @@ function NewRoomForm({ onCreated }: { onCreated: (room: Room) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const identity = useIdentitySession();
-  const session = identity ? objectOwner(identity) : null;
+  const session = identity ? sessionPrincipal(identity) : null;
   const mounted = useRef(true);
   useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const current = useRef({ session, roomAuthority, see });
@@ -146,8 +146,12 @@ function NewRoomForm({ onCreated }: { onCreated: (room: Room) => void }) {
         return;
       }
       const pair = roomAuthority?.pair();
-      const principal = pair && roomAuthority?.authority.graph.principalForKey(pair.pub, Math.floor(Date.now() / 1000));
-      if (!principal) { setMessage("Room access is unavailable. Sign in with your unlocked identity."); return; }
+      const signingKey = identity ? sessionSigningKey(identity) : null;
+      const principal = session;
+      if (!pair || !signingKey || pair.pub !== signingKey || !principal) {
+        setMessage("Room access is unavailable. Sign in with your unlocked identity.");
+        return;
+      }
       const room = composeSignedRoom({
         title,
         address: principal,

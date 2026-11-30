@@ -1,8 +1,8 @@
 import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
-import { isPublicSquadPrincipal, type LiveSquadSpec } from "./squad-view";
+import type { LiveSquadSpec } from "./squad-view";
 import {
   parseVisorCompanionResolveRequest,
   resolveVisorCompanionSquad,
@@ -69,14 +69,14 @@ export function createVisorCompanionSquadService(input: {
       if (agentRequest && !agent) return reply(403, { error: "authentication" });
       const browser = agentRequest ? null : await authenticate(request);
       const ownerKey = agent?.principal ?? browser?.key;
-      if (!ownerKey || isPublicSquadPrincipal(ownerKey)) return reply(403, { error: "authentication" });
+      if (!ownerKey) return reply(403, { error: "authentication" });
       const evaluatedAt = clock();
       if (!visorCompanionEvaluatedAtWithinSkew(parsed.evaluatedAt, evaluatedAt)) return reply(409, { error: "scope-or-time" });
       request.signal.throwIfAborted();
       const snapshot = structuredClone(await read(evaluatedAt, request.signal));
       if (!snapshot || !Array.isArray(snapshot.rows) || snapshot.rows.length > 1024 ||
           !snapshot.history || !Number.isSafeInteger(snapshot.completeThrough)) return reply(503, { error: "authority-unavailable" });
-      const authority = createForumAuthority(config, clock);
+      const authority = getProductionForumAuthority(config, clock);
       const verified = await authority.refresh(snapshot, evaluatedAt);
       if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) {
         return reply(503, { error: "authority-unavailable" });

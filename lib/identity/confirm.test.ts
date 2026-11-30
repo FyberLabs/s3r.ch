@@ -45,17 +45,11 @@ describe("held confirm claim ids", () => {
 });
 
 describe("confirmFixtureEnabled", () => {
-  it("defaults on outside production; explicit flags win", () => {
-    assert.equal(confirmFixtureEnabled({ NODE_ENV: "development" }), true);
+  it("is opt-in via CONFIRM_FIXTURE=1 only", () => {
+    assert.equal(confirmFixtureEnabled({ NODE_ENV: "development" }), false);
     assert.equal(confirmFixtureEnabled({ NODE_ENV: "production" }), false);
-    assert.equal(
-      confirmFixtureEnabled({ NODE_ENV: "production", CONFIRM_FIXTURE: "1" }),
-      true,
-    );
-    assert.equal(
-      confirmFixtureEnabled({ NODE_ENV: "development", CONFIRM_FIXTURE: "0" }),
-      false,
-    );
+    assert.equal(confirmFixtureEnabled({ NODE_ENV: "production", CONFIRM_FIXTURE: "1" }), true);
+    assert.equal(confirmFixtureEnabled({ CONFIRM_FIXTURE: "0", NODE_ENV: "test" }), false);
   });
 });
 

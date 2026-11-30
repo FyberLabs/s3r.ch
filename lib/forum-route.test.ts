@@ -8,6 +8,7 @@ import { SignJWT } from "jose";
 import { GET, POST } from "../app/api/forum/route";
 import { signSessionToken } from "./identity/session";
 import { signBackupSession } from "./identity/oauth";
+import { applySessionPrincipalAclEnv, installAclSnapshotFetch, stablePrincipalsSnapshot } from "./identity/session-principal-acl.test-helpers";
 function principal(scalar: number) {
   const ecdh = createECDH("prime256v1"), bytes = Buffer.alloc(32); bytes[31] = scalar;
   ecdh.setPrivateKey(bytes); const pub = ecdh.getPublicKey();
@@ -33,10 +34,14 @@ async function read(cookie: string) {
   const response = await GET(req(cookie));
   return { status: response.status, body: await response.json() };
 }
-test("forum grants and revocation use the SEA principal across credential metadata", async () => {
+test("forum grants and revocation use the SEA principal across credential metadata", async (t) => {
+  const now = Math.floor(Date.now() / 1000);
+  t.mock.timers.enable({ apis: ["Date"], now: now * 1000 });
   const dir = mkdtempSync(join(tmpdir(), "s3rch-forum-route-"));
-  const before = { forum: process.env.S3RCH_FORUM, secret: process.env.IDENTITY_SESSION_SECRET };
-  process.env.S3RCH_FORUM = join(dir, "forum.json"); process.env.IDENTITY_SESSION_SECRET = secret;
+  const before = { forum: process.env.S3RCH_FORUM, secret: process.env.S3RCH_SESSION_SIGNING_KEY };
+  process.env.S3RCH_FORUM = join(dir, "forum.json"); process.env.S3RCH_SESSION_SIGNING_KEY = secret;
+  applySessionPrincipalAclEnv();
+  const restoreFetch = installAclSnapshotFetch(stablePrincipalsSnapshot([ALICE, BOB], now));
   try {
     const alice = await cookie(ALICE, "wallet-a"), linked = await cookie(ALICE, "oidc-b"), bob = await cookie(BOB, "wallet-c");
     assert.equal((await GET(req())).status, 401);
@@ -53,7 +58,9 @@ test("forum grants and revocation use the SEA principal across credential metada
     assert.equal((await read(linked)).body.channel.owner, ALICE);
     assert.equal((await read(bob)).body.messages.length, 0);
     assert.equal((await post(linked, { action: "invite", guest: BOB })).status, 200);
-    assert.equal((await read(bob)).body.shared[0].channel.owner, ALICE);
+    const invited = await read(bob);
+    assert.equal(invited.status, 200);
+    assert.equal(invited.body.shared[0].channel.owner, ALICE);
     assert.equal((await post(alice, { action: "uninvite", guest: BOB })).status, 200);
     assert.deepEqual((await read(bob)).body.shared, []);
     assert.equal((await post(alice, { action: "invite", guest: "0x" + "a".repeat(40) })).status, 400);
@@ -78,11 +85,22 @@ test("forum grants and revocation use the SEA principal across credential metada
       for (const action of ["post", "invite", "token", "desktop"])
         assert.equal((await post(alice, { action }, headers)).status, 401);
     }
-    process.env.IDENTITY_SESSION_SECRET = "wrong-secret-".repeat(4);
+    t.mock.timers.setTime((now + 1) * 1000);
+    const fetcher = globalThis.fetch;
+    globalThis.fetch = async () => { throw Error("fixture authority unavailable"); };
+    try {
+      const unavailable = await GET(req(alice));
+      assert.equal(unavailable.status, 503);
+      assert.deepEqual(await unavailable.json(), { error: "identity-unavailable" });
+    } finally {
+      globalThis.fetch = fetcher;
+    }
+    process.env.S3RCH_SESSION_SIGNING_KEY = "wrong-secret-".repeat(4);
     assert.equal((await GET(req(alice))).status, 401);
   } finally {
+    restoreFetch();
     if (before.forum === undefined) delete process.env.S3RCH_FORUM; else process.env.S3RCH_FORUM = before.forum;
-    if (before.secret === undefined) delete process.env.IDENTITY_SESSION_SECRET; else process.env.IDENTITY_SESSION_SECRET = before.secret;
+    if (before.secret === undefined) delete process.env.S3RCH_SESSION_SIGNING_KEY; else process.env.S3RCH_SESSION_SIGNING_KEY = before.secret;
     rmSync(dir, { recursive: true, force: true });
   }
 });

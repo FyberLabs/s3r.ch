@@ -6,6 +6,7 @@ import { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import { type InventoryState } from "./delegation-inventory";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 const secret = new Uint8Array(32); secret[31] = 1;
 const key = p256.getPublicKey(secret, false);
 const agent = Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
@@ -18,7 +19,7 @@ function harness() {
   const outbox = createCancellationOutbox(store);
   const row = { owner: agent, object: forum, accessor: agent, stated: 0, from: 0, until: 100, issuedAt: 10, hamState: 11, sig: "pending" };
   const parsed = parseForumAuthority("post", row)!;
-  row.sig = Buffer.from(p256.sign(parsed.bytes, secret, { prehash: true, format: "compact" })).toString("base64url");
+  row.sig = signForumAuthorityRow("post", row, secret, agent);
   const records = [{ kind: "post" as const, soul: parsed.soul, recordJson: JSON.stringify(row) }];
   return { inventory, outbox, store, records, documents, replace(next: InventoryState) { state = next; },
     bound: createInventoryBoundOutbox(inventory, outbox, { forum, agent }) };

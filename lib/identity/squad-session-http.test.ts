@@ -1,3 +1,4 @@
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -5,13 +6,14 @@ import { createIdentitySessions } from "./sea-session";
 import { createSquadSessionHandlers } from "./squad-session-http";
 import { signForumRecord } from "../forum-sign";
 import { seaToPrincipalKey } from "./forum-check";
+import { FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import type { SeaPair } from "./sea";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const req = (body: unknown, cookie = "", origin = "https://s3r.ch") => new Request("https://s3r.ch/api/squad/session", {
   method: "POST", headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie }, body: JSON.stringify(body) });
 async function setup() {
   const pair = await sea.pair(); const used = new Set<string>();
-  const sessions = createIdentitySessions({ origin: "https://s3r.ch", secret: "s".repeat(32),
+  const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32),
     consume: async id => { if (used.has(id)) return false; used.add(id); return true; } });
   return { pair, handlers: createSquadSessionHandlers({ origin: "https://s3r.ch", sessions }) };
 }
@@ -46,16 +48,17 @@ test("login proof from another browser cannot establish a session", async () => 
 
 test("composed service admits the proven cookie key and still denies missing forum authority", async () => {
   const { createSquadHttpServices } = await import("../squad-http-services");
-  const { p256 } = await import("@noble/curves/nist.js");
   const { parseForumAuthority } = await import("./forum-authority-records");
+  const { ownerSignRow } = await import("./forum-owner-chain");
   const pair = await sea.pair(), at = 1700000060;
   const squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"b".repeat(32)}`, label: "Integrated" };
   const record = { object: squad.forumId, owner: pair.pub, issuedAt: at - 1, sig: "pending" };
   const parsed = parseForumAuthority("object", record)!;
-  record.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(pair.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+  const priv = Buffer.from(pair.priv, "base64url");
+  record.sig = ownerSignRow(priv, pair.pub, "sociacl-object-v2", parsed.bytes, pair.pub)!;
   let present = true, used = false;
-  const services = createSquadHttpServices({ squad, origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => at,
-    config: { keys: [], policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIssuers: [] },
+  const services = createSquadHttpServices({ principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => at,
+    config: FORUM_AUTHORITY_CONFIG,
     consume: async () => { if (used) return false; used = true; return true; },
     read: async () => ({ completeThrough: at, history: { completeThrough: at, links: [], accounts: [{ principal: pair.pub, rotations: [], revocations: [], genesisEpubBindings: [] }] },
       rows: present ? [{ kind: "object", soul: parsed.soul, record }] : [] }) });

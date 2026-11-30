@@ -7,6 +7,7 @@ import { createMemoryViewsStore, emptyState } from "./views-store";
 import { feedSourceOf, DEPLOYMENT_SELF_NETWORK, observedStorageKey } from "./views-live";
 import { validateOwner } from "./views-source-ref";
 import { composeNativePost } from "./compose";
+import { principalFromPubkey } from "./identity/session-keys";
 const [alice, bob] = vectors.accept.map(row => row.input);
 test("SEA game start/join/move envelopes survive chat transport and form a board", () => {
   const start = composeRoomGame("room", alice, ["start"], 100); assert.ok(start);
@@ -28,7 +29,7 @@ test("SEA owners retain isolated view storage and native feed source identity", 
   assert.equal((await store.read(bob, "device")).state.owner, bob);
   const network = DEPLOYMENT_SELF_NETWORK;
   assert.equal(validateOwner(network, alice).ok, true);
-  const post = composeNativePost({ address: alice, body: "post", entropy: "abcd", nowSeconds: 100 }); assert.ok(post);
+  const post = composeNativePost({ address: principalFromPubkey(alice)!, body: "post", entropy: "abcd", nowSeconds: 100 }); assert.ok(post);
   assert.equal(feedSourceOf(post, network)?.ref.owner, alice);
 });
 

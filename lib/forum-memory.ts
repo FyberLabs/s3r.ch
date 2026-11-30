@@ -7,10 +7,10 @@ export type ForumMemoryState={busy:boolean;loaded:boolean;page:number;nextPage:n
 const empty=():ForumMemoryState=>({busy:false,loaded:false,page:0,nextPage:null,entries:[],preview:null,message:''});
 /** Read-only composition. Forum references and the current media catalog must
  * intersect; opening still goes through independent item/group authorization. */
-export function createForumMemory(input:{key:string;tenant:string;current():boolean;collections():readonly ForumCollection[];changed(state:ForumMemoryState):void},options:{
+export function createForumMemory(input:{currentKey:string;principal:string;tenant:string;current():boolean;collections():readonly ForumCollection[];changed(state:ForumMemoryState):void},options:{
   browser?:typeof createPrivateMediaBrowser;makeUrl?:(blob:Blob)=>string;revokeUrl?:(url:string)=>void;clock?:()=>number;
 }={}){
-  const browser=(options.browser??createPrivateMediaBrowser)(()=>input.current()?input.key:null),clock=options.clock??Date.now;
+  const browser=(options.browser??createPrivateMediaBrowser)(()=>input.current()?input.currentKey:null),clock=options.clock??Date.now;
   const makeUrl=options.makeUrl??URL.createObjectURL,revokeUrl=options.revokeUrl??URL.revokeObjectURL;
   let state=empty(),controller:AbortController|null=null,disposed=false,generation=0,until=0,opened:GroupGrantedEntry|null=null;
   const linked=(entry:GroupGrantedEntry)=>input.collections().some(scope=>collectionKey(scope)===collectionKey(entry));
@@ -31,7 +31,7 @@ export function createForumMemory(input:{key:string;tenant:string;current():bool
     reset,
     refreshIfLoaded():Promise<void>{return state.loaded ? api.refresh() : Promise.resolve();},
     refresh(page=state.page){return run(async(signal,valid)=>{
-      const result=await browser.groupGrantedCatalog(input.key,page,signal);valid();
+      const result=await browser.groupGrantedCatalog(input.principal,page,signal);valid();
       const entries=result.entries;
       if(opened&&(!linked(opened)||!entries.some(row=>row.object===opened!.object&&collectionKey(row)===collectionKey(opened!))))clearPreview();
       until=lease(result.at);
@@ -41,9 +41,9 @@ export function createForumMemory(input:{key:string;tenant:string;current():bool
       clearPreview();publish({...state,preview:null});
       if(clock()>=until||!linked(held)||!state.entries.some(row=>row.object===held.object&&collectionKey(row)===collectionKey(held)))throw Error('Refresh required');
       const page=state.page;until=0;publish({...state,entries:[],loaded:false});
-      const file=await browser.openGroup(held.object,input.tenant,input.key,{predicate:held.predicate,set:held.set},signal);
+      const file=await browser.openGroup(held.object,input.tenant,input.principal,{predicate:held.predicate,set:held.set},signal);
       try{valid();if(!linked(held))throw Error('Collection removed');
-        const catalog=await browser.groupGrantedCatalog(input.key,page,signal);valid();
+        const catalog=await browser.groupGrantedCatalog(input.principal,page,signal);valid();
         const entries=catalog.entries;
         if(!linked(held)||!entries.some(row=>row.object===held.object&&collectionKey(row)===collectionKey(held)))throw Error('Grant changed');
         if(!['image','video'].includes(mediaPreviewKind(file.description.mediaType)??''))throw Error('Not a photo or video');

@@ -1,12 +1,38 @@
 import { historyState, linkId, parseAgentDelegation, parseAgentRevocation, parsePrincipalId,
   resolveCurrentKey, type PrincipalId, type ResolutionContext,
   type Result, type Rotate, type UnsignedRecord } from "sociacl-ids";
+import { resolveOwnerChain } from "sociacl-ids/owner-chain";
 import { createAclGraphSource, type AclStatementConfig } from "../acl-graph-source-server";
 import type { ForumRecoverySnapshot } from "./forum-recovery-history";
 import type { AgentDelegationSource } from "./sea-session";
 
 export type DelegationTrust = Pick<ResolutionContext, "jwks" | "policy" | "pinnedIss">;
 const take = <T>(result: Result<T>): T => { if (!result.ok) throw Error("Invalid delegation history"); return result.value; };
+const ownerChainAccount = (rotations: readonly unknown[]) =>
+  rotations.some(row => record(row).kind === "owner-rotate");
+function resolveAuthenticatedOwner(
+  principal: PrincipalId,
+  rotations: readonly unknown[],
+  ctx: ResolutionContext,
+  at: number,
+  trust: DelegationTrust,
+) {
+  if (ownerChainAccount(rotations) || trust.jwks.keys.length === 0) {
+    const chain = resolveOwnerChain(principal, rotations, {
+      now: at,
+      policy: { clockSkewSeconds: trust.policy.clockSkewSeconds ?? 0 },
+    });
+    if (!chain.ok || chain.diagnostics.length || chain.value.rotations.length !== rotations.length) {
+      throw Error("Invalid owner history");
+    }
+    return { rotations: chain.value.rotations as unknown as readonly Rotate[], bindingEpub: null };
+  }
+  const resolved = resolveCurrentKey(principal, rotations, ctx);
+  if (!resolved.ok || resolved.diagnostics.length || resolved.value.rotations.length !== rotations.length) {
+    throw Error("Invalid owner history");
+  }
+  return { rotations: resolved.value.rotations, bindingEpub: resolved.value.bindingEpub ?? null };
+}
 const record = (input: unknown): Record<string, unknown> => {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("Invalid history record");
   return input as Record<string, unknown>;
@@ -21,7 +47,7 @@ export function authenticatedHistoryContexts(snapshot: ForumRecoverySnapshot, tr
     budget();
     const principal = take(parsePrincipalId(account.principal));
     if (!Array.isArray(account.rotations) || !Array.isArray(account.revocations) || !Array.isArray(account.genesisEpubBindings) ||
-        account.rotations.length > 1024 || account.revocations.length > 1024 || account.genesisEpubBindings.length !== 1)
+        account.rotations.length > 1024 || account.revocations.length > 1024 || account.genesisEpubBindings.length > 1)
       throw Error("Invalid account");
     budget(account.rotations.length + account.revocations.length + 1);
     for (const row of [...account.rotations, ...account.revocations, ...account.genesisEpubBindings]) {
@@ -44,6 +70,7 @@ export function authenticatedHistoryContexts(snapshot: ForumRecoverySnapshot, tr
     budget(links.length + 1);
     const account = accounts.get(principal);
     if (!account) throw Error("Missing account");
+    // TODO(SociACL#237 https://github.com/FyberLabs/SociACL/issues/237): drop empty-JWKS owner-chain cast once SociACL ships genesis-free agent resolution.
     const own = links.filter(link => link.row.principal === principal);
     const wallets = new Set(own.filter(link => link.row.kind === "wallet").map(link => link.row.address));
     const selected = links.filter(link => link.row.principal === principal || (link.row.kind === "wallet" && wallets.has(link.row.address)));
@@ -61,24 +88,37 @@ export function authenticatedHistoryContexts(snapshot: ForumRecoverySnapshot, tr
           visiting.add(key);
           try {
             budget(prior.length + 1);
-            const result = resolveCurrentKey(owner, prior, contextFor(owner, until));
+            const result = resolveAuthenticatedOwner(owner, prior, contextFor(owner, until), until, trust);
             budget();
-            if (!result.ok || !result.value.bindingEpub || result.value.rotations.length !== prior.length)
+            if (result.rotations.length !== prior.length) return { ok: false, reason: "missing-history" };
+            if (trust.jwks.keys.length > 0 && peer.genesisEpubBindings.length > 0 && !result.bindingEpub) {
               return { ok: false, reason: "missing-history" };
-            verified.set(key, result.value.rotations);
+            }
+            verified.set(key, result.rotations);
           } finally { visiting.delete(key); }
         }
         return { ok: true, value: historyState(owner, verified.get(key)!, issuedAt, until) };
       } };
   };
-  for (const [principal, account] of accounts) {
-    budget(account.rotations.length + 1);
-    const resolved = resolveCurrentKey(principal, account.rotations, contextFor(principal, at));
-    budget();
-    if (!resolved.ok || resolved.diagnostics.length || !resolved.value.bindingEpub ||
-        resolved.value.rotations.length !== account.rotations.length) throw Error("Invalid owner history");
-  }
   return { accounts, contextFor };
+}
+
+function verifyDelegationOwnerHistory(
+  owner: PrincipalId,
+  accounts: Map<PrincipalId, ForumRecoverySnapshot["accounts"][number]>,
+  contextFor: (principal: PrincipalId, now: number) => ResolutionContext,
+  at: number,
+  trust: DelegationTrust,
+): { rotations: readonly Rotate[] } {
+  const account = accounts.get(owner);
+  if (!account) throw Error("Invalid owner history");
+  const resolved = resolveAuthenticatedOwner(owner, account.rotations, contextFor(owner, at), at, trust);
+  if (resolved.rotations.length !== account.rotations.length) throw Error("Invalid owner history");
+  if (trust.jwks.keys.length > 0 && account.genesisEpubBindings.length === 1 && !resolved.bindingEpub) {
+    throw Error("Invalid owner history");
+  }
+  // SociACL verifyAgentDelegation expects witnessed rotations, not raw owner-chain rows.
+  return { rotations: resolved.rotations };
 }
 
 export function createAclDelegationSource(config: AclStatementConfig, audience: string, suppliedTrust: DelegationTrust,
@@ -106,9 +146,15 @@ export function createAclDelegationSource(config: AclStatementConfig, audience: 
     }
     const found = delegations.get(id);
     if (!found) return null;
-    const owner = found.delegation.principal, account = accounts.get(owner);
-    if (!account || clock() !== at) throw Error("Delegation history unavailable");
-    return { completeThrough: at, delegation: found.delegation, rotations: account.rotations,
+    const owner = found.delegation.principal;
+    if (clock() !== at) throw Error("Delegation history unavailable");
+    const account = accounts.get(owner);
+    if (!account) throw Error("Delegation history unavailable");
+    const { rotations } = verifyDelegationOwnerHistory(owner, accounts, contextFor, at, trust);
+    // SociACL 0.11.5 verifyAgentDelegation is witnessed-history only (mixed-mode on owner-rotate).
+    // See https://github.com/FyberLabs/SociACL/issues/237
+    if (ownerChainAccount(account.rotations)) throw Error("owner-chain-delegation-unsupported");
+    return { completeThrough: at, delegation: found.delegation, rotations,
       context: contextFor(owner, at), revocations: revocations.filter(row => row.revocation.principal === owner).map(row => row.revocation) };
   };
 }

@@ -77,7 +77,7 @@ export async function publishBrowserForumRecord<T extends object>(input: {
 /** Select an already unlocked SEA identity, never a wallet or a disk record.
  * Recheck memory synchronously before each signing step, including after awaits. */
 export function observeUnlockedForumSigner(permitted: (pub: string) => boolean,
-  changed: (pub: string | null) => void) {
+  changed: (pub: string | null, pair: SeaPair | null) => void) {
   let stopped = false, revision = -1, pair: SeaPair | null = null;
   function current() {
     if (stopped) return null;
@@ -86,7 +86,10 @@ export function observeUnlockedForumSigner(permitted: (pub: string) => boolean,
     if (revision !== selected.revision) { pair = selected.pair; revision = selected.revision; }
     return pair;
   }
-  const notify = () => changed(current()?.pub ?? null);
+  const notify = () => {
+    const held = current();
+    changed(held?.pub ?? null, held);
+  };
   const unsubscribe = subscribeUnlockedMeshPair(notify);
   notify();
   return Object.freeze({ current,

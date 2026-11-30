@@ -9,6 +9,7 @@ import {configuredIdentityReplay} from './spanopticon-replay-server';
 import {identitySessionNamespace} from './replay-namespace';
 import {getIdentitySecret} from './secret';
 import {createIdentitySessions} from './sea-session';
+import {lookupSessionPrincipal} from './resolve-session-principal';
 import {createLinkedOidcProofClient,type LinkedOidcBrokerConfig} from './linked-oidc-proof-server';
 import {createLinkedOidcBrowserFlow} from './linked-oidc-browser-flow';
 const canonical=(v:unknown):string=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
@@ -27,7 +28,7 @@ export async function configuredLinkedOidcFlow(origin:string,env:Record<string,s
  if(!device||device.provider.issuer!==config.issuer||device.provider.clientId!==config.clientId||device.provider.authorizationEndpoint!==config.authorizationEndpoint||device.scope.tenant!==config.tenant)throw Error('Unmatched person provider');
  const admission=await configuredLinkedAdmission(origin,env,fetcher,clock),replay=configuredIdentityReplay(identitySessionNamespace(origin),env,fetcher,clock);
  if(!admission||!replay||!admission.supportsOidc(config.issuer,config.tenant,config.clientId))throw Error('Linked identity unavailable');
- const secret=getIdentitySecret({...env,NODE_ENV:'production'}),sessions=createIdentitySessions({origin,secret,clock,consume:replay.consume,challengeDomain:replay.challengeDomain,linkedAdmission:admission});
+ const secret=getIdentitySecret({...env,NODE_ENV:'production'}),sessions=createIdentitySessions({origin,secret,clock,consume:replay.consume,challengeDomain:replay.challengeDomain,linkedAdmission:admission,principalAuthority:lookupSessionPrincipal});
  const {version,...brokerConfig}=config;
  const broker=createLinkedOidcProofClient({config:brokerConfig as LinkedOidcBrokerConfig,sessions,fetch:fetcher});
  return createLinkedOidcBrowserFlow({origin,providerOrigin:new URL(config.authorizationEndpoint).origin,secret,sessions,broker,clock,

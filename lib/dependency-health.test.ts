@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { panopticonHealth, recordIntegrationHop, resetIntegrationHopsForTests } from "./dependency-health";
+import { panopticonHealth, recordIntegrationHop } from "./dependency-health";
+import { resetIntegrationHopsForTests } from "./dependency-health.test-helpers";
 import { ATTEST_SUBJECT } from "./oracles-attest.fixtures";
 import { sessionGatedAttest } from "./oracles-attest";
 import { sessionGatedIntent } from "./payments-access";

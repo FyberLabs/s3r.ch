@@ -412,7 +412,7 @@ describe("public room ownership", () => {
     ];
     assert.deepEqual(aclWritesFromPublicRooms(rooms, ME, acl), []);
     assert.deepEqual(acl.snapshot(), before);
-    assert.equal(acl.hasObject(roomSoul("build")), false);
+    assert.equal(acl.hasObject(roomSoul("build"), 1000), false);
     assert.equal(checkSee(acl, roomSoul("build"), ME, NOW).reason, "missing-object");
     assert.deepEqual(sourceAccess(chat("build", ME), { me: ME, selfNetwork: DEPLOYMENT_SELF_NETWORK, graph: acl, now: NOW }), {
       kind: "locked",

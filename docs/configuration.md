@@ -8,7 +8,7 @@ Panopticon is optional at runtime. With every `PANOPTICON_*` name unset, the pro
 
 Identity in the browser is a Gun SEA public key. Wallet addresses and OAuth subjects are linked credentials on the identity document. They are not that key. The document format is in [install-minimal.md](install-minimal.md#identity-storage).
 
-Settings outside this table (`IDENTITY_SESSION_SECRET`, `SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and the outbound and confirm names) are in the install guide. Production requires `IDENTITY_SESSION_SECRET` (32 characters or more) for session routes. The image sets `PORT=8080`, `HOSTNAME=0.0.0.0`, and `NODE_ENV=production`.
+Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and the outbound and confirm names) are in the install guide. Production requires `S3RCH_SESSION_SIGNING_KEY` (32 characters or more) for session routes and `S3RCH_MEDIA_SIGNING_KEY` for public feed media admission. The image sets `PORT=8080`, `HOSTNAME=0.0.0.0`, and `NODE_ENV=production`.
 
 | Setting | Required | Default | Secret | What it does |
 | --- | --- | --- | --- | --- |
@@ -40,6 +40,7 @@ Settings outside this table (`IDENTITY_SESSION_SECRET`, `SEED_SECRET`, `PORT`, `
 | `S3RCH_MEASUREMENTS_CLIENT_ID` | when measurements enabled | unset | no | Separate Azure server-ingestion client UUID. |
 | `S3RCH_MEASUREMENTS_RELAY_ORIGIN` | when measurements enabled | unset | no | Private HTTPS relay origin; operation and target shape are compiled server-side. |
 | `S3RCH_MEASUREMENTS_SAMPLE_EVERY` | no | 100 | no | UUID-based sampling divisor 1 through 10000; unsampled calls use the existing direct path. |
+| `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` | when `S3RCH_AUTHORITY_BACKEND=acl` | unset | yes | **Required** Postgres URL for the server owner-chain floor CAS store when ACL mode is on. Schema: `migrations/001_forum_owner_chain_floor.sql`. Web startup fails closed if ACL is enabled and this URL is unset. Gun is peer-writable and cannot hold this floor in production. Postgres remains optional for the rest of s3r.ch (Gun/mesh/off-network). Squad state may share this database on hyperme.sh; only the floor tables are s3r.ch’s requirement. |
 | `GUN_FILE` | no | `data/radata` under the process cwd; the image sets `/app/data/radata` | no | Directory for this process's Gun radisk. Create it on a persistent volume. |
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
 | `PANOPTICON_API_KEY` | no | unset | yes | `X-Api-Key` for the TURN, oracles, and payments hops. All three of this key, `PANOPTICON_TENANT_ID`, and that hop's base must be set or the hop stays unconfigured. |
@@ -68,12 +69,15 @@ Settings outside this table (`IDENTITY_SESSION_SECRET`, `SEED_SECRET`, `PORT`, `
 | `S3RCH_OAUTH_ISSUER` | no | unset | no | Issuer for that default provider. Unset, and with `S3RCH_LOGIN_PROVIDERS` unset, means SIWE only. |
 | `S3RCH_OAUTH_WALLET_URL` | no | unset | no | Optional HTTPS URL the default provider calls to read a bound wallet. The access token is dropped after that read. |
 | `S3RCH_PANOPTICON_TENANT_ID` | bootstrap validation only | unset | no | Legacy bootstrap helper validates the UUID. Release promotion preserves the existing App Service `PANOPTICON_TENANT_ID`; it does not rewrite it. |
+| `S3RCH_TERMINAL_SEA_PUBS` | CI only | unset | no | Comma-separated SEA public keys for the terminal-serving router fixture ACL snapshot stub. Not a runtime setting. |
+| `S3RCH_TERMINAL_ACL_SNAPSHOT` | CI only | unset | no | JSON overlay merged into the terminal fixture SociACL snapshot so built-server CI exercises floor CAS against Postgres. Not a runtime setting. |
 | `S3RCH_UPLOAD_FIXTURE` | CI only | unset | no | Select `meme`, `audio`, or `video` for a prepared-file private-upload browser contract; unset runs the ordinary upload fixture. Not a runtime setting. |
 | `S3RCH_GRANTED_FIXTURE` | CI only | image | no | Select `image`, `audio`, or `video` for the synthetic Granted playback and cleanup browser contract. Not a runtime setting. |
 | `S3RCH_ROOM_MEDIA_FIXTURE` | CI only | audio | no | Select `audio` or `video` for the synthetic signed-room reference playback and cleanup browser contract. Not a runtime setting. |
 | `S3RCH_TEST_PUBLICATION_APP_ID` | Automatic TEST release step | unset | no | Dedicated GitHub App installed only on FyberLabs/s3r.ch with Contents and Workflows write. TEST environment variable; see [setup](test-publication-identity.md). |
 | `S3RCH_TEST_PUBLICATION_APP_PRIVATE_KEY` | Automatic TEST release step | unset | yes | Dedicated publication App key, stored only as a TEST environment secret. Mints a repository-scoped token after deployment verification; never reused for static dispatch. |
 | `S3RCH_STATIC_DISPATCH_APP_ID` | TEST deploy and stable release workflows | unset | no | Numeric id of the GitHub App that requests TEST app refresh and static publication in FyberLabs/infra. Repository variable. |
+| `S3RCH_RELEASE_CLIENT_ID` | version publication and promotion workflows | unset | no | Dedicated Azure federated client for writing the s3r.ch ACR repository. GitHub release environment variable. |
 | `S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY` | TEST deploy and stable release workflows | unset | yes | Private key for that app. Repository secret. Each workflow mints a short-lived token limited to Actions on FyberLabs/infra. |
 | `S3RCH_TURN_CREDENTIAL` | only with the insecure flag | unset | yes | Fixed TURN credential sent to every signed-in browser when the insecure flag is on. |
 | `S3RCH_TURN_INSECURE_STATIC_CREDENTIAL` | no | off | no | `1`, `true`, or `yes` sends `S3RCH_TURN_USERNAME` and `S3RCH_TURN_CREDENTIAL` instead of a minted REST credential. Leave it off. |
@@ -84,13 +88,23 @@ Settings outside this table (`IDENTITY_SESSION_SECRET`, `SEED_SECRET`, `PORT`, `
 
 `S3RCH_IDENTITY_STORAGE_ROOT` is not read. A user-assigned Azure identity also needs `AZURE_CLIENT_ID` (the client id, not a secret). The Azure SDK reads that name; this table does not, and the checker does not scan it.
 
-## Controlled Squad pilot
+## Session secrets and squad forums
 
-| Setting | Default | Purpose |
-| --- | --- | --- |
-| `S3RCH_SQUAD_PILOT` | Empty (disabled) | Key Vault-backed JSON scope and verification policy for the configured Squad. Contains a fixed HTTPS origin, forum/owner and explicit witness policy; it contains no owner signing key. Requires the ACL statement source and separate Spanopticon identity replay settings below. Missing configuration fails closed. The shared site issuer reads `IDENTITY_SESSION_SECRET`. The optional `project` object enables the Squad mind map and tasks. It requires a Plane binding and contains the existing private tenant record service HTTPS `recordOrigin` and an authorized `recordKey` for the project records in the same tenant. |
-| `S3RCH_SQUAD_BLOB_ACCOUNT` | Ignored | Retired from application runtime. Existing configuration cannot select a Blob authority backend. |
-| `S3RCH_SQUAD_BLOB_CONTAINER` | Ignored | Retired from application runtime. The old synthetic fixture remains confined to CI/operator tooling. |
+| Setting | Required | Default | Secret | What it does |
+| --- | --- | --- | --- | --- |
+| `S3RCH_SESSION_SIGNING_KEY` | yes in production | development fallback when unset and not production | yes | HMAC key for session and nonce cookies until asymmetric session tokens land. Minimum 32 characters. |
+| `S3RCH_MEDIA_SIGNING_KEY` | yes in production | development fallback when unset and not production | yes | Separate HMAC key for public feed media and conversation ticket signing. Minimum 32 characters. |
+| `S3RCH_SERVICE_CREDENTIAL` | for ACL backend | unset | yes | Single infrastructure credential for ACL statement reads/writes and identity replay consume. Replaces the retired per-hop API keys. |
+| `S3RCH_SITE_ORIGIN` | optional | unset | no | Canonical HTTPS site origin for session CORS and browser clients. When unset, the app infers it from `S3RCH_GUN_HEALTH_URL` (peer health URL host) or `S3RCH_RELEASE_COLOR` (`test` → `https://test.s3r.ch`, production aliases → `https://s3r.ch`). This does not enable a site-wide forum witness policy. |
+
+### Outbound publisher ownership
+
+`MASTODON_OUTBOUND_OWNER` and `NOSTR_OUTBOUND_OWNER` name the stable SociACL
+genesis principal. Update a setting that uses a rotated account's current SEA
+key before deploying this release. Startup checks the configured identities
+against the owning ACL source and reports invalid setting names. An unavailable
+source gets a separate status. See [Mastodon outbound](mastodon-outbound.md) and
+[Nostr outbound](nostr-outbound.md).
 
 ### Public feed storage migration
 
@@ -190,7 +204,6 @@ public request parameters or from an email match.
 | `S3RCH_IDENTITY_REPLAY_BACKEND` | Unset | `spanopticon` enables the dedicated consume-only replay API. All four settings are required together; partial/unknown values fail closed. Unset preserves the existing pilot store. |
 | `S3RCH_IDENTITY_REPLAY_ORIGIN` | Unset | Fixed HTTPS storage gateway origin, with no path or alternate port. |
 | `S3RCH_IDENTITY_REPLAY_TENANT_ID` | Unset | The s3r.ch storage tenant UUID. |
-| `S3RCH_IDENTITY_REPLAY_API_KEY` | Unset | Private server-only key with only `storage:replays:consume`. Never reuse the feed/media key. |
 
 Challenges bind to the backend origin, tenant and issuer namespace. Challenges
 issued for the old store cannot be exchanged against the new store, or vice
@@ -208,8 +221,7 @@ a separate migration. Runtime activation waits for its dedicated credential.
 | `S3RCH_STATEMENT_SOURCE_ORIGIN` | Unset | Fixed HTTPS gateway origin, without path, credentials or alternate port. |
 | `S3RCH_STATEMENT_SOURCE_TENANT_ID` | Unset | The s3r.ch tenant UUID bound by the ACL owner. |
 | `S3RCH_STATEMENT_SOURCE_SCOPE` | Unset | Explicit operator-provisioned graph scope; never selected by a browser. |
-| `S3RCH_STATEMENT_SOURCE_API_KEY` | Unset | Dedicated private service key with `acl:statements:read` and `acl:statements:write`, bound to that graph's service subject. |
-| `S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI` | Unset | Optional versionless Azure Key Vault secret URI for the Squad statement key. Requires the configured `AZURE_CLIENT_ID` managed identity. Use in place of `S3RCH_STATEMENT_SOURCE_API_KEY`. An unavailable key disables Squad statement operations while the web service continues to serve. |
+| `S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI` | Unset | Optional versionless Azure Key Vault secret URI for statement reads/writes. When set, the vault key is used for ACL statement traffic while `S3RCH_SERVICE_CREDENTIAL` remains the shared credential for identity replay. Requires the configured `AZURE_CLIENT_ID` managed identity. |
 | `S3RCH_VISOR_COMPANION_RECORD_ORIGIN` | Unset | Fixed HTTPS Spanopticon gateway origin for durable Visor companion-set fencing. Required with the companion record tenant and API key when the Squad pilot exposes `visor-companion`. |
 | `S3RCH_VISOR_COMPANION_RECORD_TENANT_ID` | Unset | Storage tenant UUID for companion-set records; must match the ACL statement-source tenant. |
 | `S3RCH_VISOR_COMPANION_RECORD_API_KEY` | Unset | Dedicated server-only key with `storage:records:read` and `storage:records:write`. Never reuse the statement-source graph key. |
@@ -235,20 +247,34 @@ identity replay backend and does not construct a Blob ledger or replay store.
 Legacy assignment mutations return unavailable in this mode; they cannot write
 a second authority journal. Existing session wire formats remain unchanged.
 
-The application no longer exposes `/api/squad/pilot/assignment/*` or constructs an
-assignment executor. The old Blob constructor is isolated in
-`scripts/squad-pilot-fixture.ts` for CI and explicitly invoked operator tooling.
-Old deployed pilot settings alone are insufficient: the application stays
-unavailable until its owner source and replay are explicitly configured. This
-change does not provision a graph, stage credentials, remove stored data or
-activate a replacement source. Retire the old infra container and role separately
-after confirming that no operator tool still uses them.
+The application no longer exposes `/api/squad/pilot/*` or site-wide
+`/api/site/*` forum ACL (`503 site-forum-acl-retired`). Retired settings such as
+`S3RCH_FORUM_AUTHORITY` and `S3RCH_SQUAD_PILOT` are not read. Legacy
+`S3RCH_AGENT_SESSION_CONFIG` shapes that embedded an `authority` witness block are
+also rejected; agent admission uses SociACL owner-signed delegations only.
 
-Squad connects through the shared `/api/identity/sea` challenge/exchange/logout
-endpoint. Its runtime verifies the existing site cookie and exposes no token
-issuance actions. Existing `/api/squad/pilot/session/*` aliases forward to that shared handler
-for patch compatibility; they do not create a second issuer.
-The shared replay configuration remains required and dedicated to identity.
+SEA-owned squads use `/api/squad/*`. Each forum’s authority is the owner’s SEA
+public key: an `object` row on the forum id, plus `see` / `post` grants the owner
+signs in SociACL Check. There is no deployment JSON for witness keys or pinned
+issuers. `POST /api/squad/create` admits a signed bootstrap from the authenticated
+owner; statement and authority handlers take `forumId` and `owner` from each
+request and verify them against the current ACL snapshot.
+
+When `S3RCH_AUTHORITY_BACKEND=acl` and the ACL statement source are configured,
+squad routes can talk to the provisioned statement source. Missing statement-source
+settings leave squad forum routes unavailable without blocking App Service startup.
+
+#### Infra wiring: owner-chain floor Postgres (operator)
+
+Set `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` on **every web role** where
+`S3RCH_AUTHORITY_BACKEND=acl` (TEST and production App Service / Container App web,
+not the standalone peer image). Apply `migrations/001_forum_owner_chain_floor.sql`
+to that database before or during first deploy. This repository does not provision
+the database, secrets, or connection strings — only documents the contract. Peer
+and smoke images without ACL do not need the URL.
+
+Sessions use only `/api/identity/sea`. There is no squad session alias and no
+wallet-keyed session route.
 
 
 ### Native agent identity
@@ -262,9 +288,7 @@ owner does not lend its object grants to the bot. A token alone is not an object
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `S3RCH_AGENT_SESSION_CONFIG` | Unset (disabled) | Private JSON with exact `origin`, `source` (`origin`, `tenant`, `scope`) and `authority` (`jwks`, `policy`, `pinnedIss`) fields. `policy` contains `allowedDomains`, `allowedUris`, `allowedChainIds`, and explicit `clockSkewSeconds` (0–300). Witness keys are independently trusted configuration; source responses cannot install them. |
-| `S3RCH_DELEGATION_SOURCE_API_KEY` | Unset | Dedicated service key with `acl:delegations:read` and the operator-bound tenant/subject/scope. It is never sent to the client. |
-| `S3RCH_SQUAD_DELEGATION_WRITE_API_KEY` | Unset | Separate server credential with `acl:delegations:write` for the same delegation journal scope and tenant as the native reader. Enables signed-in Squad owner enrollment for the configured Plane roster. |
+| `S3RCH_AGENT_SESSION_CONFIG` | Unset (disabled) | Private JSON with exact `origin` and `source` (`origin`, `tenant`, `scope`). Agent authority is verified only through SociACL owner-signed delegations from the source; embedded `authority` witness blocks are rejected. Requires `S3RCH_SERVICE_CREDENTIAL`. |
 
 The origin must match the configured s3r.ch deployment. The delegation source and
 existing Spanopticon identity replay settings must name the same tenant. The

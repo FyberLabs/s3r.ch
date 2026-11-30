@@ -18,8 +18,12 @@ import {
 } from "./identity/check";
 import { createMemorySeeAcl } from "./identity/see-acl";
 
+import { principalFromPubkey } from "./identity/session-keys";
+
 const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 const BOB = "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+const BOB_PRINCIPAL = principalFromPubkey(BOB)!;
 const NOW = 1_700_000_000;
 
 function farcasterItem(partial: Partial<FeedItem> = {}): FeedItem {
@@ -100,20 +104,20 @@ describe("admitPulledItems", () => {
       id: "0xdead",
       v: 2,
     });
-    const admitted = admitPulledItems(acl, [ok, blank, future], ALICE);
+    const admitted = admitPulledItems(acl, [ok, blank, future], ALICE_PRINCIPAL);
     assert.equal(admitted.length, 1);
     assert.equal(admitted[0]?.v, GUN_PROTOCOL_V);
     assert.equal(pulledItemHasProtocolV1(admitted[0]!), true);
     assert.deepEqual(fromGunNode(toGunNode(admitted[0]!)), admitted[0]);
-    assert.equal(acl.hasObject(itemSoul(ok.id)), true);
-    assert.equal(acl.hasObject(itemSoul("0xdead")), false);
+    assert.equal(acl.hasObject(itemSoul(ok.id), 1000), true);
+    assert.equal(acl.hasObject(itemSoul("0xdead"), 1000), false);
   });
 
   it("empty or failed sources write nothing", () => {
     const acl = createMemorySeeAcl();
-    assert.deepEqual(admitPulledItems(acl, [], ALICE), []);
+    assert.deepEqual(admitPulledItems(acl, [], ALICE_PRINCIPAL), []);
     assert.deepEqual(
-      admitPulledItems(acl, [farcasterItem({ id: "" })], ALICE),
+      admitPulledItems(acl, [farcasterItem({ id: "" })], ALICE_PRINCIPAL),
       [],
     );
   });
@@ -121,12 +125,12 @@ describe("admitPulledItems", () => {
   it("a URL handoff is not a see-grant for another accessor", () => {
     const acl = createMemorySeeAcl();
     const item = farcasterItem();
-    admitPulledItems(acl, [item], ALICE);
-    assert.equal(checkSee(acl, itemSoul(item.id), ALICE, NOW).allowed, true);
-    assert.equal(checkSee(acl, itemSoul(item.id), BOB, NOW).allowed, false);
+    admitPulledItems(acl, [item], ALICE_PRINCIPAL);
+    assert.equal(checkSee(acl, itemSoul(item.id), ALICE_PRINCIPAL, NOW).allowed, true);
+    assert.equal(checkSee(acl, itemSoul(item.id), BOB_PRINCIPAL, NOW).allowed, false);
     assert.equal(
-      checkSee(acl, itemSoul(item.id), BOB, NOW, {
-        principal: ALICE,
+      checkSee(acl, itemSoul(item.id), BOB_PRINCIPAL, NOW, {
+        principal: ALICE_PRINCIPAL,
         target: itemSoul(item.id),
         verb: "ingest",
         context: item.provenance,
@@ -139,7 +143,7 @@ describe("admitPulledItems", () => {
 describe("Mine until explicit share-into-mesh", () => {
   it("admitted pulls stay on Mine; public/network stay empty until share", () => {
     const acl = createMemorySeeAcl();
-    const pulled = admitPulledItems(acl, [farcasterItem()], ALICE);
+    const pulled = admitPulledItems(acl, [farcasterItem()], ALICE_PRINCIPAL);
     const overlay = pulled;
     assert.equal(itemsForTab("mine", [], overlay)[0]?.id, pulled[0]?.id);
     assert.equal(itemsForTab("public", [], overlay).length, 0);
@@ -150,10 +154,10 @@ describe("Mine until explicit share-into-mesh", () => {
   it("prepareSharePulledIntoMesh admits again and is not native share", () => {
     const acl = createMemorySeeAcl();
     const item = farcasterItem();
-    const denied = prepareSharePulledIntoMesh(acl, { ...item, id: "" }, ALICE);
+    const denied = prepareSharePulledIntoMesh(acl, { ...item, id: "" }, ALICE_PRINCIPAL);
     assert.deepEqual(denied, { denied: true });
 
-    const shared = prepareSharePulledIntoMesh(acl, item, ALICE);
+    const shared = prepareSharePulledIntoMesh(acl, item, ALICE_PRINCIPAL);
     assert.equal("denied" in shared, false);
     if ("denied" in shared) return;
     assert.equal(shared.node.v, GUN_PROTOCOL_V);
@@ -163,15 +167,15 @@ describe("Mine until explicit share-into-mesh", () => {
 
     const native = composeNativePost({
       body: "mine post",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "aa",
     });
     assert.ok(native);
-    assert.deepEqual(prepareSharePulledIntoMesh(acl, native, ALICE), {
+    assert.deepEqual(prepareSharePulledIntoMesh(acl, native, ALICE_PRINCIPAL), {
       denied: true,
     });
-    const nativeShare = prepareShareIntoMesh(acl, native, ALICE);
+    const nativeShare = prepareShareIntoMesh(acl, native, ALICE_PRINCIPAL);
     assert.equal("denied" in nativeShare, false);
   });
 

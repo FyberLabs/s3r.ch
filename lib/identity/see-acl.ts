@@ -14,21 +14,38 @@ import {
   type AccessorId,
   type CheckObjectId,
   type SeeAcl,
+  type SeeGraph,
 } from "./check";
 
 export const SEE_ACL_IDB_NAME = "s3rch-see-acl";
 export const SEE_ACL_IDB_VERSION = 1;
 export const SEE_ACL_STORE_NAME = "dest";
-export const SEE_ACL_RECORD_KEY = "lab";
+// The legacy slot mixes local state and unverified peer rows. Retain it on
+// disk but do not allow its grants or ownership claims to seed authority.
+export const SEE_ACL_RECORD_KEY = "local-v2";
+
+export type InboxGrantHead = {
+  owner: string; accessor: string; kind: "item" | "room" | "user"; objectId: string;
+  ts: number; proof: string; retracted: boolean;
+  grant?: IdentitySeeGrant; objects?: CheckObjectId[];
+};
+
+const inboxKey = ({ owner, accessor, kind, objectId }: InboxGrantHead) => JSON.stringify([owner, accessor, kind, objectId]);
+const supersedes = (head: InboxGrantHead, current: InboxGrantHead) => head.ts > current.ts ||
+  (head.ts === current.ts && head.retracted && !current.retracted);
 
 export type SeeAclSnapshot = {
   objects: Array<{ object: CheckObjectId; owner: AccessorId }>;
   grants: IdentitySeeGrant[];
+  inbox?: InboxGrantHead[];
 };
 
 export type MemorySeeAcl = SeeAcl & {
+  readonly ownerGraph: SeeGraph;
   snapshot(): SeeAclSnapshot;
   replace(snapshot: SeeAclSnapshot): void;
+  advanceInbox(head: InboxGrantHead): "applied" | "same" | "stale";
+  mergeInbox(heads: readonly InboxGrantHead[]): void;
   /** Fires after the graph changes so a reader can run Check again. */
   subscribe(listener: () => void): () => void;
 };
@@ -64,6 +81,30 @@ export function isIdentitySeeGrant(value: unknown): value is IdentitySeeGrant {
   );
 }
 
+function sanitizeInbox(value: unknown): InboxGrantHead[] {
+  if (!Array.isArray(value)) return [];
+  const heads = new Map<string, InboxGrantHead>();
+  for (const row of value) {
+    if (!row || typeof row !== "object") continue;
+    const { owner, accessor, kind, objectId, ts, proof, retracted, grant, objects } = row;
+    if (![owner, accessor, objectId].every(s => typeof s === "string" && s.length > 0) ||
+        !["item", "room", "user"].includes(kind) || !Number.isSafeInteger(ts) || ts < 0 ||
+        typeof proof !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(proof) || typeof retracted !== "boolean") continue;
+    const head: InboxGrantHead = { owner, accessor, kind, objectId, ts, proof, retracted };
+    if (!retracted) {
+      if (!isIdentitySeeGrant(grant) || grant.claimId !== objectId || grant.accessor !== accessor ||
+          !Array.isArray(objects) || objects.length < 1 || objects.length > 3 ||
+          !objects.every(o => typeof o === "string" && o.length > 0)) continue;
+      const { claimId, from, until } = grant;
+      head.grant = { claimId, accessor, from, until };
+      head.objects = [...objects];
+    }
+    const key = inboxKey(head), current = heads.get(key);
+    if (!current || supersedes(head, current)) heads.set(key, head);
+  }
+  return [...heads.values()];
+}
+
 export function emptySeeAclSnapshot(): SeeAclSnapshot {
   return { objects: [], grants: [] };
 }
@@ -97,7 +138,8 @@ export function sanitizeSeeAclSnapshot(value: unknown): SeeAclSnapshot {
       }
     }
   }
-  return { objects, grants };
+  const inbox = sanitizeInbox(record.inbox);
+  return inbox.length ? { objects, grants, inbox } : { objects, grants };
 }
 
 function matchesGrantObject(grant: IdentitySeeGrant, object: CheckObjectId): boolean {
@@ -107,20 +149,43 @@ function matchesGrantObject(grant: IdentitySeeGrant, object: CheckObjectId): boo
 export function createMemorySeeAcl(seed: SeeAclSnapshot = emptySeeAclSnapshot()): MemorySeeAcl {
   const objects = new Map<CheckObjectId, AccessorId>();
   const grants: IdentitySeeGrant[] = [];
+  const inbox = new Map<string, InboxGrantHead>();
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of [...listeners]) listener();
   };
 
+  function ownerOf(object: CheckObjectId) {
+    return objects.get(object) ?? [...inbox.values()].find(head => head.objects?.includes(object))?.owner;
+  }
+  const ownerGraph: SeeGraph = Object.freeze({
+    hasObject: (object: CheckObjectId) => objects.has(object),
+    ownerOf: (object: CheckObjectId) => objects.get(object),
+    seeGrants: (object: CheckObjectId) => grants.filter(grant => matchesGrantObject(grant, object)),
+  });
   const acl: MemorySeeAcl = {
-    hasObject(object) {
-      return objects.has(object);
+    ownerGraph,
+    hasObject: object => ownerOf(object) !== undefined,
+    ownerOf,
+    seeGrants(object, _now: number) {
+      const heads = [...inbox.values()];
+      const owner = ownerOf(object);
+      const local = grants.filter(grant => matchesGrantObject(grant, object) && !heads.some(head =>
+        head.owner === owner && head.accessor === grant.accessor && matchesGrantObject(grant, head.objectId)));
+      const received = heads.flatMap(head => head.grant && matchesGrantObject(head.grant, object) ? [head.grant] : []);
+      return [...local, ...received];
     },
-    ownerOf(object) {
-      return objects.get(object);
+    advanceInbox(head) {
+      const key = inboxKey(head), current = inbox.get(key);
+      if (current && !supersedes(head, current)) {
+        return head.ts === current.ts && head.proof === current.proof ? "same" : "stale";
+      }
+      inbox.set(key, head);
+      notify();
+      return "applied";
     },
-    seeGrants(object) {
-      return grants.filter((grant) => matchesGrantObject(grant, object));
+    mergeInbox(heads) {
+      for (const head of heads) acl.advanceInbox(head);
     },
     putObject(object, owner) {
       if (objects.get(object) === owner) return;
@@ -167,16 +232,19 @@ export function createMemorySeeAcl(seed: SeeAclSnapshot = emptySeeAclSnapshot())
           from: grant.from,
           until: grant.until,
         })),
+        ...(inbox.size ? { inbox: sanitizeInbox([...inbox.values()]) } : {}),
       };
     },
     replace(snapshot) {
       objects.clear();
       grants.length = 0;
+      inbox.clear();
       const clean = sanitizeSeeAclSnapshot(snapshot);
       for (const row of clean.objects) {
         objects.set(row.object, row.owner);
       }
       grants.push(...clean.grants);
+      for (const head of clean.inbox ?? []) inbox.set(inboxKey(head), head);
       notify();
     },
     subscribe(listener) {
@@ -252,10 +320,34 @@ export async function writeSeeAclSnapshot(
   snapshot: SeeAclSnapshot,
   factory: IDBFactory | undefined = globalThis.indexedDB,
 ): Promise<void> {
-  const clean = sanitizeSeeAclSnapshot(snapshot);
-  await idbRequest(factory, "readwrite", (store) =>
-    store.put(clean, SEE_ACL_RECORD_KEY),
-  );
+  const incoming = sanitizeSeeAclSnapshot(snapshot);
+  await updateSeeAclSlot(factory, stored => {
+    incoming.inbox = sanitizeInbox([...(stored.inbox ?? []), ...(incoming.inbox ?? [])]);
+    return { write: sanitizeSeeAclSnapshot(incoming), result: undefined };
+  });
+}
+
+/** Serialize incoming grant decisions across tabs and return only after commit. */
+export async function updateSeeAclSlot<T>(factory: IDBFactory | undefined,
+  update: (snapshot: SeeAclSnapshot) => { write?: SeeAclSnapshot; result: T }): Promise<T> {
+  const db = await openSeeAclDb(requireFactory(factory));
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(SEE_ACL_STORE_NAME, "readwrite"), store = tx.objectStore(SEE_ACL_STORE_NAME);
+    const request = store.get(SEE_ACL_RECORD_KEY);
+    let result: T;
+    request.onsuccess = () => {
+      try {
+        const change = update(sanitizeSeeAclSnapshot(request.result));
+        result = change.result;
+        if (change.write) store.put(change.write, SEE_ACL_RECORD_KEY);
+      } catch (error) {
+        reject(error);
+        tx.abort();
+      }
+    };
+    tx.oncomplete = () => { db.close(); resolve(result); };
+    tx.onabort = () => { db.close(); reject(tx.error ?? new Error("IndexedDB transaction aborted.")); };
+  });
 }
 
 export async function hydrateSeeAcl(
@@ -274,6 +366,11 @@ export async function persistSeeAcl(
   await writeSeeAclSnapshot(acl.snapshot(), factory);
 }
 
+/** Outgoing edits and publication only consult grants stated on this device. */
+export function ownerSeeGraph(acl: SeeAcl): SeeGraph {
+  return "ownerGraph" in acl ? (acl as MemorySeeAcl).ownerGraph : acl;
+}
+
 export function grantsOwnedBy(
   acl: SeeAcl,
   owner: AccessorId,
@@ -284,10 +381,11 @@ export function grantsOwnedBy(
       if (sameAccessor(row.owner, owner)) objects.push(row.object);
     }
   }
+  const graph = ownerSeeGraph(acl);
   const seen = new Set<string>();
   const out: IdentitySeeGrant[] = [];
   for (const object of objects) {
-    for (const grant of acl.seeGrants(object)) {
+    for (const grant of graph.seeGrants(object, 0)) {
       const key = `${grant.claimId}|${grant.accessor}|${grant.from}|${grant.until}`;
       if (seen.has(key)) continue;
       seen.add(key);

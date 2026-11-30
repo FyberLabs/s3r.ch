@@ -70,9 +70,9 @@ export function acceptForumNeedTransition(input: {
 }): ForumNeedDecision & { owner: AccessorId | undefined } {
   void input.hint;
   void input.hop;
-  const ownerBefore = input.graph.ownerOf(input.current.id);
+  const ownerBefore = input.graph.ownerOf(input.current.id, input.now);
   const see = checkSee(input.graph, input.current.id, input.writer, input.now);
-  const ownerAfter = input.graph.ownerOf(input.current.id);
+  const ownerAfter = input.graph.ownerOf(input.current.id, input.now);
   if (ownerBefore !== ownerAfter) {
     return { ok: false, reason: "owner", elect: false, owner: ownerAfter };
   }
@@ -95,7 +95,7 @@ export function resolveForumNeed(input: {
 }): ForumNeedDecision & { owner: AccessorId | undefined } {
   void input.hint;
   void input.hop;
-  const owner = input.graph.ownerOf(input.need.id);
+  const owner = input.graph.ownerOf(input.need.id, input.now);
   if (!validateForumNeed(input.need)) {
     return { ok: false, reason: "bad-need", elect: false, owner };
   }
@@ -106,8 +106,8 @@ export function resolveForumNeed(input: {
 
 type OfferResult = ForumOfferDecision & { owner: AccessorId | undefined };
 
-function offerOwner(graph: SeeGraph, need: ForumNeed): AccessorId | undefined {
-  return graph.ownerOf(need.id);
+function offerOwner(graph: SeeGraph, need: ForumNeed, now: number): AccessorId | undefined {
+  return graph.ownerOf(need.id, now);
 }
 
 function heldLiveOffer(
@@ -144,7 +144,7 @@ export function offerForumHelp(input: {
 }): OfferResult {
   void input.hint;
   void input.hop;
-  const owner = offerOwner(input.graph, input.need);
+  const owner = offerOwner(input.graph, input.need, input.now);
   const body = input.body.trim();
   if (!validateForumNeed(input.need)) return { ok: false, reason: "bad-need", elect: false, owner };
   if (body.length === 0 || body.length > 280) return { ok: false, reason: "body", elect: false, owner };
@@ -183,9 +183,9 @@ export function acceptForumOffer(input: {
 }): OfferResult {
   void input.hint;
   void input.hop;
-  const owner = offerOwner(input.graph, input.need);
+  const owner = offerOwner(input.graph, input.need, input.now);
   if (!validateForumNeed(input.need)) return { ok: false, reason: "bad-need", elect: false, owner };
-  if (!input.graph.hasObject(input.need.id)) return { ok: false, reason: "missing-object", elect: false, owner };
+  if (!input.graph.hasObject(input.need.id, input.now)) return { ok: false, reason: "missing-object", elect: false, owner };
   if (input.need.stated !== 1) return { ok: false, reason: "stated", elect: false, owner };
   if (input.writer !== owner && input.writer !== input.need.subject) {
     return { ok: false, reason: "party", elect: false, owner };
@@ -229,9 +229,9 @@ function checkForumOfferCancellation(input: {
   void input.hint;
   void input.hop;
   void input.now;
-  const owner = offerOwner(input.graph, input.need);
+  const owner = offerOwner(input.graph, input.need, input.now);
   if (!validateForumNeed(input.need)) return { ok: false, reason: "bad-need", elect: false, owner };
-  if (!input.graph.hasObject(input.need.id)) return { ok: false, reason: "missing-object", elect: false, owner };
+  if (!input.graph.hasObject(input.need.id, input.now)) return { ok: false, reason: "missing-object", elect: false, owner };
   if (input.need.stated !== 1) return { ok: false, reason: "stated", elect: false, owner };
   if (input.writer !== owner && input.writer !== input.need.subject) {
     return { ok: false, reason: "party", elect: false, owner };
@@ -258,7 +258,7 @@ export function withdrawForumOffer(input: {
   void input.hint;
   void input.hop;
   void input.now;
-  const owner = offerOwner(input.graph, input.need);
+  const owner = offerOwner(input.graph, input.need, input.now);
   if (!validateForumNeed(input.need)) return { ok: false, reason: "bad-need", elect: false, owner };
   const posted = heldLiveOffer(input.postedOffers, input.offer, input.need);
   if (!posted) return { ok: false, reason: "unposted", elect: false, owner };
@@ -284,9 +284,9 @@ export function reopenForumNeed(input: {
   void input.hint;
   void input.hop;
   void input.now;
-  const owner = offerOwner(input.graph, input.need);
+  const owner = offerOwner(input.graph, input.need, input.now);
   if (!validateForumNeed(input.need)) return { ok: false, reason: "bad-need", elect: false, owner };
-  if (!input.graph.hasObject(input.need.id)) return { ok: false, reason: "missing-object", elect: false, owner };
+  if (!input.graph.hasObject(input.need.id, input.now)) return { ok: false, reason: "missing-object", elect: false, owner };
   if (input.writer !== owner) return { ok: false, reason: "owner", elect: false, owner };
   if (input.need.stated !== 0) return { ok: false, reason: "open", elect: false, owner };
   const need: ForumNeed = {

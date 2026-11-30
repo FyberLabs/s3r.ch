@@ -24,10 +24,6 @@ export function recordIntegrationHop(service: IntegrationService, ok: boolean, n
   hops()[service] = { ok, at: new Date(now).toISOString() };
 }
 
-export function resetIntegrationHopsForTests(): void {
-  delete (globalThis as { [HOPS_KEY]?: unknown })[HOPS_KEY];
-}
-
 type ServiceStatus = "not-configured" | "configured" | "ok" | "unreachable";
 
 function serviceStatus(service: IntegrationService, configured: boolean) {

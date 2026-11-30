@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, chmodSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { createForumBotWorker, type BotExecutionStatus } from "./forum-bot-worker";
 import { openForumBotOutbox } from "./forum-bot-outbox";
 import type { LocalBotApproval } from "./forum-bot-local-access";

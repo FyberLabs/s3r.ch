@@ -3,8 +3,9 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { p256 } from "@noble/curves/nist.js";
-import { createForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
 import { createHttpForumAuthorityReader } from "./forum-authority-http";
@@ -70,6 +71,13 @@ function parseArtifact(value: unknown): Artifact | null {
   return null;
 }
 
+export function forumReportStatementAdmissionBody(at: number, forumId: string, owner: string,
+  envelope: { rows: unknown[]; update: unknown }, artifact: Artifact | null, artifactFields: object = {}) {
+  const body: Record<string, unknown> = { version: 1, forumId, owner, evaluatedAt: at, rows: envelope.rows };
+  if (artifact) Object.assign(body, { update: envelope.update, ...artifactFields });
+  return body;
+}
+
 export function parseVisorReporterRequest(value: unknown): ReportRequest | null {
   const legacy = parseVisorForumReport(value);
   if (legacy) return { report: legacy, artifact: null };
@@ -123,8 +131,8 @@ export function openVisorForumReporter(configFile: string) {
     throw Error("An explicit HTTPS Gun peer is required");
   }
   const session = createBotSession({ origin: c.origin, pair, timeoutMs: 6500 });
-  const authority = createForumAuthority(c.authority);
-  const reader = createHttpForumAuthorityReader({ endpoint: "/api/squad/pilot/authority",
+  const authority = getProductionForumAuthority(c.authority);
+  const reader = createHttpForumAuthorityReader({ endpoint: "/api/squad/authority",
     squad: { forumId: c.forumId, owner: c.owner, label: "Visor forum" }, fetch: session.fetch });
   const refresh = createBotAuthorityRefresh({ authority, reader, signIn: session.signIn,
     forum: c.forumId, owner: c.owner, principal: c.principal, key: pair.pub });
@@ -140,7 +148,7 @@ export function openVisorForumReporter(configFile: string) {
     const record = { ...fields, sig: "pending" };
     const parsed = parseForumAuthority(kind, record);
     if (!parsed) throw Error("Invalid forum report grant");
-    record.sig = sign(parsed.bytes);
+    record.sig = signForumAuthorityRow(kind, record, Buffer.from(pair.priv, "base64url"), pair.pub);
     return { kind, soul: parsed.soul, record };
   };
   let busy = false;
@@ -192,10 +200,10 @@ export function openVisorForumReporter(configFile: string) {
           principal: r.principal, status: r.status,
         }) } : {};
         const signal = AbortSignal.any([stopped, AbortSignal.timeout(artifact ? 6500 : 1500)]);
-        const response = await session.fetch("/api/squad/pilot/plane/" + (artifact?.kind ?? "update"), { method: "POST", signal,
+        if (artifact) throw Error("Plane artifact admission retired");
+        const response = await session.fetch("/api/squad/statement", { method: "POST", signal,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ version: 1, forumId: c.forumId, owner: c.owner, evaluatedAt: at,
-            rows: envelope.rows, update: envelope.update, ...content }) });
+          body: JSON.stringify(forumReportStatementAdmissionBody(at, c.forumId, c.owner, envelope, artifact, content)) });
         if (!response.ok) {
           await response.body?.cancel();
           throw Error("Forum report admission unavailable");
@@ -214,10 +222,7 @@ export function openVisorForumReporter(configFile: string) {
           });
           db.prepare("UPDATE reports SET sent=1 WHERE delivery=?").run(r.deliveryId);
         }
-        if (artifact) {
-          const { taskId, artifactId, revisionId } = artifact.draft;
-          return { version: 1, taskId, artifactId, revisionId };
-        }
+        return undefined;
       } finally {
         busy = false;
       }

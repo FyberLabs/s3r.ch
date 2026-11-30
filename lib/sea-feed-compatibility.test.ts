@@ -6,6 +6,7 @@ import { composePresence, fromGunPresenceNode, toGunPresenceNode, admitComposedP
 import { heldClaimOptionsFromIndicators } from "./identity/held-claims";
 import { createMemorySeeAcl } from "./identity/see-acl";
 import vectors from "./identity/vectors/principal.json";
+import { principalFromPubkey } from "./identity/session-keys";
 const [alice, bob] = vectors.accept.map(row => row.input);
 test("Mine survives disabled and unresolved observation but clears on sign-out or another owner", () => {
   assert.equal(mineOwnerChanged(alice, undefined), false);
@@ -14,11 +15,11 @@ test("Mine survives disabled and unresolved observation but clears on sign-out o
   assert.equal(mineOwnerChanged(alice, bob), true);
 });
 test("SEA presence composes, decodes and admits only for its owner", () => {
-  const entry = composePresence({ roomId: "room", address: alice, nowSeconds: 100 });
+  const entry = composePresence({ roomId: "room", address: principalFromPubkey(alice)!, nowSeconds: 100 });
   assert.ok(entry);
   assert.deepEqual(fromGunPresenceNode(toGunPresenceNode(entry)), entry);
-  assert.ok(!("denied" in admitComposedPresence(createMemorySeeAcl(), entry, alice)));
-  assert.deepEqual(admitComposedPresence(createMemorySeeAcl(), entry, bob), { denied: true });
+  assert.ok(!("denied" in admitComposedPresence(createMemorySeeAcl(), entry, principalFromPubkey(alice)!)));
+  assert.deepEqual(admitComposedPresence(createMemorySeeAcl(), entry, principalFromPubkey(bob)!), { denied: true });
 });
 test("SEA-owned user records retain identity and held claim grant options", () => {
   assert.deepEqual(heldClaimOptionsFromIndicators(alice, ["email:a@example.test"]).map(row => row.id),

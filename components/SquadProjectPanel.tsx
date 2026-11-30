@@ -6,11 +6,9 @@ import { shortSea } from "@/lib/forum-squad";
 import { SquadBriefPanel } from "./SquadBriefPanel";
 import { SquadWorkbookPanel } from "./SquadWorkbookPanel";
 import { SquadPreviewPanel } from "./SquadPreviewPanel";
-import { squadProjectDelegationRequest } from "@/lib/squad-project-client";
 import type { ProjectBoard, ProjectLabel, ProjectNode } from "@/lib/squad-project";
 
-type Board = ProjectBoard & { canEdit: boolean; canDelegate: boolean; bots: { id: string; principal: string }[] };
-const endpoint = "/api/squad/pilot/project";
+type Board = ProjectBoard & { canEdit: boolean; canAssign: boolean; viewer: string };
 class ProjectRequestError extends Error {
   constructor(readonly status: number, code?: string) {
     super(code === "active-assignment" ? "The previous assignment is still active."
@@ -21,9 +19,9 @@ class ProjectRequestError extends Error {
       : "The project request could not be confirmed.");
   }
 }
-async function request(forum: string, body: object, signal: AbortSignal, token?: string): Promise<Board> {
-  const response = await fetch(endpoint, { method: "POST", cache: "no-store", signal,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+async function request(forum: string, body: object, signal: AbortSignal): Promise<Board> {
+  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/project`, { method: "POST", cache: "no-store", signal,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ forum, ...body }),
   });
   const result = await response.json();
@@ -41,8 +39,8 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
   const [label, setLabel] = useState<ProjectLabel>("partner-pilot");
   const [issue, setIssue] = useState("");
   const [source, setSource] = useState("");
-  const [intent, setIntent] = useState("");
-  const [credential, setCredential] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [handoff, setHandoff] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -64,14 +62,14 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
     return () => { controller.abort(); active.current?.abort(); };
   }, [forum]);
 
-  async function send(body: object, options?: { token?: string; success?: () => void; refreshOnError?: boolean }) {
+  async function send(body: object, options?: { success?: () => void; refreshOnError?: boolean }) {
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
     setMessage("");
     try {
-      const result = await request(forum, body, controller.signal, options?.token);
+      const result = await request(forum, body, controller.signal);
       if (controller.signal.aborted) return;
       setBoard(current => ({ ...current, ...result }));
       options?.success?.();
@@ -90,7 +88,6 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
     } finally {
       if (!controller.signal.aborted) {
         setBusy(false);
-        setCredential("");
       }
     }
   }
@@ -104,9 +101,10 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
   function openTask(id: string) {
     setTaskId(id);
     const url = new URL(window.location.href);
-    if (url.searchParams.get("task") !== id) {
+    if (url.searchParams.get("task") !== id || url.searchParams.get("forum") !== forum) {
       for (const key of ["previewRevision", "briefRevision", "workbookRevision"]) url.searchParams.delete(key);
     }
+    url.searchParams.set("forum", forum);
     url.searchParams.set("task", id);
     window.history.replaceState(window.history.state, "", url);
   }
@@ -134,15 +132,14 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
       openTask(id);
     } });
   }
-  function assign(event: FormEvent) {
-    event.preventDefault();
-    if (!task || !board) return;
-    let parsed: unknown;
-    try { parsed = JSON.parse(intent); }
-    catch { setMessage("Enter the staged Plane intent as JSON."); return; }
-    const body = squadProjectDelegationRequest(board, task, parsed);
-    void send(body, { token: credential.trim(), refreshOnError: true, success: () => setIntent("") });
+  function transition(operation: string, target: string | null = null) {
+    if (!task) return;
+    void send({ action: "task-transition", taskId: task.id, taskRevision: task.revision,
+      operation, target, note: handoff.trim() }, {
+      refreshOnError: true, success: () => { setHandoff(""); setRecipient(""); },
+    });
   }
+
   function branches(parent: string | null): React.ReactNode {
     const nodes = board?.nodes.filter(node => node.parentId === parent) ?? [];
     return nodes.length > 0 && <ul className="space-y-1 pl-4">{nodes.map(node =>
@@ -172,7 +169,7 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
             <option value="">Root</option>
             {board.nodes.filter(node => node.id !== nodeId).map(node => <option key={node.id} value={node.id}>{node.title}</option>)}
           </select></label>
-          <button className={btnSecondary} disabled={busy}>Save node</button>
+          <button type="submit" className={btnSecondary} disabled={busy}>Save node</button>
         </form>}
         {board.canEdit && draftNode && <form className="grid gap-2" onSubmit={saveTask}>
           <h3 className="font-semibold">Task from {draftNode.title}</h3>
@@ -182,7 +179,7 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
           </select></label>
           <label>GitHub issue URL <input type="url" className={field} value={issue} onChange={e => setIssue(e.currentTarget.value)} /></label>
           <label>Source URL <input type="url" className={field} value={source} onChange={e => setSource(e.currentTarget.value)} /></label>
-          <button className={btnSecondary} disabled={busy}>Create task</button>
+          <button type="submit" className={btnSecondary} disabled={busy}>Create task</button>
         </form>}
       </section>
       <section className="space-y-2">
@@ -192,22 +189,38 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
         </li>)}</ul>
         {task && <div className="space-y-2">
           <p>Task ID <code className="break-all">{task.id}</code></p>
-          <p>Owner {shortSea(task.owner)} · Revision {task.revision}</p>
+          <p>Owner {task.owner ? shortSea(task.owner) : "Unassigned"} · {task.status ?? "open"} · Revision {task.revision}</p>
+          {(board.activity ?? []).filter(entry => entry.taskId === task.id).map(entry =>
+            <p key={entry.cursor} className="break-words text-sm">{entry.operation} · {shortSea(entry.actor)}
+              {entry.to && ` → ${shortSea(entry.to)}`} · {new Date(entry.at * 1000).toISOString()}
+              {entry.note && ` · ${entry.note}`}
+            </p>)}
+          {board.canEdit && task.status !== "completed" && <div className="space-y-2">
+            <label>Handoff or completion notes <textarea className={field} value={handoff} maxLength={500}
+              onChange={event => setHandoff(event.currentTarget.value)} /></label>
+            {!task.owner && <button type="button" className={btnSecondary} disabled={busy}
+              onClick={() => transition("claim")}>Claim task</button>}
+            {task.owner === board.viewer && <>
+              {task.status === "assigned" && <button type="button" className={btnSecondary} disabled={busy}
+                onClick={() => transition("accept")}>Accept task</button>}
+              <button type="button" className={btnSecondary} disabled={busy}
+                onClick={() => transition("release")}>Release task</button>
+              {task.status !== "assigned" && <button type="button" className={btnSecondary} disabled={busy}
+                onClick={() => transition("complete")}>Complete task</button>}
+            </>}
+            {(task.owner === board.viewer || board.canAssign) && <form className="grid gap-2"
+              onSubmit={event => { event.preventDefault(); transition(task.owner === board.viewer ? "handoff" : "assign", recipient.trim()); }}>
+              <label>Contributor public key <input className={field} required value={recipient} maxLength={87}
+                onChange={event => setRecipient(event.currentTarget.value)} /></label>
+              <button type="submit" className={btnSecondary} disabled={busy}>{task.owner === board.viewer ? "Hand off" : "Assign task"}</button>
+            </form>}
+          </div>}
           {task.issue && <a href={task.issue} rel="noreferrer" className="underline">GitHub issue</a>}
           {task.sources.map(url => <p key={url}><a href={url} rel="noreferrer" className="break-all underline">{url}</a></p>)}
           <ul>{history.map(run => <li key={run.cursor}>{shortSea(run.requestedBy)} → {shortSea(run.delegate)} · {run.status} · Revision {run.taskRevision}</li>)}</ul>
           <SquadWorkbookPanel key={"pricing-" + task.id} forum={forum} taskId={task.id} />
           <SquadBriefPanel key={task.id} forum={forum} taskId={task.id} />
           <SquadPreviewPanel key={"preview-" + task.id} forum={forum} taskId={task.id} />
-          {board.canDelegate && board.bots.length > 0 && <form className="grid gap-2" onSubmit={assign}>
-            <h3 className="font-semibold">Delegate task</h3>
-            <p className="text-sm">Use a staged Plane intent for a current bot assignment.</p>
-            <ul className="text-xs">{board.bots.map(bot => <li key={bot.id}><code>{bot.id}</code> · {shortSea(bot.principal)}</li>)}</ul>
-            <label>Plane intent <textarea required className={field} value={intent} onChange={e => setIntent(e.currentTarget.value)} /></label>
-            <label>Plane owner bearer <input required type="password" autoComplete="off" className={field} value={credential}
-              onChange={e => setCredential(e.currentTarget.value)} /></label>
-            <button className={btnSecondary} disabled={busy}>Delegate to agent</button>
-          </form>}
         </div>}
       </section>
     </div>}

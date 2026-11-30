@@ -1,3 +1,4 @@
+import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -8,13 +9,14 @@ import { createSquadConnection } from "./squad-connection";
 import { createIdentitySessions } from "./identity/sea-session";
 import { createSquadSessionHandlers } from "./identity/squad-session-http";
 import { seaToPrincipalKey } from "./identity/forum-check";
+import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 async function setup() {
   const pair = await sea.pair(), squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"a".repeat(32)}`, label: "Connected test Squad" };
   const options = { squad, origin: "https://s3r.ch", sessionBase: "/api/squad/session", authorityEndpoint: "/api/squad/authority", assignmentBase: "/api/squad/assignment",
-    config: { keys: [], policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIssuers: [] } };
-  const sessions = createIdentitySessions({ ...options, secret: "s".repeat(32), consume: async () => true });
+    config: FORUM_AUTHORITY_CONFIG };
+  const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, ...options, secret: "s".repeat(32), consume: async () => true });
   const handlers = createSquadSessionHandlers({ ...options, sessions });
   const cookies = new Map<string, string>(), actions: string[] = [];
   const fetcher: typeof fetch = async (url, init) => {

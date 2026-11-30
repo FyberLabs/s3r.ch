@@ -168,7 +168,7 @@ and derived-object Check regressions cover this boundary.
 SEA proof-of-possession tokens are minted by `identity/sea-session.ts`, with
 `sub` set to the proven SEA key and issuer/audience set to the configured HTTPS
 origin. Squad consumes this identity and still evaluates its own current ACLs.
-The pilot uses `IDENTITY_SESSION_SECRET`; its configuration no longer uses a
+Squad session minting uses `S3RCH_SESSION_SIGNING_KEY`; its configuration no longer uses a
 separate `sessionSecret`. An existing valid obsolete property is discarded so
 moving-channel deployments remain compatible; new documents omit it.
 Replay storage is namespaced by the site origin, independent of the Squad owner
@@ -193,7 +193,11 @@ at five minutes or the delegation expiry, whichever comes first.
 A configured trusted `delegationSource` must provide the current signed record,
 complete owner history and all revocations for each exchange and token use.
 Absent, stale, malformed or unavailable evidence denies. Source data must not be
-accepted directly from request bodies. An agent JWT never grants object access:
+accepted directly from request bodies. Owner-chain-rotated principals (`owner-rotate`
+history) are not accepted for agent delegation verification on SociACL 0.11.5: the
+delegation source fails closed with `owner-chain-delegation-unsupported` until
+[SociACL#237](https://github.com/FyberLabs/SociACL/issues/237) lands a supported path.
+An agent JWT never grants object access:
 consumers must require the relevant scope and current SociACL object permission.
 The source adapter and application routes are still pending; this does not enable
 legacy wallet bot tokens to act as SEA identities or close #277/#278.
