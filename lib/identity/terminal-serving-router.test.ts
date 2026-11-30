@@ -22,6 +22,12 @@ import {
 } from "./session-principal-acl.test-helpers";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
+let lastAclFixtureSecond = 0;
+function nextAclFixtureSecond() {
+  // An ACL snapshot is complete for its second. Distinct fixtures need distinct seconds.
+  lastAclFixtureSecond = Math.max(lastAclFixtureSecond + 1, Math.floor(Date.now() / 1000));
+  return lastAclFixtureSecond;
+}
 async function fixture() {
   const pair = await sea.pair(), signing = generateKeyPairSync("ed25519"), oldSecret = process.env.S3RCH_SESSION_SIGNING_KEY;
   const common = { subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane", issuer, clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
@@ -74,7 +80,7 @@ async function fixture() {
 }
 test("both SEA suites use one admission and the actual auxiliary session route", async (t) => {
   const h = await fixture();
-  const at = Math.floor(Date.now() / 1000);
+  const at = nextAclFixtureSecond();
   await withPinnedWallClockSeconds(t, at, async () => {
     applySessionPrincipalAclEnv();
     const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(h.pair.pub, at));
@@ -117,7 +123,7 @@ test("absent-grant anonymous consent and withdrawal cannot touch native fixture 
 });
 test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async (t) => {
   const h = await fixture(), unrelated = await sea.pair();
-  const at = Math.floor(Date.now() / 1000);
+  const at = nextAclFixtureSecond();
   await withPinnedWallClockSeconds(t, at, async () => {
     applySessionPrincipalAclEnv();
     const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(unrelated.pub, at));
@@ -127,7 +133,9 @@ test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA
       const old = await legacy(h.pair); assert.ok(old); h.jar.set(seaSessionCookieNames()[0], old);
       assert.equal((await h.request("/api/identity/session")).status, 401);
       const other = await legacy(unrelated); assert.ok(other); h.jar.set(seaSessionCookieNames()[0], other);
-      const seaSession = await (await h.request("/api/identity/session")).json();
+      const response = await h.request("/api/identity/session");
+      assert.equal(response.status, 200);
+      const seaSession = await response.json();
       assert.equal(seaSession.principal, unrelated.pub);
       assert.equal(seaSession.currentKey, unrelated.pub);
       h.jar.clear(); h.jar.set(sessionCookieName(true), await signSessionToken({ address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", chainId: 1 }, h.env.S3RCH_SESSION_SIGNING_KEY));
