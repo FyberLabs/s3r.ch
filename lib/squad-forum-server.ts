@@ -164,8 +164,17 @@ export function getSquadForumServer(): SquadForumServer | null {
   if (Object.isFrozen(cell)) throw Error("Squad forum server registry is sealed");
   cell.identityDigest = digest;
   cell.server = server;
-  sealRegistryCell(cell);
+  if (process.env.NODE_ENV === "production") sealRegistryCell(cell);
   return server;
+}
+
+/** Clear cached squad runtime so ACL/session tests can pin wall clock before first use. */
+export function resetSquadForumServerForTests(): void {
+  if (process.env.NODE_ENV === "production") return;
+  const cell = squadServerCell();
+  if (Object.isFrozen(cell)) return;
+  cell.identityDigest = null;
+  cell.server = null;
 }
 
 export async function squadForumReady(
