@@ -1,6 +1,8 @@
+import type { SquadForumServer } from "./squad-forum-server";
+
 export type SquadServerRuntimeState = {
   identityDigest: string | null;
-  server: unknown;
+  server: SquadForumServer | null;
 };
 
 export const squadForumServerRuntimeState: SquadServerRuntimeState = {
