@@ -19,7 +19,13 @@ async function main() {
   installTestRuntimeFloorStore();
 
   const { getSquadForumServer } = await import("./squad-forum-server");
-  getSquadForumServer();
+  const server = getSquadForumServer();
+  assert.ok(server);
+  const credential = process.env.S3RCH_SERVICE_CREDENTIAL;
+  process.env.S3RCH_SERVICE_CREDENTIAL = "different-registry-install-harness";
+  assert.equal(getSquadForumServer(), null);
+  process.env.S3RCH_SERVICE_CREDENTIAL = credential;
+  assert.equal(getSquadForumServer(), server);
 
   const { registerRuntimeForumOwnerChainFloorStore } = await import("./identity/forum-owner-chain-floor-resolve");
   const { readForumAuthorityRuntimeFloorStore } = await import("./identity/forum-authority-runtime-state");
