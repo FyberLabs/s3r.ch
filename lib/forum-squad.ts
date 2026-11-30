@@ -785,9 +785,10 @@ export function offerCancelAwaitingKeys(input: {
   graph: SeeGraph | null;
   need?: ForumNeed;
   needId: string;
+  now: number;
 }): boolean {
   if (!input.graph || !input.need || input.need.id !== input.needId) return true;
-  const owner = input.graph.ownerOf(input.needId, 0);
+  const owner = input.graph.ownerOf(input.needId, input.now);
   if (!owner || !isSeaPubkey(owner)) return true;
   if (!input.need.subject || !isSeaPubkey(input.need.subject)) return true;
   return false;

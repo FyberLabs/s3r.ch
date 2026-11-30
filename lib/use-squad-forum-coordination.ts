@@ -494,11 +494,13 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           );
           if (!kept) pendingOffersRef.current.delete(queueKey);
         };
+        const evaluatedAt = graphAt();
         if (!payload) {
           const awaiting = offerCancelAwaitingKeys({
             graph: graphRef.current,
             need: parentNeed,
             needId: parentNeedId,
+            now: evaluatedAt,
           });
           const reason = offerRowShouldQueue({
             verified: false,
@@ -520,6 +522,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
             graph: graphRef.current,
             need: parentNeed,
             needId: parentNeedId,
+            now: evaluatedAt,
           });
           if (awaitingRemoval) {
             queueOffer("authority", key);
@@ -570,7 +573,12 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           }
           return false;
         }
-        if (offer.stated === 0 && offerCancelAwaitingKeys({ graph: graphRef.current, need: parentNeed, needId: parentNeedId })) {
+        if (offer.stated === 0 && offerCancelAwaitingKeys({
+          graph: graphRef.current,
+          need: parentNeed,
+          needId: parentNeedId,
+          now: evaluatedAt,
+        })) {
           queueOffer("authority", offer.id);
           return false;
         }

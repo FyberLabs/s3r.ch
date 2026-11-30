@@ -295,7 +295,16 @@ test("complete cancellation history must include predecessors and cannot cycle",
   assert.equal((await a.refresh(snapshot([...group(), second, linked("a".repeat(64), ["b".repeat(64)])]), time)).ok, false);
 });
 
-import { offerSeeWait, authorizeForumOffer } from "../forum-squad";
+import { offerCancelAwaitingKeys, offerSeeWait, authorizeForumOffer } from "../forum-squad";
+
+test("offer cancellations check authenticated ownership at the graph evaluation second", async () => {
+  const authority = createTestForumAuthority(config, () => time);
+  const input = { graph: authority.graph, need, needId: need.id };
+  assert.equal(offerCancelAwaitingKeys({ ...input, now: time }), true);
+  assert.ok((await authority.refresh(snapshot([owned()]), time)).ok);
+  assert.equal(offerCancelAwaitingKeys({ ...input, now: time - 1 }), true);
+  assert.equal(offerCancelAwaitingKeys({ ...input, now: time }), false);
+});
 test("receive paths defer offers until signed grants arrive, then recheck the same helper", async () => {
   const a = createTestForumAuthority(config, () => time); await a.refresh(snapshot(group()), time);
   const prepared = offerForumHelp({ ...offerInput, graph: a.graph }); assert.ok(prepared.ok && prepared.offer);

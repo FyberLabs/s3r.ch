@@ -651,14 +651,14 @@ describe("squad view", () => {
     };
     const queueKey = `cancel:${need.id}:${live.id}`;
     const pending = new Map<string, number>();
-    assert.equal(offerCancelAwaitingKeys({ graph: null, need, needId: need.id }), true);
+    assert.equal(offerCancelAwaitingKeys({ graph: null, need, needId: need.id, now: 1_000 }), true);
     pending.set(queueKey, 1);
     const graph = createMemorySeeAcl();
-    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id }), true);
-    assert.equal(offerCancelAwaitingKeys({ graph, needId: need.id }), true);
+    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id, now: 1_000 }), true);
+    assert.equal(offerCancelAwaitingKeys({ graph, needId: need.id, now: 1_000 }), true);
     assert.equal(pending.get(queueKey), 1);
     graph.putObject(need.id, PILOT_OWNER);
-    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id }), false);
+    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id, now: 1_000 }), false);
     const declined = { ...live, stated: 0 as const };
     assert.equal(
       authorizeForumOffer(declined, PILOT_OWNER, PILOT_FORUM_ID, {
