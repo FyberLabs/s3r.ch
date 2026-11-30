@@ -9,7 +9,9 @@ export type ProjectLabel = typeof squadProjectLabels[number];
 export type ProjectNode = { id: string; parentId: string | null; title: string };
 export type ProjectTask = {
   id: string; nodeId: string; outcome: string; label: ProjectLabel; issue: string | null;
-  sources: string[]; owner: string; revision: number;
+  sources: string[]; owner: string | null; revision: number;
+  status?: "open" | "assigned" | "active" | "completed";
+  createdBy?: string;
 };
 export type ProjectDelegation = {
   taskId: string; taskRevision: number; cursor: number; requestedBy: string; delegate: string;
@@ -17,9 +19,13 @@ export type ProjectDelegation = {
   context: { task: ProjectTask; branch: ProjectNode[] };
   status: "pending" | "accepted" | "rejected"; leaseUntil: number; planeTaskId?: string;
 };
+export type ProjectTaskActivity = {
+  taskId: string; cursor: number; at: number; actor: string; from: string | null; to: string | null;
+  operation: "create" | "assign" | "accept" | "claim" | "handoff" | "release" | "complete"; note: string;
+};
 export type SquadProject = {
   version: 1; forum: string; tenant: string; cursor: number;
-  nodes: ProjectNode[]; tasks: ProjectTask[]; ledger: ProjectDelegation[]; briefs?: ProjectBrief[]; workbooks?: ProjectWorkbook[]; previews?: ProjectPreview[];
+  nodes: ProjectNode[]; tasks: ProjectTask[]; activity?: ProjectTaskActivity[]; ledger: ProjectDelegation[]; briefs?: ProjectBrief[]; workbooks?: ProjectWorkbook[]; previews?: ProjectPreview[];
 };
 
 export const projectUuid = (value: unknown): value is string => typeof value === "string" &&
@@ -38,7 +44,7 @@ export function projectBranch(project: SquadProject, nodeId: string, moving?: st
 }
 
 export function projectBoard(project: SquadProject) {
-  return { cursor: project.cursor, nodes: project.nodes, tasks: project.tasks,
+  return { cursor: project.cursor, nodes: project.nodes, tasks: project.tasks, activity: project.activity ?? [],
     ledger: project.ledger.map(({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId }) =>
       ({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId })) };
 }
@@ -61,6 +67,7 @@ export function createSquadProjectStore(records: RecordStore, tenant: string, fo
       if (project?.version !== 1 || project.tenant !== tenant || project.forum !== forum ||
           !Number.isSafeInteger(project.cursor) || project.cursor < 0 ||
           !Array.isArray(project.nodes) || !Array.isArray(project.tasks) || !Array.isArray(project.ledger) ||
+          (project.activity !== undefined && !Array.isArray(project.activity)) ||
           (project.briefs !== undefined && !Array.isArray(project.briefs)) ||
           (project.workbooks !== undefined && !Array.isArray(project.workbooks)) ||
           (project.previews !== undefined && !Array.isArray(project.previews))) {

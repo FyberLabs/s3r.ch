@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SquadForum } from "@/components/SquadForum";
+import { SquadProjectPanel } from "@/components/SquadProjectPanel";
 import { LiveSquadForum } from "@/components/LiveSquadForum";
 import { SquadCreatePanel } from "@/components/SquadCreatePanel";
 import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
@@ -33,6 +34,7 @@ export default function SquadForumPage() {
         {config && session && (
           <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={selectSquad} />
         )}
+        {squad && pair && <SquadProjectPanel key={squad.forumId} forum={squad.forumId} />}
         {client && squad && pair
           ? <LiveSquadForum
               pair={pair}
