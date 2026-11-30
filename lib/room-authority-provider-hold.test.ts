@@ -8,6 +8,10 @@ import { ROOM_CHAT_HOLD_TIMEOUT_MS } from "./room-chat-admission";
 test("RoomAuthorityProvider resolving hold expires after ROOM_CHAT_HOLD_TIMEOUT_MS", async (t) => {
   installJsdomReactEnv(t);
   t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  t.after(() => {
+    cleanup();
+    t.mock.timers.reset();
+  });
   const start = 5_000_000;
   t.mock.timers.setTime(start);
   const { RoomAuthorityProvider, useRoomAuthority } = await import("../components/RoomAuthorityProvider");
@@ -23,6 +27,4 @@ test("RoomAuthorityProvider resolving hold expires after ROOM_CHAT_HOLD_TIMEOUT_
   });
   const next = Number(ui.container.querySelector("[data-revision]")?.getAttribute("data-revision"));
   assert.ok(next >= 1);
-  cleanup();
-  t.mock.timers.reset();
 });
