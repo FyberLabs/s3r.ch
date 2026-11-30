@@ -409,6 +409,63 @@ it("queues distinct inbox proofs beyond the concurrent read limit", async t => {
   }
 });
 
+it("retries a revocation while authority is unavailable and stops when the inbox closes", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const item = nativePost();
+  const grant = grantFor(item.id);
+  const owner = createMemorySeeAcl(), recipient = createMemorySeeAcl();
+  admitNativePost(owner, item, ALICE_PRINCIPAL);
+  applySeeGrant(owner, ALICE, grant);
+  const initial = prepareGrantItemDelivery(owner, item, ALICE, grant, NOW);
+  assert.ok(!("denied" in initial));
+  assert.ok(!("denied" in readSigned(recipient, initial, BOB, NOW)));
+  const revoke = prepareGrantRetract(ALICE, grant, "item", item.id, NOW + 1);
+  assert.ok(!("denied" in revoke));
+  const ownerProof = signGrantNode(revoke.node, pair, graph, revoke.node.ts);
+  assert.ok(ownerProof);
+  const row = { ...revoke.node, ownerProof };
+
+  let calls = 0;
+  let status = 503;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return status === 200 ? Response.json({ currentKey: ALICE }) : new Response(null, { status });
+  });
+  const controller = new AbortController();
+  const receive = createGrantInboxReader(controller.signal);
+  const submit = () => receive(row, BOB, revoke.kindKey, revoke.objectKey);
+  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+  try {
+    const pending = submit();
+    await settle();
+    assert.equal(calls, 1);
+    t.mock.timers.tick(500);
+    await settle();
+    assert.equal(calls, 2);
+    status = 200;
+    t.mock.timers.tick(1000);
+    const evidence = await pending;
+    assert.ok(evidence);
+    assert.ok("retracted" in acceptGrantDelivery(recipient, evidence.node, BOB, NOW + 1, evidence.transport));
+    assert.equal(checkSee(recipient, itemSoul(item.id), BOB, NOW + 1).allowed, false);
+
+    status = 404;
+    assert.equal(await submit(), null);
+    t.mock.timers.tick(30_000);
+    assert.equal(calls, 4);
+
+    status = 503;
+    const closing = submit();
+    await settle();
+    controller.abort();
+    assert.equal(await closing, null);
+    t.mock.timers.tick(30_000);
+    assert.equal(calls, 5);
+  } finally {
+    controller.abort();
+  }
+});
+
 it("persists the latest owner statement, including equal-time revocations, across reloads and stale writes", async () => {
   const factory = new IDBFactory(), holder = createMemorySeeAcl(), firstTab = createMemorySeeAcl();
   const item = nativePost(), grant = grantFor(item.id);

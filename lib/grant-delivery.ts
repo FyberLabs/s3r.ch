@@ -640,6 +640,31 @@ function keyForDelivery(owner: string, issuedAt: number, key: string): GrantProo
 const MAX_ACTIVE_GRANT_PROOFS = 32;
 const MAX_PENDING_GRANT_PROOFS = 256;
 
+function waitForGrantKeyRetry(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise(resolve => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+async function retryInboxGrantKey(owner: string, issuedAt: number, signal: AbortSignal): Promise<string | null> {
+  let delay = 500;
+  while (!signal.aborted) {
+    const result = await readGrantKey(owner, issuedAt, signal);
+    if (result.status === "ready") return result.key;
+    if (result.status === "denied") break;
+    await waitForGrantKeyRetry(delay, signal);
+    delay = Math.min(delay * 2, 30_000);
+  }
+  return null;
+}
+
 type QueuedGrantProof = { address: string; retracted: boolean; run: () => Promise<void>; cancel: () => void };
 
 /** Bound work from the public inbox and preserve delivery order per address. */
@@ -647,7 +672,7 @@ export function createGrantInboxReader(signal: AbortSignal) {
   const waiting: QueuedGrantProof[] = [];
   const active = new Set<string>();
   const scheduled = new Set<string>();
-  const keyReads = new Map<string, ReturnType<typeof readGrantKey>>();
+  const keyReads = new Map<string, ReturnType<typeof retryInboxGrantKey>>();
   signal.addEventListener("abort", () => {
     for (const work of waiting.splice(0)) work.cancel();
   }, { once: true });
@@ -656,7 +681,7 @@ export function createGrantInboxReader(signal: AbortSignal) {
     const address = `${owner}/${issuedAt}`;
     const existing = keyReads.get(address);
     if (existing) return existing;
-    const read = readGrantKey(owner, issuedAt, signal).finally(() => keyReads.delete(address));
+    const read = retryInboxGrantKey(owner, issuedAt, signal).finally(() => keyReads.delete(address));
     keyReads.set(address, read);
     return read;
   }
@@ -715,9 +740,9 @@ export async function putGrantDelivery(gun: GrantGunRef, target: GrantPutTarget)
   const selected = readSingleUnlockedIdentity();
   const owner = expectedGrantPrincipal(target.node.kind, target.node.objectId);
   if (!selected || !owner || owner !== target.node.owner) return false;
-  const key = await readGrantKey(owner, target.node.ts);
-  if (!key || readUnlockedMeshRevision() !== selected.revision || key !== selected.pair.pub) return false;
-  const graph = keyForDelivery(owner, target.node.ts, key);
+  const result = await readGrantKey(owner, target.node.ts);
+  if (result.status !== "ready" || readUnlockedMeshRevision() !== selected.revision || result.key !== selected.pair.pub) return false;
+  const graph = keyForDelivery(owner, target.node.ts, result.key);
   const ownerProof = signGrantNode(target.node, selected.pair, graph, Math.floor(Date.now() / 1000));
   if (!ownerProof) return false;
   try {
