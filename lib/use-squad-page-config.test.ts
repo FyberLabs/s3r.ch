@@ -35,6 +35,7 @@ test("switching identities aborts stale config reads and fences squad selection"
   const ui = renderHook(({ session }: { session: IdentitySession | null }) => useSquadPageConfig(session), {
     initialProps: { session: a },
   });
+  const currentConfig = () => ui.result.current.config;
   try {
     ui.rerender({ session: b });
     assert.equal(requests.length, 2);
@@ -51,7 +52,7 @@ test("switching identities aborts stale config reads and fences squad selection"
 
     const selectFromB = ui.result.current.selectSquad;
     ui.rerender({ session: a });
-    assert.equal(ui.result.current.config, null);
+    assert.equal(currentConfig(), null);
     await act(async () => {
       requests[2].resolve(Response.json({ config: squadForumClientConfig(origin, squadA) }));
     });
