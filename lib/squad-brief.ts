@@ -10,8 +10,13 @@ export type BriefAnnotation = {
   id: string; revision: string; author: string; createdAt: number; text: string;
   kind: "comment" | "shape-approve" | "shape-changes" | "detail-approve" | "detail-changes" | "approve" | "request-changes"; lines: [number, number] | null;
 };
+export type BriefFinalReview = {
+  reviewer: string; mode: "notice" | "approval"; requestedAt?: number;
+  decisions?: { kind: "approved" | "changes-requested"; at: number }[];
+};
 export type ProjectBrief = {
   id: string; taskId: string; format: "markdown"; revisions: BriefRevision[]; annotations: BriefAnnotation[];
+  finalReviews?: Record<string, BriefFinalReview>;
 };
 export type SignedBriefDraft = {
   artifactId: string; revisionId: string; taskId: string; base: string | null; markdown: string; signature: string;
@@ -85,7 +90,7 @@ export function briefView(brief: ProjectBrief | undefined, revisionId: string | 
   return {
     brief: { id: brief.id, format: brief.format, taskId: brief.taskId, selected, current: brief.revisions.at(-1)?.id,
       history: brief.revisions.map(({ markdown: _markdown, ...metadata }) => metadata),
-      annotations: brief.annotations.filter(note => note.revision === selected.id) },
+      annotations: brief.annotations.filter(note => note.revision === selected.id), finalReview: brief.finalReviews?.[selected.id] },
   };
 }
 export type BriefView = NonNullable<ReturnType<typeof briefView>["brief"]>;

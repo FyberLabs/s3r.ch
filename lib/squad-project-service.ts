@@ -260,7 +260,13 @@ export function createSquadProjectService(input: {
         const reader = await authorize(request, signal, action);
         if (reader.principal !== actor.principal) return refuse(403, "access");
         return reply(200, { ...projectBoard(project), canEdit: reader.graph.checkPost(forum, reader.principal, reader.at).allowed,
-          canAssign: reader.principal === owner, viewer: reader.principal, canDelegate: !!input.dispatch && reader.principal === owner, bots: reader.principal !== owner ? [] : Object.entries(roster)
+          canAssign: reader.principal === owner, viewer: reader.principal,
+          reviewNotices: (project.briefs ?? []).flatMap(brief => {
+            const revision = brief.revisions.at(-1)?.id;
+            const notice = revision === undefined ? undefined : brief.finalReviews?.[revision];
+            return notice?.reviewer === reader.principal && notice.requestedAt !== undefined && !notice.decisions?.length
+              ? [{ taskId: brief.taskId, revision, mode: notice.mode }] : [];
+          }), canDelegate: !!input.dispatch && reader.principal === owner, bots: reader.principal !== owner ? [] : Object.entries(roster)
             .filter(([, principal]) => principal !== owner && eligible(reader, principal)).map(([id, principal]) => ({ id, principal })) });
       }
       if (action === "resume" || action === "my-tasks") {
@@ -280,11 +286,15 @@ export function createSquadProjectService(input: {
         const checked = await authorize(request, signal, action);
         if (checked.principal !== actor.principal) return refuse(403, "access");
         const handle = isBriefAction(action) ? handleBriefAction : isWorkbookAction(action) ? handleWorkbookAction : handlePreviewAction;
-        const result = handle(body, project, checked, owner);
+        const result = handle(body, project, checked, owner, principal => eligible(checked, principal));
         if (result.changed) {
           // Recheck after preparing the change and before the fenced write.
           const writer = await authorize(request, signal, action);
           if (writer.principal !== checked.principal) return refuse(403, "access");
+          const reviewer = isBriefAction(action) ? project.briefs?.find(brief => brief.taskId === body.taskId)
+            ?.finalReviews?.[String(body.revisionId)]?.reviewer : undefined;
+          if ((action === "brief-final-config" || (action === "brief-review" && body.kind === "approve")) &&
+              reviewer && !eligible(writer, reviewer)) return refuse(403, "brief-reviewer");
           project.cursor++;
           await input.store.save(project, current.etag, signal);
         }
@@ -297,7 +307,7 @@ export function createSquadProjectService(input: {
         } });
         const task = project.tasks.find(row => row.id === body.taskId);
         const canReview = !checked.agent && checked.graph.checkPost(forum, checked.principal, checked.at).allowed;
-        return reply(200, { ...result.view, canReview,
+        return reply(200, { ...result.view, canReview, viewer: checked.principal,
           canRevise: canReview && (checked.principal === owner || task?.owner === checked.principal) });
       }
       if (action === "delegate") return await delegate(body, request, signal, actor, current);

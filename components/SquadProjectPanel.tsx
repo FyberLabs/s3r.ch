@@ -9,7 +9,8 @@ import { SquadPreviewPanel } from "./SquadPreviewPanel";
 import { squadProjectStageLabels, squadProjectStages } from "@/lib/squad-project-stages";
 import type { ProjectBoard, ProjectLabel, ProjectNode } from "@/lib/squad-project";
 
-type Board = ProjectBoard & { canEdit: boolean; canAssign: boolean; viewer: string };
+type Board = ProjectBoard & { canEdit: boolean; canAssign: boolean; viewer: string;
+  reviewNotices: { taskId: string; revision: string; mode: "notice" | "approval" }[] };
 class ProjectRequestError extends Error {
   constructor(readonly status: number, code?: string) {
     super(code === "task-dependencies" ? "Check that dependencies are complete and do not form a cycle."
@@ -197,6 +198,18 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Project tasks</h2>
+        {(board.reviewNotices?.length ?? 0) > 0 && <ul aria-label="Your review notices">
+          {board.reviewNotices.map(notice => <li key={notice.revision}>
+            <button type="button" className="underline" onClick={() => {
+              openTask(notice.taskId);
+              const url = new URL(window.location.href);
+              url.searchParams.set("briefRevision", notice.revision);
+              window.location.assign(url);
+            }}>
+              {notice.mode === "approval" ? "Final review requested" : "Draft approved"} · {board.tasks.find(item => item.id === notice.taskId)?.outcome}
+            </button>
+          </li>)}
+        </ul>}
         <ul className="space-y-1">{board.tasks.map(item => <li key={item.id}>
           <button type="button" className="underline" aria-pressed={item.id === taskId} onClick={() => openTask(item.id)}>{item.outcome}</button> · {item.label}
         </li>)}</ul>

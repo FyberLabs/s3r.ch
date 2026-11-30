@@ -1,8 +1,9 @@
+import { isSeaPubkey } from "./identity/forum-check";
 import { applyBriefRevision, briefDigest, briefView, isBriefMarkdown, refuseBrief, type BriefAnnotation } from "./squad-brief";
 import { isAssignedProjectContributor, projectUuid, type SquadProject } from "./squad-project";
 
 export const briefReadAction = (action: unknown) => action === "brief-read" || action === "brief-export";
-export const isBriefAction = (action: unknown) => briefReadAction(action) || action === "brief-revise" || action === "brief-review" || action === "brief-create";
+export const isBriefAction = (action: unknown) => briefReadAction(action) || action === "brief-revise" || action === "brief-review" || action === "brief-create" || action === "brief-final-config" || action === "brief-final-decision";
 const exact = (body: Record<string, unknown>, fields: string) =>
   Object.keys(body).sort((left, right) => left.localeCompare(right, "en")).join() === fields;
 
@@ -12,7 +13,7 @@ function isBriefReviewKind(value: unknown): value is BriefAnnotation["kind"] {
 }
 
 export function handleBriefAction(body: Record<string, unknown>, project: SquadProject,
-  actor: { principal: string; agent: boolean; at: number }, forumOwner: string) {
+  actor: { principal: string; agent: boolean; at: number }, forumOwner: string, canContribute?: (principal: string) => boolean) {
   if (!projectUuid(body.taskId)) return refuseBrief(400, "brief-task");
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseBrief(404, "brief-task");
@@ -46,6 +47,37 @@ export function handleBriefAction(body: Record<string, unknown>, project: SquadP
     return { changed: result.changed, view: briefView(result.brief, body.revisionId) };
   }
   if (!brief) return refuseBrief(404, "brief");
+  if (body.action === "brief-final-config" || body.action === "brief-final-decision") {
+    if (!projectUuid(body.revisionId) || brief.revisions.at(-1)?.id !== body.revisionId)
+      return refuseBrief(409, "brief-current-revision");
+    const existing = brief.finalReviews?.[body.revisionId];
+    if (body.action === "brief-final-config") {
+      if (actor.principal !== task.owner && actor.principal !== forumOwner) return refuseBrief(403, "brief-editor");
+      if (!exact(body, "action,forum,mode,reviewer,revisionId,taskId") ||
+          typeof body.reviewer !== "string" || !isSeaPubkey(body.reviewer) ||
+          (body.mode !== "notice" && body.mode !== "approval")) return refuseBrief(400, "brief-final-review");
+      if (!canContribute?.(body.reviewer)) return refuseBrief(403, "brief-reviewer");
+      if (existing?.mode === body.mode && existing.reviewer === body.reviewer)
+        return { changed: false, view: briefView(brief, body.revisionId) };
+      if (existing?.requestedAt !== undefined ||
+          brief.annotations.some(note => note.revision === body.revisionId && note.kind === "approve"))
+        return refuseBrief(409, "brief-draft-already-approved");
+      (brief.finalReviews ??= {})[body.revisionId] = { reviewer: body.reviewer, mode: body.mode };
+    } else {
+      if (!exact(body, "action,decision,forum,revisionId,taskId") ||
+          (body.decision !== "approved" && body.decision !== "changes-requested"))
+        return refuseBrief(400, "brief-final-decision");
+      if (existing?.mode !== "approval" || existing.reviewer !== actor.principal || existing.requestedAt === undefined)
+        return refuseBrief(403, "brief-final-reviewer");
+      const previous = existing.decisions?.[0];
+      if (previous) {
+        if (previous.kind !== body.decision) return refuseBrief(409, "brief-final-decision");
+        return { changed: false, view: briefView(brief, body.revisionId) };
+      }
+      existing.decisions = [{ kind: body.decision, at: actor.at }];
+    }
+    return { changed: true, view: briefView(brief, body.revisionId) };
+  }
   if (body.action === "brief-revise") {
     if (actor.principal !== task.owner && actor.principal !== forumOwner) return refuseBrief(403, "brief-editor");
     if (!exact(body, "action,base,forum,markdown,revisionId,taskId") || !projectUuid(body.base) ||
@@ -92,8 +124,14 @@ export function handleBriefAction(body: Record<string, unknown>, project: SquadP
       return refuseBrief(409, "brief-shape-review-required");
     if (body.kind === "approve" && detail?.kind !== "detail-approve")
       return refuseBrief(409, "brief-detail-review-required");
+    if (decisions.some(entry => entry.kind === "approve")) return refuseBrief(409, "brief-draft-already-approved");
+    const finalReview = brief.finalReviews?.[selected.id];
+    if (body.kind === "approve" && finalReview && !canContribute?.(finalReview.reviewer))
+      return refuseBrief(403, "brief-reviewer");
   }
   if (brief.annotations.length >= 80) return refuseBrief(409, "brief-capacity");
   brief.annotations.push(note);
+  const finalReview = brief.finalReviews?.[selected.id];
+  if (note.kind === "approve" && finalReview && finalReview.requestedAt === undefined) finalReview.requestedAt = actor.at;
   return { changed: true, view: briefView(brief, selected.id) };
 }
