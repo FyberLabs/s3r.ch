@@ -85,7 +85,7 @@ test("test image is anonymously checked before deployment and publication; promo
   const publication = testWorkflow.indexOf("name: Publish successful test release");
   assert.ok(gate > 0 && deployment > gate && publication > deployment);
   assert.doesNotMatch(releaseWorkflow, /build-push-action|docker build|npm run build/);
-  assert.match(releaseWorkflow, /release-channels.mjs promote/);
+  assert.match(releaseWorkflow, /site-release\.mjs publish-version/);
   assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/release-channels.mjs"));
 });
 

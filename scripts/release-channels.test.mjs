@@ -4,10 +4,9 @@ import { readFileSync } from 'node:fs';
 import { validateManifest, compareTags, minorLine, promotionAliases, validTestRun, signedByTestRun, requireStableTag, releaseTargetArgs } from './release-channels.mjs';
 const revision = 'a'.repeat(40), repository = 'FyberLabs/s3r.ch', tag = `test-${revision}`;
 const candidate = { schema: 1, repository, channel: 'test', tag, revision, image: 'ghcr.io/fyberlabs/s3r.ch', digest: 'sha256:' + 'b'.repeat(64), test_run_id: '123' };
-test('promotion waits through the static publication job', () => {
-  const source = readFileSync(new URL('./release-channels.mjs', import.meta.url), 'utf8');
-  const body = source.slice(source.indexOf("action !== 'promote'"));
-  assert.match(body, /Date\.now\(\) \+ \(35 \+ 45\) \* 60 \* 1000/);
+test('the version workflow covers the TEST and static publication duration', () => {
+  const source = readFileSync(new URL('./site-release.mjs', import.meta.url), 'utf8');
+  assert.match(source, /testWaitMinutes: 85/);
 });
 test('promotion is bound to the exact repository, tested revision, image and channel', () => {
   assert.deepEqual(validateManifest(candidate, repository, 'test', revision, tag), candidate);
@@ -23,10 +22,7 @@ test('promoting vX.Y.Z also moves X.Y to that patch', () => {
   assert.deepEqual(promotionAliases('v1.4.2', ['v1.4.2']), ['1.4.2', '1.4', 'prod', 'latest']);
   assert.deepEqual(promotionAliases('v1.4.2', ['v1.4.2', 'v1.5.0']), ['1.4.2', '1.4']);
   assert.deepEqual(promotionAliases('v1.4.2', ['v1.4.2', 'v1.4.3']), ['1.4.2']);
-  const promote = readFileSync(new URL('./release-channels.mjs', import.meta.url), 'utf8');
-  const body = promote.slice(promote.indexOf("action !== 'promote'"));
-  assert.match(body, /const aliases = promotionAliases\(stableTag, tags\)/);
-  assert.match(body, /alias\(image, candidate\.digest, name\)/);
+
 });
 test('backports cannot replace a newer production alias', () => {
   assert.equal(compareTags('v2.0.0', 'v1.99.99'), 1);
@@ -65,4 +61,11 @@ test('stable tag must resolve remotely to the tested revision, including annotat
   }
   assert.throws(() => requireStableTag(stable, () => { throw Error('HTTP 404'); }), /HTTP 404/);
   assert.throws(() => requireStableTag(candidate, () => { throw Error('must not query'); }), /Stable manifest required/);
+});
+
+
+test('legacy tag-driven promotion exits before any registry or release writes', () => {
+  const source = readFileSync(new URL('./release-channels.mjs', import.meta.url), 'utf8');
+  assert.match(source, /throw Error\('Legacy tag-driven production is disabled/);
+  assert.doesNotMatch(source, /release', 'edit'|imagetools', 'create'/);
 });
