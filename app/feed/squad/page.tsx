@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SquadForum } from "@/components/SquadForum";
@@ -9,57 +8,21 @@ import { SquadCreatePanel } from "@/components/SquadCreatePanel";
 import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
 import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { useSquadPageSigner } from "@/lib/use-squad-page-signer";
+import { useSquadPageConfig } from "@/lib/use-squad-page-config";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
-import type { LiveSquadSpec } from "@/lib/squad-view";
-import { useEffect } from "react";
 
 export default function SquadForumPage() {
   const session = useIdentitySession();
-  const [squad, setSquad] = useState<LiveSquadSpec | null>(null);
-  const [origin, setOrigin] = useState<string | null>(null);
-  const [squadAvailable, setSquadAvailable] = useState(false);
+  const { config, selectSquad } = useSquadPageConfig(session);
   const pair = useSquadPageSigner(session ? sessionSigningKey(session) : null);
-  useEffect(() => {
-    if (!session) {
-      setSquadAvailable(false);
-      setOrigin(null);
-      return;
-    }
-    void fetch("/api/squad/client-config", { credentials: "same-origin" })
-      .then(response => {
-        if (!response.ok) {
-          setSquadAvailable(false);
-          setOrigin(null);
-          return null;
-        }
-        return response.json();
-      })
-      .then(body => {
-        if (body?.config?.origin) {
-          setSquadAvailable(true);
-          setOrigin(body.config.origin);
-          const live = body.config.squad;
-          if (live?.forumId && live?.owner) setSquad(live);
-          else setSquad(null);
-        } else {
-          setSquadAvailable(false);
-          setOrigin(null);
-          setSquad(null);
-        }
-      })
-      .catch(() => {
-        setSquadAvailable(false);
-        setOrigin(null);
-      });
-  }, [session]);
-
-  const client = origin && squad ? squadForumClientConfig(origin, squad) : null;
+  const squad = config?.squad ?? null;
+  const client = config && squad ? squadForumClientConfig(config.origin, squad) : null;
 
   return (
     <ForumAuthorityProvider>
     <section className="mx-auto max-w-[1400px] px-4 py-6">
       <p className="mb-4 text-sm text-ink-muted">
-        {squadAvailable
+        {config
           ? "Squads are contributor boards for people and agents. You can create a squad you own, or work in one you already joined."
           : "Squads (coming soon) are contributor boards for people and agents. Creating or joining a squad is coming soon."}{" "}
         <Link href="/features/groups" className="font-semibold text-ink hover:text-signal">
@@ -67,8 +30,8 @@ export default function SquadForumPage() {
         </Link>
       </p>
       <GunPeerProvider>
-        {squadAvailable && session && (
-          <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={setSquad} />
+        {config && session && (
+          <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={selectSquad} />
         )}
         {client && squad && pair
           ? <LiveSquadForum
