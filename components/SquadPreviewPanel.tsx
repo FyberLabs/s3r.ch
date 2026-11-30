@@ -59,7 +59,7 @@ export function SquadPreviewPanel({ forum, taskId }: { forum: string; taskId: st
     }
   }
 
-  const taskLink = preview ? `?task=${taskId}&previewRevision=${preview.selected.id}` : "";
+  const taskLink = preview ? "?" + new URLSearchParams({ forum, task: taskId, previewRevision: preview.selected.id }) : "";
   return <section className="mt-3 space-y-2 border-t border-rule pt-3">
     <h3 className="font-semibold">Partner preview</h3>
     <div className="flex flex-wrap items-center gap-2">
