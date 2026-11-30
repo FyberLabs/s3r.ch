@@ -870,6 +870,7 @@ export type {
   ForumOfferDecision,
   ForumRoleMembership,
   ForumRoleMode,
+  ForumSquadName,
   ForumTemplate,
 } from "./forum-check";
 
@@ -885,6 +886,7 @@ export {
   forumChatTags,
   forumChatTagWire,
   forumEmergencyAlarm,
+  forumNameSoul,
   forumNeedSoul,
   forumRoleSoul,
   forumStatementSoul,

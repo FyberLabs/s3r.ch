@@ -39,6 +39,7 @@ const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: "indirect env index read", pattern: /process\.env\s*\[/ },
   { label: "env destructuring", pattern: /(?:const|let)\s*\{[^}]+\}\s*=\s*process\.env/ },
   { label: "test global s3rch symbol", pattern: /Symbol\.for\(\s*['"]s3rch\.[^'"]*test/i },
+  { label: "deleted squad forum server runtime state", pattern: /squad-forum-server-runtime-state/ },
 ];
 
 const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)(?:\/[^'"]*)?['"]/;
@@ -66,7 +67,6 @@ const ALLOWED: ReadonlyArray<{ file: RegExp; allowAllPatterns?: boolean }> = [
   { file: /faker-v7-compat\.ts$/, allowAllPatterns: true },
   { file: /gun-server\.ts$/, allowAllPatterns: true },
   { file: /squad-forum-server\.ts$/, allowAllPatterns: true },
-  { file: /squad-forum-meta-store\.ts$/, allowAllPatterns: true },
   { file: /runtime-registry\.ts$/, allowAllPatterns: true },
 ];
 
@@ -192,8 +192,6 @@ test("allowlisted privileged modules do not declare S3RCH bypass env reads", () 
 
 test("squad runtime modules avoid env aliases and ad hoc globalThis harness hooks", () => {
   const scoped = [
-    "lib/squad-forum-meta-runtime.ts",
-    "lib/squad-forum-meta-store.ts",
     "lib/squad-forum-server.ts",
     "lib/identity/forum-owner-chain-floor-resolve.ts",
     "lib/runtime-registry.ts",
@@ -218,6 +216,21 @@ test("production sources omit unquoted globalThis __ForTests hooks", () => {
       if (rule?.allowAllPatterns) continue;
       const source = readFileSync(file, "utf8");
       if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${relative(ROOT, file)}: globalThis ForTests hook`);
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("production sources do not call __resetSquadForumServerHarnessCell except via test-helpers", () => {
+  const pattern = /__resetSquadForumServerHarnessCell/;
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walk(join(ROOT, root))) {
+      const rel = relative(ROOT, file);
+      if (/\.test-helpers\.(ts|tsx)$/.test(rel) || /\.test\.(ts|tsx)$/.test(rel)) continue;
+      if (rel === "lib/squad-forum-server.ts") continue;
+      const source = readFileSync(file, "utf8");
+      if (pattern.test(source)) violations.push(rel);
     }
   }
   assert.deepEqual(violations, []);

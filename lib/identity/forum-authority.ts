@@ -24,6 +24,7 @@ import {
 import {
   cancellationAdmitsOverGrant,
   grantAdmitsOverCancellation,
+  groupCancelAdmitsOverTarget,
   rotationsAtOrBefore,
   signingKeyAtIssue,
 } from "./forum-grant-cancel-arbitration";
@@ -220,6 +221,7 @@ export function createForumAuthority(
         type AdmittedRow = ParsedAuthority & { signingKeyAtIssue: string | null };
         const owners = new Map<string, string>(), admitted = new Map<string, AdmittedRow>(), cancels = new Map<string, Set<string>>();
         const cancelEvidence: Extract<ParsedAuthority, { kind: "cancel" }>[] = [];
+        const pendingGroupCancels: AdmittedRow[] = [];
         const resolver = createForumKeyResolver((owner, now) => {
           const result = ownerAccounts.get(owner);
           return result?.ok && recoveryInteger(now) && now <= at ? result.history : null;
@@ -248,6 +250,15 @@ export function createForumAuthority(
                 admitted.set(id, adorned);
                 return;
               }
+              return;
+            } else if (adorned.cancellation && prev.cancellation) {
+              const signerRotations = accountRotations.get(adorned.signer) ?? [];
+              if (cancellationAdmitsOverGrant(adorned, prev, signerRotations, at)) {
+                admitted.set(id, adorned);
+                return;
+              }
+              if (cancellationAdmitsOverGrant(prev, adorned, signerRotations, at)) return;
+              if (wins(adorned, prev)) admitted.set(id, adorned);
               return;
             }
           }
@@ -296,7 +307,8 @@ export function createForumAuthority(
           }
           if (p.kind === "cancel") {
             cancelEvidence.push(p);
-            const held = cancels.get(p.soul) ?? new Set<string>(); held.add(p.row.cancelId); cancels.set(p.soul, held); continue;
+            pendingGroupCancels.push({ ...p, signingKeyAtIssue: signingKeyAtIssue(p.signer, r.issuedAt, accountRotations.get(p.signer) ?? []) });
+            continue;
           }
           const signerRotations = accountRotations.get(p.signer) ?? [];
           const adorned: AdmittedRow = { ...p, signingKeyAtIssue: signingKeyAtIssue(p.signer, r.issuedAt, signerRotations) };
@@ -309,6 +321,22 @@ export function createForumAuthority(
           const prev = admitted.get(id);
           if (!prev || prev.cancellation) continue;
           pushAdmitted(adorned);
+        }
+        for (const cancelRow of pendingGroupCancels) {
+          const targets = [...admitted.values()].filter(
+            row => row.soul === cancelRow.soul && (
+              (cancelRow.kind === "membership" && row.kind === "membership") ||
+              (cancelRow.kind === "object-set" && row.kind === "object-set")
+            ),
+          );
+          const rotations = accountRotations.get(cancelRow.signer) ?? [];
+          const reference = targets.find(row => !row.cancellation) ?? targets.find(row => row.cancellation);
+          if (targets.length > 0 && reference &&
+              !groupCancelAdmitsOverTarget(cancelRow, reference, rotations, at)) continue;
+          const held = cancels.get(cancelRow.soul) ?? new Set<string>();
+          if (cancelRow.kind !== "cancel") continue;
+          held.add(cancelRow.row.cancelId);
+          cancels.set(cancelRow.soul, held);
         }
         // A complete source cannot omit cancellation predecessors. Verify the
         // dependency DAG independent of arrival order, rather than treating a

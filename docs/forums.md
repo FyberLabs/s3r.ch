@@ -117,7 +117,9 @@ closed for every object; there is no unsigned fallback.
 
 Identity is the GunDB SEA pubkey. A wallet and a Panopticon OAuth subject are linked header credentials. They are not the forum principal.
 
-Squad display names are **not** SociACL `object-set` rows. An owner signs `s3rch-forum-meta-v1` metadata (`label`, `issuedAt`, `seq`, `stated`) with the same OSF1 owner-chain sign-off used for drawer children and publishes **append-only** rows under `s3rch/forum/<forumId>/meta/<seq>` (never overwritten in place; readers take the highest `seq` whose OSF1 verifies against the forum owner's current SociACL key). Postgres is reserved for the forum owner-chain floor store only (`S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL`); display-name rollback protection is entirely on the graph. Server runtime reads use a Gun **peer client** to the site `/gun` relay (not local radisk); every label read verifies OSF1 and owner **before** monotonic `seq` comparisons. Forged or unverified rows are ignored and do not block owner updates. Self-claimed `issuedAt` is display metadata only — backdated, zero, far-future, or retired-key meta falls back to `Squad`. Create requires `seq === 1`; renames and post-rotation re-signs use `POST /api/squad/meta` with `seq = prior + 1`. After owner key rotation the owner must **re-sign** meta with the new key; until then the label stays `Squad`. Create uses an acknowledged Gun put with timeout (503 when relay is down). Same-owner create is idempotent only for an identical label. SociACL continues to enforce forum ownership and grants only.
+Squad display names are **not** SociACL `object-set` rows. The owner signs an ordinary mesh field at `s3rch/forums/<forumId>/name` containing only `{ forumId, label }` (the same bounded label grammar as create). Coordination admits the row when the signer is the graph-derived forum owner and live Check grants post on the forum. Unsigned or non-owner rows are ignored; readers fall back to `Squad` until a verified name arrives. The create API accepts a label for the initial response only; the owner may publish the mesh name when the squad view label is not the default. Same-owner create is idempotent when bootstrap rows already match the snapshot. SociACL continues to enforce forum ownership and grants only.
+
+Grant/cancellation arbitration in the authority snapshot matches each cancellation to the grant that shares its **transport soul** and binds the cancel signer to the **signing key valid at the cancel `issuedAt`** (retired keys verified only at issue time). That pair is equivalent to an explicit grant reference when grants are unique per soul and owner rotation is monotonic; SociACL `cancel` rows on direct grants and group links do not yet carry grant row ids. See [#768](https://github.com/FyberLabs/s3r.ch/issues/768) for native grant-referencing cancels.
 
 Since #745, room presence and feed overlays use the SEA session **principal**, not a wallet session address. Wallet-linked presence rows are intentionally dropped; unsigned or wallet-era presence nodes are not admitted on the Squad path.
 
@@ -130,7 +132,7 @@ grants and jointly signed group membership to Squad offer and acceptance gates.
 ## Souls
 
 ```
-s3rch/forum/<forumId>/meta/<seq>                                  → append-only owner-signed squad display name revisions (not in ACL snapshot rows)
+s3rch/forums/<forumId>/name                                       → owner-signed squad display name `{ forumId, label }` (not in ACL snapshot rows)
 s3rch/forums/<forumId>/agents/<seaPubkey>                         → status
 s3rch/forums/<forumId>/needs/<needId>                             → need
 s3rch/forums/<forumId>/needs/<needId>/offers/<offerId>            → offer, owned by the helper

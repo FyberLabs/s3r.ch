@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSquadForum, verifySquadBootstrapRows } from "./squad-forum-create";
-import { createHarnessSquadForumMetaGraphSource } from "./squad-forum-meta-graph";
-import { signSquadForumMetaSignOff, SQUAD_FORUM_META_TYPE } from "./squad-forum-meta";
+import { createSquadForum } from "./squad-forum-create";
 import { installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
 import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { mintSquadForumId } from "./squad-forum-mint";
@@ -16,24 +14,12 @@ const pair = (n: number) => {
   return { pub, priv, epub: pub, epriv: priv };
 };
 
-test("create retries after meta write when ACL append already committed", async () => {
+test("create is idempotent when owner and bootstrap rows already committed", async () => {
   installTestRuntimeFloorStore();
   const owner = forumRotationTestPub(14);
   const forumId = mintSquadForumId(owner);
   const rows = await squadForumBootstrapRows(pair(14), time, owner, forumId);
   const label = "Retry Squad";
-  const metaRecord = {
-    type: SQUAD_FORUM_META_TYPE,
-    forumId,
-    owner,
-    label,
-    issuedAt: time,
-    seq: 1,
-    stated: 1 as const,
-  };
-  const ownerSignOff = signSquadForumMetaSignOff(secret(14), metaRecord, owner);
-  assert.ok(ownerSignOff);
-  const meta = createHarnessSquadForumMetaGraphSource(new Map());
   const snapshot: {
     completeThrough: number;
     rows: Awaited<ReturnType<typeof squadForumBootstrapRows>>;
@@ -47,23 +33,18 @@ test("create retries after meta write when ACL append already committed", async 
       accounts: [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }],
     },
   };
-  let appended = false;
   const source = {
     async read() {
-      const snap = structuredClone(snapshot);
-      if (appended) {
-        snap.rows = [...rows.map(row => ({ ...row }))];
-      }
-      return { snapshot: snap, fence: "fence" };
+      return { snapshot: structuredClone(snapshot), fence: "fence" };
     },
-    async append() {
-      appended = true;
+    async append(_fence: string, additions: typeof rows) {
+      snapshot.rows = [...snapshot.rows, ...additions.map(row => ({ ...row }))];
       return true;
     },
   };
-  const body = { version: 1 as const, label, forumId, rows, meta: { record: metaRecord, ownerSignOff } };
-  await createSquadForum({ owner, body, source, clock: () => time, metaSource: meta });
-  const second = await createSquadForum({ owner, body, source, clock: () => time, metaSource: meta });
+  const body = { version: 1 as const, label, forumId, rows };
+  await createSquadForum({ owner, body, source, clock: () => time });
+  const second = await createSquadForum({ owner, body, source, clock: () => time });
   assert.equal(second.label, label);
-  assert.equal((await meta.read(forumId))?.record.label, label);
+  assert.equal(second.forumId, forumId);
 });

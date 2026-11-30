@@ -76,3 +76,21 @@ export function grantAdmitsOverCancellation(
 export function issuedOwnerChainContext(issuedAt: number): { now: number; policy: { clockSkewSeconds: number } } {
   return Object.freeze({ now: issuedAt, policy: { clockSkewSeconds: 0 } });
 }
+
+/** Whether a signed `cancel` row may count toward group cancellation ids for its `rowSoul`. */
+export function groupCancelAdmitsOverTarget(
+  cancel: RowWithKey,
+  target: RowWithKey | undefined,
+  rotations: readonly unknown[],
+  evaluationAt: number,
+): boolean {
+  if (cancel.kind !== "cancel") return false;
+  if (cancel.row.issuedAt === 0) return false;
+  if (!target) return true;
+  if (!target.cancellation) {
+    return cancellationAdmitsOverGrant(cancel, target, rotations, evaluationAt);
+  }
+  if (cancellationAdmitsOverGrant(cancel, target, rotations, evaluationAt)) return true;
+  if (cancellationAdmitsOverGrant(target, cancel, rotations, evaluationAt)) return false;
+  return cancel.row.issuedAt >= target.row.issuedAt;
+}

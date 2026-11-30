@@ -13,8 +13,6 @@ export async function register() {
     startRoomWebhookWorker();
     const { bootstrapForumOwnerChainFloorStore } = await import("./lib/identity/forum-authority-runtime");
     await bootstrapForumOwnerChainFloorStore();
-    const { bootstrapSquadForumMetaGraph } = await import("./lib/squad-forum-meta-runtime");
-    bootstrapSquadForumMetaGraph();
   }
 }
 

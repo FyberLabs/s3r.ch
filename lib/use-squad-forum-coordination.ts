@@ -22,7 +22,7 @@ import { observeUnlockedForumSigner, publishBrowserForumRecord } from "@/lib/ide
 import { useForumAuthority } from "@/components/ForumAuthorityProvider";
 import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { forumAuthorityGraphNow } from "@/lib/forum-authority-graph-now";
-import { postSquadForumMetaResign, readSquadForumMetaRowFromGun } from "@/lib/squad-forum-meta-client";
+import { parseForumSquadName } from "@/lib/squad-forum-name";
 import { toGunNode, type FeedItem } from "@/lib/feed-types";
 import {
   freshestOfferParent, retainForumOffer, forumOfferFits,
@@ -70,6 +70,7 @@ import {
   authorizeForumNeed,
   authorizeForumOffer,
   authorizeForumRoleAdmission,
+  authorizeForumSquadName,
   chatAuthorFromStatementId,
   chatRetractionIds,
   createMeshEventVersions,
@@ -108,6 +109,7 @@ import { acquireBrowserGun } from "@/lib/browser-gun";
 import {
   forumAgentSoul,
   forumAlarmSoul,
+  forumNameSoul,
   forumEmergencyAlarm,
   forumNeedSoul,
   forumOfferSoul,
@@ -180,6 +182,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
   const [offerCancels, setOfferCancels] = useState<ReadonlySet<string>>(() => new Set());
   const [offerBody, setOfferBody] = useState("");
   const [meshAlarm, setMeshAlarm] = useState<ForumAlarm | null>(null);
+  const [meshName, setMeshName] = useState<string | null>(null);
   const [meshChat, setMeshChat] = useState<FeedItem[]>([]);
   const [hiddenChat, setHiddenChat] = useState<readonly string[]>([]);
   const [removedNeeds, setRemovedNeeds] = useState<ReadonlySet<string>>(() => new Set());
@@ -236,29 +239,26 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
     return () => { signer.stop(); if (signerRef.current === signer) signerRef.current = null; };
   }, [sessionKey, liveEnabled]);
 
-  const prevSigningKeyRef = useRef<string | null>(null);
+  const squadNameBootstrapRef = useRef(false);
   useEffect(() => {
-    if (!liveEnabled || !session) return;
+    if (!liveEnabled || !session || forumLabel === "Squad" || squadNameBootstrapRef.current) return;
     const principal = sessionPrincipal(session);
     if (principal !== view.owner) return;
-    const signing = sessionSigningKey(session);
-    const prior = prevSigningKeyRef.current;
-    prevSigningKeyRef.current = signing;
-    if (!prior || prior === signing) return;
-    const pair = signerRef.current?.current();
-    const gun = gunRef.current;
-    if (!pair || !gun) return;
-    void (async () => {
-      const meta = await readSquadForumMetaRowFromGun(gun, forumId);
-      const seq = (meta?.record.seq ?? 0) + 1;
-      await postSquadForumMetaResign({
-        forumId,
-        owner: principal,
-        label: forumLabel,
-        seq,
-        pair,
-      });
-    })();
+    const writer = signingPrincipal();
+    if (!writer) return;
+    squadNameBootstrapRef.current = true;
+    void putAuthedRecord(
+      forumNameSoul(forumId),
+      { forumId, label: forumLabel },
+      writer,
+      () => {
+        const owner = graphRef.current?.ownerOf(forumId, graphAt());
+        const record = parseForumSquadName({ forumId, label: forumLabel }, forumId);
+        const graph = graphRef.current;
+        return !!record && !!graph && !!owner &&
+          authorizeForumSquadName(record, writer, forumId, owner, { graph, now: graphAt() });
+      },
+    );
   }, [session, liveEnabled, forumId, forumLabel, view.owner]);
 
   useEffect(() => {
@@ -323,6 +323,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
     let offAlarm: { off?: () => void } | undefined;
     let offItems: { off?: () => void } | undefined;
     let offTemplate: { off?: () => void } | undefined;
+    let offName: { off?: () => void } | undefined;
     let offRoles: { off?: () => void } | undefined;
 
     const connection = acquireBrowserGun(window.location.origin);
@@ -908,6 +909,23 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           ? { ...update.alarm, rev: update.rev } : { forumId: update.forumId, pinned: 0, rev: update.rev })); } catch { /* Keep the in-memory floor. */ }
         setMeshAlarm(committed.alarm);
       }
+      async function acceptName(data: unknown) {
+        const proof = proofs.begin();
+        if (cancelled) return;
+        const sig = signatureOf(data);
+        if (!sig) return;
+        const retryId = "forum:name";
+        retries.remember(retryId, { sig }, row => acceptName(row));
+        const owner = graphRef.current?.ownerOf(forumId, graphAt());
+        if (!owner) return;
+        const payload = await proof.read(sig, owner);
+        if (cancelled || !proof.current() || !proofs.ready() || graphRef.current?.ownerOf(forumId, graphAt()) !== owner) return;
+        const name = parseForumSquadName(payload, forumId);
+        if (!name || !authorizeForumSquadName(name, owner, forumId, owner, { graph: graphRef.current!, now: graphAt() })) return;
+        if (!proof.retain(name, () => graphRef.current?.ownerOf(forumId, graphAt()) === owner)) return;
+        retries.forget(retryId);
+        setMeshName(name.label);
+      }
       async function acceptTemplate(data: unknown, knownRetryId?: string) {
         const proof = proofs.begin();
         if (cancelled) return;
@@ -1148,6 +1166,10 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         if (cancelled || data == null) return;
         void acceptTemplate(data);
       });
+      offName = transport.name(data => {
+        if (cancelled || data == null) return;
+        void acceptName(data);
+      });
       offRoles = transport.roles((data, token) => {
         if (cancelled || typeof token !== "string" || !isRoleToken(token)) return;
         expireForumListeners();
@@ -1187,6 +1209,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
       offNeeds?.off?.();
       offRoles?.off?.();
       offTemplate?.off?.();
+      offName?.off?.();
       businessRoles.reset();
       for (const off of forumOffs.values()) off.off?.();
       for (const off of chatRemovalOffs.values()) off.off?.();
@@ -1638,7 +1661,8 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
   const ledgerReadable = !!(liveEnabled && viewer && proofs.ready() && authority?.graph.checkForumSee(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
   const ledgerWritable = !!(ledgerReadable && viewer && authority?.graph.checkPost(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
   const memoryCurrent = () => !!(sessionKey && proofs.ready() && viewer && signingPrincipal() === viewer && authority?.graph.checkForumSee(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
-  return { memoryCurrent, sendCollection: (body: string) => onSend(false, body), ledgerReadable, ledgerWritable, sendLedger: (body: string) => onSend(false, body), forumId, forumLabel, liveEnabled, authorLabel, seaPub, oauthLinked,
+  const displayForumLabel = meshName ?? forumLabel;
+  return { memoryCurrent, sendCollection: (body: string) => onSend(false, body), ledgerReadable, ledgerWritable, sendLedger: (body: string) => onSend(false, body), forumId, forumLabel: displayForumLabel, liveEnabled, authorLabel, seaPub, oauthLinked,
     vitals, setVitals,
     tab, setTab, filters, query, setQuery, setSelected, notice, draft, setDraft,
     offerBody, setOfferBody, roster, visible, active, chat, needs, offers,

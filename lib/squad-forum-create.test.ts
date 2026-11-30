@@ -24,7 +24,6 @@ test("parseSquadCreateRequest requires client-minted forumId", () => {
     label: "Squad",
     forumId,
     rows: [{ kind: "object", soul: "a", record: {} }],
-    meta: { record: {}, ownerSignOff: "OSF1:deadbeef" },
   }));
 });
 

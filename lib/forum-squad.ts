@@ -36,6 +36,7 @@ import {
   type ForumNeed,
   type ForumOffer,
   type ForumRoleMembership,
+  type ForumSquadName,
   type SeeGraph,
 } from "@/lib/identity/check";
 
@@ -703,6 +704,22 @@ export function needClosureStatus(
   if (see.allowed) return "ok";
   if (see.reason === "missing-grant" || see.reason === "missing-object" || see.reason === "missing-authority") return "wait";
   return "denied";
+}
+
+/** Squad display name is signed by the forum owner with live post when admitted on the mesh. */
+export function authorizeForumSquadName(
+  name: ForumSquadName,
+  signer: string,
+  forumId: string,
+  forumOwner: string | undefined,
+  seen?: { graph: SeeGraph; now: number },
+): boolean {
+  if (name.forumId !== forumId || !forumOwner || signer !== forumOwner || !isSeaPubkey(signer)) return false;
+  if (seen) {
+    const post = seen.graph.checkPost?.(forumId, signer, seen.now);
+    if (!post?.allowed) return false;
+  }
+  return true;
 }
 
 /** The alarm pin is signed by the admitted owner of the forum id. */

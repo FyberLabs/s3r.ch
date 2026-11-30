@@ -219,6 +219,13 @@ for (const change of ["rotation", "owner", "cleanup", "disconnect"] as const)
     assert.equal(h.businessRoles.view().state, "waiting");
   });
 
+test("authorizeForumSquadName rejects non-owner mesh name write", () => {
+  const forumId = fixture.PILOT_FORUM_ID;
+  const name = { forumId, label: "Renamed" };
+  assert.equal(squad.authorizeForumSquadName(name, "attacker", forumId, fixture.PILOT_OWNER), false);
+  assert.equal(squad.authorizeForumSquadName(name, fixture.PILOT_OWNER, forumId, fixture.PILOT_OWNER), true);
+});
+
 test("cleanup during retry-key hashing cannot enqueue old-source evidence", async () => {
   const h = businessHandlers();
   const pending = h.template(envelope({ forumId: fixture.PILOT_FORUM_ID, mode: "role-labels" }, h.owner));

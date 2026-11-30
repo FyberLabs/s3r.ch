@@ -3,8 +3,8 @@ import { getRuntimeForumOwnerChainFloorStore } from "./identity/forum-authority-
 import type { ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import type { LiveSquadSpec } from "./squad-view";
-import { squadForumLabelFromMeta } from "./squad-forum-label";
-import type { SquadForumMetaSource } from "./squad-forum-meta-store";
+
+const DEFAULT_SQUAD_LABEL = "Squad";
 
 export type SquadForumSessionResolution = Readonly<
   | { status: "ready"; squad: LiveSquadSpec }
@@ -30,7 +30,6 @@ export async function resolveSquadForumForSession(
   snapshot: ForumAuthoritySnapshot,
   at: number,
   floorStore?: ForumOwnerChainFloorStore,
-  metaSource?: SquadForumMetaSource,
 ): Promise<SquadForumSessionResolution> {
   let store: ForumOwnerChainFloorStore;
   try {
@@ -47,13 +46,12 @@ export async function resolveSquadForumForSession(
   for (const object of [...authority.graph.ownedObjects(principal, at)].sort((a, b) => a.localeCompare(b, "en"))) {
     if (!object.startsWith("forum_")) continue;
     if (authority.graph.ownerOf(object, at) === principal) {
-      const label = await squadForumLabelFromMeta(object, authority.graph, snapshot, at, metaSource);
       return Object.freeze({
         status: "ready",
         squad: Object.freeze({
           forumId: object,
           owner: principal,
-          label,
+          label: DEFAULT_SQUAD_LABEL,
         }),
       });
     }
@@ -64,13 +62,12 @@ export async function resolveSquadForumForSession(
     if (!forumOwner || forumOwner === principal) continue;
     if (authority.graph.checkForumSee(forumId, principal, at).allowed &&
         authority.graph.checkPost(forumId, principal, at).allowed) {
-      const label = await squadForumLabelFromMeta(forumId, authority.graph, snapshot, at, metaSource);
       return Object.freeze({
         status: "ready",
         squad: Object.freeze({
           forumId,
           owner: forumOwner,
-          label,
+          label: DEFAULT_SQUAD_LABEL,
         }),
       });
     }
