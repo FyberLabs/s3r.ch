@@ -15,7 +15,7 @@ All settings are server-only and absent by default:
 
 | Setting | Meaning |
 | --- | --- |
-| `MASTODON_OUTBOUND_OWNER` | Exact SEA owner authorized to use this token. |
+| `MASTODON_OUTBOUND_OWNER` | Stable SEA principal of the account authorized to use this token. Use the genesis principal for a rotated account. |
 | `MASTODON_OUTBOUND_ORIGIN` | Trusted operator-configured HTTPS origin, without credentials, path, query, or fragment. |
 | `MASTODON_OUTBOUND_ACCOUNT_ID` | Expected numeric provider account ID. |
 | `MASTODON_ACCESS_TOKEN` | Secret user token; never `NEXT_PUBLIC_*`, browser storage, or Gun. |

@@ -7,6 +7,11 @@ export type SessionPrincipalLookup =
   | { ok: true; principal: Principal }
   | { ok: false; reason: "unauthorized" | "unavailable" };
 
+/** Verify configured account IDs against the shared current ACL snapshot. */
+export async function lookupConfiguredPrincipals(principals: readonly string[], at: number): Promise<Set<string> | null> {
+  return await getSquadForumServer()?.services.configuredPrincipals(principals, at) ?? null;
+}
+
 /** Map the unlocked session signing key to its stable principal via the current ACL snapshot. */
 export async function lookupSessionPrincipal(
   currentKey: string,

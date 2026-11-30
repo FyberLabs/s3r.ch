@@ -33,6 +33,7 @@ export type SquadForumServer = Readonly<{
   services: Readonly<{
     authenticate(request: Request): Promise<{ key: string } | null>;
     sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined>;
+    configuredPrincipals(principals: readonly string[], at: number): Promise<Set<string> | null>;
     squadForSessionKey(key: string, at: number, forum?: string): Promise<SquadForumSessionResolution>;
     grantKeyForReader(readerKey: string, owner: string, issuedAt: number, at: number): Promise<GrantKeyLookup>;
     authority: ReturnType<typeof createForumAuthorityService>;
@@ -95,6 +96,17 @@ export function createSquadForumServer(
   async function sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined> {
     const authority = await sessionAuthorityAt(at);
     return clock() === at ? authority?.graph.principalForKey(key, at) : undefined;
+  }
+
+  async function configuredPrincipals(principals: readonly string[], at: number): Promise<Set<string> | null> {
+    const authority = await sessionAuthorityAt(at);
+    if (!authority) return null;
+    const { graph } = authority;
+    const enrolled = principals.filter(principal => {
+      const key = graph.writerKey(principal, at, at);
+      return key !== null && graph.principalForKey(key, at) === principal;
+    });
+    return clock() === at ? new Set(enrolled) : null;
   }
 
   async function grantKeyForReader(readerKey: string, owner: string, issuedAt: number, at: number): Promise<GrantKeyLookup> {
@@ -177,7 +189,7 @@ export function createSquadForumServer(
     })
     : undefined;
   const services = Object.freeze({
-    authenticate, sessionPrincipalForKey, squadForSessionKey, grantKeyForReader,
+    authenticate, sessionPrincipalForKey, squadForSessionKey, grantKeyForReader, configuredPrincipals,
     ...(meeting ? { meeting } : {}),
     authority: createForumAuthorityService({ ...common, read: source.read }),
     statements: createBotStatementAdmission({ ...common, source: statements }),
