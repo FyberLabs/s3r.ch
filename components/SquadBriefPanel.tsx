@@ -42,7 +42,7 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
     return () => controller.abort();
   }, [forum, taskId]);
 
-  async function select(body: object, after?: () => void) {
+  async function select(body: { action: string; revisionId?: string | null } & Record<string, unknown>, after?: () => void) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
     setBusy(true);
@@ -50,7 +50,12 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
     try {
       const response = await post(forum, taskId, body, signal);
       const value: BriefResponse = await response.json();
-      if (!signal.aborted) { apply(value); after?.(); }
+      if (!signal.aborted) {
+        const loadsDraft = body.action === "brief-read" || body.action === "brief-create" || body.action === "brief-revise";
+        if (loadsDraft || value.brief?.selected.id !== body.revisionId) apply(value);
+        else setView(value);
+        after?.();
+      }
     } catch (error) {
       if (!signal.aborted) {
         setMessage(error instanceof Error ? error.message : "The brief could not be updated.");
