@@ -6,12 +6,14 @@ import { shortSea } from "@/lib/forum-squad";
 import { SquadBriefPanel } from "./SquadBriefPanel";
 import { SquadWorkbookPanel } from "./SquadWorkbookPanel";
 import { SquadPreviewPanel } from "./SquadPreviewPanel";
+import { squadProjectStageLabels, squadProjectStages } from "@/lib/squad-project-stages";
 import type { ProjectBoard, ProjectLabel, ProjectNode } from "@/lib/squad-project";
 
 type Board = ProjectBoard & { canEdit: boolean; canAssign: boolean; viewer: string };
 class ProjectRequestError extends Error {
   constructor(readonly status: number, code?: string) {
-    super(code === "active-assignment" ? "The previous assignment is still active."
+    super(code === "task-dependencies" ? "Check that dependencies are complete and do not form a cycle."
+      : code === "active-assignment" ? "The previous assignment is still active."
       : code === "assignment-in-progress" ? "Plane is confirming this assignment. Retry shortly."
       : status === 409 ? "The project changed. Refresh and try again."
       : status === 403 ? "Your session cannot perform this action."
@@ -100,6 +102,7 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
   }
   function openTask(id: string) {
     setTaskId(id);
+    if (id !== taskId) { setHandoff(""); setRecipient(""); }
     const url = new URL(window.location.href);
     if (url.searchParams.get("task") !== id || url.searchParams.get("forum") !== forum) {
       for (const key of ["previewRevision", "briefRevision", "workbookRevision"]) url.searchParams.delete(key);
@@ -132,6 +135,16 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
       openTask(id);
     } });
   }
+  function refine(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!task) return;
+    const fields = new FormData(event.currentTarget);
+    void send({ action: "refine-task", taskId: task.id, taskRevision: task.revision,
+      outcome: String(fields.get("outcome") ?? "").trim(), stage: fields.get("stage"),
+      dependencies: fields.getAll("dependencies"), note: String(fields.get("note") ?? "").trim() },
+      { refreshOnError: true });
+  }
+
   function transition(operation: string, target: string | null = null) {
     if (!task) return;
     void send({ action: "task-transition", taskId: task.id, taskRevision: task.revision,
@@ -215,6 +228,27 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
               <button type="submit" className={btnSecondary} disabled={busy}>{task.owner === board.viewer ? "Hand off" : "Assign task"}</button>
             </form>}
           </div>}
+          {task.stage && <p>Stage {squadProjectStageLabels[task.stage]}</p>}
+          {(task.dependencies?.length ?? 0) > 0 && <ul aria-label="Task dependencies">
+            {task.dependencies?.map(id => <li key={id}>
+              <button type="button" className="underline" onClick={() => openTask(id)}>
+                {board.tasks.find(item => item.id === id)?.outcome ?? id}
+              </button>
+            </li>)}
+          </ul>}
+          {board.canEdit && task.status !== "completed" && (task.owner === board.viewer || board.canAssign) &&
+            <form key={task.id + ":" + task.revision} className="grid gap-2" onSubmit={refine}>
+              <label>Outcome <input name="outcome" required className={field} maxLength={240} defaultValue={task.outcome} /></label>
+              <label>Stage <select name="stage" className={field} defaultValue={task.stage ?? "design"}>
+                {squadProjectStages.map(stage => <option key={stage} value={stage}>{squadProjectStageLabels[stage]}</option>)}
+              </select></label>
+              <label>Dependencies <select name="dependencies" multiple className={field} defaultValue={task.dependencies ?? []}>
+                {board.tasks.filter(candidate => candidate.id !== task.id).map(candidate =>
+                  <option key={candidate.id} value={candidate.id}>{candidate.outcome}</option>)}
+              </select></label>
+              <label>Refinement notes <input name="note" className={field} maxLength={500} /></label>
+              <button type="submit" className={btnSecondary} disabled={busy}>Save task changes</button>
+            </form>}
           {task.issue && <a href={task.issue} rel="noreferrer" className="underline">GitHub issue</a>}
           {task.sources.map(url => <p key={url}><a href={url} rel="noreferrer" className="break-all underline">{url}</a></p>)}
           <ul>{history.map(run => <li key={run.cursor}>{shortSea(run.requestedBy)} → {shortSea(run.delegate)} · {run.status} · Revision {run.taskRevision}</li>)}</ul>

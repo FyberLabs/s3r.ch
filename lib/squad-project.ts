@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ProjectStage } from "./squad-project-stages";
 import type { RecordStore } from "./record-store";
 import type { ProjectBrief } from "./squad-brief";
 import type { ProjectWorkbook } from "./squad-workbook";
@@ -12,6 +13,9 @@ export type ProjectTask = {
   sources: string[]; owner: string | null; revision: number;
   status?: "open" | "assigned" | "active" | "completed";
   createdBy?: string;
+  creationDigest?: string;
+  stage?: ProjectStage;
+  dependencies?: string[];
 };
 export type ProjectDelegation = {
   taskId: string; taskRevision: number; cursor: number; requestedBy: string; delegate: string;
@@ -21,7 +25,7 @@ export type ProjectDelegation = {
 };
 export type ProjectTaskActivity = {
   taskId: string; cursor: number; at: number; actor: string; from: string | null; to: string | null;
-  operation: "create" | "assign" | "accept" | "claim" | "handoff" | "release" | "complete"; note: string;
+  operation: "create" | "refine" | "assign" | "accept" | "claim" | "handoff" | "release" | "complete"; note: string;
 };
 export type SquadProject = {
   version: 1; forum: string; tenant: string; cursor: number;
@@ -44,7 +48,7 @@ export function projectBranch(project: SquadProject, nodeId: string, moving?: st
 }
 
 export function projectBoard(project: SquadProject) {
-  return { cursor: project.cursor, nodes: project.nodes, tasks: project.tasks, activity: project.activity ?? [],
+  return { cursor: project.cursor, nodes: project.nodes, tasks: project.tasks.map(({ creationDigest: _creationDigest, ...task }) => task), activity: project.activity ?? [],
     ledger: project.ledger.map(({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId }) =>
       ({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId })) };
 }
@@ -56,6 +60,21 @@ export function isAssignedProjectContributor(project: SquadProject, task: Projec
     return task.owner === principal && (task.status === "assigned" || task.status === "active");
   const assignment = latestProjectDelegation(project, task.id);
   return assignment?.status === "accepted" && assignment.delegate === principal;
+}
+
+export function validTaskDependencies(project: SquadProject, taskId: string, dependencies: readonly string[]) {
+  const tasks = new Map(project.tasks.map(task => [task.id, task]));
+  const pending = [...dependencies];
+  const seen = new Set<string>();
+  while (pending.length) {
+    const id = pending.pop()!;
+    const dependency = tasks.get(id);
+    if (!dependency || id === taskId) return false;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    pending.push(...dependency.dependencies ?? []);
+  }
+  return true;
 }
 
 export const projectDigest = (value: object) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
