@@ -14,6 +14,7 @@ import { readSeaSessionCookie } from "./identity/sea-session-http";
 import { identitySessionNamespace } from "./identity/replay-namespace";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 import { adoptRegistryCell, sealRegistryCell } from "./runtime-registry";
+import { squadForumServerRuntimeState } from "./squad-forum-server-runtime-state";
 
 export type SquadForumServer = Readonly<{
   backend: "acl";
@@ -105,18 +106,14 @@ export function createSquadForumServer(
 /** Shared across Next standalone bundles (lazy runtime wiring). */
 const SQUAD_SERVER_REGISTRY = Symbol.for("s3rch.squadForumServer.runtime.v1");
 
-type SquadServerRuntime = { identityDigest: string | null; server: SquadForumServer | null };
-
-type SquadServerRegistryCell = SquadServerRuntime & {
+type SquadServerRegistryCell = {
   get identityDigest(): string | null;
   get server(): SquadForumServer | null;
 };
 
-const registryRuntime: SquadServerRuntime = { identityDigest: null, server: null };
 const registryCell: SquadServerRegistryCell = {
-  ...registryRuntime,
-  get identityDigest() { return registryRuntime.identityDigest; },
-  get server() { return registryRuntime.server; },
+  get identityDigest() { return squadForumServerRuntimeState.identityDigest; },
+  get server() { return squadForumServerRuntimeState.server; },
 };
 
 function serverCellWellFormed(cell: unknown): cell is SquadServerRegistryCell {
@@ -173,12 +170,12 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  if (!registryRuntime.server) {
-    registryRuntime.identityDigest = digest;
-    registryRuntime.server = server;
+  if (!squadForumServerRuntimeState.server) {
+    squadForumServerRuntimeState.identityDigest = digest;
+    squadForumServerRuntimeState.server = server;
     if (!Object.isFrozen(cell)) sealRegistryCell(cell);
   }
-  return registryRuntime.server;
+  return squadForumServerRuntimeState.server;
 }
 
 export async function squadForumReady(
