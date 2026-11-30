@@ -173,10 +173,18 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  if (registryRuntime.server) return registryRuntime.server;
-  registryRuntime.identityDigest = digest;
-  registryRuntime.server = server;
-  return server;
+  if (!registryRuntime.server) {
+    registryRuntime.identityDigest = digest;
+    registryRuntime.server = server;
+    if (!Object.isFrozen(cell)) sealRegistryCell(cell);
+  }
+  return registryRuntime.server;
+}
+
+/** Test harness: clear lazy squad server when ACL env changes between cases. */
+export function resetSquadForumServerForTests(): void {
+  registryRuntime.identityDigest = null;
+  registryRuntime.server = null;
 }
 
 export async function squadForumReady(
