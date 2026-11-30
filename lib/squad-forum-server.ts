@@ -168,15 +168,6 @@ export function getSquadForumServer(): SquadForumServer | null {
   return server;
 }
 
-/** Clear cached squad runtime so ACL/session tests can pin wall clock before first use. */
-export function resetSquadForumServerForTests(): void {
-  if (process.env.NODE_ENV === "production") return;
-  const cell = squadServerCell();
-  if (Object.isFrozen(cell)) return;
-  cell.identityDigest = null;
-  cell.server = null;
-}
-
 export async function squadForumReady(
   site: { source: { read(at: number, signal: AbortSignal): Promise<ForumAuthoritySnapshot> } },
   signal: AbortSignal,

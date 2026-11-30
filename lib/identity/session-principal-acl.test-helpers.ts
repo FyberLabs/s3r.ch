@@ -3,7 +3,7 @@ import type { TestContext } from "node:test";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
 import { resetProductionForumAuthorityForTests } from "./forum-authority-runtime.test-helpers";
 import { installTestRuntimeFloorStore } from "./forum-authority.test-helpers";
-import { resetSquadForumServerForTests } from "../squad-forum-server";
+import { resetSquadForumServerForTests } from "../squad-forum-server.test-helpers";
 const ACL_ORIGIN = "https://api.test.hyperme.sh";
 const ACL_TENANT = "01234567-89ab-cdef-0123-456789abcdef";
 const ACL_SCOPE = "forum";
