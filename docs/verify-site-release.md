@@ -40,7 +40,7 @@ done
 ```
 
 For a minor-line promotion, substitute the selected `X.Y` for `prod`. The
-recorded digest is evidence for verification. The existing production path
+recorded digest verifies the image selected by the tag. The existing production path
 continues until Infra establishes startup admission for the signed manifest
 and sets `SITE_SIGNED_ADMISSION_ACTIVE` through its configuration. The optional
 `SITE_PRODUCTION_POINTER` selects the minor line. The default is `prod`.

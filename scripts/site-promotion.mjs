@@ -159,8 +159,8 @@ function verifyTestRun(config, manifest, path, attempt) {
     : [attempt];
   for (const n of new Set(attempts)) {
     if (!matchingAttestation(verified, runUrl, n)) continue;
-    const evidence = n === run.run_attempt ? run : github(`repos/${config.repository}/actions/runs/${run.id}/attempts/${n}`);
-    if (evidence.conclusion === 'success') return;
+    const qualification = n === run.run_attempt ? run : github(`repos/${config.repository}/actions/runs/${run.id}/attempts/${n}`);
+    if (qualification.conclusion === 'success') return;
   }
   throw Error('TEST manifest was not signed by a successful run attempt');
 }
