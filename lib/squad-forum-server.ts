@@ -149,7 +149,7 @@ export function getSquadForumServer(): SquadForumServer | null {
   const digest = squadRuntimeIdentityDigest();
   const cell = squadServerCell();
   if (cell.server) {
-    if (cell.identityDigest !== digest) throw Error("Squad forum server registry is sealed for a different deployment");
+    if (cell.identityDigest !== digest) return Object.isFrozen(cell) ? null : cell.server;
     return cell.server;
   }
   const origin = resolveSiteOrigin(process.env);
