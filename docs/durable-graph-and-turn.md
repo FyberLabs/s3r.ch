@@ -260,13 +260,13 @@ Do not add a second control plane on s3r.ch Azure to do this.
 
 ### s3r.ch consume (this slice)
 
-Honest smallest rule: **signed-in only**. The browser POSTs same-origin `/api/turn/allocate` (cookie). Next verifies the SIWE session, then hops with the product API key. Unsigned / missing env / 401 / 503 / network → STUN + `/gun`. Re-allocate before `expiresAt` by mutating the same `opt.rtc` object Gun's webrtc adapter closes over. Public `/` and `/feed` stay short visitor verbs.
+Honest smallest rule: **signed-in only**. The browser POSTs same-origin `/api/turn/allocate` (cookie). Next verifies the SEA proof session and forwards the stable `principal` to allocate, not the unlocked signing key. Unsigned / missing env / 401 / 503 / network → STUN + `/gun`. Re-allocate before `expiresAt` by mutating the same `opt.rtc` object Gun's webrtc adapter closes over. Public `/` and `/feed` stay short visitor verbs.
 
 Product decisions (approved 2026-09-09). Do not expand this slice past these:
 
 1. Next server only calls allocate. API key server-side only — never `NEXT_PUBLIC_*`, Gun, localStorage, or browser-visible.
 2. SIWE stays on s3r.ch origin. No SIWE-as-Panopticon-login. No Keycloak. Wallet door parked.
-3. After SIWE verified server-side, server may allocate for that session. Unsigned/failed allocate → keep STUN + `/gun` fail-open.
+3. After server-side session verification, allocate uses that session's stable principal. Unsigned/failed allocate → keep STUN + `/gun` fail-open.
 4. Re-allocate before `expiresAt`. Do not persist HMAC credential or `TURN_AUTH_SECRET` on Gun/public mesh.
 5. No public-page architecture essays. Short connection status only.
 6. Azure App Service stays seed peer, not TURN. This slice is allocate consume only.
