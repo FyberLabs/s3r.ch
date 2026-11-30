@@ -1,8 +1,8 @@
 # User-owned Squad projects
 
 Open an owned or joined Squad at `/feed/squad` and expand **Squad project**.
-The mind map and task list share task IDs. A task link includes its ID in the
-`task` query parameter. Project requests use
+The mind map and task list share task IDs. A task link uses
+`/feed/squad?forum=<forum-id>&task=<task-id>`. Project requests use
 `POST /api/squad/{forum}/project` and carry the same forum ID in the JSON body.
 
 The route reads current forum ownership and see/post grants before accessing

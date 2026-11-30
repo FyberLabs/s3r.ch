@@ -1,3 +1,4 @@
+import { isForumObjectId } from "@/lib/identity/forum-check";
 import { serveSquadProject } from "@/lib/squad-project-runtime";
 import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { getSquadForumServer } from "@/lib/squad-forum-server";
@@ -19,7 +20,9 @@ async function nativeGET(request: Request, context: { params: Promise<{ path: st
       const server = getSquadForumServer();
       if (!server) return deny(503);
       const at = Math.floor(Date.now() / 1000);
-      const resolution = await server.services.squadForSessionKey(session.session.currentKey, at);
+      const forum = new URL(request.url).searchParams.get("forum");
+      if (forum !== null && !isForumObjectId(forum, "forum")) return deny(404);
+      const resolution = await server.services.squadForSessionKey(session.session.currentKey, at, forum ?? undefined);
       if (resolution.status !== "ready" && resolution.status !== "create") {
         return deny(resolution.status === "unauthorized" ? 403 : 503);
       }

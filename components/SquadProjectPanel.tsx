@@ -101,9 +101,10 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
   function openTask(id: string) {
     setTaskId(id);
     const url = new URL(window.location.href);
-    if (url.searchParams.get("task") !== id) {
+    if (url.searchParams.get("task") !== id || url.searchParams.get("forum") !== forum) {
       for (const key of ["previewRevision", "briefRevision", "workbookRevision"]) url.searchParams.delete(key);
     }
+    url.searchParams.set("forum", forum);
     url.searchParams.set("task", id);
     window.history.replaceState(window.history.state, "", url);
   }
