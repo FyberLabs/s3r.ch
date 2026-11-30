@@ -249,9 +249,14 @@ export function createForumAuthority(
                 : p.kind === "cancel" ? verifyOwnerGroupCancel(r, historical, issuedCtx)
                 : null;
               if (atIssued?.ok) verified = atIssued;
+              else if (atIssued && !atIssued.ok) verified = atIssued;
             }
             if (!verified?.ok) {
-              diagnostics.push({ index, reason: retired && p.cancellation ? "retired-key" : "bad-proof" });
+              const reason =
+                verified && "reason" in verified && verified.reason === "retired-key"
+                  ? "retired-key"
+                  : "bad-proof";
+              diagnostics.push({ index, reason });
               continue;
             }
           }

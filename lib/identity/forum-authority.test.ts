@@ -468,7 +468,7 @@ test("retained retired ownership is excluded while reissued current ownership re
   const oldObject = sign("object", { object, owner, issuedAt: time - 40 });
   const currentObject = sign("object", { object, owner }, 2);
   const accepted = await a.refresh(rotatedSnapshot([oldObject, currentObject]), time);
-  assert.ok(accepted.ok); assert.ok(accepted.diagnostics.some(d => d.reason === "bad-proof"));
+  assert.ok(accepted.ok); assert.ok(accepted.diagnostics.some(d => d.reason === "retired-key"));
   assert.equal(a.graph.ownerOf(object, time), owner);
   assert.equal(a.graph.writerKey(owner, time, time), helper);
   const onlyRetired = await a.refresh(rotatedSnapshot([oldObject]), time);
