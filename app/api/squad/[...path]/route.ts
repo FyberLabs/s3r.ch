@@ -3,7 +3,6 @@ import { getSquadForumServer } from "@/lib/squad-forum-server";
 import { createSquadForumHandler } from "@/lib/squad-forum-create";
 import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
-import { resolveSquadForumForSession } from "@/lib/squad-forum-client-squad";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,14 +18,10 @@ async function nativeGET(request: Request, context: { params: Promise<{ path: st
       const server = getSquadForumServer();
       if (!server) return deny(503);
       const at = Math.floor(Date.now() / 1000);
-      let snapshot;
-      try {
-        snapshot = await server.source.read(at, AbortSignal.timeout(5000));
-      } catch {
-        return deny(503);
+      const resolution = await server.services.squadForSessionKey(session.key, at);
+      if (resolution.status !== "ready" && resolution.status !== "create") {
+        return deny(resolution.status === "unauthorized" ? 403 : 503);
       }
-      const resolution = await resolveSquadForumForSession(session.key, snapshot, at);
-      if (resolution.status === "unavailable") return deny(503);
       return Response.json({
         config: squadForumClientConfig(server.origin, resolution.squad),
       }, { status: 200, headers: { "Cache-Control": "no-store" } });

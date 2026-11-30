@@ -1,7 +1,4 @@
-import { createForumAuthority, FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
-import { getRuntimeForumOwnerChainFloorStore } from "./identity/forum-authority-runtime";
-import type { ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
-import { parseForumAuthority } from "./identity/forum-authority-records";
+import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./identity/forum-authority";
 import type { LiveSquadSpec } from "./squad-view";
 
 const DEFAULT_SQUAD_LABEL = "Squad";
@@ -9,73 +6,33 @@ const DEFAULT_SQUAD_LABEL = "Squad";
 export type SquadForumSessionResolution = Readonly<
   | { status: "ready"; squad: LiveSquadSpec }
   | { status: "create"; squad: null }
-  | { status: "unavailable"; squad: null }
+  | { status: "unauthorized" | "unavailable" }
 >;
 
-function uniqueForumIds(snapshot: ForumAuthoritySnapshot): readonly string[] {
+export function squadForumIds(rows: ForumAuthoritySnapshot["rows"]): readonly string[] {
   const ids = new Set<string>();
-  for (const row of snapshot.rows) {
-    const parsed = parseForumAuthority(row.kind, row.record);
-    if (parsed?.kind === "object") {
-      const object = parsed.row.object;
-      if (typeof object === "string" && object.startsWith("forum_")) ids.add(object);
-    }
+  for (const row of rows) {
+    if (row?.kind === "object" && typeof row.soul === "string" && row.soul.startsWith("forum_")) ids.add(row.soul);
   }
   return [...ids].sort((a, b) => a.localeCompare(b, "en"));
 }
 
-/** Resolve squad scope for a session from SociACL-verified authority (owner or member). */
-export async function resolveSquadForumForSession(
-  sessionKey: string,
-  snapshot: ForumAuthoritySnapshot,
+/** Select an owned forum first, then a forum the enrolled principal may read and post in. */
+export function selectSquadForum(
+  graph: ForumAuthorityGraph,
+  forumIds: readonly string[],
+  principal: string,
   at: number,
-  floorStore?: ForumOwnerChainFloorStore,
-): Promise<SquadForumSessionResolution> {
-  let store: ForumOwnerChainFloorStore;
-  try {
-    store = floorStore ?? getRuntimeForumOwnerChainFloorStore();
-  } catch {
-    return { status: "unavailable", squad: null };
-  }
-  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => at, store);
-  const verified = await authority.refresh(snapshot, at);
-  if (!verified.ok) return { status: "unavailable", squad: null };
-  const principal = authority.graph.principalForKey(sessionKey, at);
-  if (!principal) return { status: "unavailable", squad: null };
+): LiveSquadSpec | null {
+  const owned = forumIds.find(forumId => graph.ownerOf(forumId, at) === principal);
+  if (owned) return Object.freeze({ forumId: owned, owner: principal, label: DEFAULT_SQUAD_LABEL });
 
-  for (const object of [...authority.graph.ownedObjects(principal, at)].sort((a, b) => a.localeCompare(b, "en"))) {
-    if (!object.startsWith("forum_")) continue;
-    if (authority.graph.ownerOf(object, at) === principal) {
-      return Object.freeze({
-        status: "ready",
-        squad: Object.freeze({
-          forumId: object,
-          owner: principal,
-          label: DEFAULT_SQUAD_LABEL,
-        }),
-      });
+  for (const forumId of forumIds) {
+    const owner = graph.ownerOf(forumId, at);
+    if (owner && graph.checkForumSee(forumId, principal, at).allowed &&
+        graph.checkPost(forumId, principal, at).allowed) {
+      return Object.freeze({ forumId, owner, label: DEFAULT_SQUAD_LABEL });
     }
   }
-
-  for (const forumId of uniqueForumIds(snapshot)) {
-    const forumOwner = authority.graph.ownerOf(forumId, at);
-    if (!forumOwner || forumOwner === principal) continue;
-    if (authority.graph.checkForumSee(forumId, principal, at).allowed &&
-        authority.graph.checkPost(forumId, principal, at).allowed) {
-      return Object.freeze({
-        status: "ready",
-        squad: Object.freeze({
-          forumId,
-          owner: forumOwner,
-          label: DEFAULT_SQUAD_LABEL,
-        }),
-      });
-    }
-  }
-
-  const enrolled = (snapshot.history?.accounts ?? []).some(
-    account => account && typeof account === "object" && (account as { principal?: string }).principal === principal,
-  );
-  if (enrolled) return { status: "create", squad: null };
-  return { status: "unavailable", squad: null };
+  return null;
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import { createForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import { selectSquadForum, squadForumIds } from "./squad-forum-client-squad";
 import { createMemoryForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { ownerSignRow } from "./identity/forum-owner-chain";
@@ -27,15 +28,19 @@ function snapshot(rows: ForumAuthoritySnapshot["rows"], accounts: ForumAuthority
   return { completeThrough: time, rows, history: { completeThrough: time, links: [], accounts } };
 }
 
-test("resolveSquadForumForSession: enrolled user without forum gets create", async () => {
+async function selectFromSnapshot(principal: string, snapshot: ForumAuthoritySnapshot) {
+  const authority = createForumAuthority(FORUM_AUTHORITY_CONFIG, () => time, createMemoryForumOwnerChainFloorStore());
+  assert.ok((await authority.refresh(snapshot, time)).ok);
+  return selectSquadForum(authority.graph, squadForumIds(snapshot.rows), principal, time);
+}
+
+test("enrolled principal without a readable forum has no selection", async () => {
   const owner = pub(1);
-  const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
   const snap = snapshot([], [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }]);
-  const resolution = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore());
-  assert.deepEqual(resolution, { status: "create", squad: null });
+  assert.equal(await selectFromSnapshot(owner, snap), null);
 });
 
-test("resolveSquadForumForSession: member with see/post gets default Squad label", async () => {
+test("member with see/post gets default Squad label", async () => {
   const owner = pub(1);
   const member = pub(2);
   const forumId = forum(1);
@@ -48,13 +53,7 @@ test("resolveSquadForumForSession: member with see/post gets default Squad label
     { principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] },
     { principal: member, rotations: [], revocations: [], genesisEpubBindings: [] },
   ]);
-  const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
-  const resolution = await resolveSquadForumForSession(member, snap, time, createMemoryForumOwnerChainFloorStore());
-  assert.equal(resolution.status, "ready");
-  if (resolution.status !== "ready") return;
-  assert.equal(resolution.squad.forumId, forumId);
-  assert.equal(resolution.squad.owner, owner);
-  assert.equal(resolution.squad.label, "Squad");
+  assert.deepEqual(await selectFromSnapshot(member, snap), { forumId, owner, label: "Squad" });
 });
 
 test("squad bootstrap leaves object-set slot free", async () => {
@@ -67,14 +66,7 @@ test("squad bootstrap leaves object-set slot free", async () => {
   ];
   assert.equal(rows.some(row => row.kind === "object-set"), false);
   const snap = snapshot(rows, [{ principal: owner, rotations: [], revocations: [], genesisEpubBindings: [] }]);
-  const { resolveSquadForumForSession } = await import("./squad-forum-client-squad");
-  const first = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore());
-  const again = await resolveSquadForumForSession(owner, snap, time, createMemoryForumOwnerChainFloorStore());
-  assert.equal(first.status, "ready");
-  assert.equal(again.status, "ready");
-  if (first.status !== "ready" || again.status !== "ready") return;
-  assert.equal(first.squad.label, "Squad");
-  assert.equal(again.squad.label, "Squad");
+  assert.deepEqual(await selectFromSnapshot(owner, snap), { forumId, owner, label: "Squad" });
 });
 
 test("client-config payload allows null squad for create path", async () => {

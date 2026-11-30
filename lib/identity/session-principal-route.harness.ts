@@ -3,6 +3,7 @@
  * Spawned from session-principal-route.test.ts only.
  */
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { createRequire } from "node:module";
 import { createIdentitySessions } from "./sea-session";
 import { signForumRecord } from "../forum-sign";
@@ -54,13 +55,41 @@ async function main() {
 
   applySessionPrincipalAclEnv();
   const restoreFetch = installAclSnapshotFetch(rotationSnapshot(principal, rotation, at));
+  let snapshotReads = 0;
+  let sourceDown = false;
+  const readFixture = globalThis.fetch;
+  globalThis.fetch = (input, init) => {
+    if (String(input).endsWith("/api/v1/acl/sociacl/statements/forum/snapshot")) {
+      snapshotReads++;
+      if (sourceDown) return Promise.resolve(new Response(null, { status: 503 }));
+    }
+    return readFixture(input, init);
+  };
+  mock.timers.enable({ apis: ["Date"], now: at * 1000 });
 
   const { GET: sessionGET } = await import("../../app/api/identity/session/route");
   const { GET: outboundGET, POST: outboundPOST } = await import("../../app/api/outbound/route");
+  const { GET: squadGET } = await import("../../app/api/squad/[...path]/route");
+  const readClientConfig = (cookie?: string) => squadGET(
+    new Request(`${origin}/api/squad/client-config`, { headers: cookie ? { cookie } : undefined }),
+    { params: Promise.resolve({ path: ["client-config"] }) },
+  );
 
   try {
     const cookie = await seaSessionCookie(pair, origin, secret);
-    const sessionRes = await sessionGET(new Request(`${origin}/api/identity/session`, { headers: { cookie } }));
+    const outsider = forumRotationTestPub(3);
+    const outsiderCookie = await seaSessionCookie({ pub: outsider, priv: scalar(3), epub: outsider, epriv: scalar(3) }, origin, secret);
+    assert.equal((await readClientConfig()).status, 401);
+    assert.equal(snapshotReads, 0);
+    const [sessionRes, config, denied] = await Promise.all([
+      sessionGET(new Request(`${origin}/api/identity/session`, { headers: { cookie } })),
+      readClientConfig(cookie),
+      readClientConfig(outsiderCookie),
+    ]);
+    assert.equal(config.status, 200);
+    assert.equal((await config.json()).config.squad, null);
+    assert.equal(denied.status, 403);
+    assert.equal(snapshotReads, 1);
     const sessionText = await sessionRes.text();
     assert.equal(sessionRes.status, 200, sessionText);
     const sessionBody = JSON.parse(sessionText);
@@ -109,7 +138,14 @@ async function main() {
     assert.equal(retired.ok, false);
     delete (Object.prototype as { __s3rchSessionPrincipalResolverForTests?: unknown })
       .__s3rchSessionPrincipalResolverForTests;
+
+    mock.timers.tick(1000);
+    sourceDown = true;
+    assert.equal((await readClientConfig(cookie)).status, 503);
+    assert.equal((await readClientConfig(outsiderCookie)).status, 503);
+    assert.equal(snapshotReads, 2);
   } finally {
+    mock.timers.reset();
     restoreFetch();
   }
 }

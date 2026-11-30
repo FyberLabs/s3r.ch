@@ -14,6 +14,8 @@ import { readSeaSessionCookie } from "./identity/sea-session-http";
 import { identitySessionNamespace } from "./identity/replay-namespace";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 import { adoptRegistryCell, sealRegistryCell } from "./runtime-registry";
+import { selectSquadForum, squadForumIds, type SquadForumSessionResolution } from "./squad-forum-client-squad";
+import type { LiveSquadSpec } from "./squad-view";
 
 let squadIdentityDigest: string | null = null;
 let squadServer: SquadForumServer | null = null;
@@ -27,6 +29,7 @@ export type SquadForumServer = Readonly<{
   services: Readonly<{
     authenticate(request: Request): Promise<{ key: string } | null>;
     sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined>;
+    squadForSessionKey(key: string, at: number): Promise<SquadForumSessionResolution>;
     authority: ReturnType<typeof createForumAuthorityService>;
     statements: ReturnType<typeof createBotStatementAdmission>;
     rooms: ReturnType<typeof createBotStatementAdmission>;
@@ -51,26 +54,63 @@ export function createSquadForumServer(
     read: async (at: number, signal: AbortSignal, now?: () => number) =>
       (await statements.read(at, signal, now)).snapshot,
   };
-  let principalRefresh: { at: number; result: Promise<ForumAuthorityGraph | null> } | undefined;
-  let refreshingPrincipals = false;
-  async function refreshSessionPrincipals(at: number): Promise<ForumAuthorityGraph | null> {
+  type SessionAuthority = {
+    graph: ForumAuthorityGraph;
+    forumIds: readonly string[];
+    squadsByPrincipal: Map<string, LiveSquadSpec | null>;
+  };
+  let sessionRefresh: { at: number; result: Promise<SessionAuthority | null> } | undefined;
+  let refreshingSessionAuthority = false;
+
+  async function refreshSessionAuthority(at: number): Promise<SessionAuthority | null> {
     const snapshot = await source.read(at, AbortSignal.timeout(2000), clock);
     const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
     const refreshed = await authority.refresh(snapshot, at);
-    return refreshed.ok ? authority.graph : null;
+    return refreshed.ok
+      ? { graph: authority.graph, forumIds: squadForumIds(snapshot.rows), squadsByPrincipal: new Map() }
+      : null;
   }
-  async function sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined> {
-    if (clock() !== at) return undefined;
-    if (principalRefresh?.at !== at) {
+
+  async function sessionAuthorityAt(at: number): Promise<SessionAuthority | null> {
+    if (clock() !== at) return null;
+    if (sessionRefresh?.at !== at) {
       // The shared server allows one refresh at a time and one attempt per second.
       // Failures stay cached for the current second so retries cannot amplify load.
-      if (refreshingPrincipals) return undefined;
-      refreshingPrincipals = true;
-      const result = refreshSessionPrincipals(at).finally(() => { refreshingPrincipals = false; });
-      principalRefresh = { at, result };
+      if (refreshingSessionAuthority) return null;
+      refreshingSessionAuthority = true;
+      const result = refreshSessionAuthority(at)
+        .catch(() => null)
+        .finally(() => { refreshingSessionAuthority = false; });
+      sessionRefresh = { at, result };
     }
-    const graph = await principalRefresh.result;
-    return graph && clock() === at ? graph.principalForKey(key, at) : undefined;
+    const authority = await sessionRefresh.result;
+    return clock() === at ? authority : null;
+  }
+
+  async function sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined> {
+    const authority = await sessionAuthorityAt(at);
+    return clock() === at ? authority?.graph.principalForKey(key, at) : undefined;
+  }
+
+  async function squadForSessionKey(key: string, at: number): Promise<SquadForumSessionResolution> {
+    let authority = await sessionAuthorityAt(at);
+    const now = clock();
+    if (!authority && now > at) {
+      at = now;
+      authority = await sessionAuthorityAt(at);
+    }
+    if (!authority || clock() !== at) return { status: "unavailable" };
+    const { graph, forumIds, squadsByPrincipal } = authority;
+    const principal = graph.principalForKey(key, at);
+    if (!principal) return { status: "unauthorized" };
+
+    let squad = squadsByPrincipal.get(principal);
+    if (squad === undefined) {
+      squad = selectSquadForum(graph, forumIds, principal, at);
+      squadsByPrincipal.set(principal, squad);
+    }
+    if (clock() !== at) return { status: "unavailable" };
+    return squad ? { status: "ready", squad } : { status: "create", squad: null };
   }
   const verifier = createIdentityTokenVerifier({ origin, secret: identitySecret, clock });
   const authenticate = async (request: Request) => {
@@ -119,7 +159,7 @@ export function createSquadForumServer(
     })
     : undefined;
   const services = Object.freeze({
-    authenticate, sessionPrincipalForKey,
+    authenticate, sessionPrincipalForKey, squadForSessionKey,
     ...(meeting ? { meeting } : {}),
     authority: createForumAuthorityService({ ...common, read: source.read }),
     statements: createBotStatementAdmission({ ...common, source: statements }),

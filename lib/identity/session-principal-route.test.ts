@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const harness = path.join(path.dirname(fileURLToPath(import.meta.url)), "session-principal-route.harness.ts");
 
-test("real session and outbound routes honor rotated A→B principal", () => {
+test("session, outbound and Squad client-config share rotated principal authority", () => {
   const tsx = require.resolve("tsx");
   const result = spawnSync(process.execPath, ["--import", tsx, harness], {
     encoding: "utf8",
