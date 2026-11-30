@@ -21,8 +21,7 @@ import {
   forumSnapshotResponseBytes,
 } from "./forum-statement-owner-quota";
 import { readBoundedSquadCreateBody, SquadCreateBodyError } from "./squad-create-request-body";
-import { parseForumSquadName, squadLabelWithinCap } from "./squad-forum-name";
-import { readForumSignature } from "./forum-sign";
+import { squadLabelWithinCap } from "./squad-forum-name";
 
 export type SquadCreateErrorCode = "exists" | "bootstrap" | "unavailable" | "invalid" | "not-enrolled" | "conflict";
 
@@ -38,7 +37,6 @@ export class SquadCreateError extends Error {
 export type SquadCreateRequest = Readonly<{
   version: 1;
   label: string;
-  nameSig?: string;
   forumId?: string;
   rows: readonly Readonly<{ kind: AuthorityKind; soul: string; record: unknown }>[];
 }>;
@@ -48,8 +46,6 @@ export function parseSquadCreateRequest(body: unknown): SquadCreateRequest | nul
   const row = body as Record<string, unknown>;
   if (row.version !== 1 || typeof row.label !== "string" || !squadLabelWithinCap(row.label)) return null;
   if (typeof row.forumId !== "string" || !isForumObjectId(row.forumId, "forum")) return null;
-  if (row.nameSig !== undefined && (typeof row.nameSig !== "string" ||
-      row.nameSig.length > 2048 || !row.nameSig.startsWith("SEA"))) return null;
   if (!Array.isArray(row.rows) || row.rows.length < 1 || row.rows.length > 12) return null;
   for (const envelope of row.rows) {
     if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) return null;
@@ -155,6 +151,9 @@ export async function createSquadForum(input: {
       forumSnapshotResponseBytes(forumId, input.owner, at, snapshot) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP) {
     throw new SquadCreateError("unavailable");
   }
+  if (forumOwnerQuotaExceeded(snapshot, input.owner, Math.max(1, accounts.length), input.body.rows.length)) {
+    throw new SquadCreateError("unavailable");
+  }
   const writerKey = authority.graph.writerKey(input.owner, at, at);
   const runtimeFloor = getRuntimeForumOwnerChainFloorStore();
   const bootstrapOk = writerKey &&
@@ -167,9 +166,6 @@ export async function createSquadForum(input: {
       throw new SquadCreateError("conflict");
     }
     return { forumId: spec.forumId, owner: spec.owner, label: spec.label };
-  }
-  if (forumOwnerQuotaExceeded(snapshot, input.owner, Math.max(1, accounts.length), input.body.rows.length)) {
-    throw new SquadCreateError("unavailable");
   }
   const additions = input.body.rows.map(row => ({ ...row }));
   const next = { ...snapshot, rows: [...snapshot.rows, ...additions] };
@@ -194,7 +190,6 @@ export function createSquadForumHandler(
   authenticate: (request: Request) => Promise<{ key: string } | null>,
   source: BotStatementSource,
   clock = () => Math.floor(Date.now() / 1000),
-  publishName?: (forumId: string, proof: { sig: string }) => Promise<boolean>,
 ) {
   const reply = (status: number, body?: unknown) =>
     Response.json(body ?? { error: "unavailable" }, { status, headers: { "Cache-Control": "no-store" } });
@@ -235,16 +230,7 @@ export function createSquadForumHandler(
       } catch {
         return reply(400, { error: "request" });
       }
-      const { forumId, nameSig } = body;
-      if (nameSig !== undefined) {
-        const name = parseForumSquadName(await readForumSignature(nameSig, session.key), forumId);
-        if (name?.label !== body.label.trim()) return reply(403, { error: "invalid-name-proof" });
-        if (!publishName) return reply(503, { error: "name-unavailable" });
-      }
       const spec = await createSquadForum({ owner, body, source, clock: () => at });
-      if (nameSig !== undefined && !await publishName?.(forumId, { sig: nameSig })) {
-        return reply(503, { error: "name-unavailable" });
-      }
       return Response.json({ squad: spec }, { status: 201, headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       if (error instanceof SquadCreateError) {

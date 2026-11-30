@@ -44,7 +44,7 @@ export function putForumSoulAcknowledged<T extends { get(key: string): T; put(da
     };
     const timer = setTimeout(() => finish(false), timeoutMs);
     try {
-      node.put(data, (ack: { err?: unknown }) => finish(!!ack && !ack.err));
+      node.put(data, (ack: { err?: unknown }) => finish(!ack?.err));
     } catch {
       finish(false);
     }
