@@ -28,6 +28,7 @@ test("create retries after meta write when ACL append already committed", async 
     owner,
     label,
     issuedAt: time,
+    seq: 1,
     stated: 1 as const,
   };
   const ownerSignOff = signSquadForumMetaSignOff(secret(14), metaRecord, owner);

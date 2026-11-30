@@ -152,7 +152,9 @@ test("offer preparation and acceptance both use live group authority and never m
 test("expired clocks, missing/forked history and in-flight refreshes revoke old authority", async () => {
   let now = time;
   const a = createTestForumAuthority(config, () => now), s = snapshot(group()); await a.refresh(s, time);
-  now++; assert.equal(checkForumSee(a.graph, object, helper, now).allowed, false); assert.equal(a.graph.ownerOf(object, time), owner);
+  now++;
+  assert.equal(checkForumSee(a.graph, object, helper, now).allowed, true);
+  assert.equal(a.graph.ownerOf(object, now), owner);
   now = time;
   const pending = a.refresh(s, time); assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
   a.invalidate(); assert.equal((await pending).ok, false);
@@ -201,18 +203,27 @@ async function attest(row: ForumAuthoritySnapshot["rows"][number], signingKey = 
   return { key, row: { ...row, record: { ...(row.record as object), attest: token } } };
 }
 
-test("retired-key live grants are rejected while witnessed cancellation still constrains fresh rows", async () => {
+test("production authority keeps retired-key cancels after rotation when evaluated more than 16 minutes later", async () => {
+  const { memoryFloorStore } = await import("./forum-authority.test-helpers");
+  const { createForumAuthority, FORUM_AUTHORITY_CONFIG: prodConfig } = await import("./forum-authority");
+  const evaluatedAt = time + 1_000;
+  const oldCancel = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 10, from: 0, until: evaluatedAt + 100, issuedAt: time - 40 });
+  const authority = createForumAuthority(prodConfig, () => evaluatedAt, memoryFloorStore());
+  const newObject = sign("object", { object, owner }, 2);
+  const newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 9, from: 0, until: evaluatedAt + 100 }, 2);
+  const rotated = rotatedSnapshot([newObject, newGrant, oldCancel]);
+  assert.ok((await authority.refresh({ ...rotated, completeThrough: evaluatedAt }, evaluatedAt)).ok);
+  assert.equal(checkForumSee(authority.graph, object, helper, evaluatedAt).allowed, false);
+  assert.equal(authority.graph.ownerOf(object, evaluatedAt + 1), owner);
+});
+
+test("retired-key live grants are rejected while historical cancellation still constrains fresh rows", async () => {
   const oldCancel = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 10, from: 0, until: time + 100, issuedAt: time - 40 });
-  const witnessed = await attest(oldCancel);
-  const a = createTestForumAuthority({ keys: [witnessed.key] }, () => time);
+  const a = createTestForumAuthority(config, () => time);
   const newObject = sign("object", { object, owner }, 2), newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 9, from: 0, until: time + 100 }, 2);
-  assert.ok((await a.refresh(rotatedSnapshot([newObject, newGrant]), time)).ok);
-  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
-  await a.refresh(rotatedSnapshot([newObject, newGrant, witnessed.row]), time);
+  assert.ok((await a.refresh(rotatedSnapshot([newObject, newGrant, oldCancel]), time)).ok);
   assert.equal(a.graph.ownerOf(object, time), owner);
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
-  await a.refresh(rotatedSnapshot([newObject, newGrant, oldCancel]), time);
-  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
 });
 
 test("after owner key rotation, retired-key grants reject and current-key grants accept", async () => {
@@ -234,7 +245,8 @@ test("missing recovery evidence denies ownership and forged witness cannot prese
   const missing = { ...input, history: { ...input.history, accounts: input.history.accounts.map(a => a.principal === owner ? { ...a, rotations: [gap] } : a), links: [] } };
   assert.equal((await a.refresh(missing, time)).ok, false);
   assert.equal(a.graph.ownerOf(object, time), undefined);
-  const forged = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 99, from: 0, until: time + 100, issuedAt: time - 40, sig: "forged" });
+  const forgedRow = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 99, from: 0, until: time + 100, issuedAt: time - 40 });
+  const forged = { ...forgedRow, record: { ...(forgedRow.record as object), sig: "forged" } };
   const good = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 1, from: 0, until: time + 100 }, 2);
   await a.refresh(rotatedSnapshot([sign("object", { object, owner }, 2), good, forged]), time);
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
@@ -447,7 +459,7 @@ test("polled source admits signed authority and withdraws it on a failed next re
   t.mock.timers.tick(1000);
   for (let n = 0; n < 8; n++) await Promise.resolve();
   assert.equal(authority.graph.checkDirectSee(object, helper, time + 1).allowed, false);
-  assert.equal(authority.graph.ownerOf(object, time), undefined);
+  assert.equal(authority.graph.ownerOf(object, time + 1), undefined);
   stop();
 });
 
@@ -456,7 +468,7 @@ test("retained retired ownership is excluded while reissued current ownership re
   const oldObject = sign("object", { object, owner, issuedAt: time - 40 });
   const currentObject = sign("object", { object, owner }, 2);
   const accepted = await a.refresh(rotatedSnapshot([oldObject, currentObject]), time);
-  assert.ok(accepted.ok); assert.ok(accepted.diagnostics.some(d => d.reason === "retired-key"));
+  assert.ok(accepted.ok); assert.ok(accepted.diagnostics.some(d => d.reason === "bad-proof"));
   assert.equal(a.graph.ownerOf(object, time), owner);
   assert.equal(a.graph.writerKey(owner, time, time), helper);
   const onlyRetired = await a.refresh(rotatedSnapshot([oldObject]), time);

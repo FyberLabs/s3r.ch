@@ -22,6 +22,8 @@ export type SquadForumMetaRecord = Readonly<{
   owner: string;
   label: string;
   issuedAt: number;
+  /** Monotonic name revision; older verified rows never replace a newer seq. */
+  seq: number;
   stated: 1;
 }>;
 
@@ -37,6 +39,7 @@ export function parseSquadForumMetaRecord(input: unknown): SquadForumMetaRecord 
   if (typeof row.owner !== "string" || !parsePrincipalId(row.owner).ok) return null;
   if (typeof row.label !== "string" || !squadLabelWithinCap(row.label)) return null;
   if (typeof row.issuedAt !== "number" || !Number.isInteger(row.issuedAt) || row.issuedAt < 0) return null;
+  if (typeof row.seq !== "number" || !Number.isSafeInteger(row.seq) || row.seq < 1) return null;
   if (row.stated !== 1) return null;
   return Object.freeze({
     type: SQUAD_FORUM_META_TYPE,
@@ -44,6 +47,7 @@ export function parseSquadForumMetaRecord(input: unknown): SquadForumMetaRecord 
     owner: row.owner,
     label: row.label.trim(),
     issuedAt: row.issuedAt,
+    seq: row.seq,
     stated: 1,
   });
 }
@@ -55,6 +59,7 @@ export function squadForumMetaBytes(record: SquadForumMetaRecord): Uint8Array {
     owner: record.owner,
     label: record.label,
     issuedAt: record.issuedAt,
+    seq: record.seq,
     stated: record.stated,
   };
   return new TextEncoder().encode(JSON.stringify(canonical));

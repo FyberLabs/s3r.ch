@@ -84,7 +84,12 @@ export function createAclGraphSource(
   }
   return Object.freeze({
     async read(at: number, signal: AbortSignal, now?: () => number) {
-      const evalNow = now ?? clock;
+      const evalNow = () => {
+        if (clock() !== at) throw new StatementSourceConflict();
+        const tick = now?.() ?? clock();
+        if (tick !== at) throw new StatementSourceConflict();
+        return tick;
+      };
       assertEval(at, evalNow);
       const result = await call("snapshot", { evaluatedAt: at }, signal, () => assertEval(at, evalNow));
       assertEval(at, evalNow); signal.throwIfAborted();

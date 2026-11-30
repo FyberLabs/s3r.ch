@@ -136,7 +136,7 @@ export function verifySquadForumMeta(
   writerKey: string,
 ): SquadForumMetaRecord | null {
   const record = parseSquadForumMetaRecord(meta.record);
-  if (!record || record.forumId !== forumId || record.owner !== owner || record.label !== label.trim()) return null;
+  if (!record || record.forumId !== forumId || record.owner !== owner || record.label !== label.trim() || record.seq !== 1) return null;
   const account = snapshot.history?.accounts?.find(a => a.principal === owner);
   const rotations = Array.isArray(account?.rotations) ? account.rotations : [];
   if (typeof meta.ownerSignOff !== "string" || !meta.ownerSignOff.startsWith("OSF1:")) return null;

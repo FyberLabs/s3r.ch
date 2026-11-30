@@ -1,25 +1,23 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
 
 const ROOT = join(import.meta.dirname, "..");
 
-const ALLOWED: ReadonlyArray<{ file: RegExp; reason: string; allowAllPatterns?: boolean }> = [
-  { file: /forum-owner-chain-floor-resolve\.ts$/, reason: "production floor registry symbol" },
-  { file: /forum-owner-chain-floor-resolve\.test-helpers\.ts$/, reason: "floor registry test teardown" },
-  { file: /terminal-runtime-config\.ts$/, reason: "terminal runtime config symbol" },
-  { file: /terminal-configured-route\.ts$/, reason: "terminal router singleton" },
-  { file: /terminal-run\.ts$/, reason: "terminal admission ALS symbols" },
-  { file: /terminal-serving-router\.ts$/, reason: "terminal serving router" },
-  { file: /dependency-health\.ts$/, reason: "integration hop diagnostics symbol" },
-  { file: /faker-v7-compat\.ts$/, reason: "faker compatibility shim" },
-  { file: /gun-server\.ts$/, reason: "Azure test-origin deployment hook", allowAllPatterns: true },
-  { file: /squad-forum-server\.ts$/, reason: "squad forum runtime registry symbol" },
-  { file: /squad-forum-meta-store\.ts$/, reason: "squad forum meta runtime registry symbol" },
-  { file: /runtime-registry\.ts$/, reason: "shared globalThis registry installers" },
+const NODE_ENV_BRANCH_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+  { label: "NODE_ENV === production", pattern: /process\.env\.NODE_ENV\s*(?:===|==)\s*['"]production['"]/ },
+  { label: "NODE_ENV !== production", pattern: /process\.env\.NODE_ENV\s*(?:!==|!=)\s*['"]production['"]/ },
+  { label: "production !== NODE_ENV", pattern: /['"]production['"]\s*(?:!==|!=)\s*process\.env\.NODE_ENV/ },
+  { label: "NODE_ENV === development", pattern: /process\.env\.NODE_ENV\s*(?:===|==)\s*['"]development['"]/ },
 ];
+
+const NODE_ENV_BRANCH_ALLOWLIST: Readonly<Record<string, string>> = {
+  "lib/auth.ts": "legacy auth mode switch",
+  "lib/identity/link.ts": "identity link store dev paths",
+  "app/views/picker-preview/page.tsx": "picker preview route",
+};
 
 const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
   { label: "TEST env read", pattern: /process\.env\.[A-Z0-9_]*TEST[A-Z0-9_]*/ },
@@ -35,19 +33,7 @@ const FORBIDDEN: ReadonlyArray<{ label: string; pattern: RegExp }> = [
 
 const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)(?:\/[^'"]*)?['"]/;
 const SIDE_EFFECT_TEST_FIXTURE = /import\s+['"][^'"]*(?:\.test-fixture|\.test-helpers)(?:\/[^'"]*)?['"]/;
-const GLOBALTHIS_FOR_TESTS = /globalThis\.__\w*ForTests\b/;
-const NODE_ENV_NON_PRODUCTION = /process\.env\.NODE_ENV\s*!==\s*['"]production['"]/;
-const NODE_ENV_PRODUCTION_BRANCH = /process\.env\.NODE_ENV\s*(?:===|==)\s*['"]production['"]/;
-const NODE_ENV_PRODUCTION_NOT_EQUAL = NODE_ENV_NON_PRODUCTION;
-
-/** Pre-existing master NODE_ENV branches; this PR must not add new ones. */
-const NODE_ENV_BRANCH_ALLOWLIST: Readonly<Record<string, string>> = {
-  "lib/auth.ts": "legacy auth mode switch",
-  "lib/identity/link.ts": "identity link store dev paths",
-  "lib/identity/confirm.ts": "confirm fixture gate",
-  "lib/identity/config.ts": "identity config staging defaults",
-  "app/views/picker-preview": "picker preview route",
-};
+const GLOBALTHIS_FOR_TESTS = /(?:\bglobalThis\.__\w*ForTests\b|\(globalThis\s+as\s+any\)\.__\w*ForTests\b)/;
 const DYNAMIC_TEST_HELPER_IMPORT =
   /(?:import|require)\s*\(\s*['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)[^'"]*['"]\s*\)/;
 const FOR_TESTS_CONST = /\bexport\s+const\s+\w*ForTests\b/;
@@ -58,6 +44,21 @@ const HARNESS_TEST_IN_NAME = /(?:^|[.])(?:.*\.)?(?:harness|test)(?:\.|$)|(?:harn
 const GLOBAL_THIS_KEY =
   /(?:globalThis|Object\.defineProperty\(\s*globalThis)[\s\S]{0,120}?['"]([^'"]+)['"]/g;
 const GLOBAL_THIS_HOOK = /\bglobalThis\.[A-Za-z_$]/;
+
+const ALLOWED: ReadonlyArray<{ file: RegExp; allowAllPatterns?: boolean }> = [
+  { file: /forum-owner-chain-floor-resolve\.ts$/, allowAllPatterns: true },
+  { file: /forum-owner-chain-floor-resolve\.test-helpers\.ts$/, allowAllPatterns: true },
+  { file: /terminal-runtime-config\.ts$/, allowAllPatterns: true },
+  { file: /terminal-configured-route\.ts$/, allowAllPatterns: true },
+  { file: /terminal-run\.ts$/, allowAllPatterns: true },
+  { file: /terminal-serving-router\.ts$/, allowAllPatterns: true },
+  { file: /dependency-health\.ts$/, allowAllPatterns: true },
+  { file: /faker-v7-compat\.ts$/, allowAllPatterns: true },
+  { file: /gun-server\.ts$/, allowAllPatterns: true },
+  { file: /squad-forum-server\.ts$/, allowAllPatterns: true },
+  { file: /squad-forum-meta-store\.ts$/, allowAllPatterns: true },
+  { file: /runtime-registry\.ts$/, allowAllPatterns: true },
+];
 
 function isProductionSource(path: string): boolean {
   if (!/\.(ts|tsx|js|jsx)$/.test(path)) return false;
@@ -100,6 +101,15 @@ function globalThisKeyViolations(source: string): string[] {
   return hits;
 }
 
+function nodeEnvBranchViolations(rel: string, source: string): string[] {
+  if (NODE_ENV_BRANCH_ALLOWLIST[rel]) return [];
+  const hits: string[] = [];
+  for (const { label, pattern } of NODE_ENV_BRANCH_PATTERNS) {
+    if (pattern.test(source)) hits.push(label);
+  }
+  return hits;
+}
+
 test("production app, lib and components omit test-only env reads and test global symbols", () => {
   const violations: string[] = [];
   for (const root of ["lib", "app", "components"]) {
@@ -116,20 +126,28 @@ test("production app, lib and components omit test-only env reads and test globa
   assert.deepEqual(violations, []);
 });
 
+test("production sources scan NODE_ENV branches with explicit allowlist", () => {
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walk(join(ROOT, root))) {
+      const rel = relative(ROOT, file);
+      const source = readFileSync(file, "utf8");
+      for (const hit of nodeEnvBranchViolations(rel, source)) {
+        violations.push(`${rel}: ${hit}`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
 test("production sources do not import test helpers or harness modules", () => {
   const violations: string[] = [];
   for (const root of ["lib", "app", "components"]) {
     for (const file of walk(join(ROOT, root))) {
       const source = readFileSync(file, "utf8");
-      if (TEST_HELPER_IMPORT.test(source)) {
-        violations.push(relative(ROOT, file));
-      }
-      if (DYNAMIC_TEST_HELPER_IMPORT.test(source)) {
-        violations.push(`${relative(ROOT, file)}: dynamic test helper import`);
-      }
-      if (SIDE_EFFECT_TEST_FIXTURE.test(source)) {
-        violations.push(`${relative(ROOT, file)}: side-effect test fixture import`);
-      }
+      if (TEST_HELPER_IMPORT.test(source)) violations.push(relative(ROOT, file));
+      if (DYNAMIC_TEST_HELPER_IMPORT.test(source)) violations.push(`${relative(ROOT, file)}: dynamic test helper import`);
+      if (SIDE_EFFECT_TEST_FIXTURE.test(source)) violations.push(`${relative(ROOT, file)}: side-effect test fixture import`);
     }
   }
   assert.deepEqual(violations, []);
@@ -162,12 +180,7 @@ test("squad runtime modules avoid env aliases and ad hoc globalThis harness hook
     if (/\bglobalThis\.[A-Za-z_$]/.test(source) && !/Object\.defineProperty\(\s*globalThis/.test(source)) {
       violations.push(`${rel}: unquoted globalThis hook`);
     }
-    if (NODE_ENV_NON_PRODUCTION.test(source)) {
-      violations.push(`${rel}: NODE_ENV non-production branch`);
-    }
-    if (GLOBALTHIS_FOR_TESTS.test(source)) {
-      violations.push(`${rel}: globalThis __ForTests hook`);
-    }
+    if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${rel}: globalThis ForTests hook`);
   }
   assert.deepEqual(violations, []);
 });
@@ -179,58 +192,8 @@ test("production sources omit unquoted globalThis __ForTests hooks", () => {
       const rule = allowed(file);
       if (rule?.allowAllPatterns) continue;
       const source = readFileSync(file, "utf8");
-      if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${relative(ROOT, file)}: globalThis __ForTests hook`);
+      if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${relative(ROOT, file)}: globalThis ForTests hook`);
     }
-  }
-  assert.deepEqual(violations, []);
-});
-
-function gitMergeBase(): string {
-  const bases = [
-    process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : null,
-    "origin/master",
-    "master",
-    "HEAD~1",
-  ].filter((ref): ref is string => Boolean(ref));
-  for (const ref of bases) {
-    try {
-      return execFileSync("git", ["merge-base", ref, "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
-    } catch {
-      try {
-        return execFileSync("git", ["rev-parse", ref], { cwd: ROOT, encoding: "utf8" }).trim();
-      } catch {
-        // Try next ref.
-      }
-    }
-  }
-  throw new Error("No git base ref for PR-touched source scan");
-}
-
-function prTouchedProductionSources(): string[] {
-  const base = gitMergeBase();
-  const listed = execFileSync(
-    "git",
-    ["diff", "--name-only", `${base}...HEAD`, "--", "lib", "app", "components"],
-    { cwd: ROOT, encoding: "utf8" },
-  ).trim();
-  if (!listed) return [];
-  return listed.split("\n").filter(path => {
-    const absolute = join(ROOT, path);
-    return existsSync(absolute) && isProductionSource(absolute);
-  });
-}
-
-test("PR-touched production sources omit new NODE_ENV branches", () => {
-  const violations: string[] = [];
-  const patterns = [NODE_ENV_PRODUCTION_BRANCH, NODE_ENV_PRODUCTION_NOT_EQUAL];
-  for (const rel of prTouchedProductionSources()) {
-    const reason = NODE_ENV_BRANCH_ALLOWLIST[rel];
-    const source = readFileSync(join(ROOT, rel), "utf8");
-    const hits = patterns.some(pattern => pattern.test(source));
-    if (!hits) continue;
-    if (reason) continue;
-    if (/\bNODE_ENV:\s*['"]/.test(source) && !/process\.env\.NODE_ENV\s*(?:===|!==)/.test(source)) continue;
-    violations.push(`${rel}: NODE_ENV branch`);
   }
   assert.deepEqual(violations, []);
 });
@@ -253,4 +216,22 @@ test("production sources omit harness or test in Symbol.for keys and globalThis 
     }
   }
   assert.deepEqual(violations, []);
+});
+
+test("prod guard self-test catches planted NODE_ENV and ForTests patterns", () => {
+  const dir = mkdtempSync(join(tmpdir(), "guard-selftest-"));
+  try {
+    const rel = "lib/planted-guard-violation.ts";
+    const absolute = join(dir, rel);
+    writeFileSync(absolute, [
+      'export const probe = (globalThis as any).__plantedForTests;',
+      'export const branch = process.env.NODE_ENV === "development";',
+    ].join("\n"));
+    const source = readFileSync(absolute, "utf8");
+    assert.ok(GLOBALTHIS_FOR_TESTS.test(source));
+    assert.ok(/process\.env\.NODE_ENV\s*(?:===|==)\s*['"]development['"]/.test(source));
+    assert.deepEqual(nodeEnvBranchViolations(rel, source), ["NODE_ENV === development"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

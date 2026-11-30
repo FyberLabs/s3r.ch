@@ -1,4 +1,5 @@
 import type { SquadForumMetaRecord } from "./squad-forum-meta";
+import { withVerifiedReadCache } from "./squad-forum-meta-graph";
 import { adoptRegistryCell, readRegistryCell, sealRegistryCell } from "./runtime-registry";
 
 export type SquadForumMetaRow = Readonly<{
@@ -29,20 +30,25 @@ function readRegisteredSource(): SquadForumMetaSource | null {
   return readRegistryCell<MetaRegistryCell>(META_SOURCE_REGISTRY)?.source ?? null;
 }
 
+const absentMetaSource: SquadForumMetaSource = {
+  async read() {
+    return null;
+  },
+};
+
+function monotonicMetaSource(source: SquadForumMetaSource): SquadForumMetaSource {
+  return withVerifiedReadCache(source, (row, prior) => !prior || row.record.seq > prior.record.seq);
+}
+
 export function registerSquadForumMetaSource(source: SquadForumMetaSource): void {
   const cell = metaCell();
   if (cell.source) return;
-  cell.source = source;
+  cell.source = monotonicMetaSource(source);
   sealRegistryCell(cell);
 }
 
 export function resolveSquadForumMetaSource(explicit?: SquadForumMetaSource): SquadForumMetaSource {
   if (explicit) return explicit;
   const source = readRegisteredSource();
-  if (!source) {
-    throw new Error(
-      "Squad forum meta source is not configured; bootstrap production runtime or pass an explicit source",
-    );
-  }
-  return source;
+  return source ? monotonicMetaSource(source) : absentMetaSource;
 }

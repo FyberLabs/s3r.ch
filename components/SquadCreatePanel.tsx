@@ -34,6 +34,7 @@ export function SquadCreatePanel({ pair, owner, onCreated }: Props) {
         owner,
         label: trimmed,
         issuedAt: at,
+        seq: 1,
         stated: 1 as const,
       };
       const privPad = "=".repeat((4 - (pair.priv.length % 4)) % 4);

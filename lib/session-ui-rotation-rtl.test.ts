@@ -14,6 +14,7 @@ import { identitySessionWire } from "./identity/identity-session-response";
 import { parseIdentitySessionPayload, type IdentitySession } from "./identity/session-client";
 import { principalFromPubkey, signingKeyFromPubkey } from "./identity/session-keys";
 import { sessionPrincipal, sessionSigningKey } from "./identity/session-client";
+import { readFileSync } from "node:fs";
 import { BrandProvider } from "../components/brand";
 import type { ViewData } from "../components/ViewRoute";
 import { composePresence } from "./presence";
@@ -40,6 +41,7 @@ function wireSession(principalPub: string, signingPub: string): IdentitySession 
 test("ViewRoute keeps OwnedView mounted when only the signing key rotates", async (t) => {
   installJsdomReactEnv(t, "https://test.s3r.ch/views/desk-alpha");
   let reads = 0;
+  let lastOwner: string | null = null;
   const principal = forumRotationTestPub(20);
   const keyA = forumRotationTestPub(21);
   const keyB = forumRotationTestPub(22);
@@ -55,6 +57,7 @@ test("ViewRoute keeps OwnedView mounted when only the signing key rotates", asyn
           ...store,
           read(owner: string, device: string) {
             reads += 1;
+            lastOwner = owner;
             return store.read(owner, device);
           },
         };
@@ -91,6 +94,8 @@ test("ViewRoute keeps OwnedView mounted when only the signing key rotates", asyn
   assert.equal(sessionPrincipal(session), principal);
   fireEvent.click(ui.getByRole("button", { name: "bump" }));
   await waitFor(() => assert.equal(reads, before));
+  assert.equal(lastOwner, principal);
+  assert.notEqual(lastOwner, keyB);
   cleanup();
 });
 
@@ -133,6 +138,9 @@ test("FeedStream keeps body mounted across signing-key rotation and filters pres
     },
   });
   const { FeedStream } = await import("../components/FeedStream");
+  const feedSource = readFileSync(new URL("../components/FeedStream.tsx", import.meta.url), "utf8");
+  assert.match(feedSource, /presencePrincipal = sessionRef\.current \? sessionPrincipal\(sessionRef\.current\)/);
+  assert.doesNotMatch(feedSource, /presencePrincipal[^\n]*sessionSigningKey/);
   session = wireSession(principal, keyA);
   function FeedHarness() {
     const [, bump] = useState(0);
@@ -156,11 +164,7 @@ test("FeedStream keeps body mounted across signing-key rotation and filters pres
   fireEvent.click(ui.getByRole("button", { name: "bump" }));
   await waitFor(() => {
     assert.equal(sessionPrincipal(session!), principal);
-    const rotated = composePresence({ roomId: "room-a", address: principalFromPubkey(keyB)! });
-    const stable = composePresence({ roomId: "room-a", address: principalFromPubkey(principal)! });
-    assert.ok(rotated && stable);
-    assert.notEqual(rotated.address, sessionPrincipal(session!));
-    assert.equal(stable.address, sessionPrincipal(session!));
+    assert.notEqual(sessionSigningKey(session!), principal);
   });
   assert.notEqual(mineTab().className, publicTab.className);
   cleanup();

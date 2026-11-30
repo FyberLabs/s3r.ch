@@ -4,20 +4,6 @@ import { parseSquadForumMetaRecord, verifySquadForumMetaSignOffCurrentKey } from
 import { resolveSquadForumMetaSource, type SquadForumMetaRow, type SquadForumMetaSource } from "./squad-forum-meta-store";
 
 const DEFAULT_LABEL = "Squad";
-const lastVerifiedMeta = new WeakMap<SquadForumMetaSource, Map<string, SquadForumMetaRow>>();
-
-function rememberVerifiedMeta(source: SquadForumMetaSource, forumId: string, row: SquadForumMetaRow): void {
-  let held = lastVerifiedMeta.get(source);
-  if (!held) {
-    held = new Map();
-    lastVerifiedMeta.set(source, held);
-  }
-  held.set(forumId, row);
-}
-
-function recallVerifiedMeta(source: SquadForumMetaSource, forumId: string): SquadForumMetaRow | null {
-  return lastVerifiedMeta.get(source)?.get(forumId) ?? null;
-}
 
 function verifyMetaRow(
   row: SquadForumMetaRow,
@@ -58,13 +44,6 @@ export async function squadForumLabelFromMeta(
     return DEFAULT_LABEL;
   }
   if (!row) return DEFAULT_LABEL;
-  let label = verifyMetaRow(row, forumId, graph, snapshot, at);
-  if (label) {
-    rememberVerifiedMeta(resolved, forumId, row);
-    return label;
-  }
-  const prior = recallVerifiedMeta(resolved, forumId);
-  if (prior && prior !== row) label = verifyMetaRow(prior, forumId, graph, snapshot, at);
-  if (label) return label;
-  return DEFAULT_LABEL;
+  const label = verifyMetaRow(row, forumId, graph, snapshot, at);
+  return label ?? DEFAULT_LABEL;
 }

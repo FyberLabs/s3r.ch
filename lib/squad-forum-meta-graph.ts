@@ -82,7 +82,7 @@ type CacheEntry = { wire: unknown; readAt: number };
 
 export function withVerifiedReadCache(
   source: SquadForumMetaSource,
-  accept: (row: SquadForumMetaRow) => boolean = () => true,
+  accept: (row: SquadForumMetaRow, prior: SquadForumMetaRow | null) => boolean = () => true,
 ): SquadForumMetaSource {
   const cache = new Map<string, CacheEntry>();
   const lastGood = new Map<string, SquadForumMetaRow>();
@@ -90,22 +90,23 @@ export function withVerifiedReadCache(
     async read(forumId) {
       const now = Date.now();
       const hit = cache.get(forumId);
+      const prior = lastGood.get(forumId) ?? null;
       if (hit && now - hit.readAt < CACHE_TTL_MS) {
         const parsed = parseSquadForumMetaWire(hit.wire);
-        if (parsed && accept(parsed)) return parsed;
-        return lastGood.get(forumId) ?? null;
+        if (parsed && accept(parsed, prior)) return parsed;
+        return prior;
       }
       const fresh = await source.read(forumId);
-      if (fresh && accept(fresh)) {
+      if (fresh && accept(fresh, prior)) {
         lastGood.set(forumId, fresh);
         cache.set(forumId, { wire: encodeSquadForumMetaWire(fresh), readAt: now });
         return fresh;
       }
       if (fresh) {
         cache.set(forumId, { wire: encodeSquadForumMetaWire(fresh), readAt: now });
-        return lastGood.get(forumId) ?? null;
+        return prior;
       }
-      return lastGood.get(forumId) ?? null;
+      return prior;
     },
     write: async row => {
       lastGood.set(row.record.forumId, row);

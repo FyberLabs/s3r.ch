@@ -51,6 +51,9 @@ export async function updateSquadForumMeta(input: {
   const verified = verifySquadForumMeta(input.owner, forumId, record.label, input.body.meta, held.snapshot, at, writerKey);
   if (!verified) throw new SquadMetaUpdateError("invalid");
   const metaSource = resolveSquadForumMetaSource();
+  const prior = await metaSource.read(forumId);
+  const expectedSeq = (prior?.record.seq ?? 0) + 1;
+  if (verified.seq !== expectedSeq) throw new SquadMetaUpdateError("invalid");
   if (!metaSource.write) throw new SquadMetaUpdateError("unavailable");
   const row: SquadForumMetaRow = { record: verified, ownerSignOff: input.body.meta.ownerSignOff };
   await metaSource.write(row);

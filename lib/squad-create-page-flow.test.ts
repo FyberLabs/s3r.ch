@@ -61,6 +61,7 @@ test("rotated session route fields drive page signer and create handler", async 
     owner: principal,
     label,
     issuedAt: time,
+    seq: 1,
     stated: 1 as const,
   };
   const ownerSignOff = signSquadForumMetaSignOff(secret(2), metaRecord, currentKey);

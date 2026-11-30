@@ -40,6 +40,7 @@ function signedMetaSource(forumId: string, owner: string, label: string, key: nu
     owner,
     label,
     issuedAt: time - 20,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);

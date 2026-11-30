@@ -35,6 +35,7 @@ test("second runtime instance reads meta through independent graph sources", asy
     owner,
     label: "Relayed",
     issuedAt: 1_700_000_900,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);

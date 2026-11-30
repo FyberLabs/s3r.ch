@@ -105,27 +105,33 @@ export function createSquadForumServer(
 /** Shared across Next standalone bundles (lazy runtime wiring). */
 const SQUAD_SERVER_REGISTRY = Symbol.for("s3rch.squadForumServer.runtime.v1");
 
-type SquadServerRegistryCell = {
-  identityDigest: string | null;
-  server: SquadForumServer | null;
+type SquadServerRuntime = { identityDigest: string | null; server: SquadForumServer | null };
+
+type SquadServerRegistryCell = SquadServerRuntime & {
+  get identityDigest(): string | null;
+  get server(): SquadForumServer | null;
 };
 
+const registryRuntime: SquadServerRuntime = { identityDigest: null, server: null };
 const registryCell: SquadServerRegistryCell = {
-  identityDigest: null,
-  server: null,
+  ...registryRuntime,
+  get identityDigest() { return registryRuntime.identityDigest; },
+  get server() { return registryRuntime.server; },
 };
 
-function serverCellWellFormed(cell: SquadServerRegistryCell): boolean {
-  return typeof cell === "object" && "identityDigest" in cell && "server" in cell;
+function serverCellWellFormed(cell: unknown): cell is SquadServerRegistryCell {
+  return typeof cell === "object" && cell !== null && "identityDigest" in cell && "server" in cell;
 }
 
 function squadServerCell(): SquadServerRegistryCell {
-  return adoptRegistryCell(
+  const cell = adoptRegistryCell(
     SQUAD_SERVER_REGISTRY,
     registryCell,
     serverCellWellFormed,
     "Squad forum server registry was planted before startup",
   );
+  if (!Object.isFrozen(cell)) sealRegistryCell(cell);
+  return cell;
 }
 
 function squadRuntimeIdentityDigest(): string {
@@ -151,7 +157,10 @@ export function getSquadForumServer(): SquadForumServer | null {
   if (process.env.S3RCH_AUTHORITY_BACKEND !== "acl") return null;
   const digest = squadRuntimeIdentityDigest();
   const cell = squadServerCell();
-  if (cell.server) return cell.server;
+  if (cell.server) {
+    if (cell.identityDigest !== digest) return null;
+    return cell.server;
+  }
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;
   const statements = configuredAclStatementSource();
@@ -164,10 +173,9 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  if (Object.isFrozen(cell)) throw Error("Squad forum server registry is sealed");
-  cell.identityDigest = digest;
-  cell.server = server;
-  sealRegistryCell(cell);
+  if (registryRuntime.server) return registryRuntime.server;
+  registryRuntime.identityDigest = digest;
+  registryRuntime.server = server;
   return server;
 }
 

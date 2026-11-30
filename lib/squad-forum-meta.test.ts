@@ -34,6 +34,7 @@ test("squad forum meta soul and unicode label round-trip", async () => {
     owner,
     label,
     issuedAt: time,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);
@@ -86,6 +87,7 @@ test("80 code-point label is accepted; UTF-16 surrogate pairs count as two", () 
     owner,
     label: okLabel,
     issuedAt: time,
+    seq: 1,
     stated: 1,
   }));
   assert.equal([...okLabel].length, 80);

@@ -11,6 +11,7 @@ import {
 import { resolveForumOwnerChainFloorStore } from "./forum-owner-chain-floor-resolve";
 import {
   ownerChainContext,
+  parseOwnerRotate,
   type ForumOwnerChainFloor,
   resolveForumOwnerAccount,
   verifyOwnerObjectRecord,
@@ -21,7 +22,6 @@ import {
   verifyOwnerGroupCancel,
 } from "./forum-owner-chain";
 
-import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
 import { recoveryId } from "./forum-recovery-records";
 import { parseForumAuthority, objectPrincipal, directGrantSoul, membershipRecordSoul,
   type AuthorityKind, type ParsedAuthority } from "./forum-authority-records";
@@ -35,8 +35,7 @@ export type ForumAuthoritySnapshot = Readonly<{
   history: ForumRecoverySnapshot;
   rows: readonly Readonly<{ kind: AuthorityKind; soul: string; record: unknown }>[];
 }>;
-/** Optional deployment witness keys for historical ACL attestations (cancellations). */
-export type ForumAuthorityConfig = Readonly<{ keys?: readonly ForumWitnessKey[] }>;
+export type ForumAuthorityConfig = Readonly<Record<string, never>>;
 export const FORUM_AUTHORITY_CONFIG: ForumAuthorityConfig = Object.freeze({});
 export type ForumAuthorityGraph = SeeGraph & {
   groupMembership(object: string, accessor: string, now: number): Readonly<{ set: string; predicate: string; soul: string; setOwner: string }> | null;
@@ -50,6 +49,12 @@ export type ForumAuthorityGraph = SeeGraph & {
 };
 type Diagnostic = Readonly<{ index: number; reason: string }>;
 const denied = (reason = "missing-authority"): CheckResult => ({ allowed: false, reason });
+function rotationsAtOrBefore(rotations: readonly unknown[], bound: number): readonly unknown[] {
+  return rotations.filter(entry => {
+    const row = parseOwnerRotate(entry);
+    return row.ok && row.value.issuedAt <= bound;
+  });
+}
 /** Deterministic signed HAM merge: higher state, cancellation, smaller bytes. */
 function wins(next: ParsedAuthority, prev: ParsedAuthority | undefined): boolean {
   if (!prev) return true;
@@ -73,7 +78,6 @@ export function createForumAuthority(
   floorStore?: ForumOwnerChainFloorStore,
 ) {
   const floor = resolveForumOwnerChainFloorStore(floorStore);
-  const witnessKeys = config.keys ?? [];
   let generation = 0;
   let state: {
     at: number;
@@ -86,7 +90,7 @@ export function createForumAuthority(
   } | null = null;
   const listeners = new Set<() => void>();
   const notify = () => { for (const fn of listeners) fn(); };
-  const current = (now: number) => recoveryInteger(now) && state?.at === now ? state : null;
+  const current = (now: number) => recoveryInteger(now) && state && now >= state.at ? state : null;
   const ownerOf = (object: string, now: number) => current(now)?.owners.get(object);
   function direct(kind: "see" | "post", object: string, accessor: string, now: number): CheckResult {
     const s = current(now), owner = s?.owners.get(object);
@@ -152,6 +156,7 @@ export function createForumAuthority(
     groupMembership: (object, accessor, now) => effectiveGroup(object, accessor, now).membership,
   });
   return Object.freeze({ graph,
+    evaluationEpoch: () => state?.at ?? null,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     invalidate() { generation++; state = null; notify(); },
     async refresh(input: ForumAuthoritySnapshot, at: number) {
@@ -210,7 +215,8 @@ export function createForumAuthority(
         const owners = new Map<string, string>(), admitted = new Map<string, ParsedAuthority>(), cancels = new Map<string, Set<string>>();
         const cancelEvidence: Extract<ParsedAuthority, { kind: "cancel" }>[] = [];
         const resolver = createForumKeyResolver((owner, now) => {
-          const result = ownerAccounts.get(owner); return result?.ok && now === at ? result.history : null;
+          const result = ownerAccounts.get(owner);
+          return result?.ok && recoveryInteger(now) && now <= at ? result.history : null;
         });
         const ctxFor = (owner: string) => ownerChainContext(at, ownerFloorAt(owner));
         for (const entry of parsed) {
@@ -223,7 +229,7 @@ export function createForumAuthority(
             continue;
           }
           const ctx = ctxFor(p.signer);
-          const verified = p.kind === "object" ? verifyOwnerObjectRecord(r, rotations, ctx)
+          let verified = p.kind === "object" ? verifyOwnerObjectRecord(r, rotations, ctx)
             : p.kind === "see" ? verifyOwnerSeeGrant(r, rotations, ctx)
             : p.kind === "post" ? verifyOwnerPostGrant(r, rotations, ctx)
             : p.kind === "membership" ? verifyOwnerMembershipAssent(r, rotations, ctx)
@@ -232,21 +238,20 @@ export function createForumAuthority(
             : null;
           if (!verified?.ok) {
             const retired = verified && "reason" in verified && verified.reason === "retired-key";
-            let witnessed = false;
-            const attest = "attest" in r ? r.attest : undefined;
-            if (retired && p.cancellation && typeof attest === "string") {
-              const key = resolver(p.signer, r.issuedAt, at);
-              if (key && key.keyAtIssuedAt !== key.currentKey) {
-                const claims = verifyForumWitness(attest, witnessKeys, at);
-                if (claims && !Object.keys(claims).some(k => !["typ", "principal", "recordId", "iat", "exp"].includes(k)) &&
-                    claims.typ === "sociacl-acl-attest-v1" && claims.principal === p.signer &&
-                    claims.iat === r.issuedAt && claims.recordId === await recoveryId(p.bytes)) {
-                  witnessed = true;
-                }
-              }
+            if (retired && p.cancellation) {
+              const issuedCtx = ownerChainContext(r.issuedAt, ownerFloorAt(p.signer));
+              const historical = rotationsAtOrBefore(rotations, r.issuedAt);
+              const atIssued = p.kind === "object" ? verifyOwnerObjectRecord(r, historical, issuedCtx)
+                : p.kind === "see" ? verifyOwnerSeeGrant(r, historical, issuedCtx)
+                : p.kind === "post" ? verifyOwnerPostGrant(r, historical, issuedCtx)
+                : p.kind === "membership" ? verifyOwnerMembershipAssent(r, historical, issuedCtx)
+                : p.kind === "object-set" ? verifyOwnerObjectSetRow(r, historical, issuedCtx)
+                : p.kind === "cancel" ? verifyOwnerGroupCancel(r, historical, issuedCtx)
+                : null;
+              if (atIssued?.ok) verified = atIssued;
             }
-            if (!witnessed) {
-              diagnostics.push({ index, reason: retired ? "retired-key" : "bad-proof" });
+            if (!verified?.ok) {
+              diagnostics.push({ index, reason: retired && p.cancellation ? "retired-key" : "bad-proof" });
               continue;
             }
           }

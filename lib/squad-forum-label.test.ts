@@ -64,6 +64,7 @@ test("tampered squad meta fails closed to default label", async () => {
     owner,
     label: "Original",
     issuedAt: time,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);
@@ -95,6 +96,7 @@ test("meta naming a foreign owner falls back to default label", async () => {
     owner: ownerC,
     label: "Impostor",
     issuedAt: time,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);
@@ -226,6 +228,7 @@ test("verified graph meta survives second reader after simulated restart", async
     owner,
     label: "Original",
     issuedAt: time,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);
