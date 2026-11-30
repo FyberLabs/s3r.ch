@@ -148,10 +148,7 @@ export function getSquadForumServer(): SquadForumServer | null {
   if (process.env.S3RCH_AUTHORITY_BACKEND !== "acl") return null;
   const digest = squadRuntimeIdentityDigest();
   const cell = squadServerCell();
-  if (cell.server) {
-    if (cell.identityDigest !== digest) return Object.isFrozen(cell) ? null : cell.server;
-    return cell.server;
-  }
+  if (cell.server) return cell.server;
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;
   const statements = configuredAclStatementSource();
