@@ -3,11 +3,14 @@ import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { createAclGraphSource, type AclStatementConfig, type StatementKeyReader } from "./acl-graph-source-server";
 export { StatementSourceConflict, type AclStatementConfig } from "./acl-graph-source-server";
 
-export function createAclStatementSource(input: AclStatementConfig, fetcher: typeof fetch = fetch,
-  clock = () => Math.floor(Date.now() / 1000)) {
+export function createAclStatementSource(
+  input: AclStatementConfig,
+  fetcher: typeof fetch = (url, init) => globalThis.fetch(url, init),
+  clock = () => Math.floor(Date.now() / 1000),
+) {
   const source = createAclGraphSource(input, "statements", fetcher, clock);
-  return Object.freeze({ ...source, async read(at: number, signal: AbortSignal) {
-    const result = await source.read(at, signal);
+  return Object.freeze({ ...source, async read(at: number, signal: AbortSignal, now?: () => number) {
+    const result = await source.read(at, signal, now);
     return { ...result, snapshot: result.snapshot as ForumAuthoritySnapshot };
   } });
 }
@@ -39,7 +42,10 @@ export async function observeStartupStatementKey(env = process.env, fetcher: typ
   logStatementKeyStatus(status);
 }
 
-export function configuredAclStatementSource(env: Record<string, string | undefined> = process.env, fetcher: typeof fetch = fetch) {
+export function configuredAclStatementSource(
+  env: Record<string, string | undefined> = process.env,
+  fetcher: typeof fetch = (url, init) => globalThis.fetch(url, init),
+) {
   const backend = env.S3RCH_AUTHORITY_BACKEND;
   if (!backend || backend === "legacy") return undefined;
   if (backend !== "acl") throw Error("Unknown authority backend");

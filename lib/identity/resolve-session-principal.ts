@@ -22,7 +22,7 @@ export async function lookupSessionPrincipal(
   if (!server) return { ok: false, reason: "unavailable" };
 
   try {
-    const snapshot = await server.source.read(at, AbortSignal.timeout(2000));
+    const snapshot = await server.source.read(at, AbortSignal.timeout(2000), () => at);
     const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
     const refreshed = await authority.refresh(snapshot, at);
     if (!refreshed.ok) return { ok: false, reason: "unavailable" };

@@ -19,7 +19,7 @@ export type SquadForumServer = Readonly<{
   backend: "acl";
   origin: string;
   config: typeof FORUM_AUTHORITY_CONFIG;
-  source: { read(at: number, signal: AbortSignal): Promise<ForumAuthoritySnapshot> };
+  source: { read(at: number, signal: AbortSignal, now?: () => number): Promise<ForumAuthoritySnapshot> };
   statements: BotStatementSource;
   services: Readonly<{
     authenticate(request: Request): Promise<{ key: string } | null>;
@@ -43,7 +43,10 @@ export function createSquadForumServer(
   if (!replay) throw Error("Squad forum requires configured identity replay");
   const url = new URL(origin);
   if (url.origin !== origin || url.protocol !== "https:") throw Error("Canonical HTTPS origin required");
-  const source = { read: async (at: number, signal: AbortSignal) => (await statements.read(at, signal)).snapshot };
+  const source = {
+    read: async (at: number, signal: AbortSignal, now?: () => number) =>
+      (await statements.read(at, signal, now)).snapshot,
+  };
   const verifier = createIdentityTokenVerifier({ origin, secret: identitySecret, clock });
   const authenticate = async (request: Request) => {
     const token = readSeaSessionCookie(request);
@@ -164,7 +167,7 @@ export function getSquadForumServer(): SquadForumServer | null {
   if (Object.isFrozen(cell)) throw Error("Squad forum server registry is sealed");
   cell.identityDigest = digest;
   cell.server = server;
-  if (process.env.NODE_ENV === "production") sealRegistryCell(cell);
+  sealRegistryCell(cell);
   return server;
 }
 

@@ -16,7 +16,7 @@ import { RecordConflict } from "./record-store";
 import { FORUM_SNAPSHOT_RESPONSE_BYTE_CAP, FORUM_SNAPSHOT_ROW_CAP, forumOwnerQuotaExceeded, forumSnapshotResponseBytes } from "./forum-statement-owner-quota";
 export type BotStatementSource = Readonly<{
   /** A provisioned primary snapshot and its opaque concurrency fence. Never Gun. */
-  read(at: number, signal: AbortSignal): Promise<{ snapshot: ForumAuthoritySnapshot; fence: string }>;
+  read(at: number, signal: AbortSignal, now?: () => number): Promise<{ snapshot: ForumAuthoritySnapshot; fence: string }>;
   /** Atomically retain the rows only if ALL history/ACL inputs still match fence.
    * Must not mint enrollment, discard history, or restamp imported completeness. */
   append(fence: string, rows: ForumAuthoritySnapshot["rows"], guard: () => void, signal: AbortSignal): Promise<boolean>;

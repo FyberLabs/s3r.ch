@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import test from "node:test";
 
@@ -36,6 +37,17 @@ const TEST_HELPER_IMPORT = /(?:import|export)\s[\s\S]*?from\s+['"][^'"]*(?:\.tes
 const SIDE_EFFECT_TEST_FIXTURE = /import\s+['"][^'"]*(?:\.test-fixture|\.test-helpers)(?:\/[^'"]*)?['"]/;
 const GLOBALTHIS_FOR_TESTS = /globalThis\.__\w*ForTests\b/;
 const NODE_ENV_NON_PRODUCTION = /process\.env\.NODE_ENV\s*!==\s*['"]production['"]/;
+const NODE_ENV_PRODUCTION_BRANCH = /process\.env\.NODE_ENV\s*(?:===|==)\s*['"]production['"]/;
+const NODE_ENV_PRODUCTION_NOT_EQUAL = NODE_ENV_NON_PRODUCTION;
+
+/** Pre-existing master NODE_ENV branches; this PR must not add new ones. */
+const NODE_ENV_BRANCH_ALLOWLIST: Readonly<Record<string, string>> = {
+  "lib/auth.ts": "legacy auth mode switch",
+  "lib/identity/link.ts": "identity link store dev paths",
+  "lib/identity/confirm.ts": "confirm fixture gate",
+  "lib/identity/config.ts": "identity config staging defaults",
+  "app/views/picker-preview": "picker preview route",
+};
 const DYNAMIC_TEST_HELPER_IMPORT =
   /(?:import|require)\s*\(\s*['"][^'"]*(?:\.test-helpers|\.harness|\.test-fixture)[^'"]*['"]\s*\)/;
 const FOR_TESTS_CONST = /\bexport\s+const\s+\w*ForTests\b/;
@@ -169,6 +181,35 @@ test("production sources omit unquoted globalThis __ForTests hooks", () => {
       const source = readFileSync(file, "utf8");
       if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${relative(ROOT, file)}: globalThis __ForTests hook`);
     }
+  }
+  assert.deepEqual(violations, []);
+});
+
+function prTouchedProductionSources(): string[] {
+  const base = execFileSync("git", ["merge-base", "master", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
+  const listed = execFileSync(
+    "git",
+    ["diff", "--name-only", `${base}...HEAD`, "--", "lib", "app", "components"],
+    { cwd: ROOT, encoding: "utf8" },
+  ).trim();
+  if (!listed) return [];
+  return listed.split("\n").filter(path => {
+    const absolute = join(ROOT, path);
+    return existsSync(absolute) && isProductionSource(absolute);
+  });
+}
+
+test("PR-touched production sources omit new NODE_ENV branches", () => {
+  const violations: string[] = [];
+  const patterns = [NODE_ENV_PRODUCTION_BRANCH, NODE_ENV_PRODUCTION_NOT_EQUAL];
+  for (const rel of prTouchedProductionSources()) {
+    const reason = NODE_ENV_BRANCH_ALLOWLIST[rel];
+    const source = readFileSync(join(ROOT, rel), "utf8");
+    const hits = patterns.some(pattern => pattern.test(source));
+    if (!hits) continue;
+    if (reason) continue;
+    if (/\bNODE_ENV:\s*['"]/.test(source) && !/process\.env\.NODE_ENV\s*(?:===|!==)/.test(source)) continue;
+    violations.push(`${rel}: NODE_ENV branch`);
   }
   assert.deepEqual(violations, []);
 });
