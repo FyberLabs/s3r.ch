@@ -14,8 +14,26 @@ import { readSeaSessionCookie } from "./identity/sea-session-http";
 import { identitySessionNamespace } from "./identity/replay-namespace";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 import { adoptRegistryCell, sealRegistryCell } from "./runtime-registry";
-let installedSquadIdentityDigest: string | null = null;
-let installedSquadServer: SquadForumServer | null = null;
+
+const SQUAD_SERVER_BACKING = Symbol.for("s3rch.squadForumServer.backing.v1");
+
+type SquadServerBacking = {
+  identityDigest: string | null;
+  server: SquadForumServer | null;
+};
+
+function squadServerBacking(): SquadServerBacking {
+  const bag = globalThis as Record<symbol, SquadServerBacking | undefined>;
+  if (!Object.prototype.hasOwnProperty.call(bag, SQUAD_SERVER_BACKING)) {
+    Object.defineProperty(bag, SQUAD_SERVER_BACKING, {
+      value: { identityDigest: null, server: null },
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    });
+  }
+  return bag[SQUAD_SERVER_BACKING]!;
+}
 
 export type SquadForumServer = Readonly<{
   backend: "acl";
@@ -113,15 +131,9 @@ type SquadServerRegistryCell = {
 };
 
 const registryCell: SquadServerRegistryCell = {
-  get identityDigest() { return installedSquadIdentityDigest; },
-  get server() { return installedSquadServer; },
+  get identityDigest() { return squadServerBacking().identityDigest; },
+  get server() { return squadServerBacking().server; },
 };
-
-/** Imported only from `squad-forum-server.test-helpers.ts` (production guard). */
-export function __resetSquadForumServerHarnessCell(): void {
-  installedSquadIdentityDigest = null;
-  installedSquadServer = null;
-}
 
 function serverCellWellFormed(cell: unknown): cell is SquadServerRegistryCell {
   return typeof cell === "object" && cell !== null && "identityDigest" in cell && "server" in cell;
@@ -177,12 +189,13 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  if (!installedSquadServer) {
-    installedSquadIdentityDigest = digest;
-    installedSquadServer = server;
+  const backing = squadServerBacking();
+  if (!backing.server) {
+    backing.identityDigest = digest;
+    backing.server = server;
     if (!Object.isFrozen(cell)) sealRegistryCell(cell);
   }
-  return installedSquadServer;
+  return backing.server;
 }
 
 export async function squadForumReady(

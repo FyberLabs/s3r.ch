@@ -21,6 +21,17 @@ const NODE_ENV_BRANCH_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }
   { label: "production includes NODE_ENV", pattern: /\[\s*['"]production['"]\s*\]\s*\.\s*includes\s*\([^)]*\.NODE_ENV/ },
 ];
 
+const RESET_CLEAR_HARNESS_EXPORT_ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
+  "lib/identity/http.ts": ["clearIdentityCookies"],
+  "lib/experiment-privacy.ts": ["clearExperimentCookies"],
+  "lib/identity/device-person.ts": ["personClearCookies"],
+};
+
+const EXPORTED_FN = /\bexport\s+(?:async\s+)?function\s+(\w+)\b/g;
+const EXPORTED_CONST_FN = /\bexport\s+const\s+(\w+)\s*=/g;
+
+const RESET_CLEAR_HARNESS_NAME = /reset|clear|harness/i;
+
 const NODE_ENV_BRANCH_ALLOWLIST: Readonly<Record<string, string>> = {
   "lib/auth.ts": "legacy auth mode switch",
   "lib/identity/link.ts": "identity link store dev paths",
@@ -107,6 +118,22 @@ function globalThisKeyViolations(source: string): string[] {
   for (const match of source.matchAll(GLOBAL_THIS_KEY)) {
     const key = match[1] ?? "";
     if (HARNESS_TEST_IN_NAME.test(key)) hits.push(`globalThis key "${key}"`);
+  }
+  return hits;
+}
+
+function resetClearHarnessExportViolations(rel: string, source: string): string[] {
+  const allowed = new Set(RESET_CLEAR_HARNESS_EXPORT_ALLOWLIST[rel] ?? []);
+  const hits: string[] = [];
+  for (const match of source.matchAll(EXPORTED_FN)) {
+    const name = match[1] ?? "";
+    if (!RESET_CLEAR_HARNESS_NAME.test(name) || allowed.has(name)) continue;
+    hits.push(`export function ${name}`);
+  }
+  for (const match of source.matchAll(EXPORTED_CONST_FN)) {
+    const name = match[1] ?? "";
+    if (!RESET_CLEAR_HARNESS_NAME.test(name) || allowed.has(name)) continue;
+    hits.push(`export const ${name}`);
   }
   return hits;
 }
@@ -221,16 +248,16 @@ test("production sources omit unquoted globalThis __ForTests hooks", () => {
   assert.deepEqual(violations, []);
 });
 
-test("production sources do not call __resetSquadForumServerHarnessCell except via test-helpers", () => {
-  const pattern = /__resetSquadForumServerHarnessCell/;
+test("production sources do not export reset, clear or harness hooks", () => {
   const violations: string[] = [];
   for (const root of ["lib", "app", "components"]) {
     for (const file of walk(join(ROOT, root))) {
       const rel = relative(ROOT, file);
-      if (/\.test-helpers\.(ts|tsx)$/.test(rel) || /\.test\.(ts|tsx)$/.test(rel)) continue;
-      if (rel === "lib/squad-forum-server.ts") continue;
-      const source = readFileSync(file, "utf8");
-      if (pattern.test(source)) violations.push(rel);
+      const rule = allowed(file);
+      if (rule?.allowAllPatterns) continue;
+      for (const hit of resetClearHarnessExportViolations(rel, readFileSync(file, "utf8"))) {
+        violations.push(`${rel}: ${hit}`);
+      }
     }
   }
   assert.deepEqual(violations, []);
@@ -264,6 +291,7 @@ test("prod guard self-test catches planted NODE_ENV and ForTests patterns", () =
     mkdirSync(dirname(absolute), { recursive: true });
     writeFileSync(absolute, [
       'export const probe = (globalThis as any).__plantedForTests;',
+      'export function clearPlantedHarness() {}',
       'export const branch = process.env.NODE_ENV === "development";',
       "const runtimeEnv = process.env; export const alias = runtimeEnv.NODE_ENV !== 'development';",
     ].join("\n"));
@@ -271,6 +299,7 @@ test("prod guard self-test catches planted NODE_ENV and ForTests patterns", () =
     assert.ok(GLOBALTHIS_FOR_TESTS.test(source));
     assert.ok(/process\.env\.NODE_ENV\s*(?:===|==)\s*['"]development['"]/.test(source));
     assert.deepEqual(nodeEnvBranchViolations(rel, source), ["NODE_ENV === development", "NODE_ENV !== development"]);
+    assert.deepEqual(resetClearHarnessExportViolations(rel, source), ["export function clearPlantedHarness"]);
     const violations: string[] = [];
     for (const file of walk(join(dir, "lib"))) {
       const s = readFileSync(file, "utf8");
@@ -280,8 +309,11 @@ test("prod guard self-test catches planted NODE_ENV and ForTests patterns", () =
       for (const hit of nodeEnvBranchViolations(relative(dir, file), s)) {
         violations.push(`${relative(dir, file)}: ${hit}`);
       }
+      for (const hit of resetClearHarnessExportViolations(relative(dir, file), s)) {
+        violations.push(`${relative(dir, file)}: ${hit}`);
+      }
     }
-    assert.ok(violations.length >= 2);
+    assert.ok(violations.length >= 3);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

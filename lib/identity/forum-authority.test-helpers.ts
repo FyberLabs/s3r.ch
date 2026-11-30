@@ -8,7 +8,6 @@ import {
 import { createMemoryForumOwnerChainFloorStore, type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
 import { clearRuntimeForumOwnerChainFloorStoreForTests } from "./forum-owner-chain-floor-resolve.test-helpers";
 import { adoptForumOwnerChainFloorStore } from "./forum-authority-runtime";
-import { clearForumAuthorityRuntimeFloorBootstrap } from "./forum-authority-runtime-state";
 import { resetProductionForumAuthorityForTests } from "./forum-authority-runtime.test-helpers";
 
 export function memoryFloorStore(initial?: Parameters<typeof createMemoryForumOwnerChainFloorStore>[0]) {
@@ -31,8 +30,7 @@ export function installTestRuntimeFloorStore(store?: ForumOwnerChainFloorStore):
 }
 
 export function clearTestRuntimeFloorStore() {
-  clearRuntimeForumOwnerChainFloorStoreForTests();
-  clearForumAuthorityRuntimeFloorBootstrap();
+  resetProductionForumAuthorityForTests();
 }
 
 export { resetProductionForumAuthorityForTests };
