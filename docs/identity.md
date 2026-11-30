@@ -2,12 +2,11 @@
 
 ## Current ownership model (#277, #443, #444)
 
-A person has one SEA principal. Wallet addresses and Keycloak issuer/tenant/subject
-triples are linked credentials, not owners or aliases for Check. Feed authors,
-Mine user records, see-grants, Granted inboxes and forum owner operations use the
-exact SEA public key. Historical wallet rows remain readable as stored data but
-cannot authorize a new operation. Switching linked credentials does not change
-ownership. SEA keys are case-sensitive.
+A SEA account has a stable principal and a current signing key. The stable
+principal identifies the owner across key rotation. The current signing key
+proves possession and signs new writes. Both are case-sensitive public keys.
+Wallet addresses and Keycloak issuer/tenant/subject triples are linked
+credentials. Switching linked credentials keeps the same ownership.
 
 `createIdentitySessions` is the single five-minute session issuer. Existing-key
 login proves possession of an already held SEA key. Signed-link login uses
@@ -566,12 +565,19 @@ Do not keep a live identity as a fixture unless the public API still confirms it
 
 ### Shared SEA proof endpoint
 
-`/api/identity/sea/{challenge,exchange,logout}` exposes the existing proof flow
-without loading Squad configuration, an authority snapshot or a Blob ledger.
-It uses the same cookie, issuer, session secret, replay namespace and five-minute
-session format as the pilot alias. `GET /api/identity/sea/session` reports the
-verified SEA principal and expiry; it does not treat linked-login metadata or a
-wallet cookie as a principal. All responses are private and uncached.
+Use `/api/identity/sea/{challenge,exchange,logout}` for the SEA proof flow.
+Exchange checks the signing key against current account authority.
+`GET /api/identity/sea/session` returns `enabled`, `principal`, `currentKey` and
+`expiresAt` (Unix milliseconds) for a valid session. The three identity fields
+are null when the reader has no valid SEA session. An unavailable authority
+source returns 503 for a presented proof that cannot be checked. The response
+is private and uncached.
+
+Use `principal` for ownership and account-scoped lookups, including forum
+memory, TURN allocation and experiment assignment. Use `currentKey` to match
+the unlocked key and sign new writes. The site identity route
+`GET /api/identity/session` also returns these fields for SEA sessions.
+After rotation, sign in with the new key to continue as the same principal.
 
 The endpoint is disabled unless all dedicated Spanopticon replay settings are
 configured. Missing/partial settings or storage failures never fall back to an
