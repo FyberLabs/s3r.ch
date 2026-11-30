@@ -80,6 +80,9 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
   const canEdit = current && view?.canRevise;
   const finalReview = brief?.finalReview;
   const draftApproved = brief?.annotations.some(annotation => annotation.kind === "approve");
+  const reviewOptions = Object.entries(reviewNames).filter(([key]) => key === "comment" ||
+    (current && !draftApproved && key !== "request-changes" && (view?.canRevise || key.endsWith("-changes"))));
+  const reviewKind = reviewOptions.some(([key]) => key === kind) ? kind : "comment";
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -102,10 +105,11 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
     event.preventDefault();
     if (!brief || !view?.canReview) return;
     if (Boolean(start) !== Boolean(end)) { setMessage("Enter both line numbers."); return; }
-    const fields = { action: "brief-review", revisionId: brief.selected.id, kind, text: text.trim(),
+    const fields = { action: "brief-review", revisionId: brief.selected.id, kind: reviewKind, text: text.trim(),
       lines: start ? [Number(start), Number(end)] : null };
     void select({ ...fields, id: operationId(fields) }, () => {
       mutation.current = null;
+      setKind("comment");
       setText("");
       setStart("");
       setEnd("");
@@ -196,13 +200,11 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
         <button type="submit" className={btnSecondary} disabled={busy}>Save recipient</button>
       </form>}
       {view?.canReview && <form className="grid gap-2" onSubmit={review}>
-        <label>Review <select className={field} value={kind}
+        <label>Review <select className={field} value={reviewKind}
           onChange={event => setKind(event.currentTarget.value as BriefAnnotation["kind"])}>
-          {Object.entries(reviewNames).filter(([key]) => key === "comment" ||
-            (current && !draftApproved && key !== "request-changes" && (view.canRevise || key.endsWith("-changes"))))
-            .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          {reviewOptions.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select></label>
-        <label>Feedback <textarea className={field} value={text} maxLength={1000} required={kind === "comment" || kind.endsWith("changes")}
+        <label>Feedback <textarea className={field} value={text} maxLength={1000} required={reviewKind === "comment" || reviewKind.endsWith("changes")}
           onChange={event => setText(event.currentTarget.value)} /></label>
         <div className="flex flex-wrap gap-2">
           <label>First line <input type="number" min="1" className={field} value={start} onChange={event => setStart(event.currentTarget.value)} /></label>

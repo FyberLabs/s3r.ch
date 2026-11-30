@@ -92,6 +92,10 @@ export function createSquadProjectService(input: {
       actor.graph.checkPost(forum, principal, actor.at).allowed;
   }
 
+  function eligibleReviewer(actor: Actor, principal: string) {
+    return !Object.values(roster).includes(principal) && eligible(actor, principal);
+  }
+
   async function dispatch(request: Request, signal: AbortSignal, action: "tasks" | "control", body: object) {
     if (!input.dispatch) return refuse(404, "plane-assignment");
     const result = await input.dispatch(new Request(request.url, {
@@ -236,6 +240,7 @@ export function createSquadProjectService(input: {
       owner: assignment.context.task.owner, delegate: assignment.delegate, taskRevision: assignment.taskRevision,
       outcome: assignment.context.task.outcome, issue: assignment.context.task.issue, sources: assignment.context.task.sources,
       branch: assignment.context.branch, label: assignment.context.task.label,
+      stage: assignment.context.task.stage, dependencies: assignment.context.task.dependencies ?? [],
     });
   }
 
@@ -286,7 +291,7 @@ export function createSquadProjectService(input: {
         const checked = await authorize(request, signal, action);
         if (checked.principal !== actor.principal) return refuse(403, "access");
         const handle = isBriefAction(action) ? handleBriefAction : isWorkbookAction(action) ? handleWorkbookAction : handlePreviewAction;
-        const result = handle(body, project, checked, owner, principal => eligible(checked, principal));
+        const result = handle(body, project, checked, owner, principal => eligibleReviewer(checked, principal));
         if (result.changed) {
           // Recheck after preparing the change and before the fenced write.
           const writer = await authorize(request, signal, action);
@@ -294,7 +299,7 @@ export function createSquadProjectService(input: {
           const reviewer = isBriefAction(action) ? project.briefs?.find(brief => brief.taskId === body.taskId)
             ?.finalReviews?.[String(body.revisionId)]?.reviewer : undefined;
           if ((action === "brief-final-config" || (action === "brief-review" && body.kind === "approve")) &&
-              reviewer && !eligible(writer, reviewer)) return refuse(403, "brief-reviewer");
+              reviewer && !eligibleReviewer(writer, reviewer)) return refuse(403, "brief-reviewer");
           project.cursor++;
           await input.store.save(project, current.etag, signal);
         }
