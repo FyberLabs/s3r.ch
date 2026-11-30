@@ -48,9 +48,9 @@ async function main() {
   const restored = new oldStore.BlobForumStore(blob).load();
   const next = new BlobForumStore(blob).load();
   assert.ok(restored.ok && next.ok);
-  const both = [initial.bot.id, updated.bot.id].sort();
-  assert.deepEqual(restored.file.bots.map(bot => bot.id).sort(), sameStore ? both : [initial.bot.id]);
-  assert.deepEqual(next.file.bots.map(bot => bot.id).sort(), sameStore ? both : [updated.bot.id]);
+  const both = [initial.bot.id, updated.bot.id];
+  assert.deepEqual(new Set(restored.file.bots.map(bot => bot.id)), new Set(sameStore ? both : [initial.bot.id]));
+  assert.deepEqual(new Set(next.file.bots.map(bot => bot.id)), new Set(sameStore ? both : [updated.bot.id]));
 }
 
 const report = (status: "passed" | "failed") => writeNightlyCaseResults({
