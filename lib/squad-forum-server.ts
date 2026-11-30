@@ -86,6 +86,7 @@ export function createSquadForumServer(
         const proof = await verifier.claims(token, "s3rch-identity-session-v1", 300);
         return { ...proof, expiresAt: proof.expiresAt * 1000 };
       },
+      lookupPrincipal: key => sessionPrincipalForKey(key, clock()),
       async authority(room, signal) {
         for (let attempt = 0; attempt < 2; attempt++) {
           const at = clock();
