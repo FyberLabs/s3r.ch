@@ -185,8 +185,29 @@ test("production sources omit unquoted globalThis __ForTests hooks", () => {
   assert.deepEqual(violations, []);
 });
 
+function gitMergeBase(): string {
+  const bases = [
+    process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : null,
+    "origin/master",
+    "master",
+    "HEAD~1",
+  ].filter((ref): ref is string => Boolean(ref));
+  for (const ref of bases) {
+    try {
+      return execFileSync("git", ["merge-base", ref, "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
+    } catch {
+      try {
+        return execFileSync("git", ["rev-parse", ref], { cwd: ROOT, encoding: "utf8" }).trim();
+      } catch {
+        // Try next ref.
+      }
+    }
+  }
+  throw new Error("No git base ref for PR-touched source scan");
+}
+
 function prTouchedProductionSources(): string[] {
-  const base = execFileSync("git", ["merge-base", "master", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
+  const base = gitMergeBase();
   const listed = execFileSync(
     "git",
     ["diff", "--name-only", `${base}...HEAD`, "--", "lib", "app", "components"],
