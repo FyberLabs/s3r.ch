@@ -134,6 +134,7 @@ test("retired signing key meta falls back to default label", async () => {
     owner: principal,
     label: "Rotated",
     issuedAt: time - 30,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);
@@ -162,6 +163,7 @@ test("meta signed with a retired key is rejected", async () => {
     owner: principal,
     label: "Rotated",
     issuedAt,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);
@@ -209,6 +211,7 @@ test("meta with far-future issuedAt but retired sign-off is rejected", async () 
     owner: principal,
     label: "FarFuture",
     issuedAt: time + 9_999,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);

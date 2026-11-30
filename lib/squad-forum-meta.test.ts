@@ -61,6 +61,7 @@ test("meta sign-off verifies against owner chain at issuedAt after rotation", ()
     owner: principal,
     label: "Still valid",
     issuedAt,
+    seq: 1,
     stated: 1,
   });
   assert.ok(record);
@@ -70,7 +71,7 @@ test("meta sign-off verifies against owner chain at issuedAt after rotation", ()
   assert.ok(ownerId.ok);
   const signature = signOff.slice("OSF1:".length);
   assert.equal(verifySquadForumMetaSignOff(signOff, record, [rotation], issuedAt)?.label, "Still valid");
-  const reissued = parseSquadForumMetaRecord({ ...record, issuedAt: time, label: "Re-signed" });
+  const reissued = parseSquadForumMetaRecord({ ...record, issuedAt: time, label: "Re-signed", seq: 2 });
   assert.ok(reissued);
   const resigned = signSquadForumMetaSignOff(secret(25), reissued, forumRotationTestPub(25));
   assert.ok(resigned);
