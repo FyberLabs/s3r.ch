@@ -67,9 +67,14 @@ const GLOBAL_THIS_KEY =
   /(?:globalThis|Object\.defineProperty\(\s*globalThis)[\s\S]{0,120}?['"]([^'"]+)['"]/g;
 const GLOBAL_THIS_HOOK = /\bglobalThis\.[A-Za-z_$]/;
 
+const MUTABLE_S3RCH_GLOBAL_SLOT =
+  /Object\.defineProperty\(\s*globalThis[\s\S]{0,240}?Symbol\.for\(\s*['"]s3rch\.[^'"]+['"]\s*\)[\s\S]{0,240}?writable:\s*true/;
+
+const TEST_HELPER_GLOBAL_S3RCH =
+  /(?:globalThis|Object\.defineProperty\(\s*globalThis)[\s\S]{0,120}?Symbol\.for\(\s*['"]s3rch\.[^'"]+['"]/;
+
 const ALLOWED: ReadonlyArray<{ file: RegExp; allowAllPatterns?: boolean }> = [
   { file: /forum-owner-chain-floor-resolve\.ts$/, allowAllPatterns: true },
-  { file: /forum-owner-chain-floor-resolve\.test-helpers\.ts$/, allowAllPatterns: true },
   { file: /terminal-runtime-config\.ts$/, allowAllPatterns: true },
   { file: /terminal-configured-route\.ts$/, allowAllPatterns: true },
   { file: /terminal-run\.ts$/, allowAllPatterns: true },
@@ -80,6 +85,19 @@ const ALLOWED: ReadonlyArray<{ file: RegExp; allowAllPatterns?: boolean }> = [
   { file: /squad-forum-server\.ts$/, allowAllPatterns: true },
   { file: /runtime-registry\.ts$/, allowAllPatterns: true },
 ];
+
+function isTestHelperSource(path: string): boolean {
+  return /\.(test-helpers|harness)\.(ts|tsx|js|jsx)$/.test(path);
+}
+
+function* walkTestHelpers(dir: string): Generator<string> {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    const st = statSync(path);
+    if (st.isDirectory()) yield* walkTestHelpers(path);
+    else if (isTestHelperSource(path)) yield path;
+  }
+}
 
 function isProductionSource(path: string): boolean {
   if (!/\.(ts|tsx|js|jsx)$/.test(path)) return false;
@@ -281,6 +299,43 @@ test("production sources omit harness or test in Symbol.for keys and globalThis 
     }
   }
   assert.deepEqual(violations, []);
+});
+
+test("production sources do not install writable or configurable s3rch global state slots", () => {
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walk(join(ROOT, root))) {
+      const rule = allowed(file);
+      if (rule?.allowAllPatterns) continue;
+      const source = readFileSync(file, "utf8");
+      if (MUTABLE_S3RCH_GLOBAL_SLOT.test(source)) {
+        violations.push(`${relative(ROOT, file)}: mutable s3rch global registry slot`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("test helpers do not write globalThis Symbol.for s3rch registry slots", () => {
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walkTestHelpers(join(ROOT, root))) {
+      const source = readFileSync(file, "utf8");
+      if (TEST_HELPER_GLOBAL_S3RCH.test(source)) {
+        violations.push(relative(ROOT, file));
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("prod guard self-test catches mutable s3rch globals and test-helper global writes", () => {
+  const planted = [
+    'Object.defineProperty(globalThis, Symbol.for("s3rch.planted.slot.v1"), { value: {}, writable: true, configurable: true });',
+    'globalThis[Symbol.for("s3rch.planted.helper.v1")] = {};',
+  ].join("\n");
+  assert.ok(MUTABLE_S3RCH_GLOBAL_SLOT.test(planted));
+  assert.ok(TEST_HELPER_GLOBAL_S3RCH.test(planted));
 });
 
 test("prod guard self-test catches planted NODE_ENV and ForTests patterns", () => {

@@ -76,7 +76,7 @@ test("both SEA suites use one admission and the actual auxiliary session route",
   const h = await fixture();
   const at = Math.floor(Date.now() / 1000);
   await withPinnedWallClockSeconds(t, at, async () => {
-    applySessionPrincipalAclEnv(`terminal-router-${at}`);
+    applySessionPrincipalAclEnv();
     const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(h.pair.pub, at));
     try {
       for (const suite of ["flags-s3rch-browser", "s3rch-device-transfer"] as const) {
@@ -119,7 +119,7 @@ test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA
   const h = await fixture(), unrelated = await sea.pair();
   const at = Math.floor(Date.now() / 1000);
   await withPinnedWallClockSeconds(t, at, async () => {
-    applySessionPrincipalAclEnv(`terminal-legacy-${at}`);
+    applySessionPrincipalAclEnv();
     const restoreFetch = installAclSnapshotFetch(stablePrincipalSnapshot(unrelated.pub, at));
     try {
       h.jar.clear(); const sessions = createIdentitySessions({ origin, secret: h.env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });

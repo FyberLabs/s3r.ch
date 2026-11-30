@@ -1,9 +1,5 @@
-import {
-  createTestForumAuthority,
-  installTestRuntimeFloorStore,
-  memoryFloorStore,
-  resetProductionForumAuthorityForTests,
-} from "./identity/forum-authority.test-helpers";
+import { createForumAuthority } from "./identity/forum-authority";
+import { createTestForumAuthority, memoryFloorStore } from "./identity/forum-authority.test-helpers";
 import { parseAssignmentSignedMaterial, verifyAssignmentSignedMaterial } from "./assignment-signed-material";
 import { assignmentCancellationIntents, assignmentReplacementIntents } from "./assignment-signing-plan";
 import assert from "node:assert/strict";
@@ -36,8 +32,9 @@ function cas() {
   } } satisfies InventoryStore;
 }
 async function setup() {
-  resetProductionForumAuthorityForTests();
-  installTestRuntimeFloorStore();
+  const floor = memoryFloorStore();
+  const forumAuthority = (authorityConfig: typeof config, clock: () => number) =>
+    createForumAuthority(authorityConfig, clock, floor);
   let signed = 0, writes = 0, failAt = -1, dropAck = false, clockAt = at;
   const base = cas();
   const backing = { ...base, async compareAndSwap(etag: string | null, text: string) {
@@ -53,7 +50,13 @@ async function setup() {
   const stores = new Map<string, { inventory: InventoryStore; cancellations: ReturnType<typeof outbox>; grants: ReturnType<typeof outbox> }>();
   function outbox() { const documents = new Map<string, string>(); return { documents, async read(id: string) { return documents.get(id) ?? null; }, async create(id: string, value: string) { if (!documents.has(id)) documents.set(id, value); } }; }
   const history = async (time: number) => ({ completeThrough: time, links: [], accounts: [owner, old, replacement, other].map(principal => ({ principal, rotations: [], revocations: [], genesisEpubBindings: [] })) });
-  const dependencies = { journal, config, clock: () => clockAt, history,
+  const dependencies = {
+    journal,
+    config,
+    clock: () => clockAt,
+    history,
+    forumAuthority,
+    floorStore: floor,
     operationStores(id: string) { let s = stores.get(id); if (!s) { s = { inventory: cas(), cancellations: outbox(), grants: outbox() }; stores.set(id, s); } return s; },
     async sign(kind: AuthorityKind, fields: Record<string, unknown>) { signed++; return sign(kind, fields); },
   };

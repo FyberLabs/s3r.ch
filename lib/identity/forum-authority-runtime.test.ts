@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { runTsxHarness } from "../test-spawn-harness.test-helpers";
 
 test("ACL production runtime boots Postgres floor store only", async () => {
   const source = readFileSync(fileURLToPath(new URL("./forum-authority-runtime.ts", import.meta.url)), "utf8");
@@ -12,26 +13,8 @@ test("ACL production runtime boots Postgres floor store only", async () => {
   assert.doesNotMatch(source, /TEST_CLOCK/);
 });
 
-test("bootstrapForumOwnerChainFloorStore fails closed without Postgres URL when acl", async () => {
-  const prevBackend = process.env.S3RCH_AUTHORITY_BACKEND;
-  const prevUrl = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL;
-  const { resetProductionForumAuthorityForTests } = await import("./forum-authority-runtime.test-helpers");
-  const { bootstrapForumOwnerChainFloorStore } = await import("./forum-authority-runtime");
-  try {
-    resetProductionForumAuthorityForTests();
-    process.env.S3RCH_AUTHORITY_BACKEND = "acl";
-    delete process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL;
-    await assert.rejects(
-      () => bootstrapForumOwnerChainFloorStore(),
-      /S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL/,
-    );
-  } finally {
-    resetProductionForumAuthorityForTests();
-    if (prevBackend === undefined) delete process.env.S3RCH_AUTHORITY_BACKEND;
-    else process.env.S3RCH_AUTHORITY_BACKEND = prevBackend;
-    if (prevUrl === undefined) delete process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL;
-    else process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL = prevUrl;
-  }
+test("bootstrapForumOwnerChainFloorStore fails closed without Postgres URL when acl", () => {
+  runTsxHarness("identity/forum-authority-runtime-isolated.test.harness.ts", "bootstrap-without-postgres");
 });
 
 test("acl getRuntimeForumOwnerChainFloorStore never auto-provisions memory floor", () => {
@@ -45,17 +28,6 @@ test("acl getRuntimeForumOwnerChainFloorStore never auto-provisions memory floor
   assert.doesNotMatch(aclBranch![0], /createMemoryForumOwnerChainFloorStore/);
 });
 
-test("getRuntimeForumOwnerChainFloorStore fails closed under acl without Postgres bootstrap", async () => {
-  const prevBackend = process.env.S3RCH_AUTHORITY_BACKEND;
-  const { resetProductionForumAuthorityForTests } = await import("./forum-authority-runtime.test-helpers");
-  const { getRuntimeForumOwnerChainFloorStore } = await import("./forum-authority-runtime");
-  try {
-    resetProductionForumAuthorityForTests();
-    process.env.S3RCH_AUTHORITY_BACKEND = "acl";
-    assert.throws(() => getRuntimeForumOwnerChainFloorStore(), /not initialized/);
-  } finally {
-    resetProductionForumAuthorityForTests();
-    if (prevBackend === undefined) delete process.env.S3RCH_AUTHORITY_BACKEND;
-    else process.env.S3RCH_AUTHORITY_BACKEND = prevBackend;
-  }
+test("getRuntimeForumOwnerChainFloorStore fails closed under acl without Postgres bootstrap", () => {
+  runTsxHarness("identity/forum-authority-runtime-isolated.test.harness.ts", "runtime-floor-fails-closed");
 });

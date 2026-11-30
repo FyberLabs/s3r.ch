@@ -52,7 +52,7 @@ async function main() {
     seq: 1,
   });
 
-  applySessionPrincipalAclEnv(`route-harness-${Date.now()}`);
+  applySessionPrincipalAclEnv();
   const restoreFetch = installAclSnapshotFetch(rotationSnapshot(principal, rotation, at));
 
   const { GET: sessionGET } = await import("../../app/api/identity/session/route");

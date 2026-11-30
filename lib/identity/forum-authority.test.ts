@@ -542,25 +542,20 @@ test("ownerOf fails closed past the maximum evaluation age", async () => {
   assert.equal(a.graph.ownerOf(object, time + FORUM_AUTHORITY_MAX_EVAL_AGE_SEC + 1), undefined);
 });
 
-test("k2 re-grant wins over retired k1 see-cancel on warm production floor", async () => {
-  const { memoryFloorStore, installTestRuntimeFloorStore, clearTestRuntimeFloorStore } = await import("./forum-authority.test-helpers");
-  const { getProductionForumAuthority } = await import("./forum-authority-runtime");
+test("k2 re-grant wins over retired k1 see-cancel on warm shared floor", async () => {
+  const { memoryFloorStore } = await import("./forum-authority.test-helpers");
+  const { createForumAuthority } = await import("./forum-authority");
   const floor = memoryFloorStore();
-  installTestRuntimeFloorStore(floor);
-  try {
-    const evaluatedAt = time + 1_000;
-    const newObject = sign("object", { object, owner }, 2);
-    const oldCancel = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 10, from: 0, until: evaluatedAt + 100, issuedAt: time - 40 });
-    const newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 9, from: 0, until: evaluatedAt + 100 }, 2);
-    const rotated = rotatedSnapshot([newObject, newGrant, oldCancel]);
-    const warm = getProductionForumAuthority(config, () => time);
-    assert.ok((await warm.refresh({ ...rotated, completeThrough: time }, time)).ok);
-    const authority = getProductionForumAuthority(config, () => evaluatedAt);
-    assert.ok((await authority.refresh({ ...rotated, completeThrough: evaluatedAt }, evaluatedAt)).ok);
-    assert.equal(checkForumSee(authority.graph, object, helper, evaluatedAt).allowed, true);
-  } finally {
-    clearTestRuntimeFloorStore();
-  }
+  const evaluatedAt = time + 1_000;
+  const newObject = sign("object", { object, owner }, 2);
+  const oldCancel = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 10, from: 0, until: evaluatedAt + 100, issuedAt: time - 40 });
+  const newGrant = sign("see", { owner, object, accessor: helper, stated: 1, hamState: 9, from: 0, until: evaluatedAt + 100 }, 2);
+  const rotated = rotatedSnapshot([newObject, newGrant, oldCancel]);
+  const warm = createForumAuthority(config, () => time, floor);
+  assert.ok((await warm.refresh({ ...rotated, completeThrough: time }, time)).ok);
+  const authority = createForumAuthority(config, () => evaluatedAt, floor);
+  assert.ok((await authority.refresh({ ...rotated, completeThrough: evaluatedAt }, evaluatedAt)).ok);
+  assert.equal(checkForumSee(authority.graph, object, helper, evaluatedAt).allowed, true);
 });
 
 test("k1 cancel cannot beat k2 grant and cannot veto a later k2 re-grant (HAM-independent)", async () => {
@@ -576,25 +571,20 @@ test("k1 cancel cannot beat k2 grant and cannot veto a later k2 re-grant (HAM-in
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
 });
 
-test("revoke then rotate without re-grant stays denied on warm floor and production authority", async () => {
-  const { memoryFloorStore, installTestRuntimeFloorStore, clearTestRuntimeFloorStore } = await import("./forum-authority.test-helpers");
-  const { getProductionForumAuthority } = await import("./forum-authority-runtime");
+test("revoke then rotate without re-grant stays denied on warm shared floor", async () => {
+  const { memoryFloorStore } = await import("./forum-authority.test-helpers");
+  const { createForumAuthority } = await import("./forum-authority");
   const evaluatedAt = time + 500;
   const floor = memoryFloorStore();
-  installTestRuntimeFloorStore(floor);
-  try {
-    const newObject = sign("object", { object, owner }, 2);
-    const k1Revoke = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 5, from: 0, until: evaluatedAt + 100, issuedAt: time - 40 }, 1);
-    const rotated = rotatedSnapshot([newObject, k1Revoke]);
-    const warm = createTestForumAuthority(config, () => time);
-    assert.ok((await warm.refresh({ ...rotated, completeThrough: time }, time)).ok);
-    assert.equal(checkForumSee(warm.graph, object, helper, time).allowed, false);
-    const authority = getProductionForumAuthority(config, () => evaluatedAt);
-    assert.ok((await authority.refresh({ ...rotated, completeThrough: evaluatedAt }, evaluatedAt)).ok);
-    assert.equal(checkForumSee(authority.graph, object, helper, evaluatedAt).allowed, false);
-  } finally {
-    clearTestRuntimeFloorStore();
-  }
+  const newObject = sign("object", { object, owner }, 2);
+  const k1Revoke = sign("see", { owner, object, accessor: helper, stated: 0, hamState: 5, from: 0, until: evaluatedAt + 100, issuedAt: time - 40 }, 1);
+  const rotated = rotatedSnapshot([newObject, k1Revoke]);
+  const warm = createForumAuthority(config, () => time, floor);
+  assert.ok((await warm.refresh({ ...rotated, completeThrough: time }, time)).ok);
+  assert.equal(checkForumSee(warm.graph, object, helper, time).allowed, false);
+  const authority = createForumAuthority(config, () => evaluatedAt, floor);
+  assert.ok((await authority.refresh({ ...rotated, completeThrough: evaluatedAt }, evaluatedAt)).ok);
+  assert.equal(checkForumSee(authority.graph, object, helper, evaluatedAt).allowed, false);
 });
 
 test("retired-key group cancel does not block successor-key membership", async () => {

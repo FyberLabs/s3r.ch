@@ -15,25 +15,8 @@ import { identitySessionNamespace } from "./identity/replay-namespace";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 import { adoptRegistryCell, sealRegistryCell } from "./runtime-registry";
 
-const SQUAD_SERVER_BACKING = Symbol.for("s3rch.squadForumServer.backing.v1");
-
-type SquadServerBacking = {
-  identityDigest: string | null;
-  server: SquadForumServer | null;
-};
-
-function squadServerBacking(): SquadServerBacking {
-  const bag = globalThis as Record<symbol, SquadServerBacking | undefined>;
-  if (!Object.prototype.hasOwnProperty.call(bag, SQUAD_SERVER_BACKING)) {
-    Object.defineProperty(bag, SQUAD_SERVER_BACKING, {
-      value: { identityDigest: null, server: null },
-      writable: true,
-      configurable: true,
-      enumerable: false,
-    });
-  }
-  return bag[SQUAD_SERVER_BACKING]!;
-}
+let squadIdentityDigest: string | null = null;
+let squadServer: SquadForumServer | null = null;
 
 export type SquadForumServer = Readonly<{
   backend: "acl";
@@ -131,8 +114,8 @@ type SquadServerRegistryCell = {
 };
 
 const registryCell: SquadServerRegistryCell = {
-  get identityDigest() { return squadServerBacking().identityDigest; },
-  get server() { return squadServerBacking().server; },
+  get identityDigest() { return squadIdentityDigest; },
+  get server() { return squadServer; },
 };
 
 function serverCellWellFormed(cell: unknown): cell is SquadServerRegistryCell {
@@ -189,13 +172,12 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  const backing = squadServerBacking();
-  if (!backing.server) {
-    backing.identityDigest = digest;
-    backing.server = server;
+  if (!squadServer) {
+    squadIdentityDigest = digest;
+    squadServer = server;
     if (!Object.isFrozen(cell)) sealRegistryCell(cell);
   }
-  return backing.server;
+  return squadServer;
 }
 
 export async function squadForumReady(

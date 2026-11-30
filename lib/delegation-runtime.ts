@@ -17,6 +17,8 @@ import {
   type ForumAuthorityConfig,
   type ForumAuthoritySnapshot,
 } from "./identity/forum-authority-runtime";
+import type { ForumAuthorityHandle } from "./identity/forum-authority";
+import type { ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import type { AuthorityKind } from "./identity/forum-authority-records";
 import { recoveryBytes, recoveryId } from "./identity/forum-recovery-records";
 
@@ -33,8 +35,12 @@ export function createDelegationRuntime(input: {
   config: ForumAuthorityConfig;
   sign?(kind: AuthorityKind, fields: Record<string, unknown>): Promise<Row>;
   clock?: () => number;
+  forumAuthority?: (config: ForumAuthorityConfig, clock: () => number) => ForumAuthorityHandle;
+  floorStore?: ForumOwnerChainFloorStore;
 }) {
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  const authorityFor = input.forumAuthority ?? getProductionForumAuthority;
+  const floorFor = () => input.floorStore ?? getRuntimeForumOwnerChainFloorStore();
   async function source(at: number): Promise<ForumAuthoritySnapshot> {
     const state = await input.journal.load();
     return { completeThrough: at, history: await input.history(at), rows: state.rows };
@@ -43,7 +49,7 @@ export function createDelegationRuntime(input: {
     for (let attempt = 0; attempt < 3; attempt++) {
       const state = await input.journal.load(), at = clock();
       if (actor !== state.owner) throw Error("assignment owner required");
-      const authority = getProductionForumAuthority(input.config, clock);
+      const authority = authorityFor(input.config, clock);
       const result = await authority.refresh(await source(at), at);
       if (clock() !== at) continue;
       if (!result.ok || result.diagnostics.length || authority.graph.ownerOf(state.forum, at) !== actor)
@@ -87,7 +93,7 @@ export function createDelegationRuntime(input: {
     if (!input.sign) throw Error("Owner signatures required");
     let intents: Awaited<ReturnType<typeof assignmentCancellationIntents>> | undefined;
     for (let attempt = 0; attempt < 3; attempt++) {
-      const at = clock(), authority = getProductionForumAuthority(input.config, clock);
+      const at = clock(), authority = authorityFor(input.config, clock);
       const admitted = await authority.refresh({ completeThrough: at, rows: b.state.rows, history: await input.history(at) }, at);
       if (clock() !== at) continue;
       if (!admitted.ok || admitted.diagnostics.length) throw Error("unverified group cancellation authority");
@@ -112,7 +118,7 @@ export function createDelegationRuntime(input: {
       if (!/^[0-9a-f]{32}$/.test(id) || !isSeaPubkey(replacement) || replacement === state.owner || replacement === state.assignee ||
           state.usedOperations.includes(id) || state.revision !== expectedRevision ||
           state.operation && ["cancellations", "replacement"].includes(state.operation.phase)) throw Error("assignment plan conflict");
-      const authority = getProductionForumAuthority(input.config, clock);
+      const authority = authorityFor(input.config, clock);
       const admitted = await authority.refresh({ completeThrough: at, rows: state.rows, history: await input.history(at) }, at);
       if (!admitted.ok || admitted.diagnostics.length || authority.graph.ownerOf(state.forum, at) !== actor || clock() !== at) throw Error("assignment plan authority expired");
       const cancellations = await assignmentCancellationIntents(state, id, state.assignee, issuedAt, authority.graph, at);
@@ -135,10 +141,10 @@ export function createDelegationRuntime(input: {
         return this.resume(actor, id, replacement);
       }
       const plan = await this.plan(actor, id, replacement, expectedRevision, material.issuedAt), at = clock();
-      const authority = getProductionForumAuthority(input.config, clock);
+      const authority = authorityFor(input.config, clock);
       const admitted = await authority.refresh(await source(at), at);
       if (!admitted.ok || admitted.diagnostics.length || clock() !== at) throw Error("Signed assignment authority expired");
-      const verified = verifyAssignmentSignedMaterial(material, plan, authority.graph, at, getRuntimeForumOwnerChainFloorStore());
+      const verified = verifyAssignmentSignedMaterial(material, plan, authority.graph, at, floorFor());
       if (clock() !== at) throw Error("Signed assignment authority expired");
       await input.journal.claim(actor, id, replacement, expectedRevision, verified);
       return this.resume(actor, id, replacement);
@@ -163,8 +169,15 @@ export function createDelegationRuntime(input: {
       // never mint replacement cancellation bytes. Provisioning is allowed only
       // while no record for this operation has been published (enforced below).
       const b = await prepareCancellations(actor, id, replacement);
-      const reconciler = createCancellationReconciler({ inventory: b.inventory, outbox: b.outbox,
-        replacementGrants: b.plans, source, config: input.config, clock });
+      const reconciler = createCancellationReconciler({
+        inventory: b.inventory,
+        outbox: b.outbox,
+        replacementGrants: b.plans,
+        source,
+        config: input.config,
+        clock,
+        forumAuthority: input.forumAuthority,
+      });
       const publisher = createAssignmentPublisher({ mutation: input.journal.mutation(actor), outbox: b.outbox, plans: b.plans, reconcile: reconciler, clock,
         async prepareReplacement() {
           const state = await input.journal.load(), grants: Row[] = [];
@@ -182,7 +195,7 @@ export function createDelegationRuntime(input: {
     async abort(actor: string, id: string) { await owner(actor); return input.journal.abort(actor, id); },
     async readChild(actor: string, id: string) {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const state = await input.journal.load(), at = clock(), authority = getProductionForumAuthority(input.config, clock);
+        const state = await input.journal.load(), at = clock(), authority = authorityFor(input.config, clock);
         const admitted = await authority.refresh(await source(at), at);
         if (clock() !== at) continue;
         const saved = state.children[id] ?? null;
@@ -201,7 +214,7 @@ export function createDelegationRuntime(input: {
         const at = clock();
         if (record.issuedAt > at) throw Error("future child record");
         const snap = await source(at);
-        const authority = getProductionForumAuthority(input.config, clock), admitted = await authority.refresh(snap, at);
+        const authority = authorityFor(input.config, clock), admitted = await authority.refresh(snap, at);
         const key = authority.graph.writerKey(actor, record.issuedAt, at);
         if (clock() !== at) continue;
         if (!admitted.ok || admitted.diagnostics.length || !key ||
@@ -221,7 +234,7 @@ export function createDelegationRuntime(input: {
     async admit(actor: string, expectedRevision: number, destination: string, rows: readonly Row[]) {
       const state = await owner(actor);
       for (let attempt = 0; attempt < 3; attempt++) {
-        const at = clock(), authority = getProductionForumAuthority(input.config, clock);
+        const at = clock(), authority = authorityFor(input.config, clock);
         const snapshot = await source(at), admitted = await authority.refresh({ ...snapshot, rows: [...snapshot.rows, ...rows] }, at);
         if (clock() !== at) continue;
         if (!admitted.ok || admitted.diagnostics.length || authority.graph.ownerOf(destination, at) !== state.owner)

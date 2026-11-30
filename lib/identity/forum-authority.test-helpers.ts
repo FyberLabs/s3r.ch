@@ -6,9 +6,8 @@ import {
   type ForumAuthorityHandle,
 } from "./forum-authority";
 import { createMemoryForumOwnerChainFloorStore, type ForumOwnerChainFloorStore } from "./forum-owner-chain-floor";
-import { clearRuntimeForumOwnerChainFloorStoreForTests } from "./forum-owner-chain-floor-resolve.test-helpers";
 import { adoptForumOwnerChainFloorStore } from "./forum-authority-runtime";
-import { resetProductionForumAuthorityForTests } from "./forum-authority-runtime.test-helpers";
+import { readForumAuthorityRuntimeFloorStore } from "./forum-authority-runtime-state";
 
 export function memoryFloorStore(initial?: Parameters<typeof createMemoryForumOwnerChainFloorStore>[0]) {
   return createMemoryForumOwnerChainFloorStore(initial);
@@ -23,14 +22,9 @@ export function createTestForumAuthority(
 }
 
 export function installTestRuntimeFloorStore(store?: ForumOwnerChainFloorStore): ForumOwnerChainFloorStore {
-  clearTestRuntimeFloorStore();
+  const existing = readForumAuthorityRuntimeFloorStore();
+  if (existing) return existing;
   const resolved = store ?? memoryFloorStore();
   adoptForumOwnerChainFloorStore(resolved);
   return resolved;
 }
-
-export function clearTestRuntimeFloorStore() {
-  resetProductionForumAuthorityForTests();
-}
-
-export { resetProductionForumAuthorityForTests };

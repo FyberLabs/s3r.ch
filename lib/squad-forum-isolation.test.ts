@@ -1,8 +1,4 @@
-import {
-  createTestForumAuthority,
-  installTestRuntimeFloorStore,
-  resetProductionForumAuthorityForTests,
-} from "./identity/forum-authority.test-helpers";
+import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -69,8 +65,6 @@ test("two owners cannot write each other's squad forums without a grant", async 
   const statementsB = createBotStatementAdmission({
     origin, config: FORUM_AUTHORITY_CONFIG, authenticate: auth(ownerB.pub), source, clock: () => 100,
   });
-  resetProductionForumAuthorityForTests();
-  installTestRuntimeFloorStore();
   const authority = createForumAuthorityService({
     origin, config: FORUM_AUTHORITY_CONFIG, authenticate: auth(ownerA.pub),
     forumAuthority: (c, clk) => createTestForumAuthority(c, clk),

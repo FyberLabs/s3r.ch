@@ -23,7 +23,7 @@ test("rotated A→B session wire maps through client parser", async (t) => {
     seq: 1,
   });
   await withPinnedWallClockSeconds(t, at, async () => {
-    applySessionPrincipalAclEnv(`session-get-${at}`);
+    applySessionPrincipalAclEnv();
     const restore = installAclSnapshotFetch(rotationSnapshot(principal, rotation, at));
     try {
       const payload = await seaIdentitySessionPayload({
@@ -48,7 +48,7 @@ test("rotated A→B session wire maps through client parser", async (t) => {
 test("unresolvable principal is fail-closed 401", async (t) => {
   const at = 100;
   await withPinnedWallClockSeconds(t, at, async () => {
-    applySessionPrincipalAclEnv(`session-unauth-${at}`);
+    applySessionPrincipalAclEnv();
     const restore = installAclSnapshotFetch({
       completeThrough: at,
       rows: [],
