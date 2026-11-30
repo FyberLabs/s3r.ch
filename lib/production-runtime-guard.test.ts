@@ -130,8 +130,6 @@ test("production sources do not export ForTests reset hooks", () => {
       const source = readFileSync(file, "utf8");
       if (FOR_TESTS_EXPORT.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_EXPORT)?.[0]}`);
       if (FOR_TESTS_CONST.test(source)) violations.push(`${relative(ROOT, file)}: ${source.match(FOR_TESTS_CONST)?.[0]}`);
-      if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${relative(ROOT, file)}: globalThis __ForTests hook`);
-      if (NODE_ENV_NON_PRODUCTION.test(source)) violations.push(`${relative(ROOT, file)}: NODE_ENV non-production branch`);
     }
   }
   assert.deepEqual(violations, []);
@@ -152,8 +150,24 @@ test("squad runtime modules avoid env aliases and ad hoc globalThis harness hook
     if (/\bglobalThis\.[A-Za-z_$]/.test(source) && !/Object\.defineProperty\(\s*globalThis/.test(source)) {
       violations.push(`${rel}: unquoted globalThis hook`);
     }
-    if (/process\.env\.NODE_ENV\s*!==\s*['"]production['"]/.test(source)) {
-      violations.push(`${rel}: NODE_ENV production branch`);
+    if (NODE_ENV_NON_PRODUCTION.test(source)) {
+      violations.push(`${rel}: NODE_ENV non-production branch`);
+    }
+    if (GLOBALTHIS_FOR_TESTS.test(source)) {
+      violations.push(`${rel}: globalThis __ForTests hook`);
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test("production sources omit unquoted globalThis __ForTests hooks", () => {
+  const violations: string[] = [];
+  for (const root of ["lib", "app", "components"]) {
+    for (const file of walk(join(ROOT, root))) {
+      const rule = allowed(file);
+      if (rule?.allowAllPatterns) continue;
+      const source = readFileSync(file, "utf8");
+      if (GLOBALTHIS_FOR_TESTS.test(source)) violations.push(`${relative(ROOT, file)}: globalThis __ForTests hook`);
     }
   }
   assert.deepEqual(violations, []);

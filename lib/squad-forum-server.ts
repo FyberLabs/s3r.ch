@@ -148,7 +148,10 @@ export function getSquadForumServer(): SquadForumServer | null {
   if (process.env.S3RCH_AUTHORITY_BACKEND !== "acl") return null;
   const digest = squadRuntimeIdentityDigest();
   const cell = squadServerCell();
-  if (cell.identityDigest === digest && cell.server) return cell.server;
+  if (cell.server) {
+    if (cell.identityDigest !== digest) throw Error("Squad forum server registry is sealed for a different deployment");
+    return cell.server;
+  }
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;
   const statements = configuredAclStatementSource();
@@ -161,6 +164,7 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
+  if (Object.isFrozen(cell)) throw Error("Squad forum server registry is sealed");
   cell.identityDigest = digest;
   cell.server = server;
   sealRegistryCell(cell);
