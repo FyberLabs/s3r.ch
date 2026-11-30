@@ -71,7 +71,7 @@ test("runtime publishes signed revocations and fresh grants before atomic assign
   const h = await setup(), result = await h.runtime.start(owner, id, replacement, 0);
   assert.equal(result.status, "complete", JSON.stringify(result));
   const state = await h.journal.load(), graph = await h.graph();
-  assert.equal(state.assignee, replacement); assert.equal(graph.ownerOf(destination, 1000), owner);
+  assert.equal(state.assignee, replacement); assert.equal(graph.ownerOf(destination, at), owner);
   assert.equal(graph.checkPost(destination, old, at).allowed, false); assert.equal(graph.checkDirectSee(destination, old, at).allowed, false);
   assert.equal(graph.checkPost(destination, replacement, at).allowed, true); assert.equal(graph.checkDirectSee(destination, replacement, at).allowed, true);
   assert.equal(h.signed, 4);
@@ -133,7 +133,7 @@ test("owner authentication is mandatory and a second assignment preserves paths"
   const result = await h.runtime.start(owner, "b".repeat(32), other, before.revision);
   assert.equal(result.status, "complete", JSON.stringify(result));
   assert.deepEqual((await h.journal.load()).destinations, before.destinations);
-  const graph = await h.graph(); assert.equal(graph.ownerOf(destination, 1000), owner);
+  const graph = await h.graph(); assert.equal(graph.ownerOf(destination, at), owner);
   assert.equal(graph.checkPost(destination, replacement, at).allowed, false); assert.equal(graph.checkPost(destination, other, at).allowed, true);
 });
 
