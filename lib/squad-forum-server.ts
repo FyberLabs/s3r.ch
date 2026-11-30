@@ -6,7 +6,7 @@ import { configuredIdentityReplay, type IdentityReplay } from "./identity/spanop
 import { getIdentitySecret } from "./identity/secret";
 import { resolveSiteOrigin } from "./site-origin";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority-runtime";
-import { getProductionForumAuthority, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
+import { getProductionForumAuthority, type ForumAuthorityGraph, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { createForumAuthorityService } from "./forum-authority-service";
 import { createIdentityTokenVerifier } from "./identity/sea-session-verifier";
@@ -26,6 +26,7 @@ export type SquadForumServer = Readonly<{
   statements: BotStatementSource;
   services: Readonly<{
     authenticate(request: Request): Promise<{ key: string } | null>;
+    sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined>;
     authority: ReturnType<typeof createForumAuthorityService>;
     statements: ReturnType<typeof createBotStatementAdmission>;
     rooms: ReturnType<typeof createBotStatementAdmission>;
@@ -50,6 +51,27 @@ export function createSquadForumServer(
     read: async (at: number, signal: AbortSignal, now?: () => number) =>
       (await statements.read(at, signal, now)).snapshot,
   };
+  let principalRefresh: { at: number; result: Promise<ForumAuthorityGraph | null> } | undefined;
+  let refreshingPrincipals = false;
+  async function refreshSessionPrincipals(at: number): Promise<ForumAuthorityGraph | null> {
+    const snapshot = await source.read(at, AbortSignal.timeout(2000), clock);
+    const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
+    const refreshed = await authority.refresh(snapshot, at);
+    return refreshed.ok ? authority.graph : null;
+  }
+  async function sessionPrincipalForKey(key: string, at: number): Promise<string | null | undefined> {
+    if (clock() !== at) return undefined;
+    if (principalRefresh?.at !== at) {
+      // The shared server allows one refresh at a time and one attempt per second.
+      // Failures stay cached for the current second so retries cannot amplify load.
+      if (refreshingPrincipals) return undefined;
+      refreshingPrincipals = true;
+      const result = refreshSessionPrincipals(at).finally(() => { refreshingPrincipals = false; });
+      principalRefresh = { at, result };
+    }
+    const graph = await principalRefresh.result;
+    return graph && clock() === at ? graph.principalForKey(key, at) : undefined;
+  }
   const verifier = createIdentityTokenVerifier({ origin, secret: identitySecret, clock });
   const authenticate = async (request: Request) => {
     const token = readSeaSessionCookie(request);
@@ -96,7 +118,7 @@ export function createSquadForumServer(
     })
     : undefined;
   const services = Object.freeze({
-    authenticate,
+    authenticate, sessionPrincipalForKey,
     ...(meeting ? { meeting } : {}),
     authority: createForumAuthorityService({ ...common, read: source.read }),
     statements: createBotStatementAdmission({ ...common, source: statements }),

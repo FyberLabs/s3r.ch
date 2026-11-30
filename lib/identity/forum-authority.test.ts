@@ -587,54 +587,25 @@ test("revoke then rotate without re-grant stays denied on warm shared floor", as
   assert.equal(checkForumSee(authority.graph, object, helper, evaluatedAt).allowed, false);
 });
 
-test("retired-key group cancel does not block successor-key membership", async () => {
-  const a = createTestForumAuthority(config, () => time);
-  const rotation = mintOwnerForumRotation({ at: time - 30 });
-  const rows = [
-    sign("object", { object, owner }, 2),
-    sign("membership", { role: "member", predicate: "same-group", set: setId, member: helper, setOwner: owner, stated: 1, hamState: 1, cancels: [] }, 2),
-    sign("membership", { role: "set", predicate: "same-group", set: setId, member: helper, setOwner: owner, stated: 1, hamState: 1, cancels: [] }, 2),
-    sign("object-set", { owner, object, predicate: "same-group", set: setId, stated: 1, hamState: 1, cancels: [] }, 2),
-  ];
-  const k1Cancel = cancel("membership", "f".repeat(64), 1);
-  const snap: ForumAuthoritySnapshot = {
-    ...snapshot([...rows, k1Cancel]),
-    history: {
-      completeThrough: time,
-      links: [],
-      accounts: [
-        { principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] },
-        { principal: helper, rotations: [], revocations: [], genesisEpubBindings: [] },
-      ],
-    },
-  };
-  await a.refresh(snap, time);
-  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
-});
+for (const kind of ["membership", "object-set"] as const) {
+  test(`successor-key ${kind} grants supersede retired cancels and preserve their history`, async () => {
+    const rows = group().map((row, index) => index === 1 ? row : sign(row.kind, row.record as Record<string, unknown>, 2));
+    const cancelId = "a".repeat(64);
+    const fields = cancel(kind, cancelId).record as Record<string, unknown>;
+    const historical = sign("cancel", { ...fields, issuedAt: time - 40 });
+    const current = sign("cancel", { ...fields, cancelId: "b".repeat(64), prior: [cancelId] }, 2);
+    const authority = createTestForumAuthority(config, () => time);
 
-test("group cancel admission is order-independent for leaked retired-key cancels", async () => {
-  const rotation = mintOwnerForumRotation({ at: time - 30 });
-  const base = [
-    sign("object", { object, owner }, 2),
-    sign("membership", { role: "member", predicate: "same-group", set: setId, member: helper, setOwner: owner, stated: 1, hamState: 1, cancels: [] }, 2),
-    sign("membership", { role: "set", predicate: "same-group", set: setId, member: helper, setOwner: owner, stated: 1, hamState: 1, cancels: [] }, 2),
-    sign("object-set", { owner, object, predicate: "same-group", set: setId, stated: 1, hamState: 1, cancels: [] }, 2),
-  ];
-  const k1 = cancel("membership", "a".repeat(64), 1);
-  const history = {
-    completeThrough: time,
-    links: [] as [],
-    accounts: [
-      { principal: owner, rotations: [rotation], revocations: [], genesisEpubBindings: [] },
-      { principal: helper, rotations: [], revocations: [], genesisEpubBindings: [] },
-    ],
-  };
-  for (const rows of [[...base, k1], [k1, ...base]]) {
-    const a = createTestForumAuthority(config, () => time);
-    await a.refresh({ completeThrough: time, rows, history }, time);
-    assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
-  }
-});
+    for (const ordered of [[historical, ...rows], [...rows, historical]]) {
+      const refreshed = await authority.refresh(rotatedSnapshot(ordered), time);
+      assert.ok(refreshed.ok);
+      assert.deepEqual(refreshed.diagnostics, []);
+      assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, true);
+    }
+    assert.ok((await authority.refresh(rotatedSnapshot([current, ...rows, historical]), time)).ok);
+    assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
+  });
+}
 
 test("k1 cancel without a prior grant and issuedAt zero are ignored", async () => {
   const a = createTestForumAuthority(config, () => time);

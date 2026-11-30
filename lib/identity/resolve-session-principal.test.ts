@@ -13,7 +13,7 @@ import {
 } from "./session-principal-acl.test-helpers";
 import { runTsxHarness } from "../test-spawn-harness.test-helpers";
 
-test("rotation: stale principal pubkey does not satisfy lookup for current signing key", async (t) => {
+test("session principal lookups share one refresh per second and reject retired keys", async (t) => {
   const principal = forumRotationTestPub(1);
   const currentKey = forumRotationTestPub(2);
   const time = 1_700_000_200;
@@ -28,14 +28,23 @@ test("rotation: stale principal pubkey does not satisfy lookup for current signi
   await withPinnedWallClockSeconds(t, time, async () => {
     applySessionPrincipalAclEnv();
     const restore = installAclSnapshotFetch(rotationSnapshot(principal, rotation, time));
+    const transport = t.mock.method(globalThis, "fetch");
     try {
-      const ok = await lookupSessionPrincipal(currentKey, time);
-      assert.equal(ok.ok, true);
-      if (ok.ok) assert.equal(ok.principal, principal);
-      const wrong = await lookupSessionPrincipal(principal, time);
-      assert.equal(wrong.ok, false);
-      if (!wrong.ok) assert.equal(wrong.reason, "unauthorized");
+      const [current, retired] = await Promise.all([
+        lookupSessionPrincipal(currentKey, time),
+        lookupSessionPrincipal(principal, time),
+      ]);
+      assert.deepEqual(current, { ok: true, principal });
+      assert.deepEqual(retired, { ok: false, reason: "unauthorized" });
+      assert.deepEqual(await lookupSessionPrincipal(currentKey, time), current);
+      assert.equal(transport.mock.callCount(), 1);
+
+      t.mock.timers.tick(1000);
+      assert.deepEqual(await lookupSessionPrincipal(currentKey, time), { ok: false, reason: "unavailable" });
+      assert.deepEqual(await lookupSessionPrincipal(currentKey, time + 1), current);
+      assert.equal(transport.mock.callCount(), 2);
     } finally {
+      transport.mock.restore();
       restore();
     }
   });

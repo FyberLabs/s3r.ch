@@ -88,7 +88,7 @@ export function createForumAuthority(
     rows: Map<string, ParsedAuthority>;
     cancels: Map<string, Set<string>>;
     resolver: ForumKeyResolver;
-    principals: readonly string[];
+    principalsByKey: ReadonlyMap<string, string | null>;
     accountRotations: ReadonlyMap<string, readonly unknown[]>;
   } | null = null;
   const listeners = new Set<() => void>();
@@ -136,9 +136,8 @@ export function createForumAuthority(
       return key && key.keyAtIssuedAt === key.currentKey ? key.currentKey : null;
     },
     principalForKey(key: string, now: number) {
-      const s = current(now); if (!s) return null;
-      const matches = s.principals.filter(p => s.resolver(p, now, now)?.currentKey === key);
-      return matches.length === 1 ? matches[0] : null;
+      const s = current(now);
+      return s?.at === now ? s.principalsByKey.get(key) ?? null : null;
     },
     signerRotations(principal: string, now: number) {
       const s = current(now);
@@ -220,8 +219,7 @@ export function createForumAuthority(
         if (signers.some(p => !ownerAccounts.get(p)?.ok)) return fail("missing-history");
         type AdmittedRow = ParsedAuthority & { signingKeyAtIssue: string | null };
         const owners = new Map<string, string>(), admitted = new Map<string, AdmittedRow>(), cancels = new Map<string, Set<string>>();
-        const cancelEvidence: Extract<ParsedAuthority, { kind: "cancel" }>[] = [];
-        const pendingGroupCancels: AdmittedRow[] = [];
+        const pendingGroupCancels: Extract<AdmittedRow, { kind: "cancel" }>[] = [];
         const resolver = createForumKeyResolver((owner, now) => {
           const result = ownerAccounts.get(owner);
           return result?.ok && recoveryInteger(now) && now <= at ? result.history : null;
@@ -306,7 +304,6 @@ export function createForumAuthority(
             }
           }
           if (p.kind === "cancel") {
-            cancelEvidence.push(p);
             pendingGroupCancels.push({ ...p, signingKeyAtIssue: signingKeyAtIssue(p.signer, r.issuedAt, accountRotations.get(p.signer) ?? []) });
             continue;
           }
@@ -323,18 +320,15 @@ export function createForumAuthority(
           pushAdmitted(adorned);
         }
         for (const cancelRow of pendingGroupCancels) {
-          const targets = [...admitted.values()].filter(
-            row => row.soul === cancelRow.soul && (
-              (cancelRow.kind === "membership" && row.kind === "membership") ||
-              (cancelRow.kind === "object-set" && row.kind === "object-set")
-            ),
-          );
+          const cancel = cancelRow.row;
+          const role = cancel.signer === cancel.member ? "member" : "set";
+          const candidate = cancel.kind === "membership"
+            ? admitted.get(cancelRow.soul + ":" + role)
+            : admitted.get("object-set:" + cancel.object);
+          const target = candidate?.soul === cancelRow.soul ? candidate : undefined;
           const rotations = accountRotations.get(cancelRow.signer) ?? [];
-          const reference = targets.find(row => !row.cancellation) ?? targets.find(row => row.cancellation);
-          if (targets.length > 0 && reference &&
-              !groupCancelAdmitsOverTarget(cancelRow, reference, rotations, at)) continue;
+          if (!groupCancelAdmitsOverTarget(cancelRow, target, rotations, at)) continue;
           const held = cancels.get(cancelRow.soul) ?? new Set<string>();
-          if (cancelRow.kind !== "cancel") continue;
           held.add(cancelRow.row.cancelId);
           cancels.set(cancelRow.soul, held);
         }
@@ -342,13 +336,13 @@ export function createForumAuthority(
         // dependency DAG independent of arrival order, rather than treating a
         // missing predecessor as permission to forget its cancellation.
         const priorById = new Map<string, Set<string>>();
-        for (const p of cancelEvidence) {
+        for (const p of pendingGroupCancels) {
           const key = p.soul + ":" + p.row.cancelId, prior = priorById.get(key) ?? new Set<string>();
-          for (const id of p.row.prior) {
-            if (!cancels.get(p.soul)?.has(id)) return fail("missing-cancellation-history");
-            prior.add(p.soul + ":" + id);
-          }
+          for (const id of p.row.prior) prior.add(p.soul + ":" + id);
           priorById.set(key, prior);
+        }
+        for (const dependencies of priorById.values()) {
+          if ([...dependencies].some(id => !priorById.has(id))) return fail("missing-cancellation-history");
         }
         const visiting = new Set<string>(), visited = new Set<string>();
         const visit = (id: string): boolean => {
@@ -360,15 +354,18 @@ export function createForumAuthority(
         };
         for (const id of priorById.keys()) if (!visit(id)) return fail("cyclic-cancellation-history");
         for (const p of admitted.values()) if (p.kind === "object") owners.set(p.row.object, p.row.owner);
+        const principalsByKey = new Map<string, string | null>();
         for (const [principal, account] of ownerAccounts) {
           if (!account.ok) continue;
           const rotations = accountRotations.get(principal) ?? [];
           if (!(await persistOwnerChainFloor(floor, principal, rotations, at))) return fail("missing-history");
           if (generation !== token || at !== clock()) return fail("superseded");
+          const key = account.currentKey;
+          principalsByKey.set(key, principalsByKey.has(key) ? null : principal);
         }
         if (generation !== token || at !== clock()) return fail("superseded");
         state = {
-          at, owners, rows: admitted, cancels, resolver, principals,
+          at, owners, rows: admitted, cancels, resolver, principalsByKey,
           accountRotations: new Map(accountRotations),
         }; notify();
         return Object.freeze({ ok: true as const, diagnostics: Object.freeze(diagnostics) });
