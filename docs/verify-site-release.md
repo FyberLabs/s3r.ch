@@ -12,8 +12,9 @@ workflow verifies pending plans and completed promotion records against
 attestations from the owner workflow and its recorded run.
 The owner workflow locks an ACR tag named
 `site-promotion-<pointer>-<version>` before moving each production pointer.
-If a run stops after the tag is locked, retry that version or use a higher
-qualified version. Services continue to follow their configured channel.
+If a run stops after locking the tag, retry that version to complete the
+promotion before choosing another version. Services continue to follow
+their configured channel.
 
 Use the selected version from the production promotion record. With access to
 this repository and the image registries, run:
