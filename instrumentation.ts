@@ -11,6 +11,8 @@ export async function register() {
     startIdentityMonitor();
     const { startRoomWebhookWorker } = await import("./lib/room-webhook-server");
     startRoomWebhookWorker();
+    const { bootstrapForumOwnerChainFloorStore } = await import("./lib/identity/forum-authority-runtime");
+    await bootstrapForumOwnerChainFloorStore();
   }
 }
 

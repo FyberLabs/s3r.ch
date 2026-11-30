@@ -1,7 +1,9 @@
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 import type { SeaPair } from "./identity/sea";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { createBrowserForumAuthority } from "./identity/forum-authority-browser";
+import { type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRowWebCrypto } from "./identity/forum-authority-sign";
 import { isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
 import type { ForumAuthorityReader } from "./forum-authority-source";
 import type { LiveSquadSpec } from "./squad-view";
@@ -25,9 +27,9 @@ export async function admitBrowserRoom(input: {
       !Number.isSafeInteger(item.ts) || item.ts < 0 || item.ts > at) throw Error("Invalid room admission");
   const snapshot = await input.read(at, signal);
   if (!snapshot) throw Error("Room authority unavailable");
-  const authority = createForumAuthority(config, clock), result = await authority.refresh(snapshot, at);
+  const authority = createBrowserForumAuthority(config, clock), result = await authority.refresh(snapshot, at);
   current();
-  const permitted = () => authority.graph.ownerOf(squad.forumId) === squad.owner &&
+  const permitted = () => authority.graph.ownerOf(squad.forumId, at) === squad.owner &&
     authority.graph.principalForKey(pair.pub, at) === item.author && authority.graph.writerKey(item.author, at, at) === pair.pub &&
     authority.graph.checkForumSee(squad.forumId, item.author, at).allowed && authority.graph.checkPost(squad.forumId, item.author, at).allowed;
   if (!result.ok || !permitted()) throw Error("Room authority denied");
@@ -42,8 +44,7 @@ export async function admitBrowserRoom(input: {
     current();
     const parsed = parseForumAuthority(kind, { ...fields, sig: "pending" });
     if (!parsed) throw Error("Invalid room grant");
-    const bytes = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new Uint8Array(parsed.bytes)));
-    const sig = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const sig = await signForumAuthorityRowWebCrypto(kind, { ...fields, sig: "pending" }, key, pair.pub);
     return { kind, soul: parsed.soul, record: { ...fields, sig } };
   };
   // Ownership remains stable. Each explicit share signs a new bounded grant;

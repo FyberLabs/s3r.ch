@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { isSeaPubkey } from "./identity/forum-check";
 import { matchesBrowserOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
@@ -95,10 +95,10 @@ export function createSquadPlaneForum(input: {
     const at = clock();
     const snapshot = await input.read(at, signal);
     if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024) throw Error("Forum authority unavailable");
-    const authority = createForumAuthority(config, clock);
+    const authority = getProductionForumAuthority(config, clock);
     const verified = await authority.refresh(snapshot, at);
     if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) ||
-        authority.graph.ownerOf(squad.forumId) !== squad.owner) throw Error("Forum authority unavailable");
+        authority.graph.ownerOf(squad.forumId, at) !== squad.owner) throw Error("Forum authority unavailable");
     return authority.graph.principalForKey(key, at) === squad.owner ? { graph: authority.graph, at } : null;
   }
 

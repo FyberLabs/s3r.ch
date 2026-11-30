@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { encodeBotMessage, parseBotMessage, type BotTaskMessage, type BotMessage } from "./forum-bot-protocol";
-import { forumBotFixture as fixture } from "./forum-bot-test-fixture";
+import { forumBotFixture as fixture } from "./forum-bot.test-fixture";
 
 test("one user delegates through two independently granted bots with durable replay refusal", async t => {
   const f = await fixture(t), root = f.task(f.botA), child = f.task(f.botB, root[2]);

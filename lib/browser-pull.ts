@@ -24,6 +24,7 @@ import {
   type HandoffHint,
   type SeeAcl,
 } from "./identity/check";
+import type { Principal } from "./identity/session-keys";
 
 export const ALLOWED_SOURCE_CLASSES = [
   "farcaster",
@@ -121,7 +122,7 @@ function pullHandoffHint(item: FeedItem, owner: string): HandoffHint {
 export function admitPulledItems(
   acl: SeeAcl,
   items: readonly FeedItem[],
-  owner: string,
+  owner: Principal,
 ): FeedItem[] {
   const admitted: FeedItem[] = [];
   for (const item of items) {
@@ -147,7 +148,7 @@ export type SharePulledIntoMeshResult =
 export function prepareSharePulledIntoMesh(
   acl: SeeAcl,
   item: FeedItem,
-  owner: string,
+  owner: Principal,
 ): SharePulledIntoMeshResult {
   if (isNativePost(item)) return { denied: true };
   const admitted = admitPulledItems(acl, [item], owner);

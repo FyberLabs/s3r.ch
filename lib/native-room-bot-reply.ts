@@ -1,10 +1,11 @@
 import { CHAT_BODY_MAX } from "./chat";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { encodeKey } from "./identity/check";
 import { isForumObjectId } from "./identity/forum-check";
 import { createRoomChatAdmission, snapshotRoomChatEnvelope, type SignedRoomChat } from "./room-chat-admission";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
+import { signingKeyFromPubkey } from "./identity/session-keys";
 
 export const NATIVE_ROOM_REPLY_SCOPE = "room:post";
 type BotAuthorization = { agent: string; principal: string; delegationId: string };
@@ -27,16 +28,21 @@ export function createNativeRoomBotReply(input: {
     for (let attempt = 0; attempt < 2; attempt++) {
       const at = clock();
       const snapshot = await input.read(at, signal);
-      const authority = createForumAuthority(input.authority, clock);
+      const authority = getProductionForumAuthority(input.authority, clock);
       const verified = await authority.refresh(snapshot, at);
       if (clock() !== at) continue;
       if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, row.room) ||
-        authority.graph.ownerOf(input.parent.id) !== input.parent.owner) {
+        authority.graph.ownerOf(input.parent.id, at) !== input.parent.owner) {
         throw Error("Room authority unavailable");
       }
-      const owner = authority.graph.ownerOf(row.room);
+      const owner = authority.graph.ownerOf(row.room, at);
       const writer = authority.graph.writerKey(agent, row.ts, at);
-      const admission = createRoomChatAdmission({ graph: authority.graph, readerKey: () => writer, parent: input.parent.id, clock });
+      const admission = createRoomChatAdmission({
+        graph: authority.graph,
+        readerKey: () => (writer ? signingKeyFromPubkey(writer) : null),
+        parent: input.parent.id,
+        clock,
+      });
       const admitted = await admission.receive(row, row.room, encodeKey(row.id));
       if (clock() !== at) continue;
       return owner && admitted ? { owner, admitted, at } : null;

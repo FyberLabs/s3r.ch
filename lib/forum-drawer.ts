@@ -6,6 +6,7 @@ import { isForumObjectId, isSeaPubkey, sameEmbeddedPrincipal, forumAgentSoul,
 import { recoveryInteger, recoveryObject } from "./identity/forum-recovery-records";
 import { forumSoulNode } from "./forum-transport";
 import { publishForumAuthorized } from "./forum-authorized-publish";
+import { DRAWER_OWNER_SIGNOFF_PREFIX } from "./forum-drawer-sign";
 
 export type DrawerKind = "subtask" | "update" | "prompt" | "artifact";
 export type DrawerRecord = Readonly<{
@@ -46,7 +47,7 @@ type Held = { row: DrawerRecord; key: string; sig: string };
 export function createForumDrawer(input: {
   forum: string; agent: string; authority: DrawerAuthority;
   viewer: () => string | null; active: () => boolean;
-  verify: (sig: string, key: string) => Promise<unknown>;
+  verify: (record: DrawerRecord, sig: string, currentKey: string) => Promise<DrawerRecord | null>;
   clock?: () => number; millis?: () => number;
 }) {
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
@@ -54,7 +55,8 @@ export function createForumDrawer(input: {
   const held = new Map<string, Held>();
   const committedRevisions = new Map<string, number>();
   const seen = new Map<string, string>();
-  const pending = new Map<string, { id: string; sig: string; writer: string; at: number; path: string; tail: boolean }>();
+  const pending = new Map<string, { id: string; sig: string; writer: string; at: number; path: string; tail: boolean; hint: Record<string, unknown> }>();
+  const pendingEnvelope = (p: { sig: string; writer: string; hint: Record<string, unknown> }) => ({ ...p.hint, sig: p.sig, writer: p.writer });
   const waiting = new Set<string>(), checking = new Set<string>();
   const hasPending = (id: string) => pending.has(id + ":main") || pending.has(id + ":tail");
   const knownIds = () => new Set([...held.keys(), ...[...pending.values()].map(p => p.id)]).size;
@@ -88,7 +90,7 @@ export function createForumDrawer(input: {
     // The main row may never have arrived (e.g. a lost second removal put).
     // Signed object admission also permits discovering the independent tail.
     if (!gun || !input.active()) return;
-    for (const id of input.authority.graph.ownedObjects(input.agent)) {
+    for (const id of input.authority.graph.ownedObjects(input.agent, clock())) {
       const builder = isForumObjectId(id, "subtask") ? forumSubtaskSoul :
         isForumObjectId(id, "artifact") ? forumArtifactSoul :
           isForumObjectId(id, "update") || isForumObjectId(id, "prompt") ? forumUpdateSoul : null;
@@ -97,17 +99,19 @@ export function createForumDrawer(input: {
   }
   async function receive(data: unknown, id: string, path: string, tail = false): Promise<boolean> {
     const envelope = recoveryObject(data);
-    // Only bounded scalar hints are used before SEA verification.
     if (disposed || !input.active() || !envelope || typeof envelope.sig !== "string" ||
-        !envelope.sig.startsWith("SEA") || envelope.sig.length > 32768 ||
-        typeof envelope.writer !== "string" || !isSeaPubkey(envelope.writer) ||
+        envelope.sig.length > 32768 || !envelope.sig.startsWith(DRAWER_OWNER_SIGNOFF_PREFIX) ||
         !isForumObjectId(id) || !sameEmbeddedPrincipal(input.agent, id)) return false;
+    const hint = Object.fromEntries(fields.map(key => [key, envelope[key]]));
+    const hinted = parseDrawerRecord(hint);
+    if (!hinted || hinted.id !== id) return false;
+    if (typeof envelope.writer === "string" && isSeaPubkey(envelope.writer) && envelope.writer !== hinted.writer) return false;
     if (!held.has(id) && !hasPending(id) && knownIds() >= DRAWER_LIMIT) return false;
-    const sig = envelope.sig, writer = envelope.writer, token = epoch;
+    const sig = envelope.sig, writer = hinted.writer, token = epoch;
     const slot = id + (tail ? ":tail" : ":main"), work = token + ":" + slot + ":" + sig;
     // Missing history/grants may arrive after the row. Keep only a bounded hint;
     // it never becomes visible without passing this entire verification path.
-    pending.set(slot, { id, sig, writer, path, tail, at: pending.get(slot)?.at ?? millis() });
+    pending.set(slot, { id, sig, writer, path, tail, hint, at: pending.get(slot)?.at ?? millis() });
     watchTail(id, path);
     const key = input.authority.graph.writerKey(writer, clock(), clock());
     if (!key) return false;
@@ -115,7 +119,7 @@ export function createForumDrawer(input: {
     if (inflight >= 32) { waiting.add(slot); return false; }
     waiting.delete(slot); checking.add(work); inflight++;
     try {
-      const row = parseDrawerRecord(await input.verify(sig, key));
+      const row = await input.verify(hinted, sig, key);
       if (disposed || epoch !== token) return false;
       if (!row || row.writer !== writer || row.id !== id || drawerSoul(row) !== path || (tail && row.stated !== 0)) {
         if (pending.get(slot)?.sig === sig) pending.delete(slot);
@@ -125,7 +129,6 @@ export function createForumDrawer(input: {
       if (!held.has(id) && held.size >= DRAWER_LIMIT) return false;
       if (wins(row, held.get(id))) held.set(id, { row, sig, key });
       const winner = held.get(id);
-      // SEA may produce different valid signatures for identical content.
       // Reverification of the same winning payload is fresh evidence too.
       if (winner && winner.key === key && JSON.stringify(winner.row) === JSON.stringify(row)) seen.set(id, winner.sig);
       if (pending.get(slot)?.sig === sig) pending.delete(slot);
@@ -143,7 +146,7 @@ export function createForumDrawer(input: {
         if (inflight >= 32) break;
         waiting.delete(queued);
         const p = pending.get(queued);
-        if (p) void receive({ sig: p.sig, writer: p.writer }, p.id, p.path, p.tail);
+        if (p) void receive(pendingEnvelope(p), p.id, p.path, p.tail);
       }
     }
   }
@@ -157,7 +160,7 @@ export function createForumDrawer(input: {
         if (!held.has(p.id) && !hasPending(p.id)) { tails.get(p.id)?.off?.(); tails.delete(p.id); }
         continue;
       }
-      void receive({ sig: p.sig, writer: p.writer }, p.id, p.path, p.tail);
+      void receive(pendingEnvelope(p), p.id, p.path, p.tail);
     }
   }
   const stopAuthority = input.authority.subscribe(refresh);
@@ -188,7 +191,7 @@ export function createForumDrawer(input: {
           (row.target && !input.authority.graph.checkDirectSee(row.target, viewer, clock()).allowed)) throw Error("child recovery denied");
       if (!committedRevisions.has(id) && committedRevisions.size >= DRAWER_LIMIT) throw Error("child recovery capacity");
       // Authenticated journal revision is only a write-conflict floor. Content
-      // still traverses SEA verification and current ACL admission below.
+      // still traverses owner sign-off verification and current ACL admission below.
       committedRevisions.set(id, Math.max(committedRevisions.get(id) ?? -1, row.rev));
       const accepted = await receive({ ...row, sig: saved.signature }, id, drawerSoul(row));
       const verified = held.get(id);
@@ -214,7 +217,7 @@ export function createForumDrawer(input: {
       notify();
     },
     disconnect,
-    async publish(raw: unknown, signing: { key: string; sign: (r: DrawerRecord) => Promise<string | null> }) {
+    async publish(raw: unknown, signing: { key: string; sign: (r: DrawerRecord) => Promise<string | null> | string | null }) {
       const row = parseDrawerRecord(raw), token = epoch;
       if (!row) return "denied" as const;
       const allowed = () => {
@@ -223,7 +226,7 @@ export function createForumDrawer(input: {
           (!previous || row.rev > previous.rev || (row.stated === 0 && row.rev === previous.rev && JSON.stringify(row) === JSON.stringify(previous)));
       };
       const put = (path: string) => publishForumAuthorized({ record: row, authorized: allowed,
-        sign: signing.sign, put: async value => {
+        sign: value => Promise.resolve(signing.sign(value)), put: async value => {
           const node = gun && forumSoulNode(gun, path); if (!node) return false;
           // A provisioned assignment source commits against the same journal as
           // reassignment. A browser's earlier allow cannot cross its CAS fence.

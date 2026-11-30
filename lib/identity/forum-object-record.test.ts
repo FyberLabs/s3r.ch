@@ -24,7 +24,7 @@ test("object records reject wrong owners, noncanonical ids, domains, and clocks"
     ...[NaN, Infinity, -Infinity, -0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1"].map(issuedAt => ({ issuedAt })),
     ...[undefined, null, "", "x".repeat(129), " sig", "sig\n", "get(x)", "\ud800"].map(sig => ({ sig })),
   ]) assert.equal(parseForumObjectRecord({ ...valid, ...patch }), null, JSON.stringify(patch));
-  assert.ok(parseForumObjectRecord({ ...valid, domain: "sociacl-object-v2", issuedAt: 0 }));
+  assert.ok(parseForumObjectRecord({ ...valid, issuedAt: 0 }));
   assert.ok(parseForumObjectRecord({ ...valid, issuedAt: Number.MAX_SAFE_INTEGER }));
 });
 

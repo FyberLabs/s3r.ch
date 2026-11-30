@@ -247,7 +247,9 @@ describe("identity blob documents", () => {
       const sessionRoute = await import(${JSON.stringify(new URL("../../app/api/identity/session/route.ts", import.meta.url).href)});
       const credentialResponse = await sessionRoute.GET(request);
       assert.equal(credentialResponse.status, 200);
-      assert.equal((await credentialResponse.json()).owner, "");
+      const credentialBody = await credentialResponse.json();
+      assert.equal(credentialBody.address, "${WALLET}");
+      assert.equal("principal" in credentialBody, false);
       const outboundRoute = await import(${JSON.stringify(new URL("../../app/api/outbound/route.ts", import.meta.url).href)});
       assert.equal((await outboundRoute.GET(request)).status, 401);
       assert.equal(links.ownerForWallet("${WALLET}"), null);

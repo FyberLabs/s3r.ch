@@ -1,20 +1,15 @@
 "use client";
 
-import { isSeaPubkey } from "@/lib/identity/forum-check";
 import { useEffect } from "react";
 import { QueryClient, useQuery } from "@tanstack/react-query";
+import {
+  parseIdentitySessionPayload,
+  type IdentitySession,
+} from "@/lib/identity/session-client";
 
-export type IdentitySession = {
-  /** Wallet that signed. Gun mesh key stays here. */
-  address: string;
-  /** Sociacl owner of Gun and Check objects. A linked handle resolves here. */
-  owner: string;
-  chainId: number;
-};
-
-export function objectOwner(session: IdentitySession): string {
-  return isSeaPubkey(session.owner) ? session.owner : "";
-}
+export type { IdentitySession } from "@/lib/identity/session-client";
+export type { Principal, SigningKey } from "@/lib/identity/session-keys";
+export { sessionPrincipal, sessionSigningKey } from "@/lib/identity/session-client";
 
 const UNRESOLVED_SESSION = Symbol("unresolved identity session");
 const client = new QueryClient();
@@ -26,13 +21,7 @@ async function refresh({ signal }: { signal: AbortSignal }) {
   if (response.status === 401) return null;
   if (!response.ok) throw new Error("Identity service unavailable.");
   const payload = await response.json();
-  if (!isSeaPubkey(payload.owner) && !payload.address) return null;
-  return {
-    address: typeof payload.address === "string" ? payload.address : "",
-    chainId: typeof payload.chainId === "number" ? payload.chainId : 1,
-    owner: isSeaPubkey(payload.owner) ? payload.owner : "",
-    expiresAt: typeof payload.expiresAt === "number" ? payload.expiresAt : Date.now() + 60_000,
-  };
+  return parseIdentitySessionPayload(payload);
 }
 
 function invalidate() {

@@ -113,13 +113,13 @@ export function createMemorySeeAcl(seed: SeeAclSnapshot = emptySeeAclSnapshot())
   };
 
   const acl: MemorySeeAcl = {
-    hasObject(object) {
+    hasObject(object, _now: number) {
       return objects.has(object);
     },
-    ownerOf(object) {
+    ownerOf(object, _now: number) {
       return objects.get(object);
     },
-    seeGrants(object) {
+    seeGrants(object, _now: number) {
       return grants.filter((grant) => matchesGrantObject(grant, object));
     },
     putObject(object, owner) {
@@ -287,7 +287,7 @@ export function grantsOwnedBy(
   const seen = new Set<string>();
   const out: IdentitySeeGrant[] = [];
   for (const object of objects) {
-    for (const grant of acl.seeGrants(object)) {
+    for (const grant of acl.seeGrants(object, 0)) {
       const key = `${grant.claimId}|${grant.accessor}|${grant.from}|${grant.until}`;
       if (seen.has(key)) continue;
       seen.add(key);

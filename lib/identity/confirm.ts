@@ -78,9 +78,7 @@ export type VerifyConfirmResult =
 export function confirmFixtureEnabled(
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (env.CONFIRM_FIXTURE === "1") return true;
-  if (env.CONFIRM_FIXTURE === "0") return false;
-  return env.NODE_ENV !== "production";
+  return env.CONFIRM_FIXTURE === "1";
 }
 
 export function confirmSendUrl(

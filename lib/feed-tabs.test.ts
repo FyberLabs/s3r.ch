@@ -11,7 +11,10 @@ import {
 } from "./feed-tabs";
 import type { FeedItem } from "./feed-types";
 
+import { principalFromPubkey } from "./identity/session-keys";
+
 const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 const NOW = 1_700_000_000;
 
 function seedItem(): FeedItem {
@@ -46,7 +49,7 @@ describe("itemsForTab Public / Mine / Network", () => {
   it("Public is seed; Mine is overlay; Network is live mesh only", () => {
     const native = composeNativePost({
       body: "still mine",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "aabbcc",
     });
@@ -77,7 +80,7 @@ describe("itemsForTab Public / Mine / Network", () => {
   it("Network ignores snapshot seed and Mine overlay when mesh is empty", () => {
     const native = composeNativePost({
       body: "unshared",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "dead01",
     });
@@ -91,7 +94,7 @@ describe("itemsForTab Public / Mine / Network", () => {
   it("Network does not pick up unshared native after a Public share of a different item", () => {
     const native = composeNativePost({
       body: "keep mine",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "cafe01",
     });
@@ -108,7 +111,7 @@ describe("itemsForTab Public / Mine / Network", () => {
   it("Granted is the delivery inbox and does not leak into Public or Network", () => {
     const native = composeNativePost({
       body: "granted to me",
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       nowSeconds: NOW,
       entropy: "bb22",
     });

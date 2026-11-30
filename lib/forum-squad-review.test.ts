@@ -344,8 +344,8 @@ test('combined chat keeps recent local deliveries without trusting remote timest
 
 test('unsigned graph cannot supply ownership or Check grants for non-fixture needs', () => {
   const trusted = createMemorySeeAcl();
-  assert.equal(trusted.ownerOf(need.id), undefined);
-  assert.equal(trusted.hasObject(need.id), false);
+  assert.equal(trusted.ownerOf(need.id, 1000), undefined);
+  assert.equal(trusted.hasObject(need.id, 1000), false);
   assert.equal(authorizeForumOffer(offer, helper, PILOT_FORUM_ID, undefined,
     { graph: trusted, need, now: 1000 }), false);
 });

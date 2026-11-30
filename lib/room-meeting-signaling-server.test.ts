@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { seaSessionCookieNames } from "./identity/sea-session-http";
 import vectors from "./identity/vectors/forums.json";
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 import type { MeetingLease } from "./meeting-signaling-contract";
 
@@ -11,7 +12,7 @@ const otherRoom = "room_p_" + "a".repeat(128) + "_" + "c".repeat(32);
 const first = vectors.seaPubkey;
 const second = vectors.secondPubkey;
 
-function fixture(onVerify?: (token: string) => Promise<void>) {
+function fixture(onVerify?: (token: string) => Promise<void>, onAuthority?: (room: string) => Promise<void>) {
   const allowed = new Set([first, second]);
   const sessions = new Map([["first", first], ["second", second], ["replacement", second]]);
   let time = 1000;
@@ -24,7 +25,11 @@ function fixture(onVerify?: (token: string) => Promise<void>) {
       if (!key) throw Error("Session unavailable");
       return { key, id: token, expiresAt: 60_000 };
     },
+    async lookupPrincipal(key) {
+      return key === first || key === second ? key : null;
+    },
     async authority(requestedRoom) {
+      await onAuthority?.(requestedRoom);
       return {
         current: () => true,
         principal: key => key,
@@ -35,7 +40,7 @@ function fixture(onVerify?: (token: string) => Promise<void>) {
   function post(token: string | null, peer: string, fields: Record<string, unknown>, from = origin) {
     const headers = new Headers({ "origin": from, "content-type": "application/json" });
     if (token) headers.set("cookie", seaSessionCookieNames()[0] + "=" + token);
-    return route(new Request(origin + "/api/site/meeting", {
+    return route(new Request(origin + "/api/squad/meeting", {
       method: "POST", headers, body: JSON.stringify({ room, peer, ...fields }),
     }));
   }
@@ -64,10 +69,35 @@ function offer(lease: MeetingLease) {
 
 test("signaling requires two authenticated room members and the site origin", async () => {
   const f = fixture();
+  f.sessions.set("unenrolled", forumRotationTestPub(31));
   assert.equal((await f.post(null, second, { operation: "admit" })).status, 401);
   assert.equal((await f.post("first", second, { operation: "admit" }, "https://outside.invalid")).status, 403);
+  assert.equal((await f.post("unenrolled", second, { operation: "invalid" })).status, 403);
+  assert.equal((await f.post("first", second, { operation: "invalid" })).status, 400);
   assert.equal((await f.post("first", second, { operation: "admit", room: otherRoom })).status, 403);
   await f.connect();
+});
+
+test("one principal's pending operations leave signaling capacity for another", { timeout: 10_000 }, async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let held = 0;
+  const f = fixture(undefined, async requested => {
+    if (requested !== otherRoom || ++held > 2) return;
+    if (held === 2) entered.resolve();
+    await release.promise;
+  });
+  const admit = () => f.post("first", second, { operation: "admit", room: otherRoom });
+  const pending = [admit(), admit()];
+  try {
+    await entered.promise;
+    assert.equal((await admit()).status, 429);
+    assert.equal((await f.post("second", first, { operation: "admit" })).status, 200);
+  } finally {
+    release.resolve();
+    await Promise.all(pending);
+  }
+  assert.equal((await f.post("first", second, { operation: "admit" })).status, 200);
 });
 
 test("frames remain private to the bound recipient and reads acknowledge only delivered frames", async () => {

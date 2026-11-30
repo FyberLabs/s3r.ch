@@ -253,7 +253,7 @@ export function applyGunAclEdge(acl: SeeAcl, edge: GunAclEdge): void {
   if (isUrlLeafId(grant.object) || isMetaId(grant.object) || isAclId(grant.object)) {
     return;
   }
-  const existing = acl.ownerOf(grant.object);
+  const existing = acl.ownerOf(grant.object, 0);
   if (existing && !sameAccessor(existing, owner)) return;
   if (!existing) acl.putObject(grant.object, owner);
   if (grant.stated === 1) {
@@ -306,9 +306,9 @@ export function stateSeeGrantOnMesh(
 ): GunAclEdge | null {
   if (!isSeaPubkey(owner) || !isSeaPubkey(grant.accessor)) return null;
   applySeeGrant(acl, owner, grant);
-  if (!sameAccessor(acl.ownerOf(grant.claimId), owner)) {
+  if (!sameAccessor(acl.ownerOf(grant.claimId, 0), owner)) {
     const aliases = [grant.claimId];
-    if (!aliases.some((object) => sameAccessor(acl.ownerOf(object), owner))) {
+    if (!aliases.some((object) => sameAccessor(acl.ownerOf(object, 0), owner))) {
       return null;
     }
   }
@@ -332,7 +332,7 @@ export function cancelSeeOnMesh(
   object: CheckObjectId,
   gun?: MeshAclGunRef | null,
 ): GunAclEdge | null {
-  if (!isSeaPubkey(accessor) || !ownerOwnsObject(acl, owner, object)) return null;
+  if (!isSeaPubkey(accessor) || !ownerOwnsObject(acl, owner, object, 0)) return null;
   cancelSee(acl, owner, accessor, object);
   const soul = legacyGrantSoul(owner, object, accessor);
   const edge = prepareMeshSeeCancel(owner, accessor, object, mesh.get(soul)?.hamState);

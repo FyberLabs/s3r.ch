@@ -49,12 +49,14 @@ export function createRoomMeetingSignaling(input: {
   origin: string;
   tenant: string;
   verify(token: string): Promise<Proof>;
+  lookupPrincipal(key: string): Promise<string | null | undefined>;
   authority(room: string, signal: AbortSignal): Promise<RoomAuthority>;
   clock?: () => number;
 }) {
   const origin = new URL(input.origin);
   const now = input.clock ?? Date.now;
   const rooms = new Map<string, Meeting>();
+  const inflightByPrincipal = new Map<string, number>();
   let inflight = 0;
   let lastTime = 0;
 
@@ -100,16 +102,24 @@ export function createRoomMeetingSignaling(input: {
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST" || request.headers.has("authorization") || !matchesBrowserOrigin(request, origin))
       return deny(403);
-    if (inflight >= 16) return deny(503);
     const token = readSeaSessionCookie(request);
     if (!token) return deny(401);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(2000)]);
+    let proof: Proof;
+    try { proof = await input.verify(token); } catch { return deny(401); }
+    if (!request.body || request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
+        ![null, "identity"].includes(request.headers.get("content-encoding"))) return deny(400);
+    let enrolled: string | null | undefined;
+    try { enrolled = await input.lookupPrincipal(proof.key); } catch { return deny(503); }
+    if (signal.aborted || enrolled === undefined) return deny(503);
+    if (!enrolled) return deny(403);
+    const principalInflight = inflightByPrincipal.get(enrolled) ?? 0;
+    if (principalInflight >= 2) return deny(429);
+    if (inflight >= 16) return deny(503);
+
     inflight++;
+    inflightByPrincipal.set(enrolled, principalInflight + 1);
     try {
-      let proof: Proof;
-      try { proof = await input.verify(token); } catch { return deny(401); }
-      if (!request.body || request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
-          ![null, "identity"].includes(request.headers.get("content-encoding"))) return deny(400);
       const raw = await readBoundedIdentityJson(new Response(request.body), MEETING_FRAME_BYTES + 2048, signal);
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return deny(400);
       const command = raw as Record<string, unknown>;
@@ -128,7 +138,7 @@ export function createRoomMeetingSignaling(input: {
       const authority = await input.authority(room, signal);
       signal.throwIfAborted();
       const principal = authority.principal(proof.key);
-      if (!authority.current() || !principal || peer === principal) return deny(403);
+      if (!authority.current() || principal !== enrolled || peer === principal) return deny(403);
       const key = JSON.stringify(principal < peer ? [room, principal, peer] : [room, peer, principal]);
       const current = rooms.get(key);
       const time = observe();
@@ -215,6 +225,9 @@ export function createRoomMeetingSignaling(input: {
       return deny(409);
     } finally {
       inflight--;
+      const remaining = (inflightByPrincipal.get(enrolled) ?? 1) - 1;
+      if (remaining === 0) inflightByPrincipal.delete(enrolled);
+      else inflightByPrincipal.set(enrolled, remaining);
     }
   };
 }

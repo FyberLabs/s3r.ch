@@ -8,8 +8,9 @@ import { createIdentitySessions } from "./identity/sea-session";
 import { signForumRecord } from "./forum-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import type { SeaPair } from "./identity/sea";
-import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const tenant="11111111-1111-4111-8111-111111111111";
 async function setup() {
@@ -21,9 +22,7 @@ async function setup() {
   const rows: ForumAuthoritySnapshot["rows"][number][]=[];
   function record(kind: AuthorityKind, fields: Record<string,unknown>) {
     const value={...fields,issuedAt:now,sig:"pending"}, parsed=parseForumAuthority(kind,value);assert.ok(parsed);
-    const [x,y]=owner.pub.split(".");
-    const key=createPrivateKey({format:"jwk",key:{kty:"EC",crv:"P-256",x,y,d:owner.priv}});
-    value.sig=sign("sha256",parsed.bytes,{key,dsaEncoding:"ieee-p1363"}).toString("base64url");
+    value.sig=signForumAuthorityRow(kind, value, Buffer.from(owner.priv, "base64url"), owner.pub);
     rows.push({kind,soul:parsed.soul,record:value});
   }
   for(const object of [forum,room]) {
@@ -40,7 +39,7 @@ async function setup() {
   };
   const handler=createStreamAuthority({tenant,forum,origin:"https://s3r.ch",sessionSecret:"s".repeat(32),
     serviceKey:"c".repeat(32),signingKey:key.privateKey,source:{origin:"https://acl.example",tenant,scope:"stream",apiKey:"fixture-key"},
-    authority:{keys:[],policy:{allowedDomains:[],allowedUris:[],allowedChainIds:[]},pinnedIssuers:[]}},fetcher,()=>now);
+    authority:FORUM_AUTHORITY_CONFIG},fetcher,()=>now);
   const used=new Set<string>();
   const sessions=createIdentitySessions({origin:"https://s3r.ch",secret:"s".repeat(32),clock:()=>now,
     consume:async id=>{if(used.has(id))return false;used.add(id);return true;}});

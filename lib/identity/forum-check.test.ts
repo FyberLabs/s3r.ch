@@ -223,7 +223,7 @@ describe("resolve need", () => {
     assert.equal(denied.ok, false);
     if (!denied.ok) assert.equal(denied.reason, "missing-object");
     assert.equal(denied.elect, false);
-    assert.equal(acl.ownerOf(doc.needId), undefined);
+    assert.equal(acl.ownerOf(doc.needId, 1000), undefined);
     assert.equal(doc.resolve.admittedOwner, null);
     const alarm = {
       forumId: doc.resolve.alarmForumId,
@@ -250,7 +250,7 @@ describe("resolve need", () => {
     assert.equal(stranger.ok, false);
     if (!stranger.ok) assert.equal(stranger.reason, "missing-grant");
     assert.equal(stranger.elect, false);
-    assert.equal(acl.ownerOf(open.id), doc.seaPubkey);
+    assert.equal(acl.ownerOf(open.id, 1000), doc.seaPubkey);
 
     acl.stateSeeGrant(doc.seaPubkey, {
       claimId: open.id,
@@ -285,7 +285,7 @@ describe("resolve need", () => {
     assert.equal(offered.elect, false);
     if (offered.ok && offered.offer) assert.equal(offered.offer.stated, 1);
     assert.equal(open.stated, 1);
-    assert.equal(acl.ownerOf(open.id), doc.seaPubkey);
+    assert.equal(acl.ownerOf(open.id, 1000), doc.seaPubkey);
     const alarm = { forumId: doc.forumId, need: doc.needId, pinned: 1 };
     assert.equal(
       forumAlarmPins(alarm, { id: doc.needId, forumId: doc.forumId, severity: "emergency", stated: 1 }),
@@ -325,7 +325,7 @@ describe("resolve need", () => {
     if (!byOwner.ok) assert.equal(byOwner.reason, "offer");
     assert.equal(byOwner.elect, false);
     assert.equal(open.stated, 1);
-    assert.equal(acl.ownerOf(open.id), doc.seaPubkey);
+    assert.equal(acl.ownerOf(open.id, 1000), doc.seaPubkey);
   });
 
   it("refuses a ham that does not rise", () => {
@@ -440,7 +440,7 @@ describe("forum offers", () => {
     });
     assert.equal(offered.ok, true);
     assert.deepEqual(acl.snapshot(), before);
-    assert.equal(acl.ownerOf(id), doc.seaPubkey);
+    assert.equal(acl.ownerOf(id, 1000), doc.seaPubkey);
     assert.equal(checkSee(acl, id, doc.secondPubkey, NOW).allowed, false);
   });
 
@@ -479,10 +479,10 @@ describe("forum offers", () => {
     const soul = forumOfferSoul(doc.forumId, doc.needId, offered.offer.id);
     assert.equal(soul, `s3rch/forums/${doc.forumId}/needs/${doc.needId}/offers/${offered.offer.id}`);
     assert.equal(soul.includes("/chat"), false);
-    assert.equal(acl.ownerOf(offered.offer.id), undefined);
-    assert.equal(acl.hasObject(offered.offer.id), false);
+    assert.equal(acl.ownerOf(offered.offer.id, 1000), undefined);
+    assert.equal(acl.hasObject(offered.offer.id, 1000), false);
     assert.equal(checkSee(acl, offered.offer.id, doc.secondPubkey, NOW).allowed, false);
-    assert.equal(acl.ownerOf(open.id), doc.seaPubkey);
+    assert.equal(acl.ownerOf(open.id, 1000), doc.seaPubkey);
     assert.equal(open.stated, 1);
     const posted = new Map([[offered.offer.id, offered.offer]]);
     const forged = acceptForumOffer({
@@ -590,7 +590,7 @@ describe("forum offers", () => {
     assert.equal(accepted.need.stated, 0);
     assert.equal(accepted.need.acceptedOffer, offered.offer.id);
     assert.equal(accepted.elect, false);
-    assert.equal(acl.ownerOf(open.id), doc.seaPubkey);
+    assert.equal(acl.ownerOf(open.id, 1000), doc.seaPubkey);
     const subjectReopen = reopenForumNeed({
       graph: acl,
       writer: open.subject,

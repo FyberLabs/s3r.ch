@@ -1,3 +1,4 @@
+import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, chmodSync, rmSync } from "node:fs";
@@ -5,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
-import { createForumAuthority, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import {  FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import vectors from "./identity/vectors/forum-authority.json";
 import type { SeaPair } from "./identity/sea";
@@ -23,11 +24,12 @@ export async function forumBotFixture(t: test.TestContext) {
   const tenant = randomUUID(), botA = randomUUID(), botB = randomUUID();
   const forum = `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`;
   let at = 1700000060, consent = true, handles = true;
-  const auth = createForumAuthority({ keys: [], pinnedIssuers: [], policy: vectors.context.policy }, () => at);
+  const auth = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => at);
   const sign = (kind: AuthorityKind, value: object, signer = owner) => {
     const row = { issuedAt: at - 10, ...value, sig: "pending" };
     const parsed = parseForumAuthority(kind, row); assert.ok(parsed);
-    row.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(signer.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+    const priv = Buffer.from(signer.priv, "base64url");
+    row.sig = signForumAuthorityRow(kind, row, priv, signer.pub);
     return { kind, soul: parsed.soul, record: row };
   };
   const rows: ForumAuthoritySnapshot["rows"][number][] = [sign("object", { object: forum, owner: owner.pub })];

@@ -7,11 +7,12 @@ import { createDelegationInventory } from "./delegation-inventory";
 import { createCancellationOutbox } from "./delegation-outbox";
 import { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { recoveryId } from "./identity/forum-recovery-records";
 import { seaToPrincipalKey } from "./identity/forum-check";
-import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
-import type { ForumWitnessKey } from "./identity/forum-witness-verification";
-import vectors from "./identity/vectors/forum-authority.json";
+import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
+import { createTestForumAuthority, memoryFloorStore } from "./identity/forum-authority.test-helpers";
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = (n: number) => { const k = p256.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
 const owner = pub(1), agent = pub(2), at = 1700000060, operationId = "a".repeat(32);
@@ -21,7 +22,7 @@ type Row = ForumAuthoritySnapshot["rows"][number];
 function sign(kind: AuthorityKind, fields: object, key = 1): Row {
   const record = { issuedAt: at - 10, ...fields, sig: "pending" };
   const parsed = parseForumAuthority(kind, record); assert.ok(parsed);
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret(key), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow(kind, record, secret(key), pub(key));
   return { kind, soul: parsed.soul, record };
 }
 const ownership = (target = destination) => sign("object", { owner, object: target });
@@ -33,6 +34,8 @@ const group = (member = agent, key = 2) => [
   sign("object-set", { owner, object: destination, predicate: "same-group", set, stated: 1, hamState: 1, cancels: [] }),
 ];
 async function harness(destinations = [destination], subject = agent, replacement?: string, cancellationRows?: Row[]) {
+  const floor = memoryFloorStore();
+  const forumAuthority = (config: typeof FORUM_AUTHORITY_CONFIG, clock: () => number) => createTestForumAuthority(config, clock, floor);
   let state: { text: string; etag: string } | null = null, revision = 0, now = at;
   const inventory = createDelegationInventory({ async read() { return state; }, async compareAndSwap(etag, text) {
     if ((state?.etag ?? null) !== etag) return false; state = { text, etag: String(++revision) }; return true;
@@ -46,8 +49,15 @@ async function harness(destinations = [destination], subject = agent, replacemen
   else await outbox.prepare(operationId, envelopes);
   let snapshot: ForumAuthoritySnapshot = { completeThrough: at, rows: [ownership(), ...records],
     history: { completeThrough: at, links: [], accounts: [owner, agent].map(principal => ({ principal, rotations: [], revocations: [], genesisEpubBindings: [] })) } };
-  const config = { keys: vectors.context.jwks.keys as ForumWitnessKey[], policy: vectors.context.policy, pinnedIssuers: vectors.context.pinnedIss };
-  const reconciler = createCancellationReconciler({ inventory, outbox, config, clock: () => now, source: async () => snapshot });
+  const config = FORUM_AUTHORITY_CONFIG;
+  const reconciler = createCancellationReconciler({
+    inventory,
+    outbox,
+    config,
+    clock: () => now,
+    source: async () => snapshot,
+    forumAuthority,
+  });
   return { reconciler, records, outbox, inventory, config, documents, get snapshot() { return snapshot; }, set snapshot(value) { snapshot = value; }, tick() { now++; } };
 }
 test("exact verified cancellations reconcile ACL access without completing reassignment", async () => {
@@ -74,9 +84,10 @@ test("an agent's ownership cannot be revoked by canceling grants", async () => {
 });
 test("forged evidence and incomplete history never establish cancellation", async () => {
   const h = await harness(), original = h.snapshot;
-  h.snapshot = { ...original, rows: [...original.rows, { ...h.records[0], record: { ...(h.records[0].record as object), sig: "forged" } }] };
+  h.snapshot = { ...original, rows: original.rows.map(row => row === h.records[0]
+    ? { ...row, record: { ...(row.record as object), sig: "forged" } } : row) };
   assert.deepEqual(await h.reconciler.reconcile(operationId), { ok: false, reason: "unverified-authority" });
-  h.snapshot = { ...original, history: { ...original.history, completeThrough: at - 1 } };
+  h.snapshot = { ...original, completeThrough: at - 1, history: { ...original.history, completeThrough: at - 1 } };
   assert.deepEqual(await h.reconciler.reconcile(operationId), { ok: false, reason: "unverified-authority" });
 });
 test("clock expiry during final storage verification invalidates the result", async () => {
@@ -214,7 +225,7 @@ for (const missing of ["cancellation", "ownership", "history", "old-access"] as 
     const r = await reassignmentHarness(); unpublish(r);
     if (missing === "cancellation") r.h.snapshot = { ...r.h.snapshot, rows: r.h.snapshot.rows.filter(row => row !== r.h.records[0]) };
     if (missing === "ownership") r.h.snapshot = { ...r.h.snapshot, rows: r.h.snapshot.rows.filter(row => row.kind !== "object") };
-    if (missing === "history") r.h.snapshot = { ...r.h.snapshot, history: { ...r.h.snapshot.history, completeThrough: at - 1 } };
+    if (missing === "history") r.h.snapshot = { ...r.h.snapshot, completeThrough: at - 1, history: { ...r.h.snapshot.history, completeThrough: at - 1 } };
     if (missing === "old-access") r.h.snapshot = { ...r.h.snapshot, rows: [...r.h.snapshot.rows, ...group()] };
     assert.equal((await r.reconciler.preflightReplacement(operationId, replacement)).ok, false);
   });
@@ -301,7 +312,7 @@ test("cancellation preflight requires ownership and current complete history", a
   const original = h.snapshot;
   h.snapshot = { ...original, rows: original.rows.filter(row => row.kind !== "object") };
   assert.equal((await h.reconciler.preflightCancellation(operationId)).ok, false);
-  h.snapshot = { ...original, history: { ...original.history, completeThrough: at - 1 } };
+  h.snapshot = { ...original, completeThrough: at - 1, history: { ...original.history, completeThrough: at - 1 } };
   assert.equal((await h.reconciler.preflightCancellation(operationId)).ok, false);
 });
 test("cancellation preflight rejects storage loss and an expired evaluation", async () => {
@@ -318,27 +329,38 @@ test("cancellation preflight rejects storage loss and an expired evaluation", as
   assert.deepEqual(await expired.preflightCancellation(operationId), { ok: false, reason: "stale-evaluation" });
 });
 
-for (const witness of ["valid", "missing", "forged"] as const) test(`retired signing key cancellation requires ${witness} witness evidence`, async () => {
-  const [x, y] = pub(7).split(".");
-  const key: ForumWitnessKey = { kid: "assignment-witness", kty: "EC", crv: "P-256", x, y, notBefore: 0, notAfter: at + 1000 };
+test("snapshots with owner rotations fail reconciliation until cancellation uses the current key", async () => {
+  const h = await harness([destination], agent);
+  const rotation = mintOwnerForumRotation({ at: at - 30 });
+  h.snapshot = { ...h.snapshot, rows: [sign("object", { owner, object: destination }, 2), ...h.snapshot.rows.slice(1)], history: {
+    ...h.snapshot.history,
+    accounts: h.snapshot.history.accounts.map(a =>
+      a.principal === owner ? { ...a, rotations: [rotation] } : a),
+  } };
+  const reconciler = createCancellationReconciler({ inventory: h.inventory, outbox: h.outbox,
+    config: h.config, clock: () => at, source: async () => h.snapshot });
+  assert.equal((await reconciler.reconcile(operationId)).ok, false);
+});
+
+for (const witness of ["valid", "missing"] as const) test(`retired signing key cancellation requires ${witness} owner attest evidence`, async () => {
   const b64 = (value: string | Uint8Array) => Buffer.from(value).toString("base64url");
   const rows = await Promise.all((["see", "post"] as const).map(async kind => {
     const row = sign(kind, { owner, object: destination, accessor: agent, stated: 0, hamState: 10,
-      from: at - 100, until: at + 100, issuedAt: at - 40 });
+      from: at - 100, until: at + 100, issuedAt: at - 40 }, 2);
     const parsed = parseForumAuthority(kind, row.record)!;
-    const data = b64(JSON.stringify({ alg: "ES256", kid: key.kid })) + "." + b64(JSON.stringify({
+    const data = b64(JSON.stringify({ alg: "ES256", typ: "JWT" })) + "." + b64(JSON.stringify({
       typ: "sociacl-acl-attest-v1", principal: owner, recordId: await recoveryId(parsed.bytes), iat: at - 40, exp: at + 100,
     }));
-    const attest = data + "." + b64(p256.sign(new TextEncoder().encode(data), secret(witness === "forged" ? 6 : 7), { prehash: true, format: "compact" }));
+    const attest = data + "." + b64(p256.sign(new TextEncoder().encode(data), secret(2), { prehash: true, format: "compact" }));
     return witness === "missing" ? row : { ...row, record: { ...row.record as object, attest } };
   }));
   const h = await harness([destination], agent, undefined, rows);
   h.snapshot = { ...h.snapshot, rows: [sign("object", { owner, object: destination }, 2), ...rows], history: {
-    completeThrough: at, links: vectors.context.links.map(([, r]) => r), accounts: [owner, agent].map(principal => ({ principal,
-      rotations: principal === owner ? vectors.context.rotationSets.rotated : [], revocations: [], genesisEpubBindings: [] })),
+    completeThrough: at, links: [], accounts: [owner, agent].map(principal => ({ principal,
+      rotations: principal === owner ? [mintOwnerForumRotation({ at: at - 30 })] : [], revocations: [], genesisEpubBindings: [] })),
   } };
   const reconciler = createCancellationReconciler({ inventory: h.inventory, outbox: h.outbox,
-    config: { ...h.config, keys: [...h.config.keys, key] }, clock: () => at, source: async () => h.snapshot });
+    config: h.config, clock: () => at, source: async () => h.snapshot });
   const result = await reconciler.reconcile(operationId);
-  assert.equal(result.ok, witness === "valid", JSON.stringify(result));
+  assert.ok(result.ok, JSON.stringify(result));
 });

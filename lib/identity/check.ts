@@ -202,9 +202,9 @@ export type GunAclEdge = {
  * at now. Do not cache an allow across a privilege-down merge.
  */
 export type SeeGraph = {
-  hasObject(object: CheckObjectId): boolean;
-  ownerOf(object: CheckObjectId): AccessorId | undefined;
-  seeGrants(object: CheckObjectId): readonly IdentitySeeGrant[];
+  hasObject(object: CheckObjectId, now: number): boolean;
+  ownerOf(object: CheckObjectId, now: number): AccessorId | undefined;
+  seeGrants(object: CheckObjectId, now: number): readonly IdentitySeeGrant[];
   /** Optional authenticated Squad graph checks; no synthetic group grants. */
   checkDirectSee?(object: string, accessor: string, now: number): CheckResult;
   checkForumSee?(object: string, accessor: string, now: number): CheckResult;
@@ -444,14 +444,15 @@ export function ownerOwnsObject(
   acl: SeeAcl,
   owner: AccessorId,
   object: CheckObjectId,
+  now: number,
 ): boolean {
   if (!isSeaPubkey(owner)) return false;
-  if (usesCanonicalObjectNamespace(object)) return isCanonicalObjectId(object) && isSeaPubkey(owner) && acl.ownerOf(object) === owner;
-  if (sameAccessor(acl.ownerOf(object), owner)) return true;
-  if (sameAccessor(acl.ownerOf(itemSoul(object)), owner)) return true;
-  if (sameAccessor(acl.ownerOf(roomSoul(object)), owner)) return true;
+  if (usesCanonicalObjectNamespace(object)) return isCanonicalObjectId(object) && isSeaPubkey(owner) && acl.ownerOf(object, now) === owner;
+  if (sameAccessor(acl.ownerOf(object, now), owner)) return true;
+  if (sameAccessor(acl.ownerOf(itemSoul(object), now), owner)) return true;
+  if (sameAccessor(acl.ownerOf(roomSoul(object), now), owner)) return true;
   const user = userObjectId(object);
-  if (user && sameAccessor(acl.ownerOf(user), owner)) return true;
+  if (user && sameAccessor(acl.ownerOf(user, now), owner)) return true;
   return false;
 }
 
@@ -466,11 +467,11 @@ export function grantLiveAt(grant: IdentitySeeGrant, now: number): boolean {
 }
 
 /** Canonical minted and derived IDs never inherit wallet-era aliases. */
-function canonicalCheckBoundary(graph: SeeGraph, object: string, accessor: string): CheckResult | null {
+function canonicalCheckBoundary(graph: SeeGraph, object: string, accessor: string, now: number): CheckResult | null {
   if (!usesCanonicalObjectNamespace(object)) return null;
   if (!isCanonicalObjectId(object)) return { allowed: false, reason: "bad-object" };
   if (!isSeaPubkey(accessor)) return { allowed: false, reason: "bad-principal" };
-  const owner = graph.ownerOf(object);
+  const owner = graph.ownerOf(object, now);
   return owner === undefined || isSeaPubkey(owner) ? null : { allowed: false, reason: "bad-principal" };
 }
 
@@ -478,7 +479,7 @@ function canonicalCheckBoundary(graph: SeeGraph, object: string, accessor: strin
 export function checkForumSee(graph: SeeGraph, object: string, accessor: string, now: number): CheckResult {
   if (!validCheckTime(now)) return { allowed: false, reason: "unknown" };
   if (!isSeaPubkey(accessor)) return { allowed: false, reason: "bad-principal" };
-  const boundary = canonicalCheckBoundary(graph, object, accessor);
+  const boundary = canonicalCheckBoundary(graph, object, accessor, now);
   if (boundary) return boundary;
   return graph.checkForumSee ? graph.checkForumSee(object, accessor, now) : checkSee(graph, object, accessor, now);
 }
@@ -504,7 +505,7 @@ export function checkSee(
   void hop;
   if (!validCheckTime(now)) return { allowed: false, reason: "unknown" };
   if (!isSeaPubkey(accessor)) return { allowed: false, reason: "bad-principal" };
-  const boundary = canonicalCheckBoundary(graph, object, accessor);
+  const boundary = canonicalCheckBoundary(graph, object, accessor, now);
   if (boundary) return boundary;
   if (graph.checkDirectSee) return graph.checkDirectSee(object, accessor, now);
   if (isMetaId(object)) {
@@ -516,15 +517,15 @@ export function checkSee(
   if (isUrlLeafId(object)) {
     return { allowed: false, reason: "url-leaf" };
   }
-  if (!graph.hasObject(object)) {
+  if (!graph.hasObject(object, now)) {
     return { allowed: false, reason: "missing-object" };
   }
-  if (sameAccessor(graph.ownerOf(object), accessor)) {
+  if (sameAccessor(graph.ownerOf(object, now), accessor)) {
     return { allowed: true, reason: "owner" };
   }
 
   const named = graph
-    .seeGrants(object)
+    .seeGrants(object, now)
     .filter((grant) => grantNamesObject(grant, object) && grantNamesAccessor(grant, accessor));
   const live = named.find((grant) => grantLiveAt(grant, now));
   if (live) {
@@ -812,20 +813,21 @@ export function admitUserNode(
 function resolveGrantObject(
   acl: SeeAcl,
   grant: IdentitySeeGrant,
+  now: number,
 ): CheckObjectId | undefined {
   const claimId = grant.claimId.trim();
   if (!claimId || isUrlLeafId(claimId) || isMetaId(claimId) || isAclId(claimId)) {
     return undefined;
   }
-  if (acl.hasObject(claimId)) return claimId;
+  if (acl.hasObject(claimId, now)) return claimId;
   const item = itemSoul(claimId);
-  if (acl.hasObject(item)) return item;
+  if (acl.hasObject(item, now)) return item;
   const room = roomSoul(claimId);
-  if (acl.hasObject(room)) return room;
-  if (claimId.includes(`/${S3RCH_CHAT}/`) && acl.hasObject(claimId)) return claimId;
-  if (claimId.includes(`/${S3RCH_PRESENCE}/`) && acl.hasObject(claimId)) return claimId;
+  if (acl.hasObject(room, now)) return room;
+  if (claimId.includes(`/${S3RCH_CHAT}/`) && acl.hasObject(claimId, now)) return claimId;
+  if (claimId.includes(`/${S3RCH_PRESENCE}/`) && acl.hasObject(claimId, now)) return claimId;
   const user = userObjectId(claimId);
-  if (user && acl.hasObject(user)) return user;
+  if (user && acl.hasObject(user, now)) return user;
   return undefined;
 }
 
@@ -834,11 +836,12 @@ export function applySeeGrant(
   acl: SeeAcl,
   owner: AccessorId,
   grant: IdentitySeeGrant,
+  now = 0,
 ): void {
   if (!isSeaPubkey(owner) || !isSeaPubkey(grant.accessor)) return;
-  const object = resolveGrantObject(acl, grant);
+  const object = resolveGrantObject(acl, grant, now);
   if (!object) return;
-  if (!sameAccessor(acl.ownerOf(object), owner)) return;
+  if (!sameAccessor(acl.ownerOf(object, now), owner)) return;
   if (isUrlLeafId(grant.accessor) || isMetaId(grant.accessor)) return;
   acl.stateSeeGrant(owner, grant);
 }
@@ -849,8 +852,9 @@ export function cancelSee(
   owner: AccessorId,
   accessor: AccessorId,
   object: CheckObjectId,
+  now = 0,
 ): void {
-  if (!isSeaPubkey(accessor) || !ownerOwnsObject(acl, owner, object)) return;
+  if (!isSeaPubkey(accessor) || !ownerOwnsObject(acl, owner, object, now)) return;
   acl.unstateSeeGrant(owner, accessor, object);
 }
 
@@ -866,6 +870,7 @@ export type {
   ForumOfferDecision,
   ForumRoleMembership,
   ForumRoleMode,
+  ForumSquadName,
   ForumTemplate,
 } from "./forum-check";
 
@@ -881,6 +886,7 @@ export {
   forumChatTags,
   forumChatTagWire,
   forumEmergencyAlarm,
+  forumNameSoul,
   forumNeedSoul,
   forumRoleSoul,
   forumStatementSoul,

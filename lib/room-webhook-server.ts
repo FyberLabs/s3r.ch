@@ -2,8 +2,8 @@ import { createRoomWebhookDelivery, type RoomWebhookSubscription } from "./room-
 import { roomWebhookCallback } from "./room-webhook-callback";
 import { createSpanopticonRecordStore } from "./spanopticon-record-store-server";
 import { StatementSourceConflict } from "./acl-statement-source-server";
-import { getSiteAclServer } from "./site-acl-server";
-import { createForumAuthority } from "./identity/forum-authority";
+import { getSquadForumServer } from "./squad-forum-server";
+import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 import { readSeaRequestSession } from "./identity/sea-request-session";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
@@ -16,10 +16,11 @@ import { nativeRoomBotGun } from "./native-room-bot-gun";
 import { isRoomTaskBody } from "./room-tasks";
 import { createRoomChatReceiveQueue } from "./room-chat-receive-queue";
 import { encodeKey } from "./identity/check";
+import { signingKeyFromPubkey } from "./identity/session-keys";
 
 const collectionHistorySeconds = 3_600;
 const clock = () => Math.floor(Date.now() / 1000);
-type SiteAcl = NonNullable<ReturnType<typeof getSiteAclServer>>;
+type SiteAcl = NonNullable<ReturnType<typeof getSquadForumServer>>;
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 async function authorityFor(site: SiteAcl, room: string, signal: AbortSignal, freezeSnapshot = false) {
@@ -33,7 +34,7 @@ async function authorityFor(site: SiteAcl, room: string, signal: AbortSignal, fr
       if (error instanceof StatementSourceConflict) continue;
       throw error;
     }
-    const authority = createForumAuthority(site.config.authority, freezeSnapshot ? () => at : clock);
+    const authority = getProductionForumAuthority(site.config, freezeSnapshot ? () => at : clock);
     const verified = await authority.refresh(snapshot, at);
     if (clock() !== at) continue;
     if (verified.ok && !roomAuthorityDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, room)) {
@@ -51,14 +52,14 @@ function runtime() {
   const apiKey = process.env.S3RCH_ROOM_WEBHOOK_RECORD_API_KEY;
   if (!secret || !origin || !tenant || !apiKey) return;
   if (secret.length < 32 || tenant !== process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID) throw Error("Invalid room webhook configuration");
-  const site = getSiteAclServer();
+  const site = getSquadForumServer();
   if (!site) return;
-  const callback = roomWebhookCallback(site.config.origin);
+  const callback = roomWebhookCallback(site.origin);
   if (!callback) return;
   const delivery = createRoomWebhookDelivery({
     records: createSpanopticonRecordStore({ origin, tenant, apiKey }), secret,
     async canDeliver(subscription, signal, event) {
-      if (!await nativeRoomBotGun(site.config.origin).isShared(subscription.room, subscription.owner, signal)) return false;
+      if (!await nativeRoomBotGun(site.origin).isShared(subscription.room, subscription.owner, signal)) return false;
       for (let attempt = 0; attempt < 2; attempt++) {
         const { at, graph } = await authorityFor(site, subscription.room, signal);
         const author = event?.type === "room.message.created" ? event.message.author : event?.object.author;
@@ -66,7 +67,7 @@ function runtime() {
         const allowed = (!author || (authoredAt !== undefined && !!graph.writerKey(author, authoredAt, at) &&
           graph.checkForumSee(subscription.room, author, at).allowed &&
           graph.checkPost(subscription.room, author, at).allowed)) &&
-          graph.ownerOf(subscription.room) === subscription.owner &&
+          graph.ownerOf(subscription.room, at) === subscription.owner &&
           graph.checkForumSee(subscription.room, subscription.bot, at).allowed;
         if (clock() === at) return allowed;
       }
@@ -92,7 +93,7 @@ export async function roomWebhookRequest(request: Request, action: "manage" | "r
     const enabled = runtime();
     if (!enabled) return reply(503, { error: "webhooks-unavailable" });
     const { site, delivery, callback } = enabled;
-    const origin = new URL(site.config.origin);
+    const origin = new URL(site.origin);
     if (!matchesRequestOrigin(request, origin)) return reply(403, { error: "origin" });
     if (action === "inbox") {
       const bot = await authenticateAgentRequest(request, ["room:webhook:read"]);
@@ -122,7 +123,7 @@ export async function roomWebhookRequest(request: Request, action: "manage" | "r
     const session = await readSeaRequestSession(request);
     const { at, graph } = await authorityFor(site, body.room, signal);
     const owner = session && graph.principalForKey(session.key, at);
-    if (!owner || owner !== graph.ownerOf(body.room)) return reply(403, { error: "room-owner" });
+    if (!owner || owner !== graph.ownerOf(body.room, at)) return reply(403, { error: "room-owner" });
     if (body.action === "list") return reply(200, { subscriptions: await delivery.list(body.room, owner, signal) });
     if (body.action === "remove" && typeof body.id === "string") {
       return reply(await delivery.remove(body.room, owner, body.id, signal) ? 200 : 404, {});
@@ -153,12 +154,12 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
     observed.delete(room);
   }
   if (!rooms.length) return;
-  const mesh = nativeRoomBotGun(site.config.origin);
+  const mesh = nativeRoomBotGun(site.origin);
   const [room, owner] = rooms[cursor++ % rooms.length];
   if (!await mesh.isShared(room, owner, signal)) return;
   const snapshot = await authorityFor(site, room, signal, true);
   const { at, graph } = snapshot;
-  if (graph.ownerOf(room) !== owner) return;
+  if (graph.ownerOf(room, at) !== owner) return;
   let watcher = observed.get(room);
   if (!watcher) {
     const rows = new Map<string, SignedRoomChat>();
@@ -170,7 +171,10 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
         checkForumSee: (...args) => current.graph.checkForumSee(...args),
         checkPost: (...args) => current.graph.checkPost(...args),
       },
-      readerKey: () => current.graph.writerKey(owner, current.at, current.at),
+      readerKey: () => {
+        const key = current.graph.writerKey(owner, current.at, current.at);
+        return key ? signingKeyFromPubkey(key) : null;
+      },
       clock: () => current.at,
     });
     const queue = createRoomChatReceiveQueue(admission, room, row => {
@@ -208,7 +212,12 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
   }
   watcher.refresh(snapshot);
   const admission = createRoomChatAdmission({
-    graph, readerKey: () => graph.writerKey(owner, at, at), clock: () => at,
+    graph,
+    readerKey: () => {
+      const key = graph.writerKey(owner, at, at);
+      return key ? signingKeyFromPubkey(key) : null;
+    },
+    clock: () => at,
   });
   const candidates = [...watcher.rows].filter(([, row]) => row.ts >= at - collectionHistorySeconds || isRoomTaskBody(row.body));
   const admitted: SignedRoomChat[] = [];

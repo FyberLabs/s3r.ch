@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
-import { forumBotFixture } from "./forum-bot-test-fixture";
+import { forumBotFixture } from "./forum-bot.test-fixture";
 import { signForumRecord } from "./forum-sign";
 import { createRoomChatAdmission, type SignedRoomChat } from "./room-chat-admission";
 import { createNativeRoomBotReply } from "./native-room-bot-reply";
 import { encodeKey } from "./identity/check";
 import { seaToPrincipalKey } from "./identity/forum-check";
+import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { parseForumAuthority } from "./identity/forum-authority-records";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import vectors from "./identity/vectors/forum-authority.json";
 
 test("native bot replies require delegation and room post rights and reach signed room chat", async t => {
@@ -19,9 +20,7 @@ test("native bot replies require delegation and room post rights and reach signe
     const record = { object: room, owner: f.owner.pub, issuedAt: at, ...fields, sig: "pending" };
     const parsed = parseForumAuthority(kind, record);
     assert.ok(parsed);
-    record.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(f.owner.priv, "base64url"), {
-      prehash: true, format: "compact",
-    })).toString("base64url");
+    record.sig = signForumAuthorityRow(kind, record, Buffer.from(f.owner.priv, "base64url"), f.owner.pub);
     return { kind, soul: parsed.soul, record };
   }
   const grant = { accessor: f.a.pub, from: at, until: at + 60, hamState: at, stated: 1 };
@@ -33,7 +32,7 @@ test("native bot replies require delegation and room post rights and reach signe
   const reply = createNativeRoomBotReply({
     authenticate: async request => request.headers.get("authorization") === "Bearer room-scope"
       ? { agent: f.a.pub, principal: f.owner.pub, delegationId: "fixture" } : null,
-    authority: { keys: [], pinnedIssuers: [], policy: vectors.context.policy },
+    authority: FORUM_AUTHORITY_CONFIG,
     parent: { id: f.forum, owner: f.owner.pub },
     clock: f.now,
     read: async now => ({
@@ -73,7 +72,13 @@ test("native bot replies require delegation and room post rights and reach signe
   assert.equal(published.length, 1);
 
   await f.refresh();
-  const reader = createRoomChatAdmission({ graph: f.auth.graph, parent: f.forum, readerKey: () => f.owner.pub, clock: f.now });
+  const { signingKeyFromPubkey } = await import("./identity/session-keys");
+  const reader = createRoomChatAdmission({
+    graph: f.auth.graph,
+    parent: f.forum,
+    readerKey: () => signingKeyFromPubkey(f.owner.pub),
+    clock: f.now,
+  });
   const visible = await reader.receive(published[0], room, encodeKey(message.id));
   assert.equal(visible?.actor, "bot");
   assert.equal(visible?.body, message.body);

@@ -1,11 +1,35 @@
 import type { SeeGraph, CheckResult } from "./check";
 import { createForumKeyResolver } from "./forum-history-adapter";
-import { resolveForumRecoveryHistory, type ForumRecoverySnapshot } from "./forum-recovery-history";
-import { verifyForumKeySignature } from "./forum-key-signature";
-import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
+import type { ForumRecoverySnapshot } from "./forum-recovery-history";
 import type { ForumKeyResolver } from "./forum-object-verification";
-import type { ForumSiwePolicy } from "./forum-siwe";
-import { recoveryObject, recoveryList, recoveryInteger, recoveryId } from "./forum-recovery-records";
+import { recoveryObject, recoveryList, recoveryInteger } from "./forum-recovery-records";
+import {
+  type ForumOwnerChainFloorStore,
+  persistOwnerChainFloor,
+  readForumOwnerChainFloor,
+} from "./forum-owner-chain-floor";
+import { resolveForumOwnerChainFloorStore } from "./forum-owner-chain-floor-resolve";
+import {
+  ownerChainContext,
+  parseOwnerRotate,
+  type ForumOwnerChainFloor,
+  resolveForumOwnerAccount,
+  verifyOwnerObjectRecord,
+  verifyOwnerPostGrant,
+  verifyOwnerSeeGrant,
+  verifyOwnerMembershipAssent,
+  verifyOwnerObjectSetRow,
+  verifyOwnerGroupCancel,
+} from "./forum-owner-chain";
+import {
+  cancellationAdmitsOverGrant,
+  grantAdmitsOverCancellation,
+  groupCancelAdmitsOverTarget,
+  rotationsAtOrBefore,
+  signingKeyAtIssue,
+} from "./forum-grant-cancel-arbitration";
+
+import { recoveryId } from "./forum-recovery-records";
 import { parseForumAuthority, objectPrincipal, directGrantSoul, membershipRecordSoul,
   type AuthorityKind, type ParsedAuthority } from "./forum-authority-records";
 
@@ -18,30 +42,20 @@ export type ForumAuthoritySnapshot = Readonly<{
   history: ForumRecoverySnapshot;
   rows: readonly Readonly<{ kind: AuthorityKind; soul: string; record: unknown }>[];
 }>;
-export type ForumAuthorityConfig = Readonly<{ keys: readonly ForumWitnessKey[]; policy: ForumSiwePolicy; pinnedIssuers: readonly string[] }>;
+export type ForumAuthorityConfig = Readonly<Record<string, never>>;
+export const FORUM_AUTHORITY_CONFIG: ForumAuthorityConfig = Object.freeze({});
+/** Fail closed when graph reads are far past the last successful refresh second. */
+export const FORUM_AUTHORITY_MAX_EVAL_AGE_SEC = 86_400;
 export type ForumAuthorityGraph = SeeGraph & {
   groupMembership(object: string, accessor: string, now: number): Readonly<{ set: string; predicate: string; soul: string; setOwner: string }> | null;
   writerKey(principal: string, issuedAt: number, now: number): string | null;
   principalForKey(key: string, now: number): string | null;
-  ownedObjects(owner: string): readonly string[];
+  ownedObjects(owner: string, now: number): readonly string[];
+  signerRotations(principal: string, now: number): readonly unknown[] | null;
   checkDirectSee(object: string, accessor: string, now: number): CheckResult;
   checkForumSee(object: string, accessor: string, now: number): CheckResult;
   checkPost(object: string, accessor: string, now: number): CheckResult;
 };
-// Only the elliptic-curve proof is immutable. Every refresh still reads the
-// ledger and resolves the current signer, cancellations and grants.
-const verifiedRows = new Map<string, Uint8Array>();
-function validRowSignature(key: string, signature: string, bytes: Uint8Array): boolean {
-  const id = key + ":" + signature;
-  const previous = verifiedRows.get(id);
-  if (previous && previous.length === bytes.length && previous.every((byte, i) => byte === bytes[i])) return true;
-  if (!verifyForumKeySignature(key, signature, bytes)) return false;
-  if (bytes.length <= 4096) {
-    if (verifiedRows.size >= 256) verifiedRows.delete(verifiedRows.keys().next().value!);
-    verifiedRows.set(id, new Uint8Array(bytes));
-  }
-  return true;
-}
 type Diagnostic = Readonly<{ index: number; reason: string }>;
 const denied = (reason = "missing-authority"): CheckResult => ({ allowed: false, reason });
 /** Deterministic signed HAM merge: higher state, cancellation, smaller bytes. */
@@ -59,13 +73,31 @@ function wins(next: ParsedAuthority, prev: ParsedAuthority | undefined): boolean
  * checks the exact evaluation second; expiry, missing refresh and superseded
  * in-flight refreshes deny. Consumers must refresh from complete source data.
  */
-export function createForumAuthority(config: ForumAuthorityConfig, clock: () => number = () => Math.floor(Date.now() / 1000)) {
+export type ForumAuthorityHandle = ReturnType<typeof createForumAuthority>;
+
+export function createForumAuthority(
+  config: ForumAuthorityConfig = FORUM_AUTHORITY_CONFIG,
+  clock: () => number = () => Math.floor(Date.now() / 1000),
+  floorStore?: ForumOwnerChainFloorStore,
+) {
+  const floor = resolveForumOwnerChainFloorStore(floorStore);
   let generation = 0;
-  let state: { at: number; owners: Map<string, string>; rows: Map<string, ParsedAuthority>; cancels: Map<string, Set<string>>; resolver: ForumKeyResolver; principals: readonly string[] } | null = null;
+  let state: {
+    at: number;
+    owners: Map<string, string>;
+    rows: Map<string, ParsedAuthority>;
+    cancels: Map<string, Set<string>>;
+    resolver: ForumKeyResolver;
+    principalsByKey: ReadonlyMap<string, string | null>;
+    accountRotations: ReadonlyMap<string, readonly unknown[]>;
+  } | null = null;
   const listeners = new Set<() => void>();
   const notify = () => { for (const fn of listeners) fn(); };
-  const current = (now = clock()) => recoveryInteger(now) && state?.at === now && clock() === now ? state : null;
-  const ownerOf = (object: string) => current()?.owners.get(object);
+  const current = (now: number) =>
+    recoveryInteger(now) && state && now >= state.at && now <= state.at + FORUM_AUTHORITY_MAX_EVAL_AGE_SEC
+      ? state
+      : null;
+  const ownerOf = (object: string, now: number) => current(now)?.owners.get(object);
   function direct(kind: "see" | "post", object: string, accessor: string, now: number): CheckResult {
     const s = current(now), owner = s?.owners.get(object);
     if (!s) return denied();
@@ -96,22 +128,25 @@ export function createForumAuthority(config: ForumAuthorityConfig, clock: () => 
     return { reason: edge.row.predicate, membership: { set: edge.row.set, predicate: edge.row.predicate, soul, setOwner } };
   }
   const graph: ForumAuthorityGraph = Object.freeze({
-    hasObject: (object: string) => !!ownerOf(object), ownerOf,
-    ownedObjects: (owner: string) => [...(current()?.owners ?? [])].flatMap(([id, who]) => who === owner ? [id] : []),
+    hasObject: (object: string, now: number) => !!ownerOf(object, now), ownerOf,
+    ownedObjects: (owner: string, now: number) => [...(current(now)?.owners ?? [])].flatMap(([id, who]) => who === owner ? [id] : []),
     writerKey(principal: string, issuedAt: number, now: number) {
       if (!recoveryInteger(issuedAt) || issuedAt > now) return null;
       const key = current(now)?.resolver(principal, issuedAt, now);
       return key && key.keyAtIssuedAt === key.currentKey ? key.currentKey : null;
     },
     principalForKey(key: string, now: number) {
-      const s = current(now); if (!s) return null;
-      const matches = s.principals.filter(p => s.resolver(p, now, now)?.currentKey === key);
-      return matches.length === 1 ? matches[0] : null;
+      const s = current(now);
+      return s?.at === now ? s.principalsByKey.get(key) ?? null : null;
+    },
+    signerRotations(principal: string, now: number) {
+      const s = current(now);
+      return s?.accountRotations.get(principal) ?? null;
     },
     // Legacy Check gets only verified DIRECT grants. Group access must never
     // accidentally confer direct child-write authority.
-    seeGrants(object: string) {
-      const s = current(), owner = s?.owners.get(object);
+    seeGrants(object: string, now: number) {
+      const s = current(now), owner = s?.owners.get(object);
       if (!s || !owner) return [];
       return [...s.rows.values()].flatMap(p => p.kind === "see" && p.row.object === object && p.row.owner === owner && p.row.stated === 1
         ? [Object.freeze({ claimId: object, accessor: p.row.accessor, from: p.row.from, until: p.row.until })] : []);
@@ -126,14 +161,16 @@ export function createForumAuthority(config: ForumAuthorityConfig, clock: () => 
     groupMembership: (object, accessor, now) => effectiveGroup(object, accessor, now).membership,
   });
   return Object.freeze({ graph,
+    evaluationEpoch: () => state?.at ?? null,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     invalidate() { generation++; state = null; notify(); },
     async refresh(input: ForumAuthoritySnapshot, at: number) {
       const token = ++generation; state = null; notify();
+      const snapshot = recoveryObject(input), rows = snapshot && recoveryList(snapshot.rows);
+      await Promise.resolve();
       const diagnostics: Diagnostic[] = [];
       const fail = (reason: string) => Object.freeze({ ok: false as const, reason, diagnostics: Object.freeze(diagnostics) });
       try {
-        const snapshot = recoveryObject(input), rows = snapshot && recoveryList(snapshot.rows);
         if (!snapshot || !rows || !recoveryInteger(at) || at !== clock() || !recoveryInteger(snapshot.completeThrough) || snapshot.completeThrough < at) return fail("incomplete-authority");
         const parsed = rows.map((raw, index) => {
           const e = recoveryObject(raw);
@@ -142,10 +179,6 @@ export function createForumAuthority(config: ForumAuthorityConfig, clock: () => 
           if (p.row.issuedAt > at) { diagnostics.push({ index, reason: "future-record" }); return null; }
           return { p, index };
         });
-        const k = recoveryList(config.keys), policy = recoveryObject(config.policy), issuers = recoveryList(config.pinnedIssuers);
-        if (!k || !policy || !issuers) return fail("bad-config");
-        const keys = k.map(raw => { const r = recoveryObject(raw); if (!r) throw Error("bad-key"); return { ...r, ...(r.key_ops === undefined ? {} : { key_ops: recoveryList(r.key_ops) }) } as unknown as ForumWitnessKey; });
-        const siwe = { ...policy, allowedDomains: recoveryList(policy.allowedDomains), allowedUris: recoveryList(policy.allowedUris), allowedChainIds: recoveryList(policy.allowedChainIds) } as unknown as ForumSiwePolicy;
         const signers = [...new Set(parsed.flatMap(r => r ? [r.p.signer] : []))];
         if (signers.length > 32) return fail("capacity");
         // Start all resolvers synchronously: each snapshots history and config
@@ -160,46 +193,156 @@ export function createForumAuthority(config: ForumAuthorityConfig, clock: () => 
             return account && typeof account.principal === "string" ? [account.principal] : [];
           })])];
         if (principals.length > 128) return fail("capacity");
-        const results = await Promise.all(principals.map(owner => resolveForumRecoveryHistory(owner, snapshot.history as ForumRecoverySnapshot, keys, siwe, issuers as string[], at)));
-        const histories = new Map(principals.map((owner, i) => [owner, results[i]]));
-        // Missing/forked authority for any evidence signer invalidates the
-        // entire snapshot, including previously admitted rows/cancels.
-        if (signers.some(p => !histories.get(p)?.ok)) return fail("missing-history");
-        const owners = new Map<string, string>(), admitted = new Map<string, ParsedAuthority>(), cancels = new Map<string, Set<string>>();
-        const cancelEvidence: Extract<ParsedAuthority, { kind: "cancel" }>[] = [];
+        const accountRotations = new Map<string, unknown[]>();
+        for (const raw of accounts ?? []) {
+          const account = recoveryObject(raw);
+          if (!account || typeof account.principal !== "string") return fail("bad-input");
+          if (account.rotations === null) return fail("bad-input");
+          const rotations = recoveryList(account.rotations);
+          if (rotations === null) return fail("bad-input");
+          accountRotations.set(account.principal, rotations);
+        }
+        const floorByOwner = new Map<string, ForumOwnerChainFloor | null>();
+        for (const principal of signers) {
+          floorByOwner.set(principal, await readForumOwnerChainFloor(floor, principal));
+        }
+        const ownerFloorAt = (owner: string) => floorByOwner.get(owner) ?? null;
+        for (const signer of signers) {
+          if (!accountRotations.has(signer)) return fail("missing-history");
+        }
+        const ownerAccounts = new Map(principals.map(owner => [
+          owner,
+          accountRotations.has(owner)
+            ? resolveForumOwnerAccount(owner, accountRotations.get(owner) ?? [], at, ownerFloorAt(owner))
+            : Object.freeze({ ok: false as const, reason: "missing-account" }),
+        ]));
+        if (signers.some(p => !ownerAccounts.get(p)?.ok)) return fail("missing-history");
+        type AdmittedRow = ParsedAuthority & { signingKeyAtIssue: string | null };
+        const owners = new Map<string, string>(), admitted = new Map<string, AdmittedRow>(), cancels = new Map<string, Set<string>>();
+        const pendingGroupCancels: Extract<AdmittedRow, { kind: "cancel" }>[] = [];
         const resolver = createForumKeyResolver((owner, now) => {
-          const result = histories.get(owner); return result?.ok && now === at ? result.history : null;
+          const result = ownerAccounts.get(owner);
+          return result?.ok && recoveryInteger(now) && now <= at ? result.history : null;
         });
+        const ctxFor = (owner: string) => ownerChainContext(at, ownerFloorAt(owner));
+        const activeRows: AdmittedRow[] = [];
+        const revokeRows: AdmittedRow[] = [];
+        const admitId = (row: ParsedAuthority) =>
+          row.kind === "object-set" ? "object-set:" + row.row.object
+          : row.kind === "membership" ? row.soul + ":" + row.row.role
+          : row.soul;
+        const pushAdmitted = (adorned: AdmittedRow) => {
+          const id = admitId(adorned);
+          const prev = admitted.get(id);
+          if (prev) {
+            if (adorned.cancellation && !prev.cancellation) {
+              const signerRotations = accountRotations.get(adorned.signer) ?? [];
+              if (!cancellationAdmitsOverGrant(adorned, prev, signerRotations, at)) return;
+            } else if (!adorned.cancellation && prev.cancellation) {
+              const signerRotations = accountRotations.get(adorned.signer) ?? [];
+              if (grantAdmitsOverCancellation(adorned, prev, signerRotations, at)) {
+                admitted.set(id, adorned);
+                return;
+              }
+              if (!cancellationAdmitsOverGrant(prev, adorned, signerRotations, at)) {
+                admitted.set(id, adorned);
+                return;
+              }
+              return;
+            } else if (adorned.cancellation && prev.cancellation) {
+              const signerRotations = accountRotations.get(adorned.signer) ?? [];
+              if (cancellationAdmitsOverGrant(adorned, prev, signerRotations, at)) {
+                admitted.set(id, adorned);
+                return;
+              }
+              if (cancellationAdmitsOverGrant(prev, adorned, signerRotations, at)) return;
+              if (wins(adorned, prev)) admitted.set(id, adorned);
+              return;
+            }
+          }
+          if (wins(adorned, prev)) admitted.set(id, adorned);
+        };
         for (const entry of parsed) {
           if (!entry) continue;
           const { p, index } = entry, r = p.row;
-          const key = resolver(p.signer, r.issuedAt, at);
-          if (!key || !validRowSignature(key.keyAtIssuedAt, r.sig, p.bytes)) { diagnostics.push({ index, reason: "bad-proof" }); continue; }
-          if (key.keyAtIssuedAt !== key.currentKey) {
-            const claims = p.cancellation && "attest" in r ? verifyForumWitness(r.attest, keys, r.issuedAt) : null;
-            if (!claims || Object.keys(claims).some(k => !["typ", "principal", "recordId", "iat", "exp"].includes(k)) || claims.typ !== "sociacl-acl-attest-v1" ||
-              claims.principal !== p.signer || claims.iat !== r.issuedAt || claims.recordId !== await recoveryId(p.bytes)) {
-              diagnostics.push({ index, reason: "retired-key" }); continue;
+          const rotations = accountRotations.get(p.signer) ?? [];
+          const ownerFloor = ownerFloorAt(p.signer);
+          if (rotations.length === 0 && ownerFloor && (ownerFloor.minSeq > 0 || ownerFloor.headSeq > 0)) {
+            diagnostics.push({ index, reason: "bad-proof" });
+            continue;
+          }
+          const ctx = ctxFor(p.signer);
+          let verified = p.kind === "object" ? verifyOwnerObjectRecord(r, rotations, ctx)
+            : p.kind === "see" ? verifyOwnerSeeGrant(r, rotations, ctx)
+            : p.kind === "post" ? verifyOwnerPostGrant(r, rotations, ctx)
+            : p.kind === "membership" ? verifyOwnerMembershipAssent(r, rotations, ctx)
+            : p.kind === "object-set" ? verifyOwnerObjectSetRow(r, rotations, ctx)
+            : p.kind === "cancel" ? verifyOwnerGroupCancel(r, rotations, ctx)
+            : null;
+          if (!verified?.ok) {
+            const retired = verified && "reason" in verified && verified.reason === "retired-key";
+            if (retired && p.cancellation) {
+              const issuedCtx = ownerChainContext(r.issuedAt, null);
+              const historical = rotationsAtOrBefore(rotations, r.issuedAt);
+              const atIssued = p.kind === "object" ? verifyOwnerObjectRecord(r, historical, issuedCtx)
+                : p.kind === "see" ? verifyOwnerSeeGrant(r, historical, issuedCtx)
+                : p.kind === "post" ? verifyOwnerPostGrant(r, historical, issuedCtx)
+                : p.kind === "membership" ? verifyOwnerMembershipAssent(r, historical, issuedCtx)
+                : p.kind === "object-set" ? verifyOwnerObjectSetRow(r, historical, issuedCtx)
+                : p.kind === "cancel" ? verifyOwnerGroupCancel(r, historical, issuedCtx)
+                : null;
+              if (atIssued?.ok) verified = atIssued;
+              else if (atIssued && !atIssued.ok) verified = atIssued;
+            }
+            if (!verified?.ok) {
+              const reason =
+                verified && "reason" in verified && verified.reason === "retired-key"
+                  ? "retired-key"
+                  : "bad-proof";
+              diagnostics.push({ index, reason });
+              continue;
             }
           }
           if (p.kind === "cancel") {
-            cancelEvidence.push(p);
-            const held = cancels.get(p.soul) ?? new Set<string>(); held.add(p.row.cancelId); cancels.set(p.soul, held); continue;
+            pendingGroupCancels.push({ ...p, signingKeyAtIssue: signingKeyAtIssue(p.signer, r.issuedAt, accountRotations.get(p.signer) ?? []) });
+            continue;
           }
-          const id = p.kind === "object-set" ? "object-set:" + p.row.object : p.kind === "membership" ? p.soul + ":" + p.row.role : p.soul;
-          if (wins(p, admitted.get(id))) admitted.set(id, p);
+          const signerRotations = accountRotations.get(p.signer) ?? [];
+          const adorned: AdmittedRow = { ...p, signingKeyAtIssue: signingKeyAtIssue(p.signer, r.issuedAt, signerRotations) };
+          if (adorned.cancellation) revokeRows.push(adorned);
+          else activeRows.push(adorned);
+        }
+        for (const adorned of activeRows) pushAdmitted(adorned);
+        for (const adorned of revokeRows) {
+          const id = admitId(adorned);
+          const prev = admitted.get(id);
+          if (!prev || prev.cancellation) continue;
+          pushAdmitted(adorned);
+        }
+        for (const cancelRow of pendingGroupCancels) {
+          const cancel = cancelRow.row;
+          const role = cancel.signer === cancel.member ? "member" : "set";
+          const candidate = cancel.kind === "membership"
+            ? admitted.get(cancelRow.soul + ":" + role)
+            : admitted.get("object-set:" + cancel.object);
+          const target = candidate?.soul === cancelRow.soul ? candidate : undefined;
+          const rotations = accountRotations.get(cancelRow.signer) ?? [];
+          if (!groupCancelAdmitsOverTarget(cancelRow, target, rotations, at)) continue;
+          const held = cancels.get(cancelRow.soul) ?? new Set<string>();
+          held.add(cancelRow.row.cancelId);
+          cancels.set(cancelRow.soul, held);
         }
         // A complete source cannot omit cancellation predecessors. Verify the
         // dependency DAG independent of arrival order, rather than treating a
         // missing predecessor as permission to forget its cancellation.
         const priorById = new Map<string, Set<string>>();
-        for (const p of cancelEvidence) {
+        for (const p of pendingGroupCancels) {
           const key = p.soul + ":" + p.row.cancelId, prior = priorById.get(key) ?? new Set<string>();
-          for (const id of p.row.prior) {
-            if (!cancels.get(p.soul)?.has(id)) return fail("missing-cancellation-history");
-            prior.add(p.soul + ":" + id);
-          }
+          for (const id of p.row.prior) prior.add(p.soul + ":" + id);
           priorById.set(key, prior);
+        }
+        for (const dependencies of priorById.values()) {
+          if ([...dependencies].some(id => !priorById.has(id))) return fail("missing-cancellation-history");
         }
         const visiting = new Set<string>(), visited = new Set<string>();
         const visit = (id: string): boolean => {
@@ -211,8 +354,20 @@ export function createForumAuthority(config: ForumAuthorityConfig, clock: () => 
         };
         for (const id of priorById.keys()) if (!visit(id)) return fail("cyclic-cancellation-history");
         for (const p of admitted.values()) if (p.kind === "object") owners.set(p.row.object, p.row.owner);
+        const principalsByKey = new Map<string, string | null>();
+        for (const [principal, account] of ownerAccounts) {
+          if (!account.ok) continue;
+          const rotations = accountRotations.get(principal) ?? [];
+          if (!(await persistOwnerChainFloor(floor, principal, rotations, at))) return fail("missing-history");
+          if (generation !== token || at !== clock()) return fail("superseded");
+          const key = account.currentKey;
+          principalsByKey.set(key, principalsByKey.has(key) ? null : principal);
+        }
         if (generation !== token || at !== clock()) return fail("superseded");
-        state = { at, owners, rows: admitted, cancels, resolver, principals }; notify();
+        state = {
+          at, owners, rows: admitted, cancels, resolver, principalsByKey,
+          accountRotations: new Map(accountRotations),
+        }; notify();
         return Object.freeze({ ok: true as const, diagnostics: Object.freeze(diagnostics) });
       } catch { return fail("bad-input"); }
     },

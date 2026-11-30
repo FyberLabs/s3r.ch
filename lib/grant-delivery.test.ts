@@ -32,7 +32,10 @@ import {
 } from "./rooms";
 import { admitComposedUser, assembleMineUser, composeUser } from "./users";
 
+import { principalFromPubkey } from "./identity/session-keys";
+
 const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 const BOB = "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
 const CAROL = "F3yDeuCsSVphgF3y2F7i_HkuKEtl6tWKmOFdnUYHLAE.Y7tYzU6-pViiQJGttA9OcibuFMOh-03znEO74u_Hv9g";
 const NOW = 1_700_000_000;
@@ -40,7 +43,7 @@ const NOW = 1_700_000_000;
 function nativePost(body = "granted body", entropy = "aa11"): FeedItem {
   const item = composeNativePost({
     body,
-    address: ALICE,
+    address: ALICE_PRINCIPAL,
     nowSeconds: NOW,
     entropy,
   });
@@ -65,7 +68,7 @@ function ingestItem(): FeedItem {
 function mineRoom(title = "granted room", entropy = "bb22"): Room {
   const room = composeRoom({
     title,
-    address: ALICE,
+    address: ALICE_PRINCIPAL,
     nowSeconds: NOW,
     entropy,
   });
@@ -112,7 +115,7 @@ describe("prepareGrantItemDelivery", () => {
   it("puts the native post on the accessor inbox only after Check passes", () => {
     const acl = createMemorySeeAcl();
     const item = nativePost();
-    admitNativePost(acl, item, ALICE);
+    admitNativePost(acl, item, ALICE_PRINCIPAL);
     const grant = grantFor(item.id);
     assert.deepEqual(
       prepareGrantItemDelivery(acl, item, ALICE, grant, NOW),
@@ -137,7 +140,7 @@ describe("prepareGrantItemDelivery", () => {
   it("denies URL ingest, missing grant, expired window, and self-grant", () => {
     const acl = createMemorySeeAcl();
     const item = nativePost("later", "cc33");
-    admitNativePost(acl, item, ALICE);
+    admitNativePost(acl, item, ALICE_PRINCIPAL);
     applySeeGrant(acl, ALICE, grantFor(item.id, BOB, NOW, NOW + 10));
     assert.deepEqual(
       prepareGrantItemDelivery(acl, ingestItem(), ALICE, grantFor(ingestItem().id), NOW),
@@ -159,7 +162,7 @@ describe("prepareGrantRoomDelivery", () => {
   it("delivers the room node and not Public / Network lists", () => {
     const acl = createMemorySeeAcl();
     const room = mineRoom();
-    admitComposedRoom(acl, room, ALICE);
+    admitComposedRoom(acl, room, ALICE_PRINCIPAL);
     applySeeGrant(acl, ALICE, grantFor(room.id));
     const prepared = prepareGrantRoomDelivery(acl, room, ALICE, grantFor(room.id), NOW);
     assert.ok(!("denied" in prepared));
@@ -175,7 +178,7 @@ describe("prepareGrantUserDelivery", () => {
   it("delivers only the granted claim, not the private footprint", () => {
     const acl = createMemorySeeAcl();
     const user = composeUser({
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       indicators: ["ens:vitalik.eth", "farcaster:dwr"],
       nowSeconds: NOW,
     });
@@ -196,7 +199,7 @@ describe("prepareGrantUserDelivery", () => {
   it("delivers from an assembled Mine overlay, not session-display-only claims", () => {
     const acl = createMemorySeeAcl();
     const overlay = assembleMineUser({
-      address: ALICE,
+      address: ALICE_PRINCIPAL,
       lookups: { ens: "vitalik.eth", farcaster: "dwr" },
       nowSeconds: NOW,
     });
@@ -217,7 +220,7 @@ describe("acceptGrantDelivery", () => {
     const holder = createMemorySeeAcl();
     const accessor = createMemorySeeAcl();
     const item = nativePost("hello bob", "dd44");
-    admitNativePost(holder, item, ALICE);
+    admitNativePost(holder, item, ALICE_PRINCIPAL);
     const grant = grantFor(item.id);
     applySeeGrant(holder, ALICE, grant);
     const prepared = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
@@ -245,7 +248,7 @@ describe("acceptGrantDelivery", () => {
     const holder = createMemorySeeAcl();
     const accessor = createMemorySeeAcl();
     const item = nativePost("revoked", "ee55");
-    admitNativePost(holder, item, ALICE);
+    admitNativePost(holder, item, ALICE_PRINCIPAL);
     const grant = grantFor(item.id);
     applySeeGrant(holder, ALICE, grant);
     const prepared = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
@@ -271,7 +274,7 @@ describe("acceptGrantDelivery", () => {
     const holder = createMemorySeeAcl();
     const accessor = createMemorySeeAcl();
     const item = nativePost("window", "ff66");
-    admitNativePost(holder, item, ALICE);
+    admitNativePost(holder, item, ALICE_PRINCIPAL);
     const grant = grantFor(item.id, BOB, NOW, NOW + 5);
     applySeeGrant(holder, ALICE, grant);
     const prepared = prepareGrantItemDelivery(holder, item, ALICE, grant, NOW);
@@ -327,7 +330,7 @@ describe("grant delivery vs share-into-mesh", () => {
   it("does not move an unshared Mine post onto Public or Network", () => {
     const acl = createMemorySeeAcl();
     const item = nativePost("still mine", "9900");
-    admitNativePost(acl, item, ALICE);
+    admitNativePost(acl, item, ALICE_PRINCIPAL);
     applySeeGrant(acl, ALICE, grantFor(item.id));
     const prepared = prepareGrantItemDelivery(acl, item, ALICE, grantFor(item.id), NOW);
     assert.ok(!("denied" in prepared));

@@ -25,7 +25,7 @@ export function canReadBoard(graph: Pick<ForumAuthorityGraph, "ownerOf" | "check
   level: BoardLevel, principal: string, now: number) {
   if (!principal) return false;
   const forums = level === "command" ? [path.squad, path.fleet, path.command] : level === "fleet" ? [path.squad, path.fleet] : [path.squad];
-  return forums.every(f => graph.ownerOf(f.forumId) === f.owner && graph.checkForumSee(f.forumId, principal, now).allowed);
+  return forums.every(f => graph.ownerOf(f.forumId, now) === f.owner && graph.checkForumSee(f.forumId, principal, now).allowed);
 }
 
 export function canReadHop(graph: Pick<ForumAuthorityGraph, "ownerOf" | "checkForumSee">, path: ReportPath, hop: BoardLevel,

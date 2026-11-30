@@ -16,6 +16,9 @@ import { signForumRecord } from "../lib/forum-sign";
 import { seaSessionCookieNames } from "../lib/identity/sea-session-http";
 import type { SeaPair } from "../lib/identity/sea";
 async function main() {
+if (process.env.CI === "true" && !process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim()) {
+  throw new Error("CI requires S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL for Postgres floor CAS");
+}
 const sea = createRequire(path.resolve("package.json"))("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
 const pair = await sea.pair(), other = await sea.pair(), unrelated = await sea.pair(), signing = generateKeyPairSync("ed25519");
@@ -33,11 +36,59 @@ config.scopes["s3rch-device-transfer"].identities = { sea: [other.pub] };
 const sessions = createIdentitySessions({ origin, secret: env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
 async function legacy(key: SeaPair) { const challenge = await sessions.challenge(key.pub); return (await sessions.exchange(challenge, (await signForumRecord(challenge, key))!))!; }
 const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
+const { forumRotationTestPub, mintOwnerForumRotation } = await import("../lib/identity/forum-rotation-test-helpers");
+const floorCasAt = Math.floor(Date.now() / 1000);
+const floorCasOwner = forumRotationTestPub(42);
+const floorCasRotation = mintOwnerForumRotation({
+  principal: floorCasOwner,
+  owner: 42,
+  prev: 42,
+  next: 43,
+  at: floorCasAt - 120,
+  seq: 1,
+});
+const terminalAclSnapshot = JSON.stringify({
+  rows: [],
+  history: {
+    completeThrough: floorCasAt,
+    links: [],
+    accounts: [
+      ...[pair.pub, other.pub, unrelated.pub].map((principal) => ({
+        principal,
+        rotations: [] as const,
+        revocations: [] as const,
+        genesisEpubBindings: [] as const,
+      })),
+      {
+        principal: floorCasOwner,
+        rotations: [floorCasRotation],
+        revocations: [],
+        genesisEpubBindings: [],
+      },
+    ],
+  },
+});
 const port = "3939", local = "http://127.0.0.1:" + port;
 async function boot(raw?: string) {
-  const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env,
+  const acl = {
+    S3RCH_AUTHORITY_BACKEND: "acl",
+    S3RCH_SITE_ORIGIN: origin,
+    S3RCH_STATEMENT_SOURCE_ORIGIN: "https://api.test.hyperme.sh",
+    S3RCH_STATEMENT_SOURCE_TENANT_ID: env.S3RCH_IDENTITY_REPLAY_TENANT_ID,
+    S3RCH_STATEMENT_SOURCE_SCOPE: "forum",
+    S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
+    S3RCH_TERMINAL_SEA_PUBS: [pair.pub, other.pub, unrelated.pub].join(","),
+    S3RCH_TERMINAL_ACL_SNAPSHOT: terminalAclSnapshot,
+    ...(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL
+      ? { S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL }
+      : {}),
+  };
+  const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env, ...acl,
     ...(raw === undefined ? {} : { S3RCH_NIGHTLY_RUN_CONFIG: raw }) };
-  const child = spawn(process.execPath, ["--require", path.resolve("scripts/terminal-owner-fixture.cjs"), "server.js"], {
+  const child = spawn(process.execPath, [
+    "--require", path.resolve("scripts/terminal-owner-fixture.cjs"),
+    "server.js",
+  ], {
     cwd: path.resolve(".next/standalone"), env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; child.stdout.on("data", value => log += value); child.stderr.on("data", value => { log += value; process.stderr.write(value); });
   const stop = async () => {
@@ -92,7 +143,16 @@ try {
   const b = browser();
   assert.equal((await b.request("/api/internal/nightly-run", {})).status, 404);
   b.jar.set(seaSessionCookieNames()[0], oldFixture);
-  assert.equal((await (await b.request("/api/identity/session")).json()).owner, pair.pub);
+  const bareSession = await (await b.request("/api/identity/session")).json();
+  assert.equal(bareSession.principal, pair.pub);
+  assert.equal(bareSession.currentKey, pair.pub);
+  if (process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL) {
+    const { connectForumOwnerChainFloorPool } = await import("../lib/identity/forum-owner-chain-floor-pg");
+    const pool = await connectForumOwnerChainFloorPool(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL);
+    const floor = await pool.query("SELECT principal FROM forum_owner_chain_floor WHERE principal = $1", [floorCasOwner]);
+    assert.equal(floor.rowCount, 1, "terminal CI must persist owner-chain floor via Postgres CAS");
+    await pool.end();
+  }
 } finally { await stop(); }
 stop = await boot("invalid");
 try {
@@ -110,14 +170,18 @@ try {
   b.jar.set(seaSessionCookieNames()[0], oldFixture);
   assert.equal((await b.request("/api/identity/session")).status, 401);
   b.jar.set(seaSessionCookieNames()[0], oldUnrelated);
-  assert.equal((await (await b.request("/api/identity/session")).json()).owner, unrelated.pub);
+  const unrelatedSession = await (await b.request("/api/identity/session")).json();
+  assert.equal(unrelatedSession.principal, unrelated.pub);
+  assert.equal(unrelatedSession.currentKey, unrelated.pub);
   // Concurrent suites exercise separate compiled route bundles and request-local ALS.
   const clients = [[pair, "c"], [other, "f"]] as const;
   await Promise.all(clients.map(async ([key, prefix]) => {
     const b = browser(prefix.repeat(64));
     const client = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => b.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
     assert.equal(await client.signIn(key), true);
-    assert.equal((await (await b.request("/api/identity/session")).json()).owner, key.pub);
+    const signedSession = await (await b.request("/api/identity/session")).json();
+    assert.equal(signedSession.principal, key.pub);
+    assert.equal(signedSession.currentKey, key.pub);
     await client.logout();
     assert.equal(await client.signIn(key), true);
     b.jar.delete("__Host-nightly-run-grant");
@@ -130,7 +194,9 @@ try {
   const alias = browser("c".repeat(64));
   const aliasClient = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => alias.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
   assert.equal(await aliasClient.signIn(pair), true);
-  assert.equal((await (await alias.request("/api/identity/session")).json()).owner, pair.pub);
+  const aliasSession = await (await alias.request("/api/identity/session")).json();
+  assert.equal(aliasSession.principal, pair.pub);
+  assert.equal(aliasSession.currentKey, pair.pub);
   assert.equal((await browser("f".repeat(64)).request("/api/identity/device/authorize")).status, 302);
   assert.equal((await browser("c".repeat(64)).request("/api/identity/startup/availability")).status, 503); // no private startup mapping
   assert.equal((await browser("c".repeat(64)).request("/api/unknown")).status, 503);

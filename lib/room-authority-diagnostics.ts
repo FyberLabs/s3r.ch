@@ -7,13 +7,13 @@ import { parseForumAuthority } from "./identity/forum-authority-records";
  * history. Callers independently verify current parent and target ownership.
  * All grant and cancellation diagnostics deny. */
 export function roomAuthorityDiagnosticsBlock(diagnostics: readonly { index: number; reason: string }[],
-  snapshot: ForumAuthoritySnapshot, graph: ForumAuthorityGraph, target?: string): boolean {
+  snapshot: ForumAuthoritySnapshot, graph: ForumAuthorityGraph, target?: string, at = snapshot.completeThrough): boolean {
   return diagnostics.some(diagnostic => {
     const envelope = snapshot.rows[diagnostic.index];
     if (diagnostic.reason !== "retired-key" || envelope?.kind !== "object") return true;
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
     return !parsed || parsed.kind !== "object" ||
-      ((target === undefined || parsed.row.object === target) && graph.ownerOf(parsed.row.object) !== parsed.row.owner);
+      ((target === undefined || parsed.row.object === target) && graph.ownerOf(parsed.row.object, at) !== parsed.row.owner);
   });
 }
 

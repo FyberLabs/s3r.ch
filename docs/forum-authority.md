@@ -41,10 +41,44 @@ bad record/address, bad proof and retired-key rejection.
 ## Admission and Check
 
 Ownership requires a signed object record whose minted ID embeds its owner.
-Ownership is revalidated against authenticated current history for every refresh.
-Live grants must be signed by the key valid at issuance and still current now.
-Retired-key cancellation remains effective only with a matching timestamp witness
-under the historical issuance key. A witnessed retired-key live grant is rejected.
+Row proofs and owner-chain resolution are delegated to vendored `sociacl-ids`
+(`sociacl-ids/owner-chain`: `resolveOwnerChain`, typed grant/group row verifiers with
+`claimedWriterKey`, `verifyOwnerCurrentKeyRowSignOff`, and `verifyOwnerSignOff` for
+owner-rotate rows only). s3r.ch does not reimplement rotation, witness ACL, or
+parallel row verifiers; every verifier result is checked via `.ok`.
+
+Ownership is revalidated against authenticated owner-rotate history for every
+refresh. Live grants and group rows must be signed with owner sign-off v1 bytes
+under the key valid at issuance and still current now. Retired-key live grants
+and rows are rejected.
+
+Each forum owner's verified owner-chain floor (`minSeq`, `headSeq`, anchor `headId`)
+is retained across successful refreshes in a process-wide `ForumOwnerChainFloorStore`
+(`lib/identity/forum-owner-chain-floor.ts`). When `S3RCH_AUTHORITY_BACKEND=acl`,
+the web process **requires Postgres** (`S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL`)
+as the durable shared CAS store (`lib/identity/forum-owner-chain-floor-pg.ts`).
+Gun must not hold authoritative floors: any peer can write Gun nodes, so a Gun
+mirror cannot prevent suffix rollback or retired-key forks on the server path.
+Local JSON beside `GUN_FILE` is ephemeral on App Service and ACA web (no durable
+volume on the web role) and must not be used for server admission.
+
+Admission reads the floor through `readFresh` (SQL), reloads cache on CAS conflict,
+and confirms “no floor yet” against the database before accepting an empty chain.
+Postgres is optional elsewhere in s3r.ch; only this ACL floor path requires it.
+Schema: `migrations/001_forum_owner_chain_floor.sql`. Unit tests use in-memory
+adapters via `forum-authority.test-helpers.ts`; Gun/local/Gun-backed adapters
+appear only in rollback harness tests.
+
+**Operator wiring:** set the URL on TEST and production web roles whenever ACL is
+enabled (see [configuration.md](configuration.md)).
+
+After each successful refresh, `advance` uses SociACL `advanceOwnerChainFloor` so
+the stored anchor extends only when the resolved chain contains the prior head at
+the prior sequence (not a stale suffix). Edge admission passes the stored floor into
+`verifyForumAuthorityRowAtEdge` and rejects rows when the caller has no rotation
+history but a non-genesis floor is stored. A withheld-suffix rollback, truncated
+history below the floor fails closed. Whether a floor exists is determined only by
+reading the stored floor row (no separate “required” latch).
 
 Direct grants merge deterministically by signed HAM state, then cancellation,
 then canonical signing bytes. See and post are separate. Group membership requires
@@ -84,6 +118,7 @@ Status, chat and needs do not mint grants.
 
 ## Contract and tests
 
+Runtime `sociacl-ids` is vendored from release `ids-v0.11.5` (merge `aa9fb9e`, #236).
 Wire fields and signing bytes are copied/retyped from FyberLabs/SociACL commit
 `b7f9bc59e800fef8420c9ced8040c925ef7ceac7`,
 `typescript/ids/src/records.js` and `typescript/src/group.js`, with the forum

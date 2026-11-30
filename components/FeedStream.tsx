@@ -76,7 +76,8 @@ import { TagChips } from "@/components/TagChips";
 import { useBrand } from "@/components/brand";
 import { useSeeAcl } from "@/components/SeeAclProvider";
 import { mineOwnerChanged } from "@/lib/mine-session";
-import { objectOwner, useIdentitySessionState, type IdentitySession } from "@/components/useIdentitySession";
+import { sessionPrincipal, sessionSigningKey, useIdentitySessionState, type IdentitySession } from "@/components/useIdentitySession";
+import type { Principal } from "@/lib/identity/session-keys";
 import { acquireBrowserGun } from "@/lib/browser-gun";
 import {
   btnSecondary,
@@ -140,7 +141,7 @@ export function FeedStream() {
     return () => controller.abort();
   }, []);
 
-  const observedOwner = identity === undefined ? undefined : identity?.owner || null;
+  const observedOwner = identity === undefined ? undefined : (identity ? sessionPrincipal(identity) : null);
   if (mineOwnerChanged(owner, observedOwner)) {
     setOwner(observedOwner!);
     setOpenRoomId(null);
@@ -176,7 +177,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
   // Every private overlay, child draft, selection and subscription belongs to this
   // mount. A resolved owner change replaces it; a refresh retains but hides it.
   const session = identity ?? null;
-  const roomPrincipal = session?.owner && roomAuthority?.authority.graph.principalForKey(session.owner, Math.floor(Date.now() / 1000)) || undefined;
+  const roomPrincipal = session ? sessionPrincipal(session) : undefined;
   const sessionResolved = identity !== undefined;
   const active = useRef(true);
   useLayoutEffect(() => {
@@ -191,9 +192,13 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
   seeRef.current = see;
   const sessionRef = useRef(session);
   sessionRef.current = session;
-  const mutationOwner = session?.owner;
-  const canMutate = () => active.current && Boolean(mutationOwner) &&
-    sessionRef.current?.owner === mutationOwner;
+  const mutationPrincipal = session ? sessionPrincipal(session) : undefined;
+  const canMutate = (): boolean => (
+    active.current
+    && !!mutationPrincipal
+    && !!sessionRef.current
+    && sessionPrincipal(sessionRef.current) === mutationPrincipal
+  );
   const registerGunRef = useRef(registerGun);
   registerGunRef.current = registerGun;
   const [overlay, setOverlay] = useState<FeedItem[]>([]);
@@ -352,7 +357,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
 
   useEffect(() => {
     const gun = gunRef.current;
-    const address = session ? objectOwner(session) : undefined;
+    const address = session ? sessionPrincipal(session) : undefined;
     if (!gun || !gunReady || !address || !see?.ready) {
       setGrantedItems([]);
       setGrantedRooms([]);
@@ -365,7 +370,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
 
     const ingest = (kind: GrantInboxKind, data: unknown, key: string) => {
       const acl = seeRef.current?.acl;
-      const who = sessionRef.current ? objectOwner(sessionRef.current) : undefined;
+      const who = sessionRef.current ? sessionPrincipal(sessionRef.current) : undefined;
       if (!active.current || !acl || !who || who !== address || cancelled) return;
       const now = Math.floor(Date.now() / 1000);
       if (data == null) {
@@ -429,7 +434,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
       cancelled = true;
       for (const off of offs) off();
     };
-  }, [gunReady, session?.owner, session?.address, see?.ready]);
+  }, [gunReady, session?.principal, session?.address, see?.ready]);
 
   useEffect(() => {
     setSelected(readDiscoverTagQuery());
@@ -515,7 +520,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
         // Fresh proof objects replace objects retained by a previous controller.
         setGraphChat(prev => mergeChat([message], prev).slice(0, 8192));
       },
-      ready: () => !!roomAuthority.authority.graph.principalForKey(session?.owner ?? "", Math.floor(Date.now() / 1000)),
+      ready: () => !!session && !!roomAuthority.authority.graph.principalForKey(sessionSigningKey(session), Math.floor(Date.now() / 1000)),
       observeAuthority: roomAuthority.authority.subscribe,
       subscribe: receive => {
         const listener = gun.get("s3rch").get("rooms").get(encodeKey(roomId)).get("chat").map().on(receive);
@@ -523,7 +528,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
       },
     });
     return () => subscription.close();
-  }, [gunReady, openRoomId, openRoomIsPublic, roomAuthority, session?.owner]);
+  }, [gunReady, openRoomId, openRoomIsPublic, roomAuthority, session?.principal, session?.currentKey]);
 
   useEffect(() => {
     const gun = gunRef.current;
@@ -565,24 +570,24 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
   const publishedRoomsRef = useRef(publishedRooms);
   publishedRoomsRef.current = publishedRooms;
   const roomChatPublic = (room: string) => !!roomAuthority && roomChatPublicationAllowed({
-    room, readerKey: sessionRef.current?.owner ?? null, now: Math.floor(Date.now() / 1000),
+    room, readerKey: sessionRef.current ? sessionSigningKey(sessionRef.current) : null, now: Math.floor(Date.now() / 1000),
     graph: roomAuthority.authority.graph, publishedRooms: publishedRoomsRef.current,
     ownerConfirmedShares: ownerConfirmedRoomShares.current,
   });
 
   const announcePresence = useCallback(
     (entry: PresenceEntry, putOnGun: boolean) => {
-      if (!active.current || !sessionRef.current?.owner || entry.address !== sessionRef.current.owner) return;
+      const presencePrincipal = sessionRef.current ? sessionPrincipal(sessionRef.current) : null;
+      if (!active.current || !presencePrincipal || entry.address !== presencePrincipal) return;
       setOverlayPresence((prev) => mergePresence(prev, [entry]));
       if (!putOnGun) return;
       const acl = seeRef.current?.acl;
-      const address = sessionRef.current?.address;
       const gun = gunRef.current;
-      if (!acl || !address || !gun) return;
+      if (!acl || !gun) return;
       const prepared = preparePublishRoomPresence(
         acl,
         entry,
-        address,
+        presencePrincipal,
         publishedRoomsRef.current,
       );
       if ("denied" in prepared) return;
@@ -633,7 +638,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
       setConfirmShareId(item.id);
       return;
     }
-    const prepared = prepareShareIntoMesh(see.acl, item, objectOwner(session));
+    const prepared = prepareShareIntoMesh(see.acl, item, sessionPrincipal(session));
     if ("denied" in prepared) {
       setShareMessage("Could not share.");
       setConfirmShareId(null);
@@ -663,7 +668,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
       setConfirmShareId(null);
       return;
     }
-    const prepared = prepareUnshareIntoMesh(see.acl, item, objectOwner(session));
+    const prepared = prepareUnshareIntoMesh(see.acl, item, sessionPrincipal(session));
     if ("denied" in prepared) {
       setShareMessage("Could not unshare this post.");
       setConfirmUnshareId(null);
@@ -699,7 +704,8 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
     const admitted = await roomAuthority.admit(room, true);
     if (!canMutate() || roomPublicationEpoch.current !== epoch) return;
     if (!admitted) { setRoomShareMessage("Room access could not be shared."); return; }
-    const prepared = prepareShareRoomIntoMesh(see.acl, room, roomPrincipal ?? "");
+    if (!roomPrincipal) { setRoomShareMessage("Could not share."); return; }
+    const prepared = prepareShareRoomIntoMesh(see.acl, room, roomPrincipal);
     if ("denied" in prepared) {
       setRoomShareMessage("Could not share.");
       setConfirmShareRoomId(null);
@@ -724,7 +730,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
       const preparedPresence = preparePublishRoomPresence(
         see.acl,
         row,
-        objectOwner(session),
+        roomPrincipal,
         publicIds,
       );
       if ("denied" in preparedPresence) continue;
@@ -758,7 +764,8 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
     // A confirmed unshare wins over an earlier share/renewal still awaiting admission.
     roomPublicationEpoch.current++;
     ownerConfirmedRoomShares.current.delete(room.id);
-    const prepared = prepareUnshareRoomIntoMesh(see.acl, room, roomPrincipal ?? "");
+    if (!roomPrincipal) { setRoomShareMessage("Could not unshare this room."); return; }
+    const prepared = prepareUnshareRoomIntoMesh(see.acl, room, roomPrincipal);
     if ("denied" in prepared) {
       setRoomShareMessage("Could not unshare this room.");
       setConfirmUnshareRoomId(null);
@@ -986,7 +993,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
         <FeedItems
           items={visible}
           mine={tab === "mine"}
-          sessionAddress={session ? objectOwner(session) : null}
+          sessionAddress={session ? sessionPrincipal(session) : null}
           published={published}
           confirmShareId={confirmShareId}
           confirmUnshareId={confirmUnshareId}
@@ -1013,7 +1020,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
               const prepared = prepareSharePulledIntoMesh(
                 see.acl,
                 item,
-                objectOwner(session),
+                sessionPrincipal(session),
               );
               if ("denied" in prepared) continue;
               gun.get("s3rch").get("items").get(prepared.key).put(prepared.node);
@@ -1092,7 +1099,7 @@ function RoomThreadHeader({
   confirmShare: boolean;
   confirmUnshare: boolean;
   shareMessage: string | null;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   onClose: () => void;
   onShare: () => void;
   onUnshare: () => void;
@@ -1184,7 +1191,7 @@ function FeedItems({
 }: {
   items: FeedItem[];
   mine: boolean;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   published: Set<string>;
   confirmShareId: string | null;
   confirmUnshareId: string | null;
@@ -1307,7 +1314,7 @@ function FeedCard({
 }: {
   item: FeedItem;
   mine: boolean;
-  sessionAddress: string | null;
+  sessionAddress: Principal | null;
   shared: boolean;
   confirmShare: boolean;
   confirmUnshare: boolean;

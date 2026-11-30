@@ -1,22 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { p256 } from "@noble/curves/nist.js";
-import { siteAclReady } from "./site-acl-server";
+import { squadForumReady } from "./squad-forum-server";
 import { StatementSourceConflict } from "./acl-statement-source-server";
 import { createForumAuthorityService } from "./forum-authority-service";
 import { createHttpForumAuthorityReader } from "./forum-authority-http";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
-import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { signForumAuthorityRow } from "./identity/forum-authority-sign";
+import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { createTestForumAuthority, installTestRuntimeFloorStore } from "./identity/forum-authority.test-helpers";
 const secret = (n: number) => new Uint8Array(32).fill(n);
 const pub = (n: number) => { const p = p256.getPublicKey(secret(n), false); return Buffer.from(p.slice(1,33)).toString("base64url") + "." + Buffer.from(p.slice(33)).toString("base64url"); };
 const owner = pub(53), member = pub(54), outsider = pub(55), at = 1700000060;
 const squad = { owner, forumId: `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, label: "Synthetic service Squad" };
-const config = { keys: [], policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIssuers: [] };
+const config = FORUM_AUTHORITY_CONFIG;
+const forumAuthority = (c: typeof config, clk: () => number) => createTestForumAuthority(c, clk);
+test.before(() => {
+  installTestRuntimeFloorStore();
+});
 const sign = (kind: AuthorityKind, fields: object) => {
   const record = { ...fields, issuedAt: at - 1, sig: "pending" };
   const parsed = parseForumAuthority(kind, record)!; assert.ok(parsed);
-  record.sig = Buffer.from(p256.sign(parsed.bytes, secret(53), { prehash: true, format: "compact" })).toString("base64url");
+  record.sig = signForumAuthorityRow(kind, record, secret(53), owner);
   return { kind, soul: parsed.soul, record };
 };
 const snapshot = (): ForumAuthoritySnapshot => ({ completeThrough: at, history: { completeThrough: at, links: [],
@@ -27,6 +33,7 @@ const request = (value: unknown = body, origin = "https://s3r.ch") => new Reques
 function setup(key: string | null = member, data = snapshot()) {
   let reads = 0;
   const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => at,
+    forumAuthority: (c, clk) => createTestForumAuthority(c, clk),
     authenticate: async () => key ? { key } : null, read: async () => { reads++; return data; } });
   return { handle, reads: () => reads };
 }
@@ -60,7 +67,7 @@ test("outsiders and cancelled members receive no authority snapshot", async () =
 });
 test("incomplete or forged source evidence fails closed", async () => {
   const data = snapshot();
-  assert.equal((await setup(member, { ...data, history: { ...data.history, completeThrough: at - 1 } }).handle(request())).status, 503);
+  assert.equal((await setup(member, { ...data, completeThrough: at - 1, history: { ...data.history, completeThrough: at - 1 } }).handle(request())).status, 503);
   const rows = structuredClone(data.rows) as { kind: AuthorityKind; soul: string; record: { sig: string } }[];
   rows[0].record.sig = "forged";
   assert.equal((await setup(member, { ...data, rows }).handle(request())).status, 503);
@@ -68,7 +75,7 @@ test("incomplete or forged source evidence fails closed", async () => {
 
 test("a snapshot arriving after the evaluation second cannot authorize a response", async () => {
   let now = at;
-  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now,
+  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now, forumAuthority,
     authenticate: async () => ({ key: member }), read: async () => { now++; return snapshot(); } });
   assert.equal((await handle(request())).status, 503);
 });
@@ -84,12 +91,12 @@ test("aborting a stalled request body cancels it without reading storage", async
   assert.equal((await result).status, 503); assert.equal(cancelled, true); assert.equal(h.reads(), 0);
 });
 
-test("site ACL health rereads the owner source after rollover and requires current ownership", async () => {
+test("squad forum health rereads the owner source after rollover and requires current ownership", async () => {
   const signal = new AbortController().signal;
   for (const outcome of ["valid", "stale", "missing-owner", "expired-again"]) {
     let now = at - 1;
     const reads: number[] = [];
-    const ready = await siteAclReady({ config: { authority: config }, source: {
+    const ready = await squadForumReady({ source: {
       async read(second) {
         reads.push(second);
         if (reads.length === 1 || outcome === "expired-again") {
@@ -119,7 +126,7 @@ for (const boundary of ["authentication", "body"] as const) test(`session evalua
   let now = at, reads = 0;
   const original = snapshot();
   const data = { ...original, completeThrough: at + 1, history: { ...original.history, completeThrough: at + 1 } };
-  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now,
+  const handle = createForumAuthorityService({ origin: "https://s3r.ch", config, clock: () => now, forumAuthority,
     authenticate: async () => { if (boundary === "authentication") now++; return { key: member }; },
     read: async () => { reads++; return data; } });
   const bytes = new TextEncoder().encode(JSON.stringify({ ...body, evaluatedAt: at + 1 }));

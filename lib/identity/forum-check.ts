@@ -96,6 +96,15 @@ export type ForumTemplate = {
   mode: ForumRoleMode;
 };
 
+export type ForumSquadName = {
+  forumId: string;
+  label: string;
+};
+
+export function forumNameSoul(forumId: string): string {
+  return `s3rch/forums/${forumId}/name`;
+}
+
 export type ForumRoleMembership = {
   forumId: string;
   role: string;

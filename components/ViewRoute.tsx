@@ -25,7 +25,7 @@ import { SeeAclProvider } from "./SeeAclProvider";
 import { useViewLiveData } from "./useViewLiveData";
 import { ViewsPicker } from "./ViewsPicker";
 import { ViewsScreen } from "./ViewsScreen";
-import { objectOwner, useIdentitySession } from "./useIdentitySession";
+import { sessionPrincipal, useIdentitySession } from "./useIdentitySession";
 
 export type ViewData = {
   rows: ObservedRow[];
@@ -77,7 +77,7 @@ export function ViewRoute({ id, data }: { id: string; data?: ViewData }) {
 
 function ViewRouteBody({ id, data }: { id: string; data?: ViewData }) {
   const session = useIdentitySession();
-  const owner = session ? objectOwner(session) : null;
+  const owner = session ? sessionPrincipal(session) : null;
   const store = useMemo(() => (typeof indexedDB === "undefined" ? null : createIndexedDbViewsStore()), []);
   if (!owner) return <Shell>Sign in to open your Views. They are saved on this device for your account.</Shell>;
   if (!store) return <Shell>This browser can&apos;t store Views.</Shell>;

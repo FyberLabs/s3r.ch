@@ -32,9 +32,10 @@ export function squadView(live?: LiveSquadSpec): SquadView {
   if (liveKeys.length !== 3 || liveKeys.some(k => k !== "forumId" && k !== "label" && k !== "owner"))
     throw Error("Invalid live Squad configuration");
   const spec = { forumId: live.forumId, owner: live.owner, label: live.label };
+  const labelCodePoints = typeof spec.label === "string" ? [...spec.label.trim()].length : 0;
   if (!isForumObjectId(spec.forumId, "forum") || !isSeaPubkey(spec.owner) ||
       !sameEmbeddedPrincipal(spec.owner, spec.forumId) ||
-      typeof spec.label !== "string" || !spec.label.trim() || spec.label.length > 80)
+      typeof spec.label !== "string" || !spec.label.trim() || labelCodePoints > 80)
     throw Error("Live Squad requires a separate owner and namespace");
   const key = `s3rch:squad:v2:live:${spec.forumId}:${spec.owner}`;
   return Object.freeze({ ...spec, live: true, key,

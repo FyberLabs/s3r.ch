@@ -156,12 +156,12 @@ describe("admit before overlay / public put", () => {
     const built = chat({ entropy: "admit1" });
     const garbage = admitComposedChat(acl, { ...built, id: "" }, ALICE);
     assert.deepEqual(garbage, { denied: true });
-    assert.equal(acl.hasObject(chatSoul(built.room, built.id)), false);
+    assert.equal(acl.hasObject(chatSoul(built.room, built.id), 1000), false);
 
     const registered = admitComposedChat(acl, built, ALICE);
     assert.ok(!("denied" in registered));
     assert.equal(registered.object, chatSoul(built.room, built.id));
-    assert.equal(acl.hasObject(chatSoul(built.room, built.id)), true);
+    assert.equal(acl.hasObject(chatSoul(built.room, built.id), 1000), true);
 
     const deniedPut = preparePutRoomChat(acl, { ...built, id: "" }, ALICE);
     assert.deepEqual(deniedPut, { denied: true });
@@ -179,7 +179,7 @@ describe("admit before overlay / public put", () => {
     const built = chat({ entropy: "vfail" });
     const denied = admitComposedChat(acl, { ...built, v: 2 }, ALICE);
     assert.deepEqual(denied, { denied: true });
-    assert.equal(acl.hasObject(chatSoul(built.room, built.id)), false);
+    assert.equal(acl.hasObject(chatSoul(built.room, built.id), 1000), false);
     const missingV = admitComposedChat(acl, { ...built, v: undefined }, ALICE);
     assert.ok(!("denied" in missingV));
   });

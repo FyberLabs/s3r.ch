@@ -52,7 +52,9 @@ try {
   await page.route("**/api/identity/session", route => signedIn
     ? route.fulfill({ json: {
       address: "0x0000000000000000000000000000000000000735", chainId: 1,
-      owner: "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      expiresAt: Date.now() + 3_600_000,
+      principal: "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      currentKey: "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
     } })
     : route.fulfill({ status: 401, json: {} }));
   await page.route("**/api/identity/logout", route => {

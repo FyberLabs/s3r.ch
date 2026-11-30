@@ -20,7 +20,7 @@ type GunRef = {
 };
 
 type GunFactory = (opts?: Record<string, unknown>) => GunRoot;
-type GunRoot = GunRef & { opt?: Record<string, unknown> };
+export type GunRoot = GunRef & { opt?: Record<string, unknown> };
 
 type GlobalGun = typeof globalThis & {
   __s3rchGun?: GunRoot;

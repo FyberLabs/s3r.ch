@@ -36,6 +36,7 @@ import {
   type ForumNeed,
   type ForumOffer,
   type ForumRoleMembership,
+  type ForumSquadName,
   type SeeGraph,
 } from "@/lib/identity/check";
 
@@ -698,11 +699,27 @@ export function needClosureStatus(
   if (!posted) return "wait";
   if (!validateForumOffer(posted) || posted.stated !== 1) return "denied";
   if (posted.need !== need.id || posted.forumId !== need.forumId) return "denied";
-  if (!closure.graph.hasObject(need.id)) return "wait";
+  if (!closure.graph.hasObject(need.id, closure.now)) return "wait";
   const see = checkForumSee(closure.graph, need.id, posted.helper, closure.now);
   if (see.allowed) return "ok";
   if (see.reason === "missing-grant" || see.reason === "missing-object" || see.reason === "missing-authority") return "wait";
   return "denied";
+}
+
+/** Squad display name is signed by the forum owner with live post when admitted on the mesh. */
+export function authorizeForumSquadName(
+  name: ForumSquadName,
+  signer: string,
+  forumId: string,
+  forumOwner: string | undefined,
+  seen?: { graph: SeeGraph; now: number },
+): boolean {
+  if (name.forumId !== forumId || !forumOwner || signer !== forumOwner || !isSeaPubkey(signer)) return false;
+  if (seen) {
+    const post = seen.graph.checkPost?.(forumId, signer, seen.now);
+    if (!post?.allowed) return false;
+  }
+  return true;
 }
 
 /** The alarm pin is signed by the admitted owner of the forum id. */
@@ -734,7 +751,7 @@ export function authorizeForumOffer(
       return true;
     }
     if (!seen || seen.need.id !== offer.need || seen.need.forumId !== offer.forumId) return false;
-    if (!seen.graph.hasObject(seen.need.id)) return false;
+    if (!seen.graph.hasObject(seen.need.id, seen.now)) return false;
     return checkForumSee(seen.graph, seen.need.id, signer, seen.now).allowed;
   }
   if (offer.stated !== 0) return false;
@@ -754,7 +771,7 @@ export function offerSeeWait(input: {
   if (input.offer.stated !== 1) return false;
   if (!input.graph || !input.need) return true;
   if (input.need.id !== input.offer.need || input.need.forumId !== input.offer.forumId) return false;
-  if (!input.graph.hasObject(input.need.id)) return true;
+  if (!input.graph.hasObject(input.need.id, input.now)) return true;
   const see = checkForumSee(input.graph, input.need.id, input.offer.helper, input.now);
   return !see.allowed && (see.reason === "missing-grant" || see.reason === "missing-object" || see.reason === "missing-authority");
 }
@@ -768,9 +785,10 @@ export function offerCancelAwaitingKeys(input: {
   graph: SeeGraph | null;
   need?: ForumNeed;
   needId: string;
+  now: number;
 }): boolean {
   if (!input.graph || !input.need || input.need.id !== input.needId) return true;
-  const owner = input.graph.ownerOf(input.needId);
+  const owner = input.graph.ownerOf(input.needId, input.now);
   if (!owner || !isSeaPubkey(owner)) return true;
   if (!input.need.subject || !isSeaPubkey(input.need.subject)) return true;
   return false;
@@ -976,7 +994,7 @@ export type PendingNeedEntry = {
   at: number;
   parentId: string;
   objectId: string;
-  /** Retry this owner-wait only when `ownerOf(objectId)` is this pubkey. */
+  /** Retry this owner-wait only when `ownerOf(objectId, now)` is this pubkey. */
   expectOwner?: string;
   reason: "owner" | "closure";
   context?: ForumNeed;

@@ -7,7 +7,7 @@ import {
   outboundStatus,
   parseOutboundRequest,
 } from "@/lib/outbound";
-import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
+import { requireOutboundPrincipalSession } from "@/lib/identity/outbound-session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -17,14 +17,14 @@ export const runtime = "nodejs";
  * Credentials stay in server env — never NEXT_PUBLIC, never on Gun.
  */
 export async function GET(request: Request) {
-  const session = await requireSession(request);
+  const session = await requireOutboundPrincipalSession(request);
   if (!session.ok) return session.response;
-  const adapters = createOutboundAdapters({owner:session.owner, signal:request.signal});
+  const adapters = createOutboundAdapters({ owner: session.principal, signal: request.signal });
   return Response.json({ adapters: outboundStatus(adapters) });
 }
 
 export async function POST(request: Request) {
-  const session = await requireSession(request);
+  const session = await requireOutboundPrincipalSession(request);
   if (!session.ok) return session.response;
 
   let body: unknown;
@@ -38,11 +38,11 @@ export async function POST(request: Request) {
   if (!parsed.ok) {
     return Response.json({ error: parsed.error }, { status: 400 });
   }
-  if (!canOutboundPost(parsed.item, session.owner)) {
+  if (!canOutboundPost(parsed.item, session.principal)) {
     return Response.json({ error: "You can only post your own note." }, { status: 403 });
   }
 
-  const adapters = createOutboundAdapters({owner:session.owner, signal:request.signal});
+  const adapters = createOutboundAdapters({ owner: session.principal, signal: request.signal });
   const adapter = adapterForNetwork(adapters, parsed.network);
   if (!adapter) {
     return Response.json({ error: "Unknown network." }, { status: 400 });
@@ -50,14 +50,4 @@ export async function POST(request: Request) {
 
   const result = await adapter.post(draftFromItem(parsed.item));
   return Response.json(result, { status: result.ok ? 200 : 502 });
-}
-
-async function requireSession(request: Request): Promise<
-  | { ok: true; owner: string }
-  | { ok: false; response: Response }
-> {
-  const session = await readSeaRequestSession(request);
-  return session ? { ok: true, owner: session.key } : {
-    ok: false, response: Response.json({ error: "unauthorized" }, { status: 401 }),
-  };
 }

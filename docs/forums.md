@@ -16,7 +16,7 @@ and [signed-link admission status](linked-session-admission.md). Older wallet-er
 implementation descriptions below are historical where they describe ownership.
 
 
-`/feed/squad` is the squad board: contributor tiles, chat, and a drawer. Without a live squad configuration it shows an unset prompt; a provisioned wrapper supplies forum id, owner, and authority.
+`/feed/squad` is the squad board: contributor tiles, chat, and a drawer. Without a squad it shows an unset prompt; creating or joining a squad is coming soon.
 
 The live drawer uses [authenticated child records](forum-drawer.md) for subtasks,
 updates, prompt attribution and artifact references. Missing evidence remains
@@ -117,6 +117,12 @@ closed for every object; there is no unsigned fallback.
 
 Identity is the GunDB SEA pubkey. A wallet and a Panopticon OAuth subject are linked header credentials. They are not the forum principal.
 
+Squad display names are **not** SociACL `object-set` rows. The owner signs an ordinary mesh field at `s3rch/forums/<forumId>/name` containing only `{ forumId, label }` (the same bounded label grammar as create). Coordination admits the row when the signer is the graph-derived forum owner and live Check grants post on the forum. Unsigned or non-owner rows are ignored; readers fall back to `Squad` until a verified name arrives. The create API accepts a label for the initial response only; the owner may publish the mesh name when the squad view label is not the default. Same-owner create is idempotent when bootstrap rows already match the snapshot. SociACL continues to enforce forum ownership and grants only.
+
+Grant/cancellation arbitration in the authority snapshot matches each cancellation to the grant that shares its **transport soul** and binds the cancel signer to the **signing key valid at the cancel `issuedAt`** (retired keys verified only at issue time). That pair is equivalent to an explicit grant reference when grants are unique per soul and owner rotation is monotonic; SociACL `cancel` rows on direct grants and group links do not yet carry grant row ids. See [#768](https://github.com/FyberLabs/s3r.ch/issues/768) for native grant-referencing cancels.
+
+Since #745, room presence and feed overlays use the SEA session **principal**, not a wallet session address. Wallet-linked presence rows are intentionally dropped; unsigned or wallet-era presence nodes are not admitted on the Squad path.
+
 The [recovery-history verifier](forum-recovery-history.md) authenticates raw
 identity evidence and exposes an exact-time authority provider. Production
 snapshot completeness and provisioning remain prerequisites for live access.
@@ -126,6 +132,7 @@ grants and jointly signed group membership to Squad offer and acceptance gates.
 ## Souls
 
 ```
+s3rch/forums/<forumId>/name                                       → owner-signed squad display name `{ forumId, label }` (not in ACL snapshot rows)
 s3rch/forums/<forumId>/agents/<seaPubkey>                         → status
 s3rch/forums/<forumId>/needs/<needId>                             → need
 s3rch/forums/<forumId>/needs/<needId>/offers/<offerId>            → offer, owned by the helper

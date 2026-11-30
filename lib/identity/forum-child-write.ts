@@ -8,8 +8,8 @@ export function checkForumChildWrite(graph: SeeGraph, forum: string, agent: stri
   child: string, writer: string, now: number): CheckResult {
   if (!isForumObjectId(forum, "forum") || !isSeaPubkey(agent) || !isSeaPubkey(writer) ||
       !sameEmbeddedPrincipal(agent, child)) return { allowed: false, reason: "bad-record" };
-  if (!recoveryInteger(now) || !graph.hasObject(child)) return { allowed: false, reason: "missing-object" };
-  if (graph.ownerOf(child) !== agent) return { allowed: false, reason: "bad-record" };
+  if (!recoveryInteger(now) || !graph.hasObject(child, now)) return { allowed: false, reason: "missing-object" };
+  if (graph.ownerOf(child, now) !== agent) return { allowed: false, reason: "bad-record" };
   const see = checkSee(graph, child, writer, now);
   if (!see.allowed || writer === agent) return see;
   return graph.checkPost?.(child, writer, now) ?? { allowed: false, reason: "missing-post" };

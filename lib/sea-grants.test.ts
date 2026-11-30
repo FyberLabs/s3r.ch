@@ -7,13 +7,15 @@ import { createMemorySeeAcl } from "./identity/see-acl";
 import { legacyAclPrincipalKey } from "./identity/legacy-acl-souls";
 import { grantedSoul, prepareGrantItemDelivery, acceptGrantDelivery } from "./grant-delivery";
 import { prepareMeshSeeGrant, fromGunAclNode, gunAclWireNode } from "./identity/mesh-acl";
+import { principalFromPubkey } from "./identity/session-keys";
 const [owner, accessor] = vectors.accept.map(row => row.input);
+const ownerPrincipal = principalFromPubkey(owner)!;
 test("SEA grants follow the exact principal and refuse credential and user-object aliases", () => {
   const acl = createMemorySeeAcl();
-  const item = composeNativePost({ address: owner, body: "private", entropy: "abcd", nowSeconds: 100 })!;
-  admitNativePost(acl, item, owner);
+  const item = composeNativePost({ address: ownerPrincipal, body: "private", entropy: "abcd", nowSeconds: 100 })!;
+  admitNativePost(acl, item, ownerPrincipal);
   const grant = { claimId: item.id, accessor, from: 100, until: 200 };
-  applySeeGrant(acl, owner, grant);
+  applySeeGrant(acl, ownerPrincipal, grant);
   assert.equal(checkSee(acl, itemSoul(item.id), accessor, 101).allowed, true);
   for (const alias of ["0x" + "a".repeat(40), "oidc:subject", `s3rch/users/${accessor}`, accessor.toLowerCase()]) {
     assert.equal(checkSee(acl, itemSoul(item.id), alias, 101).allowed, false);

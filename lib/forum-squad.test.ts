@@ -231,7 +231,7 @@ describe("squad view", () => {
     const offerId = `offer_${helperKey}_${"ab".repeat(16)}`;
     const soul = forumOfferSoul(PILOT_FORUM_ID, open.id, offerId);
     assert.equal(soul, `s3rch/forums/${PILOT_FORUM_ID}/needs/${open.id}/offers/${offerId}`);
-    assert.equal(acl.ownerOf(open.id), PILOT_OWNER);
+    assert.equal(acl.ownerOf(open.id, 1000), PILOT_OWNER);
   });
 
   it("retires a local pause when the mesh lastUpdate is equal or newer", () => {
@@ -651,25 +651,25 @@ describe("squad view", () => {
     };
     const queueKey = `cancel:${need.id}:${live.id}`;
     const pending = new Map<string, number>();
-    assert.equal(offerCancelAwaitingKeys({ graph: null, need, needId: need.id }), true);
+    assert.equal(offerCancelAwaitingKeys({ graph: null, need, needId: need.id, now: 1_000 }), true);
     pending.set(queueKey, 1);
     const graph = createMemorySeeAcl();
-    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id }), true);
-    assert.equal(offerCancelAwaitingKeys({ graph, needId: need.id }), true);
+    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id, now: 1_000 }), true);
+    assert.equal(offerCancelAwaitingKeys({ graph, needId: need.id, now: 1_000 }), true);
     assert.equal(pending.get(queueKey), 1);
     graph.putObject(need.id, PILOT_OWNER);
-    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id }), false);
+    assert.equal(offerCancelAwaitingKeys({ graph, need, needId: need.id, now: 1_000 }), false);
     const declined = { ...live, stated: 0 as const };
     assert.equal(
       authorizeForumOffer(declined, PILOT_OWNER, PILOT_FORUM_ID, {
-        owner: graph.ownerOf(need.id),
+        owner: graph.ownerOf(need.id, 1000),
         subject: need.subject,
       }),
       true,
     );
     assert.equal(
       authorizeForumOffer(declined, need.subject, PILOT_FORUM_ID, {
-        owner: graph.ownerOf(need.id),
+        owner: graph.ownerOf(need.id, 1000),
         subject: need.subject,
       }),
       true,

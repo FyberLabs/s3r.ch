@@ -26,7 +26,23 @@ function handlers(names: string[], bindings: Record<string, unknown>) {
     return declaration[0];
   });
   const body = stripTypeScriptTypes(found.join("\n"));
-  const env = { ...business, ...squad, ...check, ...fixture, forumId: fixture.PILOT_FORUM_ID, liveEnabled: true, storage: { status: "test-status", alarm: "test-alarm", needs: "test-needs" }, signatureOf, soulKeyMatches, ...bindings };
+  const graphAt =
+    typeof bindings.graphAt === "function"
+      ? bindings.graphAt
+      : () => Math.floor(Date.now() / 1000);
+  const env = {
+    ...business,
+    ...squad,
+    ...check,
+    ...fixture,
+    forumId: fixture.PILOT_FORUM_ID,
+    liveEnabled: true,
+    storage: { status: "test-status", alarm: "test-alarm", needs: "test-needs" },
+    signatureOf,
+    soulKeyMatches,
+    graphAt,
+    ...bindings,
+  };
   return new Function(...Object.keys(env), `${body}\nreturn { ${names.join(",")} };`)(...Object.values(env));
 }
 const flush = async () => { for (let n = 0; n < 4; n++) await new Promise<void>(resolve => setImmediate(resolve)); };
@@ -202,6 +218,13 @@ for (const change of ["rotation", "owner", "cleanup", "disconnect"] as const)
     release(); await pending;
     assert.equal(h.businessRoles.view().state, "waiting");
   });
+
+test("authorizeForumSquadName rejects non-owner mesh name write", () => {
+  const forumId = fixture.PILOT_FORUM_ID;
+  const name = { forumId, label: "Renamed" };
+  assert.equal(squad.authorizeForumSquadName(name, "attacker", forumId, fixture.PILOT_OWNER), false);
+  assert.equal(squad.authorizeForumSquadName(name, fixture.PILOT_OWNER, forumId, fixture.PILOT_OWNER), true);
+});
 
 test("cleanup during retry-key hashing cannot enqueue old-source evidence", async () => {
   const h = businessHandlers();

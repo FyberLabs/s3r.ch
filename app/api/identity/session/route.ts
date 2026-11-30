@@ -6,13 +6,13 @@ import {
 } from "@/lib/identity/http";
 import { readSeaRequestSession } from "@/lib/identity/sea-request-session";
 import { readSessionToken } from "@/lib/identity/session";
+import { seaIdentitySessionPayload, walletIdentitySessionPayload } from "@/lib/identity/identity-session-get";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * `address` is the wallet that signed. `owner` is the sociacl owner of
- * Gun and Check objects. The mesh key stays on `address`.
+ * `principal` is the stable Sociacl account. `currentKey` is the unlocked signing key.
  */
 async function nativeGET(request: Request) {
   let secret: string;
@@ -29,8 +29,15 @@ async function nativeGET(request: Request) {
   const token = await readSessionFromRequest(request);
   if (sea) {
     const credential = token ? await readSessionToken(token, secret).catch(() => null) : null;
-    return Response.json({ owner: sea.key, address: credential?.address ?? "",
-      chainId: credential?.chainId ?? 1, expiresAt: sea.expiresAt });
+    const at = Math.floor(Date.now() / 1000);
+    const payload = await seaIdentitySessionPayload({
+      seaKey: sea.key,
+      expiresAt: sea.expiresAt,
+      address: credential?.address ?? "",
+      chainId: credential?.chainId ?? 1,
+      at,
+    });
+    return Response.json(payload.body, { status: payload.status });
   }
   if (!token) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -38,14 +45,11 @@ async function nativeGET(request: Request) {
 
   try {
     const session = await readSessionToken(token, secret);
-    // A credential-only session may render login controls, never an owner.
-    const owner = "";
-    return Response.json({
+    return Response.json(walletIdentitySessionPayload({
       address: session.address,
       chainId: session.chainId,
-      expiresAt: session.exp * 1000,
-      owner,
-    });
+      expiresAtMs: session.exp * 1000,
+    }));
   } catch {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }

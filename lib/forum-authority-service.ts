@@ -1,6 +1,11 @@
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { matchesBrowserOrigin } from "./request-origin";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import {
+  getProductionForumAuthority,
+  type ForumAuthorityConfig,
+  type ForumAuthoritySnapshot,
+} from "./identity/forum-authority-runtime";
+import type { ForumAuthorityHandle } from "./identity/forum-authority";
 /** Server dependencies only. authenticate must prove possession of the session's
  * SEA key (a wallet address or caller-supplied pubkey is not authentication).
  * read must supply a complete atomic snapshot for this provisioned namespace,
@@ -13,11 +18,13 @@ export function createForumAuthorityService(input: {
   authenticate(request: Request): Promise<{ key: string } | null>;
   read(at: number, signal: AbortSignal): Promise<ForumAuthoritySnapshot>;
   clock?: () => number;
+  forumAuthority?: (config: ForumAuthorityConfig, clock: () => number) => ForumAuthorityHandle;
 }) {
   const origin = new URL(input.origin);
   if (origin.origin !== input.origin || !["http:", "https:"].includes(origin.protocol)) throw Error("Canonical origin required");
   const config = structuredClone(input.config), { authenticate, read } = input;
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  const authorityFor = input.forumAuthority ?? getProductionForumAuthority;
   const reply = (status: number, body: unknown) => Response.json(body, { status,
     headers: { "Cache-Control": "no-store", Vary: "Cookie, Authorization, Origin", "X-Content-Type-Options": "nosniff" } });
   return async (request: Request): Promise<Response> => {
@@ -62,12 +69,12 @@ export function createForumAuthorityService(input: {
       const encoded = JSON.stringify({ version: 1, forumId: body.forumId, owner: body.owner, evaluatedAt: at, snapshot });
       if (new TextEncoder().encode(encoded).byteLength > 4 * 1024 * 1024 || !Array.isArray(snapshot.rows) || snapshot.rows.length > 1024)
         return reply(503, { error: "capacity" });
-      const authority = createForumAuthority(config, clock);
+      const authority = authorityFor(config, clock);
       const result = await authority.refresh(snapshot, at);
       request.signal.throwIfAborted();
       const principal = authority.graph.principalForKey(key, at);
       if (!result.ok || roomAuthorityReadDiagnosticsBlock(result.diagnostics, snapshot) || clock() !== at ||
-          authority.graph.ownerOf(body.forumId) !== body.owner)
+          authority.graph.ownerOf(body.forumId, at) !== body.owner)
         return reply(503, { error: "authority-unavailable" });
       if (!principal || !authority.graph.checkForumSee(body.forumId, principal, at).allowed)
         return reply(403, { error: "access" });

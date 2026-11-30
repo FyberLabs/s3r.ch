@@ -41,6 +41,7 @@ export function createForumSubscriptions(gun: FeedGun, forumId: string) {
   return {
     agents: (receive: Receive) => watch([...forum, "agents"], true, receive),
     template: (receive: Receive) => watch([...forum, "template"], false, receive),
+    name: (receive: Receive) => watch([...forum, "name"], false, receive),
     roles: (receive: Receive) => watch([...forum, "roles"], true, receive),
     roleMembers: (role: string, receive: Receive) => watch([...forum, "roles", role], true, receive),
     needs: (receive: Receive) => watch([...forum, "needs"], true, receive),

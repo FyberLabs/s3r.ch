@@ -6,13 +6,14 @@ import { createRoomChatAdmission } from "./room-chat-admission";
 import { encodeKey } from "./identity/check";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
+import { signingKeyFromPubkey } from "./identity/session-keys";
 const sea = createRequire(import.meta.url)("gun/sea") as {pair(): Promise<SeaPair>};
 async function fixture() {
   const pair = await sea.pair();
   const graph = {writerKey: (p: string) => p === pair.pub ? p : null,
     principalForKey: (p: string) => p === pair.pub ? p : null,
     checkForumSee: () => ({allowed:true}), checkPost: () => ({allowed:true})} as unknown as ForumAuthorityGraph;
-  const admission = createRoomChatAdmission({graph, readerKey: () => pair.pub, clock: () => 100});
+  const admission = createRoomChatAdmission({graph, readerKey: () => signingKeyFromPubkey(pair.pub), clock: () => 100});
   return {pair, admission};
 }
 test("substituted immutable pages recover real signed rows across more than 8192 invalid arrivals", async () => {

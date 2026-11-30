@@ -28,7 +28,7 @@ test("named subscriptions preserve forum scope, SEA keys, and collection semanti
   const transport = createForumSubscriptions(gun, "forum.id");
   const rows: unknown[] = [];
   const receive: Callback = (data, key) => rows.push([data, key]);
-  transport.agents(receive); transport.template(receive); transport.roles(receive);
+  transport.agents(receive); transport.template(receive); transport.name(receive); transport.roles(receive);
   transport.roleMembers("helper", receive); transport.needs(receive); transport.alarm(receive);
   transport.items(receive); transport.itemRemoval("statement.id", receive);
   transport.needRemoval("need.id", receive); transport.offers("need.id", receive);
@@ -37,7 +37,7 @@ test("named subscriptions preserve forum scope, SEA keys, and collection semanti
   transport.agentRemoval("sea.pub", receive); transport.agentAdmission("sea.pub", receive);
   const forum = ["s3rch", "forums", "forum.id"];
   assert.deepEqual(calls.map(({ path, mapped }) => [path, mapped]), [
-    [[...forum, "agents"], true], [[...forum, "template"], false],
+    [[...forum, "agents"], true], [[...forum, "template"], false], [[...forum, "name"], false],
     [[...forum, "roles"], true], [[...forum, "roles", "helper"], true],
     [[...forum, "needs"], true], [[...forum, "alarm"], false],
     [["s3rch", "items"], true], [["s3rch", "items", "statement.id", "remove"], false],

@@ -12,11 +12,16 @@ import { p256 } from "@noble/curves/nist.js";
 import { createAssignmentJournal } from "../lib/delegation-journal";
 import { createDelegationRuntime } from "../lib/delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "../lib/identity/forum-authority-records";
-import { createForumAuthority } from "../lib/identity/forum-authority";
+import { FORUM_AUTHORITY_CONFIG } from "../lib/identity/forum-authority";
+import { getProductionForumAuthority } from "../lib/identity/forum-authority-runtime";
+import { installTestRuntimeFloorStore } from "../lib/identity/forum-authority.test-helpers";
+import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
-import { signForumRecord } from "../lib/forum-sign";
+import { signDrawerOwnerSignOff } from "../lib/forum-drawer-sign";
+import type { DrawerRecord } from "../lib/forum-drawer";
 
 async function main() {
+  installTestRuntimeFloorStore();
   const directory = process.argv[2]; if (!directory) throw Error("Private state directory required");
   mkdirSync(directory, { recursive: true, mode: 0o700 }); chmodSync(directory, 0o700);
   const path = resolve(directory, "credentials.json");
@@ -59,13 +64,18 @@ async function main() {
     async read(id: string) { return (await store(`${prefix}/${id}`).read())?.text ?? null; },
     async create(id: string, text: string) { await store(`${prefix}/${id}`).compareAndSwap(null, text); },
   }; }
-  const config = { keys: [], policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIssuers: [] };
+  const config = FORUM_AUTHORITY_CONFIG;
   const history = async (at: number) => ({ completeThrough: at, links: [], accounts: identities.map(i => ({ principal: i.pub, rotations: [], revocations: [], genesisEpubBindings: [] })) });
   function sign(kind: AuthorityKind, fields: Record<string, unknown>) {
-    const record = { ...fields, sig: "pending" }, parsed = parseForumAuthority(kind, record); if (!parsed) throw Error("invalid signed row");
-    const identity = identities.find(i => i.pub === parsed.signer); if (!identity) throw Error("uncontrolled signer");
-    record.sig = Buffer.from(p256.sign(parsed.bytes, Buffer.from(identity.secret, "hex"), { prehash: true, format: "compact" })).toString("base64url");
-    signatures++; return { kind, soul: parsed.soul, record };
+    const record = { ...fields, sig: "pending" };
+    const parsed = parseForumAuthority(kind, record);
+    if (!parsed) throw Error("invalid signed row");
+    const signer = kind === "object" ? String(fields.owner) : parsed.signer;
+    const identity = identities.find(i => i.pub === signer);
+    if (!identity) throw Error("uncontrolled signer");
+    record.sig = signForumAuthorityRow(kind, record, Buffer.from(identity.secret, "hex"), identity.pub);
+    signatures++;
+    return { kind, soul: parsed.soul, record };
   }
   const journal = createAssignmentJournal(store("journal"));
   if (!await store("journal").read()) {
@@ -104,12 +114,13 @@ async function main() {
       else if (action === "access") {
         let answered = false;
         for (let attempt = 0; attempt < 3; attempt++) {
-          const state = await journal.load(), at = Math.floor(Date.now() / 1000), authority = createForumAuthority(config);
+          const state = await journal.load(), at = Math.floor(Date.now() / 1000);
+          const authority = getProductionForumAuthority(config, () => at);
           const admitted = await authority.refresh({ completeThrough: at, history: await history(at), rows: state.rows }, at);
           if (Math.floor(Date.now() / 1000) !== at) continue;
           if (!admitted.ok || admitted.diagnostics.length) throw Error("unverified access evidence");
           reply(200, { canRead: authority.graph.checkDirectSee(body.destination ?? child, identity.pub, at).allowed,
-            canPost: authority.graph.checkPost(body.destination ?? child, identity.pub, at).allowed, owner: authority.graph.ownerOf(body.destination ?? child), child });
+            canPost: authority.graph.checkPost(body.destination ?? child, identity.pub, at).allowed, owner: authority.graph.ownerOf(body.destination ?? child, at), child });
           answered = true; break;
         }
         if (!answered) throw Error("access evidence expired; retry");
@@ -118,10 +129,9 @@ async function main() {
         await runtime.publishChild(identity.pub, (await journal.load()).revision, body.record, body.signature); reply(200, { ok: true });
       } else if (action === "synthetic-write") {
         const at = Math.floor(Date.now() / 1000), state = await journal.load();
-        const record = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, writer: identity.pub,
+        const record: DrawerRecord = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, writer: identity.pub,
           id: body.destination ?? child, rev: (state.children[body.destination ?? child]?.record.rev ?? -1) + 1, issuedAt: at, stated: 1, body: body.body ?? "Synthetic update", target: "", state: "" };
-        const priv = Buffer.from(identity.secret, "hex").toString("base64url");
-        const signature = await signForumRecord(record, { pub: identity.pub, priv, epub: identity.pub, epriv: priv });
+        const signature = signDrawerOwnerSignOff(Buffer.from(identity.secret, "hex"), record, identity.pub);
         if (!signature) throw Error("synthetic signing failed");
         await runtime.publishChild(identity.pub, state.revision, record, signature); reply(200, { ok: true, child: record.id });
       } else if (action === "fault" && identity.pub === owner) {

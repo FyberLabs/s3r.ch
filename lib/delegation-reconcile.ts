@@ -3,7 +3,12 @@ import type { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import type { createReplacementGrantOutbox } from "./delegation-replacement-grants";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { createDelegationInventory } from "./delegation-inventory";
-import { createForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority";
+import {
+  getProductionForumAuthority,
+  type ForumAuthorityConfig,
+  type ForumAuthoritySnapshot,
+} from "./identity/forum-authority-runtime";
+import type { ForumAuthorityHandle } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind, type ParsedAuthority } from "./identity/forum-authority-records";
 import { recoveryList, recoveryObject } from "./identity/forum-recovery-records";
 
@@ -35,8 +40,10 @@ export function createCancellationReconciler(input: {
   source: (at: number) => Promise<ForumAuthoritySnapshot>;
   config: ForumAuthorityConfig;
   clock?: () => number;
+  forumAuthority?: (config: ForumAuthorityConfig, clock: () => number) => ForumAuthorityHandle;
 }) {
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  const authorityFor = input.forumAuthority ?? getProductionForumAuthority;
   async function reconcile(operationId: string, replacement: string | null = null, mode: Mode = "reconcile"): Promise<Result> {
     const fail = (reason: string): Result => Object.freeze({ ok: false, reason });
     try {
@@ -78,7 +85,7 @@ export function createCancellationReconciler(input: {
           return fail("invalid-replacement-candidate");
         rows.push({ kind: p.kind, soul: p.soul, record: p.row });
       }
-      const authority = createForumAuthority(input.config, clock);
+      const authority = authorityFor(input.config, clock);
       const admitted = await authority.refresh({ completeThrough: supplied.completeThrough as number,
         history: supplied.history as ForumAuthoritySnapshot["history"], rows }, at);
       if (!admitted.ok || admitted.diagnostics.length) return fail("unverified-authority");
@@ -88,7 +95,7 @@ export function createCancellationReconciler(input: {
       }
       for (const destination of inventory.destinations) {
         const graph = authority.graph;
-        if (!graph.ownerOf(destination)) return fail("missing-destination-authority");
+        if (!graph.ownerOf(destination, at)) return fail("missing-destination-authority");
         if (graph.checkPost(destination, saved.agent, at).allowed ||
             graph.checkDirectSee(destination, saved.agent, at).allowed ||
             graph.checkForumSee(destination, saved.agent, at).allowed) return fail("access-remains");
