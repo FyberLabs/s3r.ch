@@ -27,7 +27,7 @@ async function nativeGET(request: Request, context: { params: Promise<{ path: st
         return deny(resolution.status === "unauthorized" ? 403 : 503);
       }
       return Response.json({
-        config: squadForumClientConfig(server.origin, resolution.squad),
+        config: squadForumClientConfig(server.origin, resolution.squad, server.config),
       }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     return deny(404);

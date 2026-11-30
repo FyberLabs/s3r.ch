@@ -5,7 +5,7 @@ import type { BotStatementSource } from "./forum-bot-statement-admission";
 import { configuredIdentityReplay, type IdentityReplay } from "./identity/spanopticon-replay-server";
 import { getIdentitySecret } from "./identity/secret";
 import { resolveSiteOrigin } from "./site-origin";
-import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority-runtime";
+import { configuredForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority-runtime";
 import { getProductionForumAuthority, type ForumAuthorityGraph, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
 import { createForumAuthorityService } from "./forum-authority-service";
@@ -147,7 +147,8 @@ export function createSquadForumServer(
     const token = readSeaSessionCookie(request);
     return token ? verifier.authenticate(token) : null;
   };
-  const common = { origin, config: FORUM_AUTHORITY_CONFIG, clock, authenticate };
+  const config = configuredForumAuthority();
+  const common = { origin, config, clock, authenticate };
   const meeting = tenant
     ? createRoomMeetingSignaling({
       origin,
@@ -195,7 +196,7 @@ export function createSquadForumServer(
     statements: createBotStatementAdmission({ ...common, source: statements }),
     rooms: createBotStatementAdmission({ ...common, source: statements, objectKind: "room" }),
   });
-  return Object.freeze({ backend: "acl", origin, config: FORUM_AUTHORITY_CONFIG, source, statements, services, ...(meeting ? { meeting } : {}) });
+  return Object.freeze({ backend: "acl", origin, config, source, statements, services, ...(meeting ? { meeting } : {}) });
 }
 
 /** Shared across Next standalone bundles (lazy runtime wiring). */
@@ -238,6 +239,7 @@ function squadRuntimeIdentityDigest(): string {
     process.env.S3RCH_STATEMENT_SOURCE_ORIGIN,
     process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
     process.env.S3RCH_STATEMENT_SOURCE_SCOPE,
+    process.env.S3RCH_FORUM_ACCEPTANCE_POLICY,
     process.env.S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI,
     process.env.AZURE_CLIENT_ID,
   ];

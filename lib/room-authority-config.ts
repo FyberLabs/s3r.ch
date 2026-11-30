@@ -1,4 +1,5 @@
 import { readBoundedIdentityJson } from "./identity/bounded-json";
+import { forumAcceptancePolicy } from "./identity/forum-acceptance-receipt";
 import type { ForumAuthorityConfig } from "./identity/forum-authority";
 import type { LiveSquadSpec } from "./squad-view";
 
@@ -19,7 +20,11 @@ function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
       config.sessionBase !== "/api/identity/sea" ||
       typeof config.origin !== "string" || !config.config ||
       (config.squad !== null && (typeof config.squad !== "object" || Array.isArray(config.squad)))) return null;
-  return config as RoomAuthorityConfig;
+  const raw = config.config as Record<string, unknown>;
+  if (typeof raw !== "object" || Array.isArray(raw)) return null;
+  const acceptance = raw.acceptance === undefined ? undefined : forumAcceptancePolicy(raw.acceptance);
+  if (raw.acceptance !== undefined && !acceptance) return null;
+  return { ...config, config: acceptance ? { acceptance } : {} } as RoomAuthorityConfig;
 }
 
 /** Runtime-only public projection; the static feed never embeds deployment config. */

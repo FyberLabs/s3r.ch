@@ -1,3 +1,5 @@
+import type { OwnerSignOffEvidence } from "sociacl-ids";
+import { forumAcceptancePolicy, ownerAcceptanceEvidence, type ForumAcceptancePolicy } from "./forum-acceptance-receipt";
 import type { SeeGraph, CheckResult } from "./check";
 import { createForumKeyResolver } from "./forum-history-adapter";
 import type { ForumRecoverySnapshot } from "./forum-recovery-history";
@@ -40,9 +42,9 @@ import { parseForumAuthority, objectPrincipal, directGrantSoul, membershipRecord
 export type ForumAuthoritySnapshot = Readonly<{
   completeThrough: number;
   history: ForumRecoverySnapshot;
-  rows: readonly Readonly<{ kind: AuthorityKind; soul: string; record: unknown }>[];
+  rows: readonly Readonly<{ kind: AuthorityKind; soul: string; record: unknown; acceptance?: unknown }>[];
 }>;
-export type ForumAuthorityConfig = Readonly<Record<string, never>>;
+export type ForumAuthorityConfig = Readonly<{ acceptance?: ForumAcceptancePolicy }>;
 export const FORUM_AUTHORITY_CONFIG: ForumAuthorityConfig = Object.freeze({});
 /** Fail closed when graph reads are far past the last successful refresh second. */
 export const FORUM_AUTHORITY_MAX_EVAL_AGE_SEC = 86_400;
@@ -80,6 +82,8 @@ export function createForumAuthority(
   clock: () => number = () => Math.floor(Date.now() / 1000),
   floorStore?: ForumOwnerChainFloorStore,
 ) {
+  const accepted = config.acceptance === undefined ? undefined : forumAcceptancePolicy(config.acceptance);
+  if (config.acceptance !== undefined && !accepted) throw Error("Invalid forum acceptance observer policy");
   const floor = resolveForumOwnerChainFloorStore(floorStore);
   let generation = 0;
   let state: {
@@ -177,7 +181,7 @@ export function createForumAuthority(
           const p = e && parseForumAuthority(e.kind as AuthorityKind, e.record);
           if (!p || e!.soul !== p.soul) { diagnostics.push({ index, reason: "bad-record-or-soul" }); return null; }
           if (p.row.issuedAt > at) { diagnostics.push({ index, reason: "future-record" }); return null; }
-          return { p, index };
+          return { p, index, acceptance: e!.acceptance };
         });
         const signers = [...new Set(parsed.flatMap(r => r ? [r.p.signer] : []))];
         if (signers.length > 32) return fail("capacity");
@@ -203,7 +207,7 @@ export function createForumAuthority(
           accountRotations.set(account.principal, rotations);
         }
         const floorByOwner = new Map<string, ForumOwnerChainFloor | null>();
-        for (const principal of signers) {
+        for (const principal of principals) {
           floorByOwner.set(principal, await readForumOwnerChainFloor(floor, principal));
         }
         const ownerFloorAt = (owner: string) => floorByOwner.get(owner) ?? null;
@@ -220,6 +224,7 @@ export function createForumAuthority(
         type AdmittedRow = ParsedAuthority & { signingKeyAtIssue: string | null };
         const owners = new Map<string, string>(), admitted = new Map<string, AdmittedRow>(), cancels = new Map<string, Set<string>>();
         const pendingGroupCancels: Extract<AdmittedRow, { kind: "cancel" }>[] = [];
+        const unprovedCancels = new Set<string>();
         const resolver = createForumKeyResolver((owner, now) => {
           const result = ownerAccounts.get(owner);
           return result?.ok && recoveryInteger(now) && now <= at ? result.history : null;
@@ -272,17 +277,29 @@ export function createForumAuthority(
             continue;
           }
           const ctx = ctxFor(p.signer);
-          let verified = p.kind === "object" ? verifyOwnerObjectRecord(r, rotations, ctx)
-            : p.kind === "see" ? verifyOwnerSeeGrant(r, rotations, ctx)
-            : p.kind === "post" ? verifyOwnerPostGrant(r, rotations, ctx)
-            : p.kind === "membership" ? verifyOwnerMembershipAssent(r, rotations, ctx)
-            : p.kind === "object-set" ? verifyOwnerObjectSetRow(r, rotations, ctx)
-            : p.kind === "cancel" ? verifyOwnerGroupCancel(r, rotations, ctx)
-            : null;
+          const verify = (evidence?: OwnerSignOffEvidence) => {
+            switch (p.kind) {
+              case "object": return verifyOwnerObjectRecord(r, rotations, ctx, undefined, evidence);
+              case "see": return verifyOwnerSeeGrant(r, rotations, ctx, undefined, evidence);
+              case "post": return verifyOwnerPostGrant(r, rotations, ctx, undefined, evidence);
+              case "membership": return verifyOwnerMembershipAssent(r, rotations, ctx, undefined, evidence);
+              case "object-set": return verifyOwnerObjectSetRow(r, rotations, ctx, undefined, evidence);
+              case "cancel": return verifyOwnerGroupCancel(r, rotations, ctx, undefined, evidence);
+            }
+          };
+          let verified = verify();
           if (!verified?.ok) {
             const retired = verified && "reason" in verified && verified.reason === "retired-key";
-            if (retired && p.cancellation) {
-              const issuedCtx = ownerChainContext(r.issuedAt, null);
+            if (retired && accepted) {
+              const evidence = ownerAcceptanceEvidence(accepted, entry.acceptance);
+              if (evidence) {
+                const historical = verify(evidence);
+                if (historical.ok) verified = historical;
+              }
+              if (!verified.ok && p.cancellation) unprovedCancels.add(p.soul);
+            }
+            if (!verified?.ok && retired && p.cancellation) {
+              const issuedCtx = ownerChainContext(r.issuedAt, ownerFloorAt(p.signer));
               const historical = rotationsAtOrBefore(rotations, r.issuedAt);
               const atIssued = p.kind === "object" ? verifyOwnerObjectRecord(r, historical, issuedCtx)
                 : p.kind === "see" ? verifyOwnerSeeGrant(r, historical, issuedCtx)
@@ -331,6 +348,9 @@ export function createForumAuthority(
           const held = cancels.get(cancelRow.soul) ?? new Set<string>();
           held.add(cancelRow.row.cancelId);
           cancels.set(cancelRow.soul, held);
+        }
+        if ([...admitted.values()].some(row => !row.cancellation && unprovedCancels.has(row.soul))) {
+          return fail("missing-cancellation-receipt");
         }
         // A complete source cannot omit cancellation predecessors. Verify the
         // dependency DAG independent of arrival order, rather than treating a
