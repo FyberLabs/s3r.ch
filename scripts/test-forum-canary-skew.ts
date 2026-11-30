@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { blobConflict, type IdentityBlobClient } from "../identity-blob.cjs";
-import { BlobForumStore, FORUM_BLOB, migrateForum } from "../lib/forum-blob";
+import { BlobForumStore, FORUM_BLOB, initializeForumStore } from "../lib/forum-blob";
 import { writeNightlyCaseResults } from "./nightly-case-results.mjs";
 import { emptyForumFile, openForum } from "../lib/forum";
 
@@ -16,24 +16,29 @@ async function main() {
   const oldStore: typeof import("../lib/forum-blob") = await import(pathToFileURL(join(root, "lib/forum-blob.ts")).href);
   const oldForum: typeof import("../lib/forum") = await import(pathToFileURL(join(root, "lib/forum.ts")).href);
   const owner = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-  let text: string | undefined;
+  const documents = new Map<string, { text: string; etag: string }>();
   let etag = 0;
   const blob: IdentityBlobClient = {
     assertReachable() {},
     download(name) {
-      assert.equal(name, FORUM_BLOB);
-      return text === undefined ? { found: false } : { found: true, text, etag: String(etag) };
+      const record = documents.get(name);
+      return record ? { found: true, ...record } : { found: false };
     },
-    upload(name, next, conditions) {
-      assert.equal(name, FORUM_BLOB);
-      if (text === undefined ? conditions.ifNoneMatch !== "*" : conditions.ifMatch !== String(etag)) {
-        throw blobConflict();
-      }
-      text = next;
-      return { etag: String(++etag) };
+    upload(name, text, conditions) {
+      const current = documents.get(name);
+      if (current ? conditions.ifMatch !== current.etag : conditions.ifNoneMatch !== "*") throw blobConflict();
+      const record = { text, etag: String(++etag) };
+      documents.set(name, record);
+      return { etag: record.etag };
     },
   };
-  migrateForum(blob, emptyForumFile(), [owner]);
+  initializeForumStore(blob, [owner]);
+  const sameStore = oldStore.FORUM_BLOB === FORUM_BLOB;
+  if (!sameStore) {
+    const fixture = { schema: 1, admittedOwners: [owner], forum: oldForum.emptyForumFile(), snapshots: [] };
+    blob.upload(oldStore.FORUM_BLOB, JSON.stringify(fixture), { ifNoneMatch: "*" });
+    assert.deepEqual(new BlobForumStore(blob).load(), { ok: true, file: emptyForumFile() });
+  }
   const baseline = oldForum.openForum(new oldStore.BlobForumStore(blob));
   const candidate = openForum(new BlobForumStore(blob));
   const initial = baseline.registerBot({ owner, label: "baseline", entropy: "0101" });
@@ -41,8 +46,11 @@ async function main() {
   const updated = candidate.registerBot({ owner, label: "candidate", entropy: "0202" });
   assert.ok(!("denied" in updated));
   const restored = new oldStore.BlobForumStore(blob).load();
-  assert.ok(restored.ok);
-  assert.deepEqual(restored.file.bots.map(bot => bot.id).sort(), [initial.bot.id, updated.bot.id].sort());
+  const next = new BlobForumStore(blob).load();
+  assert.ok(restored.ok && next.ok);
+  const both = [initial.bot.id, updated.bot.id].sort();
+  assert.deepEqual(restored.file.bots.map(bot => bot.id).sort(), sameStore ? both : [initial.bot.id]);
+  assert.deepEqual(next.file.bots.map(bot => bot.id).sort(), sameStore ? both : [updated.bot.id]);
 }
 
 const report = (status: "passed" | "failed") => writeNightlyCaseResults({

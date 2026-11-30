@@ -4,7 +4,7 @@ import { blobForumRequest } from './forum-request';
 import { emptyForumFile, handleForumPost } from './forum';
 import type { AsyncForumClient } from './forum-blob-async';
 const owner='PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A';
-const text=JSON.stringify({schema:1,admittedOwners:[owner],forum:emptyForumFile(),snapshots:[]});
+const text=JSON.stringify({schema:2,admittedOwners:[owner],forum:emptyForumFile(),snapshots:[]});
 const write=(entropy:string)=>(forum:Parameters<Parameters<typeof blobForumRequest>[2]>[0])=>{
   const result=handleForumPost(forum,owner,{action:'register',label:entropy,entropy});
   return Response.json(result.body,{status:result.status});

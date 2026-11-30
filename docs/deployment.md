@@ -25,7 +25,7 @@ This repository does not publish CPU or memory sizes. The constraint that is in 
 | Gun peer | Same image, command `node /app/seed-peer.cjs`. Serves `/gun`, `/feed-cache/snapshot.json`, `GET /api/feed`, and `POST /api/seed`. One writer for its Gun volume. |
 | Gun data | `GUN_FILE`, default `/app/data/radata` in the image. |
 | Public snapshot | `GUN_SNAPSHOT`, default `/app/data/snapshot.json`. Served at `/feed-cache/snapshot.json`. |
-| Forum ledger | `S3RCH_FORUM`, default `/app/data/forum.json`. |
+| Forum ledger | `S3RCH_FORUM` file base path with `.v2` appended, or `/app/data/forum-v2.json` by default. |
 | Session secret | `S3RCH_SESSION_SIGNING_KEY`, at least 32 characters. Required in production. |
 | Browser mesh key | Created in the visitor's browser after sign-in. It is not on the server disk. |
 | STUN | `stun:stun.l.google.com:19302` in the browser. STUN is not a relay. |

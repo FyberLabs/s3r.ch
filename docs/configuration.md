@@ -51,10 +51,10 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `PANOPTICON_TENANT_ID` | no | unset | no | Marketplace tenant UUID sent as `X-Tenant-ID`. An identifier. The process treats a missing value as unconfigured. |
 | `PANOPTICON_TURN_BASE` | no | unset | no | TURN allocate origin, or that origin plus the `/api/v1` prefix the hop already joins. |
 | `S3RCH_FORUM_ADMITTED_OWNERS` | for blob forum | unset | no | JSON array of one to twelve explicitly admitted SEA principals, each with reserved capacity. Public sessions and invitations cannot add admissions. |
-| `S3RCH_FORUM_STORAGE` | no | file | no | Set to blob only after the existing forum is migrated. Never falls back to file after a Blob error. |
+| `S3RCH_FORUM_STORAGE` | no | file | no | Set to blob after initializing the empty principal store. Never falls back to file after a Blob error. |
 | `S3RCH_FORUM_BLOB_ACCOUNT` | for blob forum | unset | no | Existing Azure Storage account; managed identity only. |
-| `S3RCH_FORUM_BLOB_CONTAINER` | for blob forum | unset | no | Private container with migrated forum.json. No automatic empty document creation. |
-| `S3RCH_FORUM` | no | `data/forum.json` under the cwd (`/app/data/forum.json` in the image) | no | Forum ledger file. Same disk as the Gun directory. |
+| `S3RCH_FORUM_BLOB_CONTAINER` | for blob forum | unset | no | Private container with initialized `forum-v2.json`. Run the packaged initializer before using Blob mode. |
+| `S3RCH_FORUM` | no | `data/forum-v2.json` under the cwd (`/app/data/forum-v2.json` in the image) | no | A configured file base path gets the suffix `.v2`. The principal store starts empty. |
 | `S3RCH_IDENTITY_BLOB_ACCOUNT` | no for boot; required for production identity writes | unset | no | Azure Storage account name (3–24 lowercase letters and digits). |
 | `S3RCH_IDENTITY_BLOB_CONTAINER` | no for boot; required for production identity writes | unset | no | Private blob container that already exists. The blob name is `identity-links.json`. |
 | `S3RCH_TEST_MEDIA_OWNER_WALLET` | no | blank | no | Synthetic media fixture wallet on the canonical TEST App Service. Requires normal wallet sign-in from `https://test.s3r.ch` and uses no human age confirmation. |

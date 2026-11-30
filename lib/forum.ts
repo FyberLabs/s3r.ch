@@ -277,7 +277,8 @@ type GlobalForum = typeof globalThis & {
 };
 
 export function forumFilePath(): string {
-  return process.env.S3RCH_FORUM || `${process.cwd()}/data/forum.json`;
+  const path = process.env.S3RCH_FORUM;
+  return path ? `${path}.v2` : `${process.cwd()}/data/forum-v2.json`;
 }
 
 export function emptyForumFile(): ForumFile {
