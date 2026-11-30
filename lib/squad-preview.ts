@@ -3,7 +3,7 @@ import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { previewCsp, renderPartnerPreview, type PreviewCopy } from "./partner-preview-html";
 import { appendArtifactRevision, refuseArtifact, requireDeliveredArtifactTask, type ArtifactRevision } from "./squad-artifact";
-import { latestProjectDelegation, projectUuid, type createSquadProjectStore, type SquadProject } from "./squad-project";
+import { isAssignedProjectContributor, projectUuid, type createSquadProjectStore, type SquadProject } from "./squad-project";
 import { pricingSheet, pricingTotalCell, pricingTotalCents, type PricingInputs } from "./workbook-pricing";
 
 type RevisionLink = { artifactId: string; revisionId: string; author: string };
@@ -121,8 +121,7 @@ export function handlePreviewAction(body: Record<string, unknown>, project: Squa
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseArtifact(404, "preview-task");
   if (actor.agent) {
-    const run = latestProjectDelegation(project, task.id);
-    if (run?.status !== "accepted" || run.delegate !== actor.principal) return refuseArtifact(404, "preview-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseArtifact(404, "preview-task");
   }
   const preview = project.previews?.find(row => row.taskId === task.id);
   if (!preview && body.revisionId === null && body.action === "preview-read")

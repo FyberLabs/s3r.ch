@@ -196,11 +196,12 @@ export function createIdentitySessions(input: {
         return await agentToken(agentSessionType, proof.delegationId, proof.scopes, 300);
       } catch { return null; }
     },
-    async authenticateAgent(value: string, requiredScopes: readonly string[]) {
+    async authenticateAgent(value: string, requiredScopes: readonly string[], noncePrefix?: string) {
       try {
         const wanted = agentScopes(requiredScopes), proof = await agentClaims(value, agentSessionType, 300);
         if (!wanted.every(scope => proof.scopes.includes(scope))) return null;
-        await currentAgent(proof);
+        const record = await currentAgent(proof);
+        if (noncePrefix !== undefined && !record.nonce.startsWith(noncePrefix)) return null;
         await agentClaims(value, agentSessionType, 300);
         return Object.freeze({ principal: proof.principal, agent: proof.agent, scopes: proof.scopes, delegationId: proof.delegationId });
       } catch { return null; }

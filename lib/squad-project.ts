@@ -51,6 +51,13 @@ export function projectBoard(project: SquadProject) {
 export type ProjectBoard = ReturnType<typeof projectBoard>;
 export const latestProjectDelegation = (project: SquadProject, taskId: string) =>
   project.ledger.findLast(row => row.taskId === taskId);
+export function isAssignedProjectContributor(project: SquadProject, task: ProjectTask, principal: string) {
+  if (task.status !== undefined)
+    return task.owner === principal && (task.status === "assigned" || task.status === "active");
+  const assignment = latestProjectDelegation(project, task.id);
+  return assignment?.status === "accepted" && assignment.delegate === principal;
+}
+
 export const projectDigest = (value: object) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 export function createSquadProjectStore(records: RecordStore, tenant: string, forum: string) {

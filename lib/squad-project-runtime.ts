@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
+import { authenticateAgentRequest } from "./identity/site-agent-session-server";
 import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { isForumObjectId } from "./identity/forum-check";
-import { matchesBrowserOrigin } from "./request-origin";
+import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { createSpanopticonRecordStore } from "./spanopticon-record-store-server";
 import type { SquadForumServer } from "./squad-forum-server";
@@ -16,8 +18,13 @@ export async function serveSquadProject(request: Request, forum: string, server:
   env: Readonly<Record<string, string | undefined>> = process.env,
   clock = () => Math.floor(Date.now() / 1000), transport: typeof fetch = fetch) {
   if (!isForumObjectId(forum, "forum")) return refuse(404);
-  if (!matchesBrowserOrigin(request, new URL(server.origin))) return refuse(403);
-  if (!await server.services.authenticate(request)) return refuse(403);
+  const site = new URL(server.origin);
+  const hasBrowserOrigin = request.headers.has("origin");
+  if (hasBrowserOrigin ? !matchesBrowserOrigin(request, site) : !matchesRequestOrigin(request, site)) return refuse(403);
+  const noncePrefix = createHash("sha256").update(JSON.stringify(["s3rch-squad-enrollment-v1", forum])).digest("hex").slice(0, 32);
+  const authenticateAgent = (candidate: Request) =>
+    authenticateAgentRequest(candidate, ["forum:read"], env, transport, clock, noncePrefix);
+  if (!await server.services.authenticate(request) && !await authenticateAgent(request)) return refuse(403);
 
   const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
   const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
@@ -37,6 +44,6 @@ export async function serveSquadProject(request: Request, forum: string, server:
   return createSquadProjectService({
     origin: server.origin, squad: { forumId: forum, owner, label: "Squad" }, config: server.config,
     store: createSquadProjectStore(records, tenant, forum),
-    authenticate: server.services.authenticate, read: server.source.read, clock,
+    authenticate: server.services.authenticate, authenticateAgent, read: server.source.read, clock,
   })(request);
 }

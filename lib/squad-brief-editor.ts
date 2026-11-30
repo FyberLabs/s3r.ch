@@ -1,5 +1,5 @@
 import { applyBriefRevision, briefDigest, briefView, isBriefMarkdown, refuseBrief, type BriefAnnotation } from "./squad-brief";
-import { latestProjectDelegation, projectUuid, type SquadProject } from "./squad-project";
+import { isAssignedProjectContributor, projectUuid, type SquadProject } from "./squad-project";
 
 export const briefReadAction = (action: unknown) => action === "brief-read" || action === "brief-export";
 export const isBriefAction = (action: unknown) => briefReadAction(action) || action === "brief-revise" || action === "brief-review";
@@ -12,8 +12,7 @@ export function handleBriefAction(body: Record<string, unknown>, project: SquadP
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseBrief(404, "brief-task");
   if (actor.agent) {
-    const assignment = latestProjectDelegation(project, task.id);
-    if (assignment?.status !== "accepted" || assignment.delegate !== actor.principal) return refuseBrief(404, "brief-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseBrief(404, "brief-task");
   }
   const brief = project.briefs?.find(row => row.taskId === task.id);
   if (briefReadAction(body.action)) {

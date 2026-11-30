@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { appendArtifactRevision, refuseArtifact, requireDeliveredArtifactTask, type ArtifactRevision } from "./squad-artifact";
-import { latestProjectDelegation, projectUuid, type createSquadProjectStore, type SquadProject } from "./squad-project";
+import { isAssignedProjectContributor, projectUuid, type createSquadProjectStore, type SquadProject } from "./squad-project";
 import { parsePricingInputs, pricingAnchor, pricingFormula, pricingSheet, pricingTotalCell, pricingTotalCents, type PricingInputs } from "./workbook-pricing";
 import { exportPricingWorkbook, xlsxContentType } from "./workbook-xlsx";
 
@@ -90,8 +90,7 @@ export function handleWorkbookAction(body: Record<string, unknown>, project: Squ
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseArtifact(404, "workbook-task");
   if (actor.agent) {
-    const run = latestProjectDelegation(project, task.id);
-    if (run?.status !== "accepted" || run.delegate !== actor.principal) return refuseArtifact(404, "workbook-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseArtifact(404, "workbook-task");
   }
   const workbook = project.workbooks?.find(row => row.taskId === task.id);
   if (workbookReadAction(body.action)) {

@@ -168,7 +168,7 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
             <option value="">Root</option>
             {board.nodes.filter(node => node.id !== nodeId).map(node => <option key={node.id} value={node.id}>{node.title}</option>)}
           </select></label>
-          <button className={btnSecondary} disabled={busy}>Save node</button>
+          <button type="submit" className={btnSecondary} disabled={busy}>Save node</button>
         </form>}
         {board.canEdit && draftNode && <form className="grid gap-2" onSubmit={saveTask}>
           <h3 className="font-semibold">Task from {draftNode.title}</h3>
@@ -178,7 +178,7 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
           </select></label>
           <label>GitHub issue URL <input type="url" className={field} value={issue} onChange={e => setIssue(e.currentTarget.value)} /></label>
           <label>Source URL <input type="url" className={field} value={source} onChange={e => setSource(e.currentTarget.value)} /></label>
-          <button className={btnSecondary} disabled={busy}>Create task</button>
+          <button type="submit" className={btnSecondary} disabled={busy}>Create task</button>
         </form>}
       </section>
       <section className="space-y-2">
@@ -211,7 +211,7 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
               onSubmit={event => { event.preventDefault(); transition(task.owner === board.viewer ? "handoff" : "assign", recipient.trim()); }}>
               <label>Contributor public key <input className={field} required value={recipient} maxLength={87}
                 onChange={event => setRecipient(event.currentTarget.value)} /></label>
-              <button className={btnSecondary} disabled={busy}>{task.owner === board.viewer ? "Hand off" : "Assign task"}</button>
+              <button type="submit" className={btnSecondary} disabled={busy}>{task.owner === board.viewer ? "Hand off" : "Assign task"}</button>
             </form>}
           </div>}
           {task.issue && <a href={task.issue} rel="noreferrer" className="underline">GitHub issue</a>}

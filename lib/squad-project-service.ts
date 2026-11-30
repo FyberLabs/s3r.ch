@@ -12,7 +12,7 @@ import { briefReadAction, handleBriefAction, isBriefAction } from "./squad-brief
 import type { LiveSquadSpec } from "./squad-view";
 import { parseSquadPlaneCommand, type SquadPlaneConfig, type createSquadPlaneForum } from "./squad-plane-forum";
 import {
-  isProjectLabel, latestProjectDelegation, projectBoard, projectBranch, projectDigest, projectUuid,
+  isAssignedProjectContributor, isProjectLabel, latestProjectDelegation, projectBoard, projectBranch, projectDigest, projectUuid,
   type createSquadProjectStore, type ProjectDelegation, type ProjectTask, type SquadProject,
 } from "./squad-project";
 
@@ -20,7 +20,7 @@ type Agent = { agent: string; principal: string; delegationId: string };
 type Actor = { principal: string; graph: ForumAuthorityGraph; at: number; agent: boolean };
 const artifactReadAction = (action: unknown) => briefReadAction(action) || workbookReadAction(action) || previewReadAction(action);
 const nativeRead = (request: Request, action: string) =>
-  action === "resume" || (artifactReadAction(action) && request.headers.has("authorization"));
+  action === "resume" || action === "my-tasks" || (artifactReadAction(action) && request.headers.has("authorization"));
 class ProjectRefusal extends Error {
   constructor(readonly status: number, readonly reason: string) { super(reason); }
 }
@@ -76,7 +76,7 @@ export function createSquadProjectService(input: {
     const principal = agent?.agent ?? (session && graph.principalForKey(session.key, at));
     if (!principal || !graph.checkForumSee(forum, principal, at).allowed)
       return refuse(403, "access");
-    if (agent && (agent.principal !== owner || !Object.values(roster).includes(principal)))
+    if (agent && agent.principal !== owner)
       return refuse(403, "access");
     if (!isNative && Object.values(roster).includes(principal)) return refuse(403, "access");
     if ((isNative || (action !== "board" && !artifactReadAction(action))) &&
@@ -214,9 +214,19 @@ export function createSquadProjectService(input: {
     if ((!byTask && !byDelivery) || !natural(body.since)) return refuse(400, "resume-fields");
     const taskId = byTask ? body.taskId
       : project.ledger.findLast(row => row.planeTaskId === body.planeTaskId)?.taskId;
+    const task = project.tasks.find(row => row.id === taskId);
+    if (byTask && task && task.owner === actor.principal && isAssignedProjectContributor(project, task, actor.principal)) {
+      if (body.since > project.cursor) return refuse(409, "cursor");
+      if (body.since === project.cursor) return reply(200, { taskId: task.id, cursor: project.cursor, changed: false });
+      const handoff = project.activity?.findLast(entry => entry.taskId === task.id && entry.to === actor.principal && entry.note);
+      return reply(200, { taskId: task.id, cursor: project.cursor, changed: true,
+        owner: task.owner, delegate: actor.principal, taskRevision: task.revision, outcome: task.outcome,
+        issue: task.issue, sources: task.sources, branch: projectBranch(project, task.nodeId), label: task.label, handoff });
+    }
     const assignment = typeof taskId === "string" ? latestProjectDelegation(project, taskId) : undefined;
     if (byDelivery && assignment?.planeTaskId !== body.planeTaskId) return refuse(404, "task");
-    if (!assignment || assignment.delegate !== actor.principal || assignment.status !== "accepted" ||
+    if (!task || !isAssignedProjectContributor(project, task, actor.principal) ||
+        !assignment || assignment.delegate !== actor.principal || assignment.status !== "accepted" ||
         roster[assignment.botId] !== actor.principal) return refuse(404, "task");
     if (body.since > assignment.cursor) return refuse(409, "cursor");
     if (body.since === assignment.cursor) return reply(200, { taskId: assignment.taskId, cursor: assignment.cursor, changed: false });
@@ -252,10 +262,17 @@ export function createSquadProjectService(input: {
           canAssign: reader.principal === owner, viewer: reader.principal, canDelegate: !!input.dispatch && reader.principal === owner, bots: reader.principal !== owner ? [] : Object.entries(roster)
             .filter(([, principal]) => principal !== owner && eligible(reader, principal)).map(([id, principal]) => ({ id, principal })) });
       }
-      if (action === "resume") {
+      if (action === "resume" || action === "my-tasks") {
         const refreshed = await authorize(request, signal, action);
         if (refreshed.principal !== actor.principal) return refuse(403, "access");
-        return resume(body, project, refreshed);
+        if (action === "resume") return resume(body, project, refreshed);
+        if (!sameFields(body, "action,forum,since") || !natural(body.since)) return refuse(400, "task-fields");
+        if (body.since > project.cursor) return refuse(409, "cursor");
+        const changed = body.since !== project.cursor;
+        const tasks = changed ? project.tasks
+          .filter(task => isAssignedProjectContributor(project, task, refreshed.principal))
+          .map(({ id, outcome, revision, status }) => ({ id, outcome, revision, status })) : [];
+        return reply(200, { cursor: project.cursor, changed, tasks });
       }
       if (isBriefAction(action) || isWorkbookAction(action) || previewReadAction(action)) {
         const checked = await authorize(request, signal, action);
@@ -331,7 +348,7 @@ export function createSquadProjectService(input: {
           case "assign":
           case "handoff":
             if (operation === "assign" ? actor.principal !== owner : !ownTask) return refuse(403, "task-owner");
-            if (!isSeaPubkey(target) || target === from || !eligible(actor, target)) return refuse(403, "recipient");
+            if (typeof target !== "string" || !isSeaPubkey(target) || target === from || !eligible(actor, target)) return refuse(403, "recipient");
             task.owner = target;
             task.status = "assigned";
             break;
@@ -360,7 +377,7 @@ export function createSquadProjectService(input: {
       const checked = await authorize(request, signal, action);
       if (checked.principal !== actor.principal) return refuse(403, "access");
       if (action === "task-transition" && (body.operation === "assign" || body.operation === "handoff") &&
-          (!isSeaPubkey(body.target) || !eligible(checked, body.target))) return refuse(403, "recipient");
+          (typeof body.target !== "string" || !isSeaPubkey(body.target) || !eligible(checked, body.target))) return refuse(403, "recipient");
       project.cursor++;
       await input.store.save(project, current.etag, signal);
       return reply(200, projectBoard(project));
