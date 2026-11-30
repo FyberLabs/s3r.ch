@@ -239,14 +239,20 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
     return () => { signer.stop(); if (signerRef.current === signer) signerRef.current = null; };
   }, [sessionKey, liveEnabled]);
 
-  const squadNameBootstrapRef = useRef(false);
+  const squadNameBootstrapRef = useRef<{ forumId: string; label: string; key: string | null } | null>(null);
   useEffect(() => {
-    if (!liveEnabled || !session || forumLabel === "Squad" || squadNameBootstrapRef.current) return;
+    if (!liveEnabled || !session || forumLabel === "Squad" || !proofs.ready()) return;
     const principal = sessionPrincipal(session);
     if (principal !== view.owner) return;
     const writer = signingPrincipal();
     if (!writer) return;
-    squadNameBootstrapRef.current = true;
+    const previous = squadNameBootstrapRef.current;
+    if (previous?.forumId === forumId && previous.label === forumLabel && previous.key === seaPub) return;
+    const attempt = { forumId, label: forumLabel, key: seaPub };
+    squadNameBootstrapRef.current = attempt;
+    const retryOnNextRefresh = () => {
+      if (squadNameBootstrapRef.current === attempt) squadNameBootstrapRef.current = null;
+    };
     void putAuthedRecord(
       forumNameSoul(forumId),
       { forumId, label: forumLabel },
@@ -258,8 +264,10 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         return !!record && !!graph && !!owner &&
           authorizeForumSquadName(record, writer, forumId, owner, { graph, now: graphAt() });
       },
-    );
-  }, [session, liveEnabled, forumId, forumLabel, view.owner]);
+    ).then(result => {
+      if (result !== "signed") retryOnNextRefresh();
+    }, retryOnNextRefresh);
+  }, [session, liveEnabled, forumId, forumLabel, view.owner, seaPub, aclRev, proofs]);
 
   useEffect(() => {
     let cancelled = false;

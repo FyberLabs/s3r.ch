@@ -9,6 +9,7 @@ import { parseForumAuthority, type AuthorityKind } from "./identity/forum-author
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
+import { briefDraftTranscript } from "./squad-brief";
 import vectors from "./identity/vectors/forum-authority.json";
 async function setup(t: test.TestContext) {
   const f = await forumBotFixture(t), origin = "https://forum.example.test";
@@ -124,7 +125,7 @@ test("Plane update admission verifies the bot and signed body and uses only the 
   const snapshot = () => ({ completeThrough: f.now(), rows,
     history: { completeThrough: f.now(), links: [], accounts: [f.owner, f.a, f.b].map(pair =>
       ({ principal: pair.pub, rotations: [], revocations: [], genesisEpubBindings: [] })) } });
-  let commits = 0, generic = 0, paused = true;
+  let commits = 0, generic = 0, paused = true, tickAfterCommit = false, saves = 0;
   const service = createBotStatementAdmission({ origin, config: FORUM_AUTHORITY_CONFIG, clock: f.now,
     authenticate: async () => ({ key: f.b.pub }),
     source: { read: async () => ({ snapshot: snapshot(), fence: String(rows.length) }),
@@ -140,19 +141,25 @@ test("Plane update admission verifies the bot and signed body and uses only the 
         if (paused) return "refused";
         if (aclFence !== String(rows.length)) return "conflict";
         rows.push(...admitted);
+        if (tickAfterCommit) f.tick();
         return "committed";
       } },
+    async saveBrief(_brief, _update, _signal, authorize) {
+      assert.ok(await authorize());
+      saves++;
+    },
   });
   const fields = { botId: f.botB, assignmentId: randomUUID(), sessionId: randomUUID(), taskId,
     deliveryId: randomUUID(), sequence: 1, signature: signed.signature };
-  const transcript = forumUpdateTranscript({ ...fields, tenant: f.tenant, forumId: f.forum,
-    principal: f.b.pub, statementId: signed.id, status: "completed" });
-  const proof = { ...fields, attestation: Buffer.from(p256.sign(transcript,
-    Buffer.from(f.b.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url") };
-  const request = (update?: object) => new Request(origin + "/api/squad/statement", { method: "POST",
+  const unsigned = { ...fields, tenant: f.tenant, forumId: f.forum,
+    principal: f.b.pub, statementId: signed.id, status: "completed" as const };
+  const sign = (bytes: Uint8Array) => Buffer.from(p256.sign(bytes,
+    Buffer.from(f.b.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+  const proof = { ...fields, attestation: sign(forumUpdateTranscript(unsigned)) };
+  const request = (update?: object, brief?: object) => new Request(origin + "/api/squad/statement", { method: "POST",
     headers: { Origin: origin, "Content-Type": "application/json" },
     body: JSON.stringify({ version: 1, forumId: f.forum, owner: f.owner.pub,
-      evaluatedAt: f.now(), rows: additions, ...(update ? { update } : {}) }) });
+      evaluatedAt: f.now(), rows: additions, ...(update ? { update } : {}), ...(brief ? { brief } : {}) }) });
 
   assert.equal((await service(request())).status, 403);
   assert.equal((await service(request({ ...proof, botId: f.botA }), "plane-update")).status, 403);
@@ -167,4 +174,15 @@ test("Plane update admission verifies the bot and signed body and uses only the 
   assert.equal((await service(request(proof), "plane-update")).status, 403);
   assert.equal(commits, 4);
   assert.equal(generic, 0);
+
+  await t.test("reauthorizes a brief at the refreshed epoch after commit", async () => {
+    paused = false;
+    tickAfterCommit = true;
+    const draft = { taskId, artifactId: randomUUID(), revisionId: randomUUID(), base: null, markdown: "Pilot brief" };
+    const brief = { ...draft, signature: sign(briefDraftTranscript({ ...unsigned, ...proof }, draft)) };
+    const originalAt = f.now();
+    assert.equal((await service(request(proof, brief), "plane-brief")).status, 200);
+    assert.equal(f.now(), originalAt + 1);
+    assert.equal(saves, 1);
+  });
 });

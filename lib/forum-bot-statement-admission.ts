@@ -187,7 +187,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
             signal.throwIfAborted();
             const graph = authority.graph;
             return refreshed.ok && clock() === evaluatedAt && !roomAuthorityReadDiagnosticsBlock(refreshed.diagnostics, snapshot) &&
-              graph.ownerOf(forumId, at) === owner && graph.principalForKey(current.key, evaluatedAt) === principal &&
+              graph.ownerOf(forumId, evaluatedAt) === owner && graph.principalForKey(current.key, evaluatedAt) === principal &&
               graph.checkForumSee(forumId, principal, evaluatedAt).allowed && graph.checkPost(forumId, principal, evaluatedAt).allowed;
           };
           if (brief && input.saveBrief) await bounded(input.saveBrief(brief, verifiedUpdate, signal, authorize));
