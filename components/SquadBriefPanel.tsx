@@ -5,7 +5,7 @@ import { btnSecondary, field } from "@/lib/brand-ui";
 import { shortSea } from "@/lib/forum-squad";
 import type { BriefAnnotation, BriefView } from "@/lib/squad-brief";
 
-type BriefResponse = { brief: BriefView | null; canRevise: boolean; canReview: boolean };
+type BriefResponse = { brief: BriefView | null; canRevise: boolean; canReview: boolean; viewer: string };
 const reviewNames: Record<BriefAnnotation["kind"], string> = {
   comment: "Comment", "shape-approve": "Approve shape", "shape-changes": "Request shape changes",
   "detail-approve": "Approve details", "detail-changes": "Request detail changes",
@@ -19,6 +19,7 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
   const [text, setText] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
+  const [reviewerKey, setReviewerKey] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -77,6 +78,11 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
   const brief = view?.brief;
   const current = brief && brief.selected.id === brief.current;
   const canEdit = current && view?.canRevise;
+  const finalReview = brief?.finalReview;
+  const draftApproved = brief?.annotations.some(annotation => annotation.kind === "approve");
+  const reviewOptions = Object.entries(reviewNames).filter(([key]) => key === "comment" ||
+    (current && !draftApproved && key !== "request-changes" && (view?.canRevise || key.endsWith("-changes"))));
+  const reviewKind = reviewOptions.some(([key]) => key === kind) ? kind : "comment";
 
   function save(event: FormEvent) {
     event.preventDefault();
@@ -99,10 +105,11 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
     event.preventDefault();
     if (!brief || !view?.canReview) return;
     if (Boolean(start) !== Boolean(end)) { setMessage("Enter both line numbers."); return; }
-    const fields = { action: "brief-review", revisionId: brief.selected.id, kind, text: text.trim(),
+    const fields = { action: "brief-review", revisionId: brief.selected.id, kind: reviewKind, text: text.trim(),
       lines: start ? [Number(start), Number(end)] : null };
     void select({ ...fields, id: operationId(fields) }, () => {
       mutation.current = null;
+      setKind("comment");
       setText("");
       setStart("");
       setEnd("");
@@ -163,14 +170,41 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
         {note.lines && ` · Lines ${note.lines[0]}–${note.lines[1]}`}
         {note.text && <p className="whitespace-pre-wrap">{note.text}</p>}
       </li>)}</ul>}
-      {view?.canReview && <form className="grid gap-2" onSubmit={review}>
-        <label>Review <select className={field} value={kind}
-          onChange={event => setKind(event.currentTarget.value as BriefAnnotation["kind"])}>
-          {Object.entries(reviewNames).filter(([key]) => key === "comment" ||
-            (current && key !== "request-changes" && (view.canRevise || key.endsWith("-changes"))))
-            .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+      {finalReview?.requestedAt !== undefined && <p className="text-sm">
+        {finalReview.mode === "notice" ? "Draft notice" : "Final review"} · {shortSea(finalReview.reviewer)}
+        {finalReview.decisions?.[0] && (finalReview.decisions[0].kind === "approved" ? " · Approved" : " · Changes requested")}
+      </p>}
+      {current && finalReview?.mode === "approval" && finalReview.requestedAt !== undefined &&
+        finalReview.reviewer === view?.viewer && !finalReview.decisions?.length && <div className="flex gap-2">
+          <button type="button" className={btnSecondary} disabled={busy}
+            onClick={() => void select({ action: "brief-final-decision", revisionId: brief.selected.id, decision: "approved" })}>
+            Record final approval
+          </button>
+          <button type="button" className={btnSecondary} disabled={busy}
+            onClick={() => void select({ action: "brief-final-decision", revisionId: brief.selected.id, decision: "changes-requested" })}>
+            Request final changes
+          </button>
+        </div>}
+      {canEdit && !draftApproved && <form className="grid gap-2" onSubmit={event => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        void select({ action: "brief-final-config", revisionId: brief.selected.id,
+          reviewer: reviewerKey.trim() || finalReview?.reviewer, mode: fields.get("mode") },
+          () => { setReviewerKey(""); setMessage("Saved the recipient for draft approval."); });
+      }}>
+        <label>Recipient public key <input className={field} maxLength={87} required={!finalReview}
+          placeholder={finalReview?.reviewer} value={reviewerKey} onChange={event => setReviewerKey(event.currentTarget.value)} /></label>
+        <label>When the draft is approved <select name="mode" className={field} defaultValue={finalReview?.mode ?? "notice"}>
+          <option value="notice">Send a Squad notice</option><option value="approval">Request final approval</option>
         </select></label>
-        <label>Feedback <textarea className={field} value={text} maxLength={1000} required={kind === "comment" || kind.endsWith("changes")}
+        <button type="submit" className={btnSecondary} disabled={busy}>Save recipient</button>
+      </form>}
+      {view?.canReview && <form className="grid gap-2" onSubmit={review}>
+        <label>Review <select className={field} value={reviewKind}
+          onChange={event => setKind(event.currentTarget.value as BriefAnnotation["kind"])}>
+          {reviewOptions.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select></label>
+        <label>Feedback <textarea className={field} value={text} maxLength={1000} required={reviewKind === "comment" || reviewKind.endsWith("changes")}
           onChange={event => setText(event.currentTarget.value)} /></label>
         <div className="flex flex-wrap gap-2">
           <label>First line <input type="number" min="1" className={field} value={start} onChange={event => setStart(event.currentTarget.value)} /></label>

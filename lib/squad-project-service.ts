@@ -5,6 +5,7 @@ import { isSeaPubkey } from "./identity/forum-check";
 import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { RecordConflict } from "./record-store";
+import { isProjectStage } from "./squad-project-stages";
 import { ArtifactRefusal } from "./squad-artifact";
 import { handlePreviewAction, previewReadAction } from "./squad-preview";
 import { handleWorkbookAction, isWorkbookAction, workbookReadAction } from "./squad-workbook";
@@ -12,7 +13,7 @@ import { briefReadAction, handleBriefAction, isBriefAction } from "./squad-brief
 import type { LiveSquadSpec } from "./squad-view";
 import { parseSquadPlaneCommand, type SquadPlaneConfig, type createSquadPlaneForum } from "./squad-plane-forum";
 import {
-  isAssignedProjectContributor, isProjectLabel, latestProjectDelegation, projectBoard, projectBranch, projectDigest, projectUuid,
+  isAssignedProjectContributor, isProjectLabel, latestProjectDelegation, projectBoard, projectBranch, projectDigest, projectUuid, validTaskDependencies,
   type createSquadProjectStore, type ProjectDelegation, type ProjectTask, type SquadProject,
 } from "./squad-project";
 
@@ -89,6 +90,10 @@ export function createSquadProjectService(input: {
   function eligible(actor: Actor, principal: string) {
     return actor.graph.checkForumSee(forum, principal, actor.at).allowed &&
       actor.graph.checkPost(forum, principal, actor.at).allowed;
+  }
+
+  function eligibleReviewer(actor: Actor, principal: string) {
+    return !Object.values(roster).includes(principal) && eligible(actor, principal);
   }
 
   async function dispatch(request: Request, signal: AbortSignal, action: "tasks" | "control", body: object) {
@@ -221,7 +226,7 @@ export function createSquadProjectService(input: {
       const handoff = project.activity?.findLast(entry => entry.taskId === task.id && entry.to === actor.principal && entry.note);
       return reply(200, { taskId: task.id, cursor: project.cursor, changed: true,
         owner: task.owner, delegate: actor.principal, taskRevision: task.revision, outcome: task.outcome,
-        issue: task.issue, sources: task.sources, branch: projectBranch(project, task.nodeId), label: task.label, handoff });
+        issue: task.issue, sources: task.sources, branch: projectBranch(project, task.nodeId), label: task.label, stage: task.stage, dependencies: task.dependencies ?? [], handoff });
     }
     const assignment = typeof taskId === "string" ? latestProjectDelegation(project, taskId) : undefined;
     if (byDelivery && assignment?.planeTaskId !== body.planeTaskId) return refuse(404, "task");
@@ -235,6 +240,7 @@ export function createSquadProjectService(input: {
       owner: assignment.context.task.owner, delegate: assignment.delegate, taskRevision: assignment.taskRevision,
       outcome: assignment.context.task.outcome, issue: assignment.context.task.issue, sources: assignment.context.task.sources,
       branch: assignment.context.branch, label: assignment.context.task.label,
+      stage: assignment.context.task.stage, dependencies: assignment.context.task.dependencies ?? [],
     });
   }
 
@@ -259,7 +265,13 @@ export function createSquadProjectService(input: {
         const reader = await authorize(request, signal, action);
         if (reader.principal !== actor.principal) return refuse(403, "access");
         return reply(200, { ...projectBoard(project), canEdit: reader.graph.checkPost(forum, reader.principal, reader.at).allowed,
-          canAssign: reader.principal === owner, viewer: reader.principal, canDelegate: !!input.dispatch && reader.principal === owner, bots: reader.principal !== owner ? [] : Object.entries(roster)
+          canAssign: reader.principal === owner, viewer: reader.principal,
+          reviewNotices: (project.briefs ?? []).flatMap(brief => {
+            const revision = brief.revisions.at(-1)?.id;
+            const notice = revision === undefined ? undefined : brief.finalReviews?.[revision];
+            return notice?.reviewer === reader.principal && notice.requestedAt !== undefined && !notice.decisions?.length
+              ? [{ taskId: brief.taskId, revision, mode: notice.mode }] : [];
+          }), canDelegate: !!input.dispatch && reader.principal === owner, bots: reader.principal !== owner ? [] : Object.entries(roster)
             .filter(([, principal]) => principal !== owner && eligible(reader, principal)).map(([id, principal]) => ({ id, principal })) });
       }
       if (action === "resume" || action === "my-tasks") {
@@ -271,18 +283,23 @@ export function createSquadProjectService(input: {
         const changed = body.since !== project.cursor;
         const tasks = changed ? project.tasks
           .filter(task => isAssignedProjectContributor(project, task, refreshed.principal))
-          .map(({ id, outcome, revision, status }) => ({ id, outcome, revision, status })) : [];
+          .map(({ id, outcome, revision, status, stage, dependencies }) =>
+            ({ id, outcome, revision, status, stage, dependencies: dependencies ?? [] })) : [];
         return reply(200, { cursor: project.cursor, changed, tasks });
       }
       if (isBriefAction(action) || isWorkbookAction(action) || previewReadAction(action)) {
         const checked = await authorize(request, signal, action);
         if (checked.principal !== actor.principal) return refuse(403, "access");
         const handle = isBriefAction(action) ? handleBriefAction : isWorkbookAction(action) ? handleWorkbookAction : handlePreviewAction;
-        const result = handle(body, project, checked, owner);
+        const result = handle(body, project, checked, owner, principal => eligibleReviewer(checked, principal));
         if (result.changed) {
           // Recheck after preparing the change and before the fenced write.
           const writer = await authorize(request, signal, action);
           if (writer.principal !== checked.principal) return refuse(403, "access");
+          const reviewer = isBriefAction(action) ? project.briefs?.find(brief => brief.taskId === body.taskId)
+            ?.finalReviews?.[String(body.revisionId)]?.reviewer : undefined;
+          if ((action === "brief-final-config" || (action === "brief-review" && body.kind === "approve")) &&
+              reviewer && !eligibleReviewer(writer, reviewer)) return refuse(403, "brief-reviewer");
           project.cursor++;
           await input.store.save(project, current.etag, signal);
         }
@@ -295,7 +312,7 @@ export function createSquadProjectService(input: {
         } });
         const task = project.tasks.find(row => row.id === body.taskId);
         const canReview = !checked.agent && checked.graph.checkPost(forum, checked.principal, checked.at).allowed;
-        return reply(200, { ...result.view, canReview,
+        return reply(200, { ...result.view, canReview, viewer: checked.principal,
           canRevise: canReview && (checked.principal === owner || task?.owner === checked.principal) });
       }
       if (action === "delegate") return await delegate(body, request, signal, actor, current);
@@ -320,18 +337,41 @@ export function createSquadProjectService(input: {
         if (!project.nodes.some(row => row.id === body.nodeId)) return refuse(404, "node");
         const task: ProjectTask = { id: body.id, nodeId: body.nodeId, label: body.label, outcome: body.outcome,
           issue: body.issue, sources: body.sources, owner: actor.principal, createdBy: actor.principal, revision: 0 };
+        const creationDigest = projectDigest(task);
         const existing = project.tasks.find(row => row.id === task.id);
         if (existing) {
           const initial = { id: existing.id, nodeId: existing.nodeId, label: existing.label, outcome: existing.outcome,
             issue: existing.issue, sources: existing.sources, owner: existing.createdBy ?? existing.owner,
             createdBy: existing.createdBy ?? existing.owner, revision: 0 };
-          if (projectDigest(initial) !== projectDigest(task)) return refuse(409, "task-conflict");
+          if ((existing.creationDigest ?? projectDigest(initial)) !== creationDigest) return refuse(409, "task-conflict");
           return reply(200, projectBoard(project));
         }
         if (project.tasks.length >= 64 || (project.activity?.length ?? 0) >= 240) return refuse(409, "project-capacity");
-        project.tasks.push(task);
+        project.tasks.push({ ...task, creationDigest });
         (project.activity ??= []).push({ taskId: task.id, cursor: project.cursor + 1, actor: actor.principal,
           from: null, to: actor.principal, operation: "create", at: actor.at, note: "" });
+      } else if (action === "refine-task") {
+        const { taskId, taskRevision, outcome, stage, dependencies, note } = body;
+        if (!sameFields(body, "action,dependencies,forum,note,outcome,stage,taskId,taskRevision") ||
+            !projectUuid(taskId) || !natural(taskRevision) || !text(outcome, 240) || !isProjectStage(stage) ||
+            !Array.isArray(dependencies) || dependencies.length > 12 || !dependencies.every(projectUuid) ||
+            new Set(dependencies).size !== dependencies.length || typeof note !== "string" ||
+            note.length > 500 || note.includes("\0")) return refuse(400, "task-fields");
+        const task = project.tasks.find(row => row.id === taskId);
+        if (!task) return refuse(404, "task");
+        const activity = project.activity ??= [];
+        if (task.owner !== actor.principal && owner !== actor.principal) return refuse(403, "task-owner");
+        if (task.revision !== taskRevision || task.status === "completed" || activity.length >= 240)
+          return refuse(409, "revision");
+        if (!validTaskDependencies(project, taskId, dependencies)) return refuse(409, "task-dependencies");
+        if (!task.creationDigest) {
+          const initialOwner = task.createdBy ?? task.owner;
+          task.creationDigest = projectDigest({ id: task.id, nodeId: task.nodeId, label: task.label, outcome: task.outcome,
+            issue: task.issue, sources: task.sources, owner: initialOwner, createdBy: initialOwner, revision: 0 });
+        }
+        Object.assign(task, { outcome, stage, dependencies, revision: task.revision + 1 });
+        activity.push({ taskId, cursor: project.cursor + 1, at: actor.at, actor: actor.principal,
+          from: task.owner, to: task.owner, operation: "refine", note });
       } else if (action === "task-transition") {
         const { operation, target, note, taskId, taskRevision } = body;
         if (!sameFields(body, "action,forum,note,operation,target,taskId,taskRevision") || !projectUuid(taskId) ||
@@ -363,6 +403,9 @@ export function createSquadProjectService(input: {
             if (!ownTask || target !== null) return refuse(403, "task-owner");
             if (operation === "accept" && task.status !== "assigned" ||
                 operation === "complete" && task.status === "assigned") return refuse(409, "task-status");
+            if (operation === "complete" && task.dependencies?.some(dependency =>
+              project.tasks.find(candidate => candidate.id === dependency)?.status !== "completed"))
+              return refuse(409, "task-dependencies");
             if (operation === "release") task.owner = null;
             task.status = operation === "accept" ? "active" : operation === "release" ? "open" : "completed";
             break;

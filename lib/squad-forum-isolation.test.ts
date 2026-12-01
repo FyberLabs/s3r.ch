@@ -176,9 +176,31 @@ test("project records and task ownership stay inside the requested Squad", async
   assert.equal((await review("shape-approve")).status, 200);
   assert.equal((await review("approve")).status, 409);
   assert.equal((await review("detail-approve")).status, 200);
+  const finalConfig = { action: "brief-final-config", taskId, revisionId, reviewer: ownerA.pub, mode: "approval" };
+  const finalDecision = { action: "brief-final-decision", taskId, revisionId, decision: "approved" };
+  assert.equal((await post(ownerA.pub, forumA, finalConfig)).status, 200);
+  assert.equal((await post(ownerA.pub, forumA, finalDecision)).status, 403);
   assert.equal((await review("approve")).status, 200);
+  const inbox = await (await post(ownerA.pub, forumA, { action: "board" })).json();
+  assert.deepEqual(inbox.reviewNotices, [{ taskId, revision: revisionId, mode: "approval" }]);
+  const decided = await post(ownerA.pub, forumA, finalDecision);
+  assert.equal(decided.status, 200);
+  assert.deepEqual((await decided.json()).brief.finalReview.decisions, [{ kind: "approved", at: 100 }]);
   assert.equal((await post(ownerA.pub, forumA, { action: "brief-revise", taskId, base: revisionId,
     revisionId: nextRevision, markdown: "# Revised partner briefing" })).status, 200);
   assert.equal((await review("approve", nextRevision)).status, 409);
   assert.equal((await review("approve")).status, 409);
+
+  const dependencyId = "77777777-7777-4777-8777-777777777777";
+  const dependency = { action: "create-task", id: dependencyId, nodeId, outcome: "Confirm pricing source",
+    label: "pricing", issue: null, sources: [] };
+  assert.equal((await post(ownerA.pub, forumA, dependency)).status, 200);
+  const refine = { action: "refine-task", taskId, taskRevision: 2, stage: "execution",
+    outcome: "Price the updated proposal", dependencies: [dependencyId], note: "" };
+  assert.equal((await post(ownerA.pub, forumA, refine)).status, 200);
+  assert.equal((await post(ownerA.pub, forumA, { ...refine, taskId: dependencyId, taskRevision: 0,
+    dependencies: [taskId] })).status, 409);
+  assert.equal((await post(ownerA.pub, forumA, { ...transition, operation: "complete", taskRevision: 3 })).status, 409);
+  assert.equal((await post(ownerA.pub, forumA, { ...transition, taskId: dependencyId, operation: "complete" })).status, 200);
+  assert.equal((await post(ownerA.pub, forumA, { ...transition, operation: "complete", taskRevision: 3 })).status, 200);
 });

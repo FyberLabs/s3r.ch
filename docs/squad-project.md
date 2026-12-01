@@ -35,3 +35,13 @@ The task or Squad owner records the shape decision first, then the detail
 decision and draft approval. Every decision points to one revision. Saving
 a new revision opens its own review, and a later shape decision calls for
 a new detail decision.
+
+The task owner or Squad owner can refine the outcome, select a stage, and
+link dependencies to other task IDs in the same project. Dependency cycles are
+refused, and a task can complete after its dependencies complete. Handoffs
+preserve the current stage and dependencies alongside the change history.
+
+Before draft approval, the task owner or Squad owner can designate a forum
+contributor to receive an in-Squad notice or a final approval request. The
+recipient sees it on the project board. The draft decision and any final
+decision are recorded separately on the selected revision.
