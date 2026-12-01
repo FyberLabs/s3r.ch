@@ -5,7 +5,7 @@ import type { FeedGun } from "./GunPeerProvider";
 import { createForumDrawer, type DrawerAuthority, type DrawerKind, type DrawerRecord } from "@/lib/forum-drawer";
 import { checkForumChildWrite } from "@/lib/identity/forum-child-write";
 import { isForumObjectId } from "@/lib/identity/forum-check";
-import { signDrawerRecordBrowser, verifyDrawerRecordMesh } from "@/lib/forum-drawer-browser";
+import { signDrawerRecordBrowser, verifyDrawerDisplay, verifyDrawerRecordMesh } from "@/lib/forum-drawer-browser";
 import type { SeaPair } from "@/lib/identity/sea";
 import { btnSecondary, field } from "@/lib/brand-ui";
 import { shortSea, formatClock } from "@/lib/forum-squad";
@@ -29,6 +29,8 @@ export function ForumDrawerRecords(props: {
         const key = latest.current.viewerKey;
         return key ? latest.current.authority.graph.principalForKey(key, Math.floor(Date.now() / 1000)) : null;
       },
+      verifyDisplay: (record, sig, acceptance) =>
+        verifyDrawerDisplay(record, sig, props.authority.graph, Math.floor(Date.now() / 1000), acceptance),
       verify: (record, sig, currentKey) =>
         Promise.resolve(verifyDrawerRecordMesh(record, sig, props.authority.graph, Math.floor(Date.now() / 1000), currentKey)),
     });
