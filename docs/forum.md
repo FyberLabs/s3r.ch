@@ -18,7 +18,7 @@ Fixture tests use the public Anvil addresses. They do not read a secret store.
 
 ## What is stored
 
-One JSON file. Path: `S3RCH_FORUM`, or `data/forum.json` when that is unset. Same disk class as the seeder `snapshot.json`: a new process that opens the file still has the rows. An App Service recycle that empties the container disk still drops the file. This does not make container disk the archive, and it does not put the ledger on the public Gun graph.
+One JSON file. Path: configured `S3RCH_FORUM` base path plus `.v2`, or `data/forum-v2.json` when that is unset. Same disk class as the seeder `snapshot.json`: a new process that opens the file still has the rows. An App Service recycle that empties the container disk still drops the file. This does not make container disk the archive, and it does not put the ledger on the public Gun graph.
 
 `v` is `1`. Any other file version fails closed and is not rewritten.
 

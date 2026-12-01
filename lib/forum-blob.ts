@@ -3,10 +3,10 @@ import { createProductionBlobClient, type IdentityBlobClient } from "../identity
 import { isSeaPubkey } from "./identity/forum-check";
 import { emptyForumFile, parseForumFile, type ForumFile, type ForumStore, type StoreLoad } from "./forum";
 
-export const FORUM_BLOB = "forum.json";
+export const FORUM_BLOB = "forum-v2.json";
 export const MAX_FORUM_BYTES = 1048576;
 type Snapshot = { channel: string; handle: string; bytes: string };
-type Document = { schema: 1; admittedOwners: string[]; forum: ForumFile; snapshots: Snapshot[] };
+type Document = { schema: 2; admittedOwners: string[]; forum: ForumFile; snapshots: Snapshot[] };
 
 export function configuredForumBlobClient(): IdentityBlobClient {
   const account = process.env.S3RCH_FORUM_BLOB_ACCOUNT || "";
@@ -27,7 +27,7 @@ export class BlobForumStore implements ForumStore {
       const hit = this.client.download(FORUM_BLOB);
       if (!hit.found || !hit.etag || Buffer.byteLength(hit.text) > MAX_FORUM_BYTES) return { ok: false, reason: "store-unreadable" };
       const doc = JSON.parse(hit.text) as Document;
-      if (doc.schema !== 1 || !Array.isArray(doc.snapshots)) return { ok: false, reason: "store-unreadable" };
+      if (doc.schema !== 2 || !Array.isArray(doc.snapshots)) return { ok: false, reason: "store-unreadable" };
       const admitted = validateAdmissions(doc.admittedOwners);
       const parsed = parseForumFile(doc.forum);
       if (!parsed.ok) return parsed;
@@ -52,7 +52,7 @@ export class BlobForumStore implements ForumStore {
       file.desktops.some(d => d.channel === row.channel && d.snapshot?.handle === row.handle) &&
       (!snapshot || row.channel !== snapshot.channel));
     if (snapshot?.bytes) snapshots.push({ ...snapshot, bytes: snapshot.bytes.toString("base64") });
-    const doc: Document = { schema: 1, admittedOwners: this.document.admittedOwners, forum: file, snapshots };
+    const doc: Document = { schema: 2, admittedOwners: this.document.admittedOwners, forum: file, snapshots };
     if(file.channels.some(row=>!doc.admittedOwners.includes(row.owner))) throw Object.assign(new Error("Forum owner not admitted"),{code:"forum-admission"});
     const text = JSON.stringify(doc);
     enforceQuota(doc, this.document, cleanup);
@@ -67,17 +67,11 @@ export class BlobForumStore implements ForumStore {
   }
 }
 
-/** Explicit migration only; callers must quiesce the old file writer first. */
-export function migrateForum(client: IdentityBlobClient, file: unknown, owners: unknown): void {
-  const admittedOwners=validateAdmissions(owners);
-  const parsed = parseForumFile(file);
-  if (!parsed.ok) throw new Error("Invalid source forum document");
-  if(parsed.file.channels.some(row=>!admittedOwners.includes(row.owner))) throw new Error("Source contains an unadmitted owner");
-  const doc:Document={schema:1,admittedOwners,forum:parsed.file,snapshots:[]};
-  enforceQuota(doc,{schema:1,admittedOwners,forum:emptyForumFile(),snapshots:[]},false);
-  const text = JSON.stringify(doc);
-  if (Buffer.byteLength(text) > MAX_FORUM_BYTES) throw new Error("Forum document capacity exceeded");
-  client.upload(FORUM_BLOB, text, { ifNoneMatch: "*" });
+/** Create the principal store once, with empty data and explicit owner reservations. */
+export function initializeForumStore(client: IdentityBlobClient, owners: unknown): void {
+  const admittedOwners = validateAdmissions(owners);
+  const doc: Document = { schema: 2, admittedOwners, forum: emptyForumFile(), snapshots: [] };
+  client.upload(FORUM_BLOB, JSON.stringify(doc), { ifNoneMatch: "*" });
 }
 
 function quota(): never { throw Object.assign(new Error("Forum quota exceeded"), {code:"forum-quota"}); }
@@ -122,7 +116,7 @@ export function configuredAdmissions(): string[] {
 export function admitForumOwners(client: IdentityBlobClient, owners: unknown): void {
   const admittedOwners=validateAdmissions(owners);
   const current=client.download(FORUM_BLOB);
-  if(!current.found) throw new Error("Migrate the forum first");
+  if(!current.found) throw new Error("Initialize the forum store first");
   const store=new BlobForumStore({assertReachable(){},download:()=>current,upload:()=>{throw new Error("Read only");}});
   if(!store.load().ok) throw new Error("Invalid forum document");
   const doc=JSON.parse(current.text) as Document;

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createECDH } from "node:crypto";
 import { SignJWT } from "jose";
 import { GET, POST } from "../app/api/forum/route";
+import { FileForumStore, openForum } from "./forum";
+import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { signSessionToken } from "./identity/session";
 import { signBackupSession } from "./identity/oauth";
 import { applySessionPrincipalAclEnv, installAclSnapshotFetch, stablePrincipalsSnapshot } from "./identity/session-principal-acl.test-helpers";
@@ -14,7 +16,7 @@ function principal(scalar: number) {
   ecdh.setPrivateKey(bytes); const pub = ecdh.getPublicKey();
   return `${pub.subarray(1, 33).toString("base64url")}.${pub.subarray(33).toString("base64url")}`;
 }
-const ALICE = principal(121), BOB = principal(122);
+const ALICE = principal(121), BOB = principal(122), CURRENT_ALICE = principal(123);
 const secret = "forum-route-unit-secret-".repeat(3);
 const origin = "https://s3r.ch";
 async function cookie(principal: string, credential: string) {
@@ -39,12 +41,25 @@ test("forum grants and revocation use the SEA principal across credential metada
   t.mock.timers.enable({ apis: ["Date"], now: now * 1000 });
   const dir = mkdtempSync(join(tmpdir(), "s3rch-forum-route-"));
   const before = { forum: process.env.S3RCH_FORUM, secret: process.env.S3RCH_SESSION_SIGNING_KEY };
-  process.env.S3RCH_FORUM = join(dir, "forum.json"); process.env.S3RCH_SESSION_SIGNING_KEY = secret;
+  const previousPath = join(dir, "forum.json");
+  const previous = openForum(new FileForumStore(previousPath));
+  assert.ok(!("denied" in previous.registerBot({ owner: ALICE, label: "old forum", entropy: "old1" })));
+  const previousData = readFileSync(previousPath, "utf8");
+  process.env.S3RCH_FORUM = previousPath; process.env.S3RCH_SESSION_SIGNING_KEY = secret;
   applySessionPrincipalAclEnv();
-  const restoreFetch = installAclSnapshotFetch(stablePrincipalsSnapshot([ALICE, BOB], now));
+  const snapshot = stablePrincipalsSnapshot([ALICE, BOB], now);
+  const rotation = mintOwnerForumRotation({ owner: 121, prev: 121, next: 123, at: now - 60 });
+  const restoreFetch = installAclSnapshotFetch({
+    ...snapshot,
+    history: { ...snapshot.history, accounts: snapshot.history.accounts.map(account =>
+      account.principal === ALICE ? { ...account, rotations: [rotation] } : account) },
+  });
   try {
-    const alice = await cookie(ALICE, "wallet-a"), linked = await cookie(ALICE, "oidc-b"), bob = await cookie(BOB, "wallet-c");
+    const alice = await cookie(CURRENT_ALICE, "wallet-a"), linked = await cookie(CURRENT_ALICE, "oidc-b"), bob = await cookie(BOB, "wallet-c");
     assert.equal((await GET(req())).status, 401);
+    const retired = await cookie(ALICE, "retired");
+    assert.equal((await GET(req(retired))).status, 401);
+    assert.equal((await read(alice)).body.bots.length, 0);
     for (const credential of [
       `s3rch-session=${await signSessionToken({ address: "0x" + "a".repeat(40), chainId: 1 }, secret)}`,
       `s3rch-oauth-session=${await signBackupSession({ sub: "oidc-subject", idp: "github" }, secret)}`,
@@ -53,6 +68,8 @@ test("forum grants and revocation use the SEA principal across credential metada
     const registered = await post(alice, { action: "register", label: "ledger", entropy: "rt01" });
     assert.equal(registered.status, 200);
     const botId = registered.body.bot.id;
+    assert.equal((await GET(req(retired))).status, 401);
+    assert.equal(readFileSync(previousPath, "utf8"), previousData);
     assert.ok(botId.startsWith(`s3rch:bot:${ALICE}:`));
     assert.equal((await post(linked, { action: "post", botId, body: "private", entropy: "rt02", nowSeconds: 1700000001 })).status, 200);
     assert.equal((await read(linked)).body.channel.owner, ALICE);
