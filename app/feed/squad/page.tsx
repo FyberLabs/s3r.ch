@@ -10,14 +10,13 @@ import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
 import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { useSquadPageSigner } from "@/lib/use-squad-page-signer";
 import { useSquadPageConfig } from "@/lib/use-squad-page-config";
-import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
 
 export default function SquadForumPage() {
   const session = useIdentitySession();
   const { config, selectSquad } = useSquadPageConfig(session);
   const pair = useSquadPageSigner(session ? sessionSigningKey(session) : null);
   const squad = config?.squad ?? null;
-  const client = config && squad ? squadForumClientConfig(config.origin, squad) : null;
+  const client = config && squad ? config : null;
 
   return (
     <ForumAuthorityProvider>

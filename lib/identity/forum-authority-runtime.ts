@@ -1,3 +1,4 @@
+import { forumAcceptancePolicy } from "./forum-acceptance-receipt";
 import {
   createForumAuthority,
   FORUM_AUTHORITY_CONFIG,
@@ -95,11 +96,21 @@ export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore
   return readForumAuthorityRuntimeFloorStore()!;
 }
 
+/** Observer keys authenticate application acceptance receipts. The owner chain remains independent. */
+export function configuredForumAuthority(env: Readonly<Record<string, string | undefined>> = process.env): ForumAuthorityConfig {
+  const setting = env.S3RCH_FORUM_ACCEPTANCE_POLICY;
+  if (setting === undefined) return FORUM_AUTHORITY_CONFIG;
+  if (setting.length > 4096) throw Error("Invalid forum acceptance observer policy");
+  const acceptance = forumAcceptancePolicy(JSON.parse(setting));
+  if (!acceptance) throw Error("Invalid forum acceptance observer policy");
+  return Object.freeze({ acceptance });
+}
+
 /** Production forum authority: one graph per call; only the floor store is shared. */
 export function getProductionForumAuthority(
   config: ForumAuthorityConfig = FORUM_AUTHORITY_CONFIG,
   clock: Clock = () => Math.floor(Date.now() / 1000),
 ): ForumAuthorityHandle {
   const store = getRuntimeForumOwnerChainFloorStore();
-  return createForumAuthority(config, clock, store);
+  return createForumAuthority(config === FORUM_AUTHORITY_CONFIG ? configuredForumAuthority() : config, clock, store);
 }

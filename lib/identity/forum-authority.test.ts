@@ -2,6 +2,8 @@ import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { offerForumHelp, acceptForumOffer, declineForumOffer, continueForumOfferCancellation } from "./forum-transitions";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ownerAcceptanceReceiptBytes } from "sociacl-ids/owner-chain";
+import { parsePrincipalId } from "sociacl-ids";
 import { p256 } from "@noble/curves/nist.js";
 import {
   FORUM_AUTHORITY_CONFIG,
@@ -229,6 +231,38 @@ test("successor-key grant beats a historical cancel signed under the prior key",
   assert.ok((await a.refresh(rotatedSnapshot([newObject, newGrant, oldCancel]), time)).ok);
   assert.equal(a.graph.ownerOf(object, time), owner);
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, true);
+});
+
+function observedAuthority(row: ForumAuthoritySnapshot["rows"][number], acceptedAt: number) {
+  const p = parseForumAuthority(row.kind, row.record)!;
+  const signer = parsePrincipalId(p.signer);
+  assert.ok(signer.ok);
+  const bytes = ownerAcceptanceReceiptBytes("s3rch-forum-test", signer.value,
+    forumAuthorityRowPurpose(p.kind, p.bytes), p.bytes, p.row.sig, acceptedAt);
+  assert.ok(bytes.ok);
+  const sig = b64(p256.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" }));
+  return { ...row, acceptance: { observerKey: pub(7), acceptedAt, sig } };
+}
+
+test("receipt-backed authority carries ownership, access and its cancellation through rotation", async () => {
+  const observer = parsePrincipalId(pub(7));
+  assert.ok(observer.ok);
+  const authority = createTestForumAuthority({ acceptance: { audience: "s3rch-forum-test", observerKeys: [observer.value] } }, () => time);
+  const issuedAt = time - 40;
+  const oldOwner = observedAuthority(sign("object", { object, owner, issuedAt }), issuedAt + 1);
+  const see = { owner, object, accessor: helper, from: 0, until: time + 100, issuedAt };
+  const oldGrant = observedAuthority(sign("see", { ...see, stated: 1, hamState: 3 }), issuedAt + 1);
+  const cancel = sign("see", { ...see, stated: 0, hamState: 4, issuedAt: issuedAt + 2 });
+  const oldCancel = observedAuthority(cancel, issuedAt + 3);
+  assert.ok((await authority.refresh(rotatedSnapshot([oldOwner, oldGrant]), time)).ok);
+  assert.equal(authority.graph.ownerOf(object, time), owner);
+  assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, true);
+  assert.ok((await authority.refresh(rotatedSnapshot([oldCancel, oldGrant, oldOwner]), time)).ok);
+  assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
+  assert.equal(authority.graph.principalForKey(owner, time), null);
+  const incomplete = await authority.refresh(rotatedSnapshot([oldGrant, oldOwner, cancel]), time);
+  assert.equal(incomplete.ok, false);
+  assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
 });
 
 test("after owner key rotation, retired-key grants reject and current-key grants accept", async () => {

@@ -11,10 +11,14 @@ export type SquadForumClientConfig = Readonly<{
   squad: LiveSquadSpec | null;
 }>;
 
-export function squadForumClientConfig(origin: string, squad: LiveSquadSpec | null): SquadForumClientConfig {
+export function squadForumClientConfig(
+  origin: string,
+  squad: LiveSquadSpec | null,
+  config: ForumAuthorityConfig = FORUM_AUTHORITY_CONFIG,
+): SquadForumClientConfig {
   return Object.freeze({
     origin,
-    config: FORUM_AUTHORITY_CONFIG,
+    config,
     sessionBase: "/api/identity/sea",
     authorityEndpoint: "/api/squad/authority",
     statementEndpoint: "/api/squad/statement",
