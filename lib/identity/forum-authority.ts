@@ -221,7 +221,7 @@ export function createForumAuthority(
             : Object.freeze({ ok: false as const, reason: "missing-account" }),
         ]));
         if (signers.some(p => !ownerAccounts.get(p)?.ok)) return fail("missing-history");
-        type AdmittedRow = ParsedAuthority & { signingKeyAtIssue: string | null };
+        type AdmittedRow = ParsedAuthority & { signingKeyAtIssue: string | null; admittedViaAcceptance?: boolean };
         const owners = new Map<string, string>(), admitted = new Map<string, AdmittedRow>(), cancels = new Map<string, Set<string>>();
         const pendingGroupCancels: Extract<AdmittedRow, { kind: "cancel" }>[] = [];
         const unprovedCancels = new Set<string>();
@@ -242,7 +242,10 @@ export function createForumAuthority(
           if (prev) {
             if (adorned.cancellation && !prev.cancellation) {
               const signerRotations = accountRotations.get(adorned.signer) ?? [];
-              if (!cancellationAdmitsOverGrant(adorned, prev, signerRotations, at)) return;
+              if (!cancellationAdmitsOverGrant(adorned, prev, signerRotations, at)) {
+                const receiptPair = accepted && adorned.admittedViaAcceptance && prev.admittedViaAcceptance;
+                if (!(receiptPair && wins(adorned, prev))) return;
+              }
             } else if (!adorned.cancellation && prev.cancellation) {
               const signerRotations = accountRotations.get(adorned.signer) ?? [];
               if (grantAdmitsOverCancellation(adorned, prev, signerRotations, at)) {
@@ -288,18 +291,22 @@ export function createForumAuthority(
             }
           };
           let verified = verify();
+          let admittedViaAcceptance = false;
           if (!verified?.ok) {
             const retired = verified && "reason" in verified && verified.reason === "retired-key";
-            if (retired && accepted) {
+            if (!verified?.ok && accepted) {
               const evidence = ownerAcceptanceEvidence(accepted, entry.acceptance);
               if (evidence) {
                 const historical = verify(evidence);
-                if (historical.ok) verified = historical;
+                if (historical.ok) {
+                  verified = historical;
+                  admittedViaAcceptance = true;
+                }
               }
               if (!verified.ok && p.cancellation) unprovedCancels.add(p.soul);
             }
             if (!verified?.ok && retired && p.cancellation) {
-              const issuedCtx = ownerChainContext(r.issuedAt, ownerFloorAt(p.signer));
+              const issuedCtx = ownerChainContext(r.issuedAt, null);
               const historical = rotationsAtOrBefore(rotations, r.issuedAt);
               const atIssued = p.kind === "object" ? verifyOwnerObjectRecord(r, historical, issuedCtx)
                 : p.kind === "see" ? verifyOwnerSeeGrant(r, historical, issuedCtx)
@@ -325,7 +332,11 @@ export function createForumAuthority(
             continue;
           }
           const signerRotations = accountRotations.get(p.signer) ?? [];
-          const adorned: AdmittedRow = { ...p, signingKeyAtIssue: signingKeyAtIssue(p.signer, r.issuedAt, signerRotations) };
+          const adorned: AdmittedRow = {
+            ...p,
+            signingKeyAtIssue: signingKeyAtIssue(p.signer, r.issuedAt, signerRotations),
+            ...(admittedViaAcceptance ? { admittedViaAcceptance: true as const } : {}),
+          };
           if (adorned.cancellation) revokeRows.push(adorned);
           else activeRows.push(adorned);
         }
