@@ -249,9 +249,9 @@ a second authority journal. Existing session wire formats remain unchanged.
 
 The application no longer exposes `/api/squad/pilot/*` or site-wide
 `/api/site/*` forum ACL (`503 site-forum-acl-retired`). Retired settings such as
-`S3RCH_FORUM_AUTHORITY` and `S3RCH_SQUAD_PILOT` are not read. Legacy
-`S3RCH_AGENT_SESSION_CONFIG` shapes that embedded an `authority` witness block are
-also rejected; agent admission uses SociACL owner-signed delegations only.
+`S3RCH_FORUM_AUTHORITY`, `S3RCH_SQUAD_PILOT` and
+`S3RCH_AGENT_SESSION_CONFIG` are retired. Agent admission uses SociACL
+owner-signed delegations from the existing tenant ACL source.
 
 SEA-owned squads use `/api/squad/*`. Each forum’s authority is the owner’s SEA
 public key: an `object` row on the forum id, plus `see` / `post` grants the owner
@@ -272,23 +272,19 @@ wallet-keyed session route.
 
 ### Native agent identity
 
-`POST /api/identity/agent/challenge` accepts a delegation ID and sorted requested
-scopes. `POST /api/identity/agent/exchange` accepts the challenge and agent SEA
-signature, returning a bearer token without browser cookies. Every protected
-consumer must use `authenticateAgentRequest` with its own required scopes and
-then enforce current object ACL for the returned agent principal. The delegating
-owner does not lend its object grants to the bot. A token alone is not an object grant.
+`POST /api/identity/agent/challenge` takes the minted `forum` ID, the
+delegation ID and sorted requested scopes. The exchange request supplies
+the same `forum`, challenge and agent SEA signature. The issuer checks the
+owner-signed delegation nonce against the requested forum before issuing a
+challenge or bearer. The exchange returns a bearer without browser cookies.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `S3RCH_AGENT_SESSION_CONFIG` | Unset (disabled) | Private JSON with exact `origin` and `source` (`origin`, `tenant`, `scope`). Agent authority is verified only through SociACL owner-signed delegations from the source; embedded `authority` witness blocks are rejected. Requires `S3RCH_SERVICE_CREDENTIAL`. |
+The issuer reads the delegations collection through the existing ACL
+origin, tenant, scope and `S3RCH_SERVICE_CREDENTIAL` configured for the site.
+The same tenant supplies Spanopticon identity replay. Every protected consumer
+checks the required scopes and the current ACL for the returned agent principal.
+Forum consumers also check the delegation's forum binding. The delegating owner's
+object grants remain with the owner.
 
-The origin must match the configured s3r.ch deployment. The delegation source and
-existing Spanopticon identity replay settings must name the same tenant. The
-shared identity secret and durable replay backend are mandatory. No fallback
-creates stores, enrolls identities, accepts request-supplied history or activates
-these routes from legacy Squad configuration. These settings remain unset until
-an operator has provisioned the protected owner journal and staged credentials.
 
 ### Private media sharing preparation
 

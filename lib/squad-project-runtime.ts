@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { squadAgentNoncePrefix } from "./squad-agent-scope";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
 import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { isForumObjectId } from "./identity/forum-check";
@@ -21,7 +21,7 @@ export async function serveSquadProject(request: Request, forum: string, server:
   const site = new URL(server.origin);
   const hasBrowserOrigin = request.headers.has("origin");
   if (hasBrowserOrigin ? !matchesBrowserOrigin(request, site) : !matchesRequestOrigin(request, site)) return refuse(403);
-  const noncePrefix = createHash("sha256").update(JSON.stringify(["s3rch-squad-enrollment-v1", forum])).digest("hex").slice(0, 32);
+  const noncePrefix = squadAgentNoncePrefix(forum);
   const authenticateAgent = (candidate: Request) =>
     authenticateAgentRequest(candidate, ["forum:read"], env, transport, clock, noncePrefix);
   if (!await server.services.authenticate(request) && !await authenticateAgent(request)) return refuse(403);
