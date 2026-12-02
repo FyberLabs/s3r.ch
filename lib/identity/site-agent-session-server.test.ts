@@ -83,6 +83,11 @@ test("a rotated owner can issue and cancel an agent grant for the bound forum", 
   h.document.snapshot.rows[0].record = signed;
   assert.equal((await h.call("challenge", { ...grant, forum: h.otherForum })).status, 403);
   assert.equal((await h.call("challenge", { ...grant, scopes: ["forum:write"] })).status, 403);
+  const previousCancellation = { v: 1 as const, principal: owner.value, delegationId: "b".repeat(64), issuedAt: f.now };
+  h.document.snapshot.rows.push({ kind: "revocation", record: {
+    ...previousCancellation, sig: sign(Buffer.from(h.ownerPair.priv, "base64url"), owner.value,
+      agentRevocationBytes(previousCancellation)),
+  } });
   const response = await h.call("challenge", grant);
   assert.equal(response.status, 200);
   const { challenge } = await response.json();

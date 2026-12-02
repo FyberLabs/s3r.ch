@@ -39,8 +39,14 @@ function verifyOwnerChainDelegation(parsed: Extract<ReturnType<typeof parseAgent
     if (!parsedRevocation.ok) throw Error("Invalid delegation cancellation");
     const { revocation, bytes: revocationBytes } = parsedRevocation.value;
     if (revocation.principal !== principal || revocation.issuedAt > at ||
-        !verifyKeySignature(keyAt(revocation.issuedAt), revocation.sig, revocationBytes).ok ||
         revocation.delegationId === id) throw Error("Invalid delegation authority");
+    const key = keyAt(revocation.issuedAt);
+    // A retained cancellation can precede a rotation recorded in the same second.
+    const previous = chain.value.rotations.findLast(row => row.issuedAt < revocation.issuedAt)?.nextKey ?? principal;
+    if (!verifyKeySignature(key, revocation.sig, revocationBytes).ok &&
+        (key === previous || !verifyKeySignature(previous, revocation.sig, revocationBytes).ok)) {
+      throw Error("Invalid delegation cancellation");
+    }
   }
   return delegation;
 }
