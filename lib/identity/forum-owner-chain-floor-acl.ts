@@ -9,7 +9,8 @@ export function isAclForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore)
 
 function parseFloor(value: unknown): ForumOwnerChainFloor | null {
   if (value === null) return null;
-  if (!value || typeof value !== "object" || Object.keys(value).sort().join() !== "headId,headSeq,minSeq") {
+  if (!value || typeof value !== "object" || Object.keys(value).length !== 3 ||
+      !Object.hasOwn(value, "minSeq") || !Object.hasOwn(value, "headSeq") || !Object.hasOwn(value, "headId")) {
     throw Error("Invalid owner-chain floor response");
   }
   const { minSeq, headSeq, headId } = value as ForumOwnerChainFloor;
