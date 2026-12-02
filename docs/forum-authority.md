@@ -47,6 +47,11 @@ Row proofs and owner-chain resolution are delegated to vendored `sociacl-ids`
 owner-rotate rows only). s3r.ch does not reimplement rotation, witness ACL, or
 parallel row verifiers; every verifier result is checked via `.ok`.
 
+The ACL statement scope must use owner-chain mode. The HTTPS adapter checks
+each rotation's wire shape and account before passing a snapshot to forum
+authority. The authority verifies both signatures and the chain against the
+floor read from ACL. A witnessed rotation in that snapshot refuses the source.
+
 Ownership is revalidated against authenticated owner-rotate history for every
 refresh. Live grants and group rows must be signed with owner sign-off v1 bytes
 under the key valid at issuance and still current now. Retired-key live grants

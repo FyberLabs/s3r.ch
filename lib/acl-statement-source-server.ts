@@ -1,4 +1,5 @@
 import { ManagedIdentityCredential } from "@azure/identity";
+import { parseOwnerRotate } from "sociacl-ids/owner-chain";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { createAclGraphSource, type AclStatementConfig, type StatementKeyReader } from "./acl-graph-source-server";
 export { StatementSourceConflict, type AclStatementConfig } from "./acl-graph-source-server";
@@ -11,6 +12,13 @@ export function createAclStatementSource(
   const source = createAclGraphSource(input, "statements", fetcher, clock);
   return Object.freeze({ ...source, async read(at: number, signal: AbortSignal, now?: () => number) {
     const result = await source.read(at, signal, now);
+    for (const account of result.snapshot.history.accounts) {
+      if (!account || typeof account.principal !== "string" || !Array.isArray(account.rotations) ||
+          account.rotations.some((record: unknown) => {
+            const rotation = parseOwnerRotate(record);
+            return !rotation.ok || rotation.value.principal !== account.principal;
+          })) throw Error("Invalid ACL statement owner-chain history");
+    }
     return { ...result, snapshot: result.snapshot as ForumAuthoritySnapshot };
   } });
 }
