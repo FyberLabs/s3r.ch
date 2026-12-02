@@ -43,19 +43,25 @@ the transport adds `sig`. Legacy SEA drawer signatures are ignored. Unsigned
 siblings are ignored. The subscribed collection, agent and map key must match
 the verified payload.
 
-`record.writer` is the stable principal. Publishing signs with the writer's
-current key from authenticated recovery history; verification resolves that
-principal's owner chain at read time. Both the issue-time key and current key
-must match the verified signature; future-issued or retired-key live content
-cannot display.
+`record.writer` identifies the stable principal. New publications use the
+current signing key from authenticated recovery history. The live read path
+checks that the signature verifies under the key that was current at issue time
+and is current at read time.
+
+After rotation, a reader can also verify a historical row using its
+`acceptance` receipt. The Gun envelope or protected assignment response can
+carry this receipt. It binds an independent observer's acceptance time to the
+exact signed row and the configured audience. The observer's public key comes
+from the [forum acceptance policy](configuration.md). The reader checks the
+receipt against the anchored owner chain.
 
 ## Reads, changes and removals
 
-Displaying a row requires current direct see for the viewer, current child-write
-authority for its signer, and a current signing key. An artifact additionally
-requires independent direct see on its target for both writer and viewer; no
-target body is fetched and no target ID is treated as a grant. Last-prompt
-attribution comes from the signed prompt's writer, not from fixture role labels.
+Every displayed row requires current direct see for the viewer and current
+child-write authority for its signer. An artifact also requires direct see on
+its target for both writer and viewer. The receipt can keep an older row visible
+after rotation. New writes and removals require the current signing key and
+live authorization.
 
 Signing is asynchronous. The publisher rechecks authority, target access,
 signing key, current publication identity, revision and connection generation
@@ -68,8 +74,7 @@ A removal has `stated: 0` and is signed and authorized like any other put. It is
 published to the child's `remove` tail before the main row. Subscribers watch
 both locations. Signed child ownership also opens the removal-tail watch even
 when no main row has arrived. Higher revisions win, removal wins a same-revision tie, and
-canonical payload ordering breaks other ties deterministically. Different valid
-Distinct OSF1 signatures of the same payload count as fresh verification of that payload. A later authorized
+canonical payload ordering breaks other ties deterministically. Distinct OSF1 signatures of the same payload count as fresh verification of that payload. A later authorized
 higher-revision live row can deliberately restore the same child. Nulls and
 malformed rows do not remove content. Delayed proof completion cannot override
 a newer removal.
