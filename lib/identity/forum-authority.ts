@@ -27,6 +27,7 @@ import {
 import {
   cancellationHistoryProblem,
   isSuccessorSigningKey,
+  retiredCancellationSigner,
   groupCancelAdmitsOverTarget,
   rotationsAtOrBefore,
 } from "./forum-grant-cancel-arbitration";
@@ -316,14 +317,14 @@ export function createForumAuthority(
             }
           }
           if (!verified.ok && verified.reason === "retired-key" && p.cancellation && r.issuedAt !== 0) {
-            const history = rotationsAtOrBefore(rotations, r.issuedAt);
-            const atIssued = verify(undefined, history, ownerChainContext(r.issuedAt));
             if (accepted) {
-              // The historical signature alone can hold a matching older grant.
-              // Admission as an effective cancellation still requires its receipt.
-              if (atIssued.ok) unresolvedCancellations.push({ ...p, verifiedKey: atIssued.value.key });
+              // Use the chain to identify the signer. The row's issue time
+              // alone does not establish the signing key or acceptance time.
+              const key = retiredCancellationSigner(p, verifiedRotations(p.signer));
+              if (key) unresolvedCancellations.push({ ...p, verifiedKey: key });
             } else {
-              verified = atIssued;
+              const history = rotationsAtOrBefore(rotations, r.issuedAt);
+              verified = verify(undefined, history, ownerChainContext(r.issuedAt));
             }
           }
           if (!verified.ok) {

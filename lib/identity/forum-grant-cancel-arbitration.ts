@@ -1,6 +1,8 @@
+import { parsePrincipalId } from "sociacl-ids";
+import { ownerKeyVerify, ownerSignOffBytes } from "sociacl-ids/owner-chain";
 import type { AuthenticatedForumHistory } from "./forum-history-adapter";
 import { parseOwnerRotate } from "./forum-owner-chain";
-import type { ParsedAuthority } from "./forum-authority-records";
+import { forumAuthorityRowPurpose, type ParsedAuthority } from "./forum-authority-records";
 
 export function rotationsAtOrBefore(rotations: readonly unknown[], bound: number): readonly unknown[] {
   return rotations.filter(entry => {
@@ -10,6 +12,18 @@ export function rotationsAtOrBefore(rotations: readonly unknown[], bound: number
 }
 
 type VerifiedRotations = AuthenticatedForumHistory["rotations"];
+
+/** Identify the retired signer from the authenticated chain and exact row signature. */
+export function retiredCancellationSigner(row: ParsedAuthority, rotations: VerifiedRotations): string | undefined {
+  const principal = parsePrincipalId(row.signer);
+  if (!principal.ok) return;
+  const message = ownerSignOffBytes(principal.value, forumAuthorityRowPurpose(row.kind, row.bytes), row.bytes);
+  if (!message.ok) return;
+  return rotations.findLast(({ prevKey }) => {
+    const key = parsePrincipalId(prevKey);
+    return key.ok && ownerKeyVerify(key.value, row.row.sig, message.value);
+  })?.prevKey;
+}
 
 /** Compare only transitions from the authenticated owner chain. */
 export function isSuccessorSigningKey(earlierKey: string, laterKey: string, rotations: VerifiedRotations): boolean {
