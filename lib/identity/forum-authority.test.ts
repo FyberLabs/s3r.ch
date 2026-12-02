@@ -10,7 +10,7 @@ import {
   FORUM_AUTHORITY_MAX_EVAL_AGE_SEC,
   type ForumAuthoritySnapshot,
 } from "./forum-authority";
-import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
+import { mintOwnerForumRotation, ownerRotateChainTip } from "./forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind, forumAuthorityRowPurpose } from "./forum-authority-records";
 import { ownerSignRow } from "./forum-owner-chain";
 import { seaToPrincipalKey, type ForumNeed } from "./forum-check";
@@ -261,8 +261,34 @@ test("receipt-backed authority carries ownership, access and its cancellation th
   assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
   assert.equal(authority.graph.principalForKey(owner, time), null);
   const incomplete = await authority.refresh(rotatedSnapshot([oldGrant, oldOwner, cancel]), time);
-  assert.equal(incomplete.ok, false);
-  assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
+  assert.ok(incomplete.ok);
+  assert.deepEqual(incomplete.diagnostics, []);
+  assert.equal(authority.graph.ownerOf(object, time), owner);
+  assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, true);
+});
+
+test("independently accepted grants respect the owner's signing-key order", async () => {
+  const observer = parsePrincipalId(pub(7));
+  assert.ok(observer.ok);
+  const authority = createTestForumAuthority({ acceptance: { audience: "s3rch-forum-test", observerKeys: [observer.value] } }, () => time);
+  const first = mintOwnerForumRotation({ owner: 1, prev: 1, next: 2, at: time - 30 });
+  const second = mintOwnerForumRotation({
+    owner: 1, prev: 2, next: 4, at: time - 10, seq: 2, prevId: ownerRotateChainTip([first]),
+  });
+  const fields = { owner, object, accessor: outsider, from: 0, until: time + 100 };
+  const original = observedAuthority(sign("see", { ...fields, stated: 1, hamState: 1, issuedAt: time - 50 }), time - 49);
+  const priorCancel = observedAuthority(sign("see", { ...fields, stated: 0, hamState: 2, issuedAt: time - 40 }), time - 39);
+  const successorGrant = observedAuthority(sign("see", { ...fields, stated: 1, hamState: 1, issuedAt: time - 20 }, 2), time - 19);
+  const currentOwner = sign("object", { object, owner }, 4);
+  const input = snapshot([currentOwner, original, priorCancel, successorGrant]);
+  const history = { ...input.history, accounts: input.history.accounts.map(account =>
+    account.principal === owner ? { ...account, rotations: [first, second] } : account) };
+  for (const rows of [input.rows, [...input.rows].reverse()]) {
+    const result = await authority.refresh({ ...input, rows, history }, time);
+    assert.ok(result.ok);
+    assert.deepEqual(result.diagnostics, []);
+    assert.equal(checkForumSee(authority.graph, object, outsider, time).allowed, true);
+  }
 });
 
 test("after owner key rotation, retired-key grants reject and current-key grants accept", async () => {
@@ -327,6 +353,23 @@ test("complete cancellation history must include predecessors and cannot cycle",
   assert.ok((await a.refresh(snapshot([second, ...group(), first]), time)).ok);
   assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
   assert.equal((await a.refresh(snapshot([...group(), second, linked("a".repeat(64), ["b".repeat(64)])]), time)).ok, false);
+});
+
+test("an incomplete verified cancellation chain holds only its group scope", async () => {
+  const observer = parsePrincipalId(pub(7));
+  assert.ok(observer.ok);
+  const a = createTestForumAuthority({ acceptance: { audience: "s3rch-forum-test", observerKeys: [observer.value] } }, () => time);
+  const base = cancel("membership");
+  const pending = sign("cancel", { ...(base.record as object), prior: ["b".repeat(64)] });
+  const unrelated = id("need", 1, "2");
+  const input = snapshot([...group(), pending, owned(unrelated), sign("see", {
+    owner, object: unrelated, accessor: helper, stated: 1, hamState: 1, from: 0, until: time + 100,
+  })]);
+  const result = await a.refresh(input, time);
+  assert.ok(result.ok);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(checkForumSee(a.graph, object, helper, time).allowed, false);
+  assert.equal(checkForumSee(a.graph, unrelated, helper, time).allowed, true);
 });
 
 import { offerCancelAwaitingKeys, offerSeeWait, authorizeForumOffer } from "../forum-squad";
