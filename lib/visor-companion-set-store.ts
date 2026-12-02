@@ -119,7 +119,7 @@ function decodeReservations(bytes: Uint8Array): Reservation[] {
   if (!Array.isArray(entries) || entries.length > MAX_VISOR_TENANT_RECORDS) throw new Error("Invalid Visor reservation index");
   const names = new Set<string>();
   for (const entry of entries) {
-    if (!entry || Object.keys(entry).sort().join() !== "name,owner" ||
+    if (!entry || sortedFieldNames(entry).join() !== "name,owner" ||
         typeof entry.owner !== "string" || !/^[a-f0-9]{64}$/.test(entry.owner) ||
         typeof entry.name !== "string" || !/^vc-[a-f0-9]{56}$/.test(entry.name) || names.has(entry.name)) {
       throw new Error("Invalid Visor reservation index");
