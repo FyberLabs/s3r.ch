@@ -253,6 +253,10 @@ export function createForumAuthority(
             : Object.freeze({ ok: false as const, reason: "missing-account" }),
         ]));
         if (signers.some(p => !ownerAccounts.get(p)?.ok)) return fail("missing-history");
+        const verifiedRotations = (signer: string) => {
+          const account = ownerAccounts.get(signer);
+          return account?.ok ? account.history.rotations : [];
+        };
         type AdmittedRow = ParsedAuthority & { verifiedKey: string };
         const owners = new Map<string, string>(), admitted = new Map<string, AdmittedRow>(), cancels = new Map<string, Set<string>>();
         const pendingGroupCancels: Extract<AdmittedRow, { kind: "cancel" }>[] = [];
@@ -273,7 +277,7 @@ export function createForumAuthority(
           const prev = admitted.get(id);
           // An acceptance receipt proves the signer. It never changes the key epoch.
           if (prev && prev.signer === adorned.signer && prev.verifiedKey !== adorned.verifiedKey) {
-            const rotations = accountRotations.get(adorned.signer) ?? [];
+            const rotations = verifiedRotations(adorned.signer);
             if (isSuccessorSigningKey(adorned.verifiedKey, prev.verifiedKey, rotations)) return;
             if (isSuccessorSigningKey(prev.verifiedKey, adorned.verifiedKey, rotations)) {
               admitted.set(id, adorned);
@@ -357,7 +361,7 @@ export function createForumAuthority(
             ? admitted.get(cancelRow.soul + ":" + role)
             : admitted.get("object-set:" + cancel.object);
           const target = candidate?.soul === cancelRow.soul ? candidate : undefined;
-          const rotations = accountRotations.get(cancelRow.signer) ?? [];
+          const rotations = verifiedRotations(cancelRow.signer);
           if (!groupCancelAdmitsOverTarget(cancelRow, target, rotations)) continue;
           const held = cancels.get(cancelRow.soul) ?? new Set<string>();
           held.add(cancelRow.row.cancelId);

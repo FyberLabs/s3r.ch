@@ -1,3 +1,4 @@
+import type { AuthenticatedForumHistory } from "./forum-history-adapter";
 import { parseOwnerRotate } from "./forum-owner-chain";
 import type { ParsedAuthority } from "./forum-authority-records";
 
@@ -8,24 +9,12 @@ export function rotationsAtOrBefore(rotations: readonly unknown[], bound: number
   });
 }
 
-/** True when laterKey sits on the owner rotation chain after earlierKey. */
-export function isSuccessorSigningKey(
-  earlierKey: string,
-  laterKey: string,
-  rotations: readonly unknown[],
-): boolean {
-  if (earlierKey === laterKey) return false;
-  let cursor = earlierKey;
-  const chain = [...rotations]
-    .map(entry => parseOwnerRotate(entry))
-    .filter((row): row is Extract<typeof row, { ok: true }> => row.ok)
-    .sort((a, b) => a.value.issuedAt - b.value.issuedAt);
-  for (const row of chain) {
-    const { prevKey, nextKey } = row.value;
-    if (cursor === prevKey) cursor = nextKey;
-    if (cursor === laterKey) return true;
-  }
-  return false;
+type VerifiedRotations = AuthenticatedForumHistory["rotations"];
+
+/** Compare only transitions from the authenticated owner chain. */
+export function isSuccessorSigningKey(earlierKey: string, laterKey: string, rotations: VerifiedRotations): boolean {
+  const first = rotations.findIndex(rotation => rotation.prevKey === earlierKey);
+  return first !== -1 && rotations.some((rotation, index) => index >= first && rotation.nextKey === laterKey);
 }
 
 type VerifiedRow = ParsedAuthority & { verifiedKey: string };
@@ -34,7 +23,7 @@ type VerifiedRow = ParsedAuthority & { verifiedKey: string };
 export function groupCancelAdmitsOverTarget(
   cancel: VerifiedRow,
   target: VerifiedRow | undefined,
-  rotations: readonly unknown[],
+  rotations: VerifiedRotations,
 ): boolean {
   if (cancel.kind !== "cancel" || cancel.row.issuedAt === 0) return false;
   if (!target) return true;
