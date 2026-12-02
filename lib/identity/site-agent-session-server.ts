@@ -23,14 +23,10 @@ function engine(request: Request, env: Readonly<Record<string,string|undefined>>
   if (!config) throw Error("Agent identity unavailable");
   const replay = configuredIdentityReplay(identitySessionNamespace(origin),env,boundedFetch,clock);
   if (!replay) throw Error("Agent replay unavailable");
-  const readDelegation = createAclDelegationSource(config.source, origin, config.trust, boundedFetch, clock);
   const prefix = forum === undefined ? undefined : squadAgentNoncePrefix(forum);
   return createIdentitySessions({origin,secret:getIdentitySecret({...env,NODE_ENV:"production"}),clock,
     consume:replay.consume,challengeDomain:replay.challengeDomain,
-    async delegationSource(id, at) {
-      const current = await readDelegation(id, at);
-      return prefix === undefined || current?.delegation.nonce.startsWith(prefix) ? current : null;
-    }});
+    delegationSource:createAclDelegationSource(config.source,origin,config.trust,boundedFetch,clock,prefix)});
 }
 async function body(request: Request) {
   if (!request.body || request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||

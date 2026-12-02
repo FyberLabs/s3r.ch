@@ -122,7 +122,7 @@ function verifyDelegationOwnerHistory(
 }
 
 export function createAclDelegationSource(config: AclStatementConfig, audience: string, suppliedTrust: DelegationTrust,
-  fetcher: typeof fetch = fetch, clock = () => Math.floor(Date.now() / 1000)): AgentDelegationSource {
+  fetcher: typeof fetch = fetch, clock = () => Math.floor(Date.now() / 1000), noncePrefix?: string): AgentDelegationSource {
   const origin = new URL(audience);
   if (origin.protocol !== "https:" || origin.origin !== audience) throw Error("Invalid delegation audience");
   const trust = structuredClone(suppliedTrust);
@@ -145,7 +145,7 @@ export function createAclDelegationSource(config: AclStatementConfig, audience: 
       else throw Error("Invalid delegation row");
     }
     const found = delegations.get(id);
-    if (!found) return null;
+    if (!found || (noncePrefix !== undefined && !found.delegation.nonce.startsWith(noncePrefix))) return null;
     const owner = found.delegation.principal;
     if (clock() !== at) throw Error("Delegation history unavailable");
     const account = accounts.get(owner);
