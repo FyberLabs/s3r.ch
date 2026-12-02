@@ -5,7 +5,7 @@ import { signForumRecord } from "./forum-sign";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import { createSeaPair, isSeaPair } from "./identity/sea";
-import { SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
+import { SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "./squad-agent-enrollment";
 
 export async function generateSquadAgentKey(path: string) {
   privateBotDirectory(dirname(path));
@@ -31,7 +31,7 @@ export function openSquadAgentIdentity(path: string, send: typeof fetch = fetch)
     origin,
     forum,
     principal: pair.pub,
-    async session(parent?: AbortSignal) {
+    async session(parent?: AbortSignal, scope: typeof SQUAD_AGENT_SCOPE | typeof VISOR_COMPANION_AGENT_SCOPE = SQUAD_AGENT_SCOPE) {
       const deadline = AbortSignal.timeout(12_000);
       const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
       async function post(action: "challenge" | "exchange", body: object) {
@@ -45,7 +45,7 @@ export function openSquadAgentIdentity(path: string, send: typeof fetch = fetch)
         }
         return await readBoundedIdentityJson(response, 12_288, signal);
       }
-      const challenge = await post("challenge", { delegationId, forum, scopes: [SQUAD_AGENT_SCOPE] });
+      const challenge = await post("challenge", { delegationId, forum, scopes: [scope] });
       if (!challenge || typeof challenge !== "object" || !("challenge" in challenge) ||
           typeof challenge.challenge !== "string" || !/^[A-Za-z0-9_.-]{1,8192}$/.test(challenge.challenge))
         throw Error("Invalid Squad agent challenge");

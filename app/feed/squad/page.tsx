@@ -5,6 +5,7 @@ import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SquadForum } from "@/components/SquadForum";
 import { SquadProjectPanel } from "@/components/SquadProjectPanel";
 import { LiveSquadForum } from "@/components/LiveSquadForum";
+import { SquadAgentEnrollmentPanel } from "@/components/SquadAgentEnrollmentPanel";
 import { SquadCreatePanel } from "@/components/SquadCreatePanel";
 import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
 import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
@@ -33,6 +34,8 @@ export default function SquadForumPage() {
         {config && session && (
           <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={selectSquad} />
         )}
+        {client && squad && pair && session && sessionPrincipal(session) === squad.owner &&
+          <SquadAgentEnrollmentPanel key={squad.forumId} forum={squad.forumId} label={squad.label} origin={client.origin} pair={pair} />}
         {squad && pair && <SquadProjectPanel key={squad.forumId} forum={squad.forumId} />}
         {client && squad && pair
           ? <LiveSquadForum

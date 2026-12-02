@@ -7,7 +7,7 @@ import { RecordConflict } from "./record-store";
 import { MAX_RETIRED_SET_COORDINATES, type VisorCompanionSetSnapshot, type VisorCompanionSetStore } from "./visor-companion-set-store";
 
 export type { VisorCompanionSetSnapshot, VisorCompanionSetStore } from "./visor-companion-set-store";
-export const VISOR_COMPANION_AGENT_SCOPE = "squad:visor-companion:resolve";
+export { VISOR_COMPANION_AGENT_SCOPE } from "./squad-agent-enrollment";
 export const VISOR_COMPANION_EVALUATED_AT_SKEW_SECONDS = 60;
 
 export type VisorCompanionMemberRole = "companion" | "external";

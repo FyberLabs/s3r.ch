@@ -51,3 +51,14 @@ The artifact operation first establishes current native Squad access.
 The `resume OPERATION_ID` and `publish OPERATION_ID` CLI modes take the
 checkpoint and artifact JSON respectively on stdin. Keep the same artifact
 and revision IDs when retrying an uncertain publication.
+
+
+In the Squad's **Agent access** panel, the owner can opt an existing forum
+contributor into Visor nest resolution. For a previous read-only grant,
+revoke it before issuing the replacement and update the private identity
+file with the new delegation ID.
+
+Run the agent CLI with `IDENTITY_CONFIG session --visor-nest` to request
+only `squad:visor-companion:resolve`. Pass its stdout directly to the
+Visor component that resolves the named forum. The default `session`
+operation continues to request only `forum:read`.
