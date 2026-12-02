@@ -4,7 +4,6 @@ const identityPub = `${unitPublicKey.x}.${unitPublicKey.y}`;
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { HOP_ENV } from "./turn-allocate.fixtures";
-import { createHmac } from "node:crypto";
 import { readStaticTurnServer, sessionGatedAllocate, turnRestCredential } from "./turn-allocate";
 
 const ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -21,8 +20,8 @@ describe("static TURN fallback", () => {
     assert.deepEqual(server, {
       urls: ["turn:relay.example.org:3478", "turns:relay.example.org:5349"],
       username,
-      // codeql[js/weak-cryptographic-algorithm] -- same HMAC-SHA1 vector coturn static-auth-secret produces.
-      credential: createHmac("sha1", "relay-secret").update(username).digest("base64"),
+      // Fixed coturn TURN REST vector for relay-secret and this username.
+      credential: "NvNJdpLC+bC53Jp16031llOn1VY=",
     });
     // Known vector: coturn computes the same value with static-auth-secret.
     assert.deepEqual(turnRestCredential("north", 1700000000, "u"), {

@@ -1,6 +1,6 @@
 {
   "name": "s3rch-website",
-  "version": "0.1.447",
+  "version": "0.1.448",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -67,6 +67,15 @@
     "axios": ">=1.18.0",
     "@faker-js/faker": "$@faker-js/faker",
     "zod": "4.6.7",
-    "sociacl-ids": "$sociacl-ids"
+    "sociacl-ids": "$sociacl-ids",
+    "@azure/core-xml": {
+      "fast-xml-parser": "5.12.1"
+    },
+    "ethers": {
+      "ws": "8.23.0"
+    },
+    "viem": {
+      "ws": "8.23.0"
+    }
   }
 }
