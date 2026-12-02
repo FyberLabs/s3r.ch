@@ -101,4 +101,18 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
   assert.equal((await invoke(resume)).status, 404);
   currentGrant = "";
   assert.equal((await invoke(resume)).status, 403);
+
+  const expired = await store.read(new AbortController().signal);
+  const reservation = expired.project.ledger[0];
+  reservation.status = "pending";
+  reservation.leaseUntil = f.now() + 1;
+  await store.save(expired.project, expired.etag, new AbortController().signal);
+  const reassign = { action: "task-transition", operation: "assign", target: f.b.pub, taskId,
+    taskRevision: expired.project.tasks[0].revision, note: "Recover the task" };
+  assert.equal((await invoke(reassign, true)).status, 409);
+  f.tick();
+  assert.equal((await invoke(reassign, true)).status, 200);
+  const recovered = await store.read(new AbortController().signal);
+  assert.equal(recovered.project.ledger[0].status, "rejected");
+  assert.equal(recovered.project.tasks[0].owner, f.b.pub);
 });

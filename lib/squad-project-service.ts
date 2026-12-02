@@ -136,7 +136,7 @@ export function createSquadProjectService(input: {
       await input.store.save(project, current.etag, signal);
     } else {
       if (task.revision !== body.taskRevision || project.cursor !== body.cursor || previous?.status === "pending" ||
-          project.ledger.some(item => item.sourceTaskId === intent.scope.source_task_id && item.status !== "rejected")) return refuse(409, "revision");
+          project.ledger.some(item => item.sourceTaskId === intent.scope.source_task_id)) return refuse(409, "revision");
       if (previous?.status === "accepted") {
         const priorDelegation = previous.delegationId;
         if (typeof priorDelegation !== "string") return refuse(409, "active-assignment");
@@ -386,7 +386,8 @@ export function createSquadProjectService(input: {
         const activity = project.activity ??= [];
         if (task.revision !== taskRevision || task.status === "completed" || activity.length >= 240)
           return refuse(409, "revision");
-        if (latestProjectDelegation(project, task.id)?.status === "pending")
+        const pending = latestProjectDelegation(project, task.id);
+        if (pending?.status === "pending" && (pending.leaseUntil > clock() || actor.principal !== owner))
           return refuse(409, "assignment-in-progress");
         const from = task.owner;
         const ownTask = from === actor.principal;
@@ -417,6 +418,10 @@ export function createSquadProjectService(input: {
             break;
           default:
             return refuse(400, "task-operation");
+        }
+        if (pending?.status === "pending") {
+          pending.status = "rejected";
+          pending.cursor = project.cursor + 1;
         }
         if (!task.createdBy && from) task.createdBy = from;
         task.revision++;
