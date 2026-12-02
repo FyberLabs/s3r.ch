@@ -1,6 +1,9 @@
 // HTTP, replay and cryptographic contracts: CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { p256 } from "@noble/curves/nist.js";
+import { agentDelegationBytes, agentRevocationBytes, parseAgentDelegation, parsePrincipalId, signWithKeyring } from "sociacl-ids";
+import { OWNER_CHAIN_GENESIS_PREV_ID, ownerRotateBytes } from "sociacl-ids/owner-chain";
 import { setup, f } from "./fixtures/agent-delegation";
 import { siteAgentSession, authenticateAgentRequest } from "./site-agent-session-server";
 import { signForumRecord } from "../forum-sign";
@@ -49,6 +52,46 @@ test("with a valid owner-signed delegation the agent session is accepted", async
   assert.equal((await h.call("challenge", { ...grant, forum: undefined })).status, 400);
   assert.equal((await h.call("challenge", { ...grant, forum: h.otherForum })).status, 403);
   assert.equal((await h.call("challenge", grant)).status, 200);
+});
+
+test("a rotated owner can issue and cancel an agent grant for the bound forum", async () => {
+  const h = await harness();
+  const key = Buffer.alloc(32);
+  key[31] = 111;
+  const point = p256.getPublicKey(key, false);
+  const next = parsePrincipalId(Buffer.from(point.slice(1, 33)).toString("base64url") + "." +
+    Buffer.from(point.slice(33)).toString("base64url"));
+  const owner = parsePrincipalId(h.ownerPair.pub);
+  assert.ok(next.ok && owner.ok);
+  const rotation = { v: 1 as const, kind: "owner-rotate" as const, principal: owner.value,
+    seq: 1, prevKey: owner.value, nextKey: next.value, prevId: OWNER_CHAIN_GENESIS_PREV_ID, issuedAt: f.now };
+  const sign = (scalar: Uint8Array, scope: typeof owner.value, bytes: Uint8Array) => {
+    const result = signWithKeyring(scalar, bytes, scope);
+    assert.ok(result.ok);
+    return result.value;
+  };
+  const rotationBytes = ownerRotateBytes(rotation);
+  h.document.snapshot.history.accounts[0].rotations = [{
+    ...rotation, prevSig: sign(Buffer.from(h.ownerPair.priv, "base64url"), owner.value, rotationBytes),
+    nextSig: sign(key, next.value, rotationBytes),
+  }];
+  const grant = { delegationId: h.id, scopes: ["forum:read"] };
+  assert.equal((await h.call("challenge", grant)).status, 403);
+  const old = parseAgentDelegation(h.document.snapshot.rows[0].record);
+  assert.ok(old.ok);
+  const signed = { ...old.value.delegation, sig: sign(key, next.value, agentDelegationBytes(old.value.delegation)) };
+  h.document.snapshot.rows[0].record = signed;
+  assert.equal((await h.call("challenge", { ...grant, forum: h.otherForum })).status, 403);
+  assert.equal((await h.call("challenge", { ...grant, scopes: ["forum:write"] })).status, 403);
+  const response = await h.call("challenge", grant);
+  assert.equal(response.status, 200);
+  const { challenge } = await response.json();
+  const signature = await signForumRecord(challenge, h.agentPair);
+  assert.equal((await h.call("exchange", { challenge, signature })).status, 200);
+  const revoke = { v: 1 as const, principal: owner.value, delegationId: h.id, issuedAt: f.now };
+  h.document.snapshot.rows.push({ kind: "revocation",
+    record: { ...revoke, sig: sign(key, next.value, agentRevocationBytes(revoke)) } });
+  assert.equal((await h.call("challenge", grant)).status, 403);
 });
 
 test("a matching nonce from a different forum owner is refused", async () => {

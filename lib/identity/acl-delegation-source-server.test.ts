@@ -133,7 +133,7 @@ test("unrelated genesis binding does not break empty-JWKS agent sign-in", async 
   assert.ok(await h.sessions.agentChallenge(h.id, ["forum:read"]));
 });
 
-test("owner-chain-rotated delegating owner fails closed until SociACL supports delegation", async () => {
+test("rotated owner history is supplied but a retired delegation signature is refused", async () => {
   const h = await setup();
   const { mintOwnerForumRotation } = await import("./forum-rotation-test-helpers");
   const row = parseAgentDelegation(h.document.snapshot.rows[0].record);
@@ -147,7 +147,9 @@ test("owner-chain-rotated delegating owner fails closed until SociACL supports d
     links: history.links,
     accounts: [{ ...ownerAccount, rotations: [rotation] as unknown[] }],
   };
-  await assert.rejects(h.source(h.id, f.now), /owner-chain-delegation-unsupported/);
+  const authority = await h.source(h.id, f.now);
+  assert.equal(authority?.ownerChain, true);
+  assert.deepEqual(authority?.rotations, [rotation]);
   assert.equal(await h.sessions.agentChallenge(h.id, ["forum:read"]), null);
 });
 
