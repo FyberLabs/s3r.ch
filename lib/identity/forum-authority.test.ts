@@ -260,10 +260,17 @@ test("receipt-backed authority carries ownership, access and its cancellation th
   assert.ok((await authority.refresh(rotatedSnapshot([oldCancel, oldGrant, oldOwner]), time)).ok);
   assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
   assert.equal(authority.graph.principalForKey(owner, time), null);
-  const incomplete = await authority.refresh(rotatedSnapshot([oldGrant, oldOwner, cancel]), time);
+  const unrelated = id("need", 1, "2");
+  const currentOwner = sign("object", { object: unrelated, owner }, 2);
+  const unrelatedGrant = sign("see", { ...see, object: unrelated, stated: 1, hamState: 1, issuedAt: time }, 2);
+  const incomplete = await authority.refresh(rotatedSnapshot([oldGrant, oldOwner, cancel, currentOwner, unrelatedGrant]), time);
   assert.ok(incomplete.ok);
   assert.deepEqual(incomplete.diagnostics, []);
   assert.equal(authority.graph.ownerOf(object, time), owner);
+  assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, false);
+  assert.equal(checkForumSee(authority.graph, unrelated, helper, time).allowed, true);
+  const successor = sign("see", { ...see, stated: 1, hamState: 1, issuedAt: time }, 2);
+  assert.ok((await authority.refresh(rotatedSnapshot([oldOwner, oldGrant, cancel, successor]), time)).ok);
   assert.equal(checkForumSee(authority.graph, object, helper, time).allowed, true);
 });
 
