@@ -27,6 +27,7 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
   });
   let planeCalls = 0;
   let planePrincipal = f.b.pub;
+  let planeRefused = false;
   const authenticate = async (request: Request) =>
     request.headers.get("cookie") === "fixture" ? { key: f.owner.pub } : null;
   const config = FORUM_AUTHORITY_CONFIG;
@@ -45,6 +46,7 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
       assert.deepEqual(JSON.parse(init?.body as string), {
         ...planeIntent, forum_id: f.forum, delegation_id: delegationId, principal: f.a.pub,
       });
+      if (planeRefused) return new Response(null, { status: 403 });
       return Response.json({
         version: 1, tenant_id: f.tenant, bot_id: f.botA, assignment_id: intent.assignment_id,
         session_id: intent.session_id, task_id: delivery, status: "queued", desired: "running",
@@ -105,12 +107,17 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
   const expired = await store.read(new AbortController().signal);
   const reservation = expired.project.ledger[0];
   reservation.status = "pending";
-  reservation.leaseUntil = f.now() + 1;
+  reservation.leaseUntil = f.now() - 1;
+  delete reservation.planeTaskId;
   await store.save(expired.project, expired.etag, new AbortController().signal);
+  planeRefused = true;
+  assert.equal((await invoke(delegate, true)).status, 403);
+  const refused = await store.read(new AbortController().signal);
+  assert.equal(refused.project.ledger[0].status, "pending");
   const reassign = { action: "task-transition", operation: "assign", target: f.b.pub, taskId,
     taskRevision: expired.project.tasks[0].revision, note: "Recover the task" };
   assert.equal((await invoke(reassign, true)).status, 409);
-  f.tick();
+  for (let i = 0; i < 20; i++) f.tick();
   assert.equal((await invoke(reassign, true)).status, 200);
   const recovered = await store.read(new AbortController().signal);
   assert.equal(recovered.project.ledger[0].status, "rejected");
