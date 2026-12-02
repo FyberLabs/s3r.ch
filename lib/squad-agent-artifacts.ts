@@ -70,6 +70,7 @@ export function openSquadArtifactTools(config: unknown, planeTask: (operation: s
   }
   async function resume(task: string, refs: string[], signal: AbortSignal) {
     const identity = openSquadAgentIdentity(identityFile, send);
+    if (identity.forum !== forum) throw Error("Native identity belongs to a different Squad");
     const token = await identity.session(signal);
     signal.throwIfAborted();
     return execute(visorBinary, ["squad-resume", identity.origin, forum, task, identity.principal, ...refs], token + "\n", signal);
