@@ -297,7 +297,7 @@ export function createForumAuthority(
             continue;
           }
           const ctx = ctxFor(p.signer);
-          const verify = (evidence?: OwnerSignOffEvidence, history = rotations, context = ctx) => {
+          const verify = (evidence?: OwnerSignOffEvidence, history: readonly unknown[] = rotations, context = ctx) => {
             switch (p.kind) {
               case "object": return verifyOwnerObjectRecord(r, history, context, undefined, evidence);
               case "see": return verifyOwnerSeeGrant(r, history, context, undefined, evidence);
