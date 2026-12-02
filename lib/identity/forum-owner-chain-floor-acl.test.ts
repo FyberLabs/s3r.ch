@@ -33,9 +33,9 @@ function fixture() {
     assert.ok(String(url).startsWith(prefix));
     const operation = String(url).slice(prefix.length);
     const body = JSON.parse(String(init?.body));
-    if (operation === "owner-chain-floor-read") return Response.json({ floor: storage.get(body.principal) });
+    if (operation === "owner-chain-floor-read") return Response.json({ initialized: true, floor: storage.get(body.principal) });
     if (operation === "owner-chain-floors-read") {
-      return Response.json({ floors: body.principals.map((principal: string) => storage.get(principal)) });
+      return Response.json({ initialized: true, floors: body.principals.map((principal: string) => storage.get(principal)) });
     }
     assert.ok(operation === "owner-chain-floor-advance" || operation === "owner-chain-floors-advance");
     const changes: OwnerChainFloorChange[] = operation === "owner-chain-floors-advance" ? body.changes : [body];
@@ -89,8 +89,20 @@ test("floor client fails closed on authorization, availability and malformed rep
     await assert.rejects(store.readFresh("owner"), /unavailable/);
     await assert.rejects(store.advance("owner", null, first), /unavailable/);
   }
-  for (const value of [{}, { floor: { ...first, headSeq: 0 } }, { floor: { ...first, headId: "invalid" } }]) {
+  for (const floor of [{ ...first, headSeq: 0 }, { ...first, headId: "invalid" }]) {
+    const value = { initialized: true, floor };
     const store = createAclForumOwnerChainFloorStore(config, async () => Response.json(value));
     await assert.rejects(store.readFresh("owner"), /Invalid owner-chain floor response/);
+  }
+});
+
+
+test("an empty result without a completed ACL scope import fails closed", async () => {
+  for (const initialized of [undefined, false]) {
+    const store = createAclForumOwnerChainFloorStore(config, async url => Response.json(
+      String(url).endsWith("floors-read") ? { initialized, floors: [null] } : { initialized, floor: null },
+    ));
+    await assert.rejects(store.readFresh("owner"), /uninitialized/);
+    await assert.rejects(store.readFreshBatch(["owner"]), /uninitialized/);
   }
 });

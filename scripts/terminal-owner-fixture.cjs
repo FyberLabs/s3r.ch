@@ -31,8 +31,8 @@ globalThis.fetch = async (url, init = {}) => {
     }
     const body = await request.json();
     const floor = principal => floors.get(principal) ?? null;
-    if (target === floorPath + "-read") return Response.json({ floor: floor(body.principal) });
-    if (target === floorPath + "s-read") return Response.json({ floors: body.principals.map(floor) });
+    if (target === floorPath + "-read") return Response.json({ initialized: true, floor: floor(body.principal) });
+    if (target === floorPath + "s-read") return Response.json({ initialized: true, floors: body.principals.map(floor) });
     const changes = target === floorPath + "s-advance" ? body.changes : [body];
     const equal = (a, b) => a === b || (a && b &&
       a.minSeq === b.minSeq && a.headSeq === b.headSeq && a.headId === b.headId);

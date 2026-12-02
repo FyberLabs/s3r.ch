@@ -13,7 +13,7 @@ async function bootstrapWithoutDatabase() {
   let requests = 0;
   globalThis.fetch = async () => {
     requests++;
-    return Response.json({ floor: null });
+    return Response.json({ initialized: true, floor: null });
   };
   const { bootstrapForumOwnerChainFloorStore, getRuntimeForumOwnerChainFloorStore } = await import("./forum-authority-runtime");
   const store = await bootstrapForumOwnerChainFloorStore();

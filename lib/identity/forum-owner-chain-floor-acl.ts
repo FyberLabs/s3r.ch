@@ -43,14 +43,16 @@ export function createAclForumOwnerChainFloorStore(config: AclStatementConfig, f
     },
     async readFresh(principal: string) {
       const result = await call("owner-chain-floor-read", { principal });
-      if (!result || Object.keys(result).join() !== "floor") throw Error("Invalid owner-chain floor response");
+      if (!result || Object.keys(result).length !== 2 || result.initialized !== true || !Object.hasOwn(result, "floor")) {
+        throw Error("Invalid or uninitialized owner-chain floor response");
+      }
       return parseFloor(result.floor);
     },
     async readFreshBatch(principals: readonly string[]) {
       const result = await call("owner-chain-floors-read", { principals });
-      if (!result || Object.keys(result).join() !== "floors" ||
+      if (!result || Object.keys(result).length !== 2 || result.initialized !== true ||
           !Array.isArray(result.floors) || result.floors.length !== principals.length) {
-        throw Error("Invalid owner-chain floors response");
+        throw Error("Invalid or uninitialized owner-chain floors response");
       }
       return result.floors.map(parseFloor);
     },

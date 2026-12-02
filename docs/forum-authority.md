@@ -60,7 +60,10 @@ HTTPS API. ACL retains them in its protected PostgreSQL source. Gun is peer-writ
 and cannot serve as the authoritative floor store. Browser contracts use an
 in-memory store.
 
-Admission reads a fresh floor before resolving history. A CAS conflict requires
+ACL confirms that the scope was initialized before the site accepts a fresh
+floor, including an absent result. During a cutover, initialization imports
+any floors retained by the previous store. Admission reads a fresh floor
+before resolving history. A CAS conflict requires
 a fresh read and validation before retry. Graph refreshes read the roster in a
 batch and commit its floor changes together. A conflict rejects the refresh so
 the next evaluation starts from the current floors.
