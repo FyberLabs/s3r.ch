@@ -38,17 +38,11 @@ async function buildProductionFloorStore(): Promise<ForumOwnerChainFloorStore> {
   if (!serverForumAuthorityEnabled()) {
     throw new Error("Forum owner-chain floor store is required when S3RCH_AUTHORITY_BACKEND=acl");
   }
-  const url = process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim();
-  if (!url) {
-    throw new Error(
-      "S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL is required for server forum authority (durable shared CAS store)",
-    );
-  }
-  const { connectForumOwnerChainFloorPool, createPostgresForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-pg");
-  const pool = await connectForumOwnerChainFloorPool(url);
-  const store = createPostgresForumOwnerChainFloorStore(pool);
-  await store.ready;
-  return store;
+  const { aclStatementConfig } = await import("../acl-statement-source-server");
+  const { createAclForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-acl");
+  const config = aclStatementConfig();
+  if (!config) throw Error("Statement source not configured");
+  return createAclForumOwnerChainFloorStore(config);
 }
 
 /** Load the process-wide owner-chain floor store when ACL server authority is enabled. */
@@ -62,12 +56,12 @@ export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFlo
     buildProductionFloorStore().then(async store => {
       adoptForumOwnerChainFloorStore(store);
       try {
-        const { isPostgresForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-pg");
+        const { isAclForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-acl");
         registerRuntimeForumOwnerChainFloorStore(() => {
           const live = readForumAuthorityRuntimeFloorStore();
           if (!live) throw new Error("Forum owner-chain floor store is not initialized");
-          if (!isPostgresForumOwnerChainFloorStore(live)) {
-            throw new Error("Forum owner-chain floor store must be the Postgres production class");
+          if (!isAclForumOwnerChainFloorStore(live)) {
+            throw new Error("Forum owner-chain floor store must be the ACL production store");
           }
           return live;
         });

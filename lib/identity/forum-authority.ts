@@ -8,11 +8,13 @@ import type { ForumKeyResolver } from "./forum-object-verification";
 import { recoveryObject, recoveryList, recoveryInteger } from "./forum-recovery-records";
 import {
   type ForumOwnerChainFloorStore,
+  type OwnerChainFloorChange,
   persistOwnerChainFloor,
   readForumOwnerChainFloor,
 } from "./forum-owner-chain-floor";
 import { resolveForumOwnerChainFloorStore } from "./forum-owner-chain-floor-resolve";
 import {
+  advanceOwnerChainFloor,
   ownerChainContext,
   parseOwnerRotate,
   type ForumOwnerChainFloor,
@@ -240,8 +242,13 @@ export function createForumAuthority(
           accountRotations.set(account.principal, rotations);
         }
         const floorByOwner = new Map<string, ForumOwnerChainFloor | null>();
-        for (const principal of principals) {
-          floorByOwner.set(principal, await readForumOwnerChainFloor(floor, principal));
+        if (floor.readFreshBatch && principals.length) {
+          const floors = await floor.readFreshBatch(principals);
+          principals.forEach((principal, index) => floorByOwner.set(principal, floors[index]));
+        } else {
+          for (const principal of principals) {
+            floorByOwner.set(principal, await readForumOwnerChainFloor(floor, principal));
+          }
         }
         const ownerFloorAt = (owner: string) => floorByOwner.get(owner) ?? null;
         for (const signer of signers) {
@@ -394,13 +401,26 @@ export function createForumAuthority(
         }
         for (const p of admitted.values()) if (p.kind === "object") owners.set(p.row.object, p.row.owner);
         const principalsByKey = new Map<string, string | null>();
+        const floorChanges: OwnerChainFloorChange[] = [];
         for (const [principal, account] of ownerAccounts) {
           if (!account.ok) continue;
           const rotations = accountRotations.get(principal) ?? [];
-          if (!(await persistOwnerChainFloor(floor, principal, rotations, at))) return fail("missing-history");
+          if (floor.advanceBatch) {
+            const id = parsePrincipalId(principal);
+            if (!id.ok) return fail("missing-history");
+            const expectedPrev = ownerFloorAt(principal);
+            const next = advanceOwnerChainFloor(expectedPrev, id.value, rotations, ownerChainContext(at, expectedPrev));
+            if (!next.ok) return fail("missing-history");
+            floorChanges.push({ principal, expectedPrev, next: next.value ?? expectedPrev });
+          } else if (!(await persistOwnerChainFloor(floor, principal, rotations, at))) {
+            return fail("missing-history");
+          }
           if (generation !== token || at !== clock()) return fail("superseded");
           const key = account.currentKey;
           principalsByKey.set(key, principalsByKey.has(key) ? null : principal);
+        }
+        if (floor.advanceBatch && floorChanges.length && !(await floor.advanceBatch(floorChanges))) {
+          return fail("missing-history");
         }
         if (generation !== token || at !== clock()) return fail("superseded");
         state = {

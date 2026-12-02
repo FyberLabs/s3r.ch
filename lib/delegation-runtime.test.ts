@@ -365,12 +365,12 @@ test("signed material parser and verifier reject malformed, extra and mismatched
     { ...material, grants: [{ ...material.grants[0], record: { ...material.grants[0].record, attest: "untrusted" } }, material.grants[1]] }])
     assert.throws(() => parseAssignmentSignedMaterial(bad));
   const floor = memoryFloorStore();
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [] }, graph, at, floor), /changed/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [...plan.grants].reverse() }, graph, at, floor), /changed/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => other }, at, floor), /signature/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => null }, at, floor), /signature/);
-  for (const time of [NaN, at - 1, at + 301]) assert.throws(() => verifyAssignmentSignedMaterial(material, plan, graph, time, floor), /expired/);
-  assert.throws(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at, floor), /expired/);
+  await assert.rejects(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [] }, graph, at, floor), /changed/);
+  await assert.rejects(() => verifyAssignmentSignedMaterial(material, { ...plan, grants: [...plan.grants].reverse() }, graph, at, floor), /changed/);
+  await assert.rejects(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => other }, at, floor), /signature/);
+  await assert.rejects(() => verifyAssignmentSignedMaterial(material, plan, { ...graph, writerKey: () => null }, at, floor), /signature/);
+  for (const time of [NaN, at - 1, at + 301]) await assert.rejects(() => verifyAssignmentSignedMaterial(material, plan, graph, time, floor), /expired/);
+  await assert.rejects(() => verifyAssignmentSignedMaterial(material, { ...plan, issuedAt: at - 1 }, graph, at, floor), /expired/);
 });
 
 test("publishChild commits OSF1 child writes for assignee", async () => {

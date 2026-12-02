@@ -42,7 +42,7 @@ export async function observeStartupStatementKey(env = process.env, fetcher: typ
   logStatementKeyStatus(status);
 }
 
-export function configuredAclStatementSource(
+export function aclStatementConfig(
   env: Record<string, string | undefined> = process.env,
   fetcher: typeof fetch = (url, init) => globalThis.fetch(url, init),
 ) {
@@ -55,7 +55,15 @@ export function configuredAclStatementSource(
   const config = { origin: env.S3RCH_STATEMENT_SOURCE_ORIGIN, tenant: env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
     scope: env.S3RCH_STATEMENT_SOURCE_SCOPE, apiKey: statementKey };
   if (Object.values(config).some(value => !value)) throw Error("Statement source not configured");
-  return createAclStatementSource(config as AclStatementConfig, fetcher);
+  return config as AclStatementConfig;
+}
+
+export function configuredAclStatementSource(
+  env: Record<string, string | undefined> = process.env,
+  fetcher: typeof fetch = (url, init) => globalThis.fetch(url, init),
+) {
+  const config = aclStatementConfig(env, fetcher);
+  return config && createAclStatementSource(config, fetcher);
 }
 
 function vaultStatementKey(uri: string, clientId: string | undefined, fetcher: typeof fetch,

@@ -5,10 +5,18 @@ import { floorsEqual, floorNeverRegresses } from "./forum-owner-chain-floor-orde
 
 export type { ForumOwnerChainFloor };
 
+export type OwnerChainFloorChange = Readonly<{
+  principal: string;
+  expectedPrev: ForumOwnerChainFloor | null;
+  next: ForumOwnerChainFloor | null;
+}>;
+
 export interface ForumOwnerChainFloorStore {
   get(owner: string): ForumOwnerChainFloor | null;
   /** When implemented, reads the current floor from the durable store (bypassing replica cache). */
   readFresh?(owner: string): Promise<ForumOwnerChainFloor | null>;
+  readFreshBatch?(owners: readonly string[]): Promise<readonly (ForumOwnerChainFloor | null)[]>;
+  advanceBatch?(changes: readonly OwnerChainFloorChange[]): Promise<boolean>;
   /** Compare-and-set: succeeds only when the stored floor matches `expectedPrev` and `next` does not regress. */
   advance(
     owner: string,

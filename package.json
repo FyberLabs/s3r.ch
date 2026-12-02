@@ -1,6 +1,6 @@
 {
   "name": "s3rch-website",
-  "version": "0.1.446",
+  "version": "0.1.447",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -43,15 +43,11 @@
     "wagmi": "^3.7.11",
     "ws": "8.23.0"
   },
-  "optionalDependencies": {
-    "pg": "^8.16.0"
-  },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/react": "^16.3.0",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.11",
-    "@types/pg": "^8.15.5",
     "@types/react": "^19",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.7.0",

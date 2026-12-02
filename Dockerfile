@@ -56,7 +56,6 @@ COPY --from=builder --chown=nextjs:nodejs /app/identity-blob-worker.cjs ./identi
 COPY --from=builder --chown=nextjs:nodejs /app/identity-health.cjs ./identity-health.cjs
 COPY --from=builder --chown=nextjs:nodejs /app/identity-monitor.cjs ./identity-monitor.cjs
 COPY --from=builder --chown=nextjs:nodejs /app/identity-probe-worker.cjs ./identity-probe-worker.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/migrations ./migrations
 
 RUN mkdir -p /app/data && chown nextjs:nodejs /app/data /app/public/feed-cache
 ENV GUN_FILE=/app/data/radata

@@ -41,7 +41,6 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_MEASUREMENTS_RELAY_ORIGIN` | when measurements enabled | unset | no | Private HTTPS relay origin; operation and target shape are compiled server-side. |
 | `S3RCH_MEASUREMENTS_SAMPLE_EVERY` | no | 100 | no | UUID-based sampling divisor 1 through 10000; unsampled calls use the existing direct path. |
 | `S3RCH_FORUM_ACCEPTANCE_POLICY` | optional | unset | no | JSON object with an `audience` and one to eight independent P-256 `observerKeys`. Install only after the owning ACL source supplies durable acceptance receipts for both grants and cancellations. This is public receipt trust, separate from owner-chain rotation. |
-| `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` | when `S3RCH_AUTHORITY_BACKEND=acl` | unset | yes | **Required** Postgres URL for the server owner-chain floor CAS store when ACL mode is on. Schema: `migrations/001_forum_owner_chain_floor.sql`. Web startup fails closed if ACL is enabled and this URL is unset. Gun is peer-writable and cannot hold this floor in production. Postgres remains optional for the rest of s3r.ch (Gun/mesh/off-network). Squad state may share this database on hyperme.sh; only the floor tables are s3r.ch’s requirement. |
 | `GUN_FILE` | no | `data/radata` under the process cwd; the image sets `/app/data/radata` | no | Directory for this process's Gun radisk. Create it on a persistent volume. |
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
 | `PANOPTICON_API_KEY` | no | unset | yes | `X-Api-Key` for the TURN, oracles, and payments hops. All three of this key, `PANOPTICON_TENANT_ID`, and that hop's base must be set or the hop stays unconfigured. |
@@ -71,7 +70,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_OAUTH_WALLET_URL` | no | unset | no | Optional HTTPS URL the default provider calls to read a bound wallet. The access token is dropped after that read. |
 | `S3RCH_PANOPTICON_TENANT_ID` | bootstrap validation only | unset | no | Legacy bootstrap helper validates the UUID. Release promotion preserves the existing App Service `PANOPTICON_TENANT_ID`; it does not rewrite it. |
 | `S3RCH_TERMINAL_SEA_PUBS` | CI only | unset | no | Comma-separated SEA public keys for the terminal-serving router fixture ACL snapshot stub. Not a runtime setting. |
-| `S3RCH_TERMINAL_ACL_SNAPSHOT` | CI only | unset | no | JSON overlay merged into the terminal fixture SociACL snapshot so built-server CI exercises floor CAS against Postgres. Not a runtime setting. |
+| `S3RCH_TERMINAL_ACL_SNAPSHOT` | CI only | unset | no | JSON overlay merged into the terminal fixture SociACL snapshot so built-server CI exercises the ACL floor CAS transport. Not a runtime setting. |
 | `S3RCH_UPLOAD_FIXTURE` | CI only | unset | no | Select `meme`, `audio`, or `video` for a prepared-file private-upload browser contract; unset runs the ordinary upload fixture. Not a runtime setting. |
 | `S3RCH_GRANTED_FIXTURE` | CI only | image | no | Select `image`, `audio`, or `video` for the synthetic Granted playback and cleanup browser contract. Not a runtime setting. |
 | `S3RCH_ROOM_MEDIA_FIXTURE` | CI only | audio | no | Select `audio` or `video` for the synthetic signed-room reference playback and cleanup browser contract. Not a runtime setting. |
@@ -261,18 +260,11 @@ issuers. `POST /api/squad/create` admits a signed bootstrap from the authenticat
 owner; statement and authority handlers take `forumId` and `owner` from each
 request and verify them against the current ACL snapshot.
 
-When `S3RCH_AUTHORITY_BACKEND=acl` and the ACL statement source are configured,
-squad routes can talk to the provisioned statement source. Missing statement-source
-settings leave squad forum routes unavailable without blocking App Service startup.
-
-#### Infra wiring: owner-chain floor Postgres (operator)
-
-Set `S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL` on **every web role** where
-`S3RCH_AUTHORITY_BACKEND=acl` (TEST and production App Service / Container App web,
-not the standalone peer image). Apply `migrations/001_forum_owner_chain_floor.sql`
-to that database before or during first deploy. This repository does not provision
-the database, secrets, or connection strings — only documents the contract. Peer
-and smoke images without ACL do not need the URL.
+When `S3RCH_AUTHORITY_BACKEND=acl`, the web process configures the HTTPS
+statement client with the existing origin, tenant, scope and service credential.
+The bound ACL PostgreSQL statement source holds the durable owner-chain floors.
+Startup validates the client configuration locally. Protected requests fail closed
+when the ACL floor cannot be read or advanced.
 
 Sessions use only `/api/identity/sea`. There is no squad session alias and no
 wallet-keyed session route.
