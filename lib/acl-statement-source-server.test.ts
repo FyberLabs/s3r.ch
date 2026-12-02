@@ -1,11 +1,78 @@
 import { ManagedIdentityCredential } from "@azure/identity";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { formatPrincipalKey, parseObjectId } from "sociacl-ids";
+import { ownerRotateId, signOwnerObjectRecord } from "sociacl-ids/owner-chain";
 import { createAclStatementSource, configuredAclStatementSource, StatementSourceConflict } from "./acl-statement-source-server";
+import { createForumAuthority } from "./identity/forum-authority";
+import { createAclForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-acl";
+import type { ForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
+import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 const config = { origin: "https://api.example.test", tenant: "01234567-89ab-cdef-0123-456789abcdef", scope: "forum", apiKey: "dedicated-key" };
 const snapshot = { completeThrough: 100, history: { completeThrough: 100, accounts: [], links: [] }, rows: [] };
 const signal = () => new AbortController().signal;
 const answer = () => Response.json({ snapshot, fence: "a".repeat(64) });
+
+test("a signed ACL statement snapshot advances and reads back its owner-chain anchor", async () => {
+  const principal = forumRotationTestPub(1);
+  const nextKey = forumRotationTestPub(2);
+  const rotation = mintOwnerForumRotation({ at: 90 });
+  const scalar = new Uint8Array(32);
+  scalar[31] = 2;
+  const parsed = parseObjectId("forum_" + formatPrincipalKey(rotation.principal) + "_" + "04".repeat(16));
+  assert.ok(parsed.ok);
+  const object = parsed.value;
+  const signed = signOwnerObjectRecord({ object, owner: rotation.principal, issuedAt: 100 }, scalar, rotation.nextKey);
+  assert.ok(signed.ok);
+  const account = { principal, rotations: [rotation], genesisEpubBindings: [], revocations: [] };
+  const graphSnapshot = {
+    ...snapshot,
+    history: { ...snapshot.history, accounts: [account] },
+    rows: [{ kind: "object", soul: object, record: signed.value }],
+  };
+  const expected = { minSeq: 1, headSeq: 1, headId: ownerRotateId(rotation) };
+  let floor: ForumOwnerChainFloor | null = null;
+  const operations: string[] = [];
+  const fetcher: typeof fetch = async (url, init) => {
+    const operation = String(url).split("/").pop()!;
+    operations.push(operation);
+    assert.equal(new Headers(init?.headers).get("X-Api-Key"), config.apiKey);
+    const body = JSON.parse(String(init?.body));
+    switch (operation) {
+      case "snapshot":
+        return Response.json({ snapshot: graphSnapshot, fence: "a".repeat(64) });
+      case "owner-chain-floors-read":
+        assert.deepEqual(body.principals, [principal]);
+        return Response.json({ initialized: true, floors: [floor] });
+      case "owner-chain-floors-advance":
+        assert.deepEqual(body.changes, [{ principal, expectedPrev: null, next: expected }]);
+        floor = expected;
+        return Response.json({ ok: true });
+      case "owner-chain-floor-read":
+        assert.equal(body.principal, principal);
+        return Response.json({ initialized: true, floor });
+      default:
+        throw Error("Unexpected statement operation");
+    }
+  };
+  const source = createAclStatementSource(config, fetcher, () => 100);
+  const floors = createAclForumOwnerChainFloorStore(config, fetcher);
+  const authority = createForumAuthority(undefined, () => 100, floors);
+  const held = await source.read(100, signal());
+  assert.ok((await authority.refresh(held.snapshot, 100)).ok);
+  assert.equal(authority.graph.writerKey(principal, 100, 100), nextKey);
+  assert.deepEqual(await floors.readFresh(principal), expected);
+  assert.deepEqual(operations, [
+    "snapshot", "owner-chain-floors-read", "owner-chain-floors-advance", "owner-chain-floor-read",
+  ]);
+  for (const bad of [{ ...rotation, kind: "rotate" }, { ...rotation, principal: nextKey }]) {
+    const mixed = createAclStatementSource(config, async () => Response.json({
+      snapshot: { ...graphSnapshot, history: { ...graphSnapshot.history, accounts: [{ ...account, rotations: [rotation, bad] }] } },
+      fence: "a".repeat(64),
+    }), () => 100);
+    await assert.rejects(mixed.read(100, signal()), /Invalid ACL statement owner-chain history/);
+  }
+});
 
 test("fixed owner endpoints carry only service credentials and preserve snapshot time/fence", async () => {
   const requests: { url: string; init: RequestInit }[] = [];
