@@ -17,9 +17,6 @@ import { signForumRecord } from "../lib/forum-sign";
 import { seaSessionCookieNames } from "../lib/identity/sea-session-http";
 import type { SeaPair } from "../lib/identity/sea";
 async function main() {
-if (process.env.CI === "true" && !process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL?.trim()) {
-  throw new Error("CI requires S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL for Postgres floor CAS");
-}
 const sea = createRequire(path.resolve("package.json"))("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
 const pair = await sea.pair(), other = await sea.pair(), unrelated = await sea.pair(), signing = generateKeyPairSync("ed25519");
@@ -80,9 +77,7 @@ async function boot(raw?: string) {
     S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
     S3RCH_TERMINAL_SEA_PUBS: [pair.pub, other.pub, unrelated.pub].join(","),
     S3RCH_TERMINAL_ACL_SNAPSHOT: terminalAclSnapshot,
-    ...(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL
-      ? { S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL: process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL }
-      : {}),
+    TERMINAL_FLOOR_PRINCIPAL: floorCasOwner,
   };
   const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env, ...acl,
     ...(raw === undefined ? {} : { S3RCH_NIGHTLY_RUN_CONFIG: raw }) };
@@ -107,7 +102,7 @@ async function boot(raw?: string) {
       await delay(100);
     }
     assert.ok(ready, log);
-    return stop;
+    return Object.assign(stop, { output: () => log });
   } catch (error) { await stop(); throw error; }
 }
 function browser(grant?: string) {
@@ -147,13 +142,8 @@ try {
   const bareSession = await (await b.request("/api/identity/session")).json();
   assert.equal(bareSession.principal, pair.pub);
   assert.equal(bareSession.currentKey, pair.pub);
-  if (process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL) {
-    const { connectForumOwnerChainFloorPool } = await import("../lib/identity/forum-owner-chain-floor-pg");
-    const pool = await connectForumOwnerChainFloorPool(process.env.S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL);
-    const floor = await pool.query("SELECT principal FROM forum_owner_chain_floor WHERE principal = $1", [floorCasOwner]);
-    assert.equal(floor.rowCount, 1, "terminal CI must persist owner-chain floor via Postgres CAS");
-    await pool.end();
-  }
+  for (let i = 0; i < 50 && !stop.output().includes("CI ACL floor advanced"); i++) await delay(20);
+  assert.match(stop.output(), /CI ACL floor advanced/);
 } finally { await stop(); }
 stop = await boot("invalid");
 try {

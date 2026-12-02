@@ -35,7 +35,7 @@ async function fixture() {
 test("WebCrypto signs only the recomputed approved plan and exports no private key", async () => {
   const h = await fixture(); let preview: unknown;
   const material = await signBrowserAssignment({ ...h.input, approve: async p => { preview = p; return true; } });
-  assert.deepEqual(verifyAssignmentSignedMaterial(material, h.input.plan, h.authority.graph, at, h.floorStore), material);
+  assert.deepEqual(await verifyAssignmentSignedMaterial(material, h.input.plan, h.authority.graph, at, h.floorStore), material);
   assert.equal(h.reads, 1); assert.ok(Object.isFrozen(preview));
   assert.equal(JSON.stringify(material).includes(owner.priv), false);
   assert.deepEqual((preview as { destinations: string[] }).destinations, [forum]);
@@ -66,7 +66,7 @@ test("browser rejects forged intents, wrong key, incomplete history and expired 
 test("caller mutation during confirmation cannot change the signed action", async () => {
   const h = await fixture(), plan = { ...structuredClone(h.input.plan), grants: [...h.input.plan.grants] };
   const signed = await signBrowserAssignment({ ...h.input, plan, approve: async () => { plan.grants[0] = { ...plan.grants[0], fields: { ...plan.grants[0].fields, accessor: old.pub } }; return true; } });
-  assert.deepEqual(verifyAssignmentSignedMaterial(signed, h.input.plan, h.authority.graph, at, h.floorStore), signed);
+  assert.deepEqual(await verifyAssignmentSignedMaterial(signed, h.input.plan, h.authority.graph, at, h.floorStore), signed);
 });
 
 test("changed intent counts and evaluation deadlines cannot produce a bundle", async () => {

@@ -13,13 +13,8 @@ export function randomOwnerKeyN(min: number, max: number): number {
   return randomInt(min, max + 1);
 }
 
-/** PG CAS fixtures: leave headroom for successor offsets up to +11 in rotation chains. */
-export const PG_RACE_OWNER_KEY_N_MAX = 65_524;
-
-/** PG CAS fixtures: distinct principal keys on a reused CI database. */
-export function randomPgRaceOwnerKeyN(): number {
-  return randomOwnerKeyN(1, PG_RACE_OWNER_KEY_N_MAX);
-}
+/** Leave headroom for the successor keys used by the race fixtures. */
+export const RACE_OWNER_KEY_N_MAX = 65_524;
 
 export function randomRaceOwnerPub(min = 50, max = 199): string {
   return forumRotationTestPub(randomOwnerKeyN(min, max));

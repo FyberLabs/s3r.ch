@@ -1,5 +1,5 @@
 import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./identity/forum-authority";
-import type { ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
+import { readForumOwnerChainFloor, type ForumOwnerChainFloor, type ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import { verifyForumAuthorityRowAtEdge } from "./identity/forum-authority-sign";
 import type { AssignmentSigningIntent } from "./assignment-signing-plan";
@@ -26,13 +26,14 @@ export function parseAssignmentSignedMaterial(value: unknown): AssignmentSignedM
 }
 /** The expected intents must be recomputed from current admitted authority and
  * the claimed journal revision. No private key or signing callback is used. */
-export function verifyAssignmentSignedMaterial(value: unknown, expected: {
+export async function verifyAssignmentSignedMaterial(value: unknown, expected: {
   issuedAt: number; cancellations: readonly AssignmentSigningIntent[]; grants: readonly AssignmentSigningIntent[];
 }, graph: Pick<ForumAuthorityGraph, "writerKey" | "signerRotations">, at: number,
-  floorStore: ForumOwnerChainFloorStore): AssignmentSignedMaterial {
+  floorStore: ForumOwnerChainFloorStore): Promise<AssignmentSignedMaterial> {
   const material = parseAssignmentSignedMaterial(value);
   if (!Number.isSafeInteger(at) || material.issuedAt !== expected.issuedAt || material.issuedAt > at || at - material.issuedAt > 300)
     throw Error("Signed assignment expired");
+  const floors = new Map<string, ForumOwnerChainFloor | null>();
   for (const phase of ["cancellations", "grants"] as const) {
     if (material[phase].length !== expected[phase].length) throw Error("Signed assignment changed");
     for (let i = 0; i < material[phase].length; i++) {
@@ -43,7 +44,10 @@ export function verifyAssignmentSignedMaterial(value: unknown, expected: {
           parsed.bytes.some((byte, index) => byte !== planned.bytes[index])) throw Error("Signed assignment changed");
       const key = graph.writerKey(parsed.signer, parsed.row.issuedAt, at);
       const rotations = graph.signerRotations(parsed.signer, at);
-      const floor = floorStore.get(parsed.signer);
+      if (!floors.has(parsed.signer)) {
+        floors.set(parsed.signer, await readForumOwnerChainFloor(floorStore, parsed.signer));
+      }
+      const floor = floors.get(parsed.signer) ?? null;
       if (!key || !rotations || !verifyForumAuthorityRowAtEdge(row.kind, row.record as Record<string, unknown>, {
         at, rotations, writerKey: key, floor,
       })) throw Error("Invalid assignment signature");

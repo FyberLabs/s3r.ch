@@ -55,22 +55,18 @@ and rows are rejected.
 Each forum owner's verified owner-chain floor (`minSeq`, `headSeq`, anchor `headId`)
 is retained across successful refreshes in a process-wide `ForumOwnerChainFloorStore`
 (`lib/identity/forum-owner-chain-floor.ts`). When `S3RCH_AUTHORITY_BACKEND=acl`,
-the web process **requires Postgres** (`S3RCH_FORUM_OWNER_CHAIN_FLOOR_DATABASE_URL`)
-as the durable shared CAS store (`lib/identity/forum-owner-chain-floor-pg.ts`).
-Gun must not hold authoritative floors: any peer can write Gun nodes, so a Gun
-mirror cannot prevent suffix rollback or retired-key forks on the server path.
-Local JSON beside `GUN_FILE` is ephemeral on App Service and ACA web (no durable
-volume on the web role) and must not be used for server admission.
+the web process reads and advances floors through the scoped ACL statement-source
+HTTPS API. ACL retains them in its protected PostgreSQL source. Gun is peer-writable
+and cannot serve as the authoritative floor store. Browser contracts use an
+in-memory store.
 
-Admission reads the floor through `readFresh` (SQL), reloads cache on CAS conflict,
-and confirms “no floor yet” against the database before accepting an empty chain.
-Postgres is optional elsewhere in s3r.ch; only this ACL floor path requires it.
-Schema: `migrations/001_forum_owner_chain_floor.sql`. Unit tests use in-memory
-adapters via `forum-authority.test-helpers.ts`; Gun/local/Gun-backed adapters
-appear only in rollback harness tests.
-
-**Operator wiring:** set the URL on TEST and production web roles whenever ACL is
-enabled (see [configuration.md](configuration.md)).
+ACL confirms that the scope was initialized before the site accepts a fresh
+floor, including an absent result. During a cutover, initialization imports
+any floors retained by the previous store. Admission reads a fresh floor
+before resolving history. A CAS conflict requires
+a fresh read and validation before retry. Graph refreshes read the roster in a
+batch and commit its floor changes together. A conflict rejects the refresh so
+the next evaluation starts from the current floors.
 
 After each successful refresh, `advance` uses SociACL `advanceOwnerChainFloor` so
 the stored anchor extends only when the resolved chain contains the prior head at

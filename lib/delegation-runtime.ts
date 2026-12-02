@@ -144,7 +144,7 @@ export function createDelegationRuntime(input: {
       const authority = authorityFor(input.config, clock);
       const admitted = await authority.refresh(await source(at), at);
       if (!admitted.ok || admitted.diagnostics.length || clock() !== at) throw Error("Signed assignment authority expired");
-      const verified = verifyAssignmentSignedMaterial(material, plan, authority.graph, at, floorFor());
+      const verified = await verifyAssignmentSignedMaterial(material, plan, authority.graph, at, floorFor());
       if (clock() !== at) throw Error("Signed assignment authority expired");
       await input.journal.claim(actor, id, replacement, expectedRevision, verified);
       return this.resume(actor, id, replacement);

@@ -8,6 +8,7 @@ require("node:diagnostics_channel").channel("s3rch.terminal.initialization").sub
 const { createHmac, randomUUID } = require("node:crypto");
 const raw = process.env.S3RCH_NIGHTLY_RUN_CONFIG;
 let config; try { config = JSON.parse(raw); } catch {}
+const floors = new Map();
 globalThis.fetch = async (url, init = {}) => {
   const request = new Request(url, { ...init, duplex: "half" });
   const target = request.url;
@@ -21,6 +22,34 @@ globalThis.fetch = async (url, init = {}) => {
     if (command.action === "admit") return Response.json({ ...base, scope: config.scopes[suite], operation: randomUUID() });
     if (command.action === "complete") return Response.json({ ...base, operation: command.operation, completed: true });
     return Response.json({ ...base, active: true });
+  }
+  const floorPath = "https://api.test.hyperme.sh/api/v1/acl/sociacl/statements/forum/owner-chain-floor";
+  if (target.startsWith(floorPath)) {
+    if (request.method !== "POST" || request.headers.get("X-Api-Key") !== "dedicated-replay" ||
+        request.headers.get("X-Tenant-ID") !== "55555555-5555-5555-5555-555555555555") {
+      return new Response(null, { status: 403 });
+    }
+    const body = await request.json();
+    const floor = principal => floors.get(principal) ?? null;
+    if (target === floorPath + "-read") return Response.json({ initialized: true, floor: floor(body.principal) });
+    if (target === floorPath + "s-read") return Response.json({ initialized: true, floors: body.principals.map(floor) });
+    const changes = target === floorPath + "s-advance" ? body.changes : [body];
+    const equal = (a, b) => a === b || (a && b &&
+      a.minSeq === b.minSeq && a.headSeq === b.headSeq && a.headId === b.headId);
+    for (const { principal, expectedPrev, next } of changes) {
+      const current = floor(principal);
+      if (!equal(current, expectedPrev) || (current && (!next || next.minSeq < current.minSeq ||
+          next.headSeq < current.headSeq || (next.headSeq === current.headSeq && next.headId !== current.headId)))) {
+        return new Response(null, { status: 409 });
+      }
+    }
+    for (const { principal, next } of changes) {
+      if (next) floors.set(principal, next);
+      if (principal === process.env.TERMINAL_FLOOR_PRINCIPAL && next?.headSeq === 1) {
+        console.log("CI ACL floor advanced");
+      }
+    }
+    return Response.json({ ok: true });
   }
   if (target.endsWith("/api/v1/acl/sociacl/statements/forum/snapshot")) {
     const body = JSON.parse(await request.text());
