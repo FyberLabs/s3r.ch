@@ -30,3 +30,10 @@ The response names the exact forum and set, the admitted roster, and the
 credential-free `/feed/squad?forum=<forum-id>` destination. Open that
 destination with the person's signed-in browser. The service stores the
 set fence using the site's existing tenant record credential.
+
+
+The tenant record store reserves a bounded slot for each distinct
+forum, owner and machine combination. Reuse the same machine UUID on a
+registered desktop. A slot is retained with its generation fence so a
+retired allocation cannot be reintroduced by replay. A new registration
+consumes one of the tenant's 256 slots and one of the owner's 16 slots.
