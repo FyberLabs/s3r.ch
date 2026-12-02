@@ -5,6 +5,8 @@ import { resolveOwnerChain } from "sociacl-ids/owner-chain";
 import { createAclGraphSource, type AclStatementConfig } from "../acl-graph-source-server";
 import type { ForumRecoverySnapshot } from "./forum-recovery-history";
 import type { AgentDelegationSource } from "./sea-session";
+import { sameEmbeddedPrincipal } from "./forum-check";
+import { squadAgentNoncePrefix } from "../squad-agent-scope";
 
 export type DelegationTrust = Pick<ResolutionContext, "jwks" | "policy" | "pinnedIss">;
 const take = <T>(result: Result<T>): T => { if (!result.ok) throw Error("Invalid delegation history"); return result.value; };
@@ -122,11 +124,12 @@ function verifyDelegationOwnerHistory(
 }
 
 export function createAclDelegationSource(config: AclStatementConfig, audience: string, suppliedTrust: DelegationTrust,
-  fetcher: typeof fetch = fetch, clock = () => Math.floor(Date.now() / 1000), noncePrefix?: string): AgentDelegationSource {
+  fetcher: typeof fetch = fetch, clock = () => Math.floor(Date.now() / 1000), forum?: string): AgentDelegationSource {
   const origin = new URL(audience);
   if (origin.protocol !== "https:" || origin.origin !== audience) throw Error("Invalid delegation audience");
   const trust = structuredClone(suppliedTrust);
   const source = createAclGraphSource(config, "delegations", fetcher, clock);
+  const prefix = forum === undefined ? undefined : squadAgentNoncePrefix(forum);
   return async (id, at) => {
     if (!/^[0-9a-f]{64}$/.test(id)) return null;
     const { snapshot } = await source.read(at, AbortSignal.timeout(1500));
@@ -145,8 +148,10 @@ export function createAclDelegationSource(config: AclStatementConfig, audience: 
       else throw Error("Invalid delegation row");
     }
     const found = delegations.get(id);
-    if (!found || (noncePrefix !== undefined && !found.delegation.nonce.startsWith(noncePrefix))) return null;
+    if (!found) return null;
     const owner = found.delegation.principal;
+    if (forum !== undefined && (!sameEmbeddedPrincipal(owner, forum) ||
+        prefix === undefined || !found.delegation.nonce.startsWith(prefix))) return null;
     if (clock() !== at) throw Error("Delegation history unavailable");
     const account = accounts.get(owner);
     if (!account) throw Error("Delegation history unavailable");

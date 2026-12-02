@@ -7,7 +7,6 @@ import { createIdentitySessions } from "./sea-session";
 import { createAclDelegationSource } from "./acl-delegation-source-server";
 import { agentSessionConfig } from "./agent-session-config";
 import { isForumObjectId } from "./forum-check";
-import { squadAgentNoncePrefix } from "../squad-agent-scope";
 import { uniqueJson } from "./forum-witness-json";
 
 const origins = new Set(OAUTH_REDIRECT_URIS.map(uri => new URL(uri).origin).filter(origin => origin.startsWith("https://")));
@@ -23,10 +22,9 @@ function engine(request: Request, env: Readonly<Record<string,string|undefined>>
   if (!config) throw Error("Agent identity unavailable");
   const replay = configuredIdentityReplay(identitySessionNamespace(origin),env,boundedFetch,clock);
   if (!replay) throw Error("Agent replay unavailable");
-  const prefix = forum === undefined ? undefined : squadAgentNoncePrefix(forum);
   return createIdentitySessions({origin,secret:getIdentitySecret({...env,NODE_ENV:"production"}),clock,
     consume:replay.consume,challengeDomain:replay.challengeDomain,
-    delegationSource:createAclDelegationSource(config.source,origin,config.trust,boundedFetch,clock,prefix)});
+    delegationSource:createAclDelegationSource(config.source,origin,config.trust,boundedFetch,clock,forum)});
 }
 async function body(request: Request) {
   if (!request.body || request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
