@@ -1,11 +1,5 @@
-import { uniqueJson } from "./forum-witness-json";
-import type { AclStatementConfig } from "../acl-graph-source-server";
+import { aclStatementConfig } from "../acl-statement-source-server";
 import type { DelegationTrust } from "./acl-delegation-source-server";
-
-const object = (value: unknown, keys: string): Record<string, unknown> => {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).sort().join() !== keys) throw Error("Invalid agent session configuration");
-  return value as Record<string, unknown>;
-};
 
 /** Delegation trust comes from owner history in SociACL, not deployment witnesses. */
 const DELEGATION_TRUST: DelegationTrust = Object.freeze({
@@ -14,15 +8,11 @@ const DELEGATION_TRUST: DelegationTrust = Object.freeze({
   pinnedIss: new Set<string>(),
 });
 
-/** Deployment source binding only. Never accepts request configuration or witness trust. */
-export function agentSessionConfig(origin: string, env: Readonly<Record<string, string | undefined>>) {
-  const raw = env.S3RCH_AGENT_SESSION_CONFIG, apiKey = env.S3RCH_SERVICE_CREDENTIAL;
-  if (!raw && !apiKey) return undefined;
-  if (!raw || !apiKey || Buffer.byteLength(raw) > 65536) throw Error("Incomplete agent session configuration");
-  const config = object(uniqueJson(raw), "origin,source");
-  if (config.origin !== origin || new URL(origin).origin !== origin || !origin.startsWith("https://")) throw Error("Wrong agent session origin");
-  const source = object(config.source, "origin,scope,tenant");
-  if (![source.origin, source.scope, source.tenant].every(value => typeof value === "string" && value.length > 0)) throw Error("Invalid delegation source");
-  if (Object.hasOwn(config, "authority")) throw Error("Invalid agent session configuration");
-  return { source: { ...source, apiKey } as AclStatementConfig, trust: structuredClone(DELEGATION_TRUST) };
+/** The site uses the existing tenant ACL source for both statements and delegations. */
+export function agentSessionConfig(env: Readonly<Record<string, string | undefined>>, fetcher?: typeof fetch) {
+  const source = aclStatementConfig(env, fetcher);
+  if (!source) return undefined;
+  if (source.tenant !== env.S3RCH_IDENTITY_REPLAY_TENANT_ID)
+    throw Error("Agent authority and replay use different tenants");
+  return { source, trust: structuredClone(DELEGATION_TRUST) };
 }

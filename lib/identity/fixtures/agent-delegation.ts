@@ -14,7 +14,7 @@ const DELEGATION_TRUST: DelegationTrust = Object.freeze({
   policy: Object.freeze({ allowedDomains: Object.freeze([]), allowedUris: Object.freeze([]), allowedChainIds: Object.freeze([]) }),
   pinnedIss: new Set<string>(),
 });
-export async function setup() {
+export async function setup(nonce = "a".repeat(64)) {
   const key = new Uint8Array(32); key[31] = 103;
   const agentKey = new Uint8Array(32); agentKey[31] = 109;
   const point = p256.getPublicKey(agentKey, false);
@@ -36,7 +36,7 @@ export async function setup() {
     .sign(await importJWK({ ...jwk, d: Buffer.from(witness).toString("base64url") }, "ES256"));
   const oidc = { ...link, keySig: sign(linkBytes.value), attest: linkAttest };
   const trust = structuredClone({ jwks: { keys: [jwk] }, policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIss: new Set<string>([cred.iss]) });
-  const unsigned = { v: 1 as const, principal: owner, agent, audience, scopes: ["forum:read"], nonce: "a".repeat(64), issuedAt: f.now, expiresAt: f.now + 60 };
+  const unsigned = { v: 1 as const, principal: owner, agent, audience, scopes: ["forum:read"], nonce, issuedAt: f.now, expiresAt: f.now + 60 };
   const delegation = { ...unsigned, sig: sign(agentDelegationBytes(unsigned)) };
   const parsed = parseAgentDelegation(delegation); assert.ok(parsed.ok); const id = parsed.value.id;
   const cancel = { v: 1 as const, principal: owner, delegationId: id, issuedAt: f.now };

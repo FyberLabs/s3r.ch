@@ -73,10 +73,10 @@ test("managed MCP and CLI reuse the admitted operation and current native Squad 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const identityFile = join(dir, "identity.json"), pairFile = join(dir, "key.json");
   const pair = await createSeaPair();
-  const origin = "https://squad.fixture.test", forum = "forum_partner_pilot";
+  const origin = "https://squad.fixture.test", forum = `forum_p_${"a".repeat(128)}_${"b".repeat(32)}`;
   writeFileSync(pairFile, JSON.stringify(pair), { mode: 0o600 });
   const delegationId = "a".repeat(64);
-  writeFileSync(identityFile, JSON.stringify({ version: 1, origin, delegationId, pairFile }), { mode: 0o600 });
+  writeFileSync(identityFile, JSON.stringify({ version: 1, origin, forum, delegationId, pairFile }), { mode: 0o600 });
   const operationId = randomUUID(), planeTask = randomUUID(), taskId = randomUUID();
   const briefRevisionId = randomUUID(), workbookRevisionId = randomUUID(), previewBaseRevisionId = randomUUID();
   const checkpoint = { taskId, briefRevisionId, workbookRevisionId, previewBaseRevisionId };
@@ -93,10 +93,11 @@ test("managed MCP and CLI reuse the admitted operation and current native Squad 
   }, async (url, init) => {
     const body = JSON.parse(String(init?.body));
     if (url === origin + "/api/identity/agent/challenge") {
-      assert.deepEqual(body, { delegationId, scopes: ["forum:read"] });
+      assert.deepEqual(body, { delegationId, forum, scopes: ["forum:read"] });
       return revoked ? Response.json({}, { status: 403 }) : Response.json({ challenge: "challenge.one" });
     }
     assert.equal(url, origin + "/api/identity/agent/exchange");
+    assert.equal(body.forum, forum);
     assert.equal(await readForumSignature(body.signature, pair.pub), body.challenge);
     return Response.json({ token: "token.one", tokenType: "Bearer" });
   }, async (path, args, input) => {

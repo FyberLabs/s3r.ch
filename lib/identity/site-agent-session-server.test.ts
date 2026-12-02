@@ -4,25 +4,31 @@ import assert from "node:assert/strict";
 import { setup, f } from "./fixtures/agent-delegation";
 import { siteAgentSession, authenticateAgentRequest } from "./site-agent-session-server";
 import { signForumRecord } from "../forum-sign";
+import { squadAgentNoncePrefix } from "../squad-agent-scope";
+const forum = `forum_p_${"a".repeat(128)}_${"1".repeat(32)}`;
+const otherForum = `forum_p_${"a".repeat(128)}_${"2".repeat(32)}`;
 const origin="https://s3r.ch";
 const request=(action:string,body:unknown,headers:Record<string,string>={})=>new Request(origin+"/api/identity/agent/"+action,
   {method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body)});
 async function harness() {
-  const fixture=await setup(), used=new Set<string>(); let reads=0;
+  const fixture=await setup(squadAgentNoncePrefix(forum) + "a".repeat(32)), used=new Set<string>(); let reads=0;
   const env:Record<string,string|undefined>={S3RCH_SESSION_SIGNING_KEY:"s".repeat(32),S3RCH_SERVICE_CREDENTIAL:fixture.sourceConfig.apiKey,
-    S3RCH_AGENT_SESSION_CONFIG:JSON.stringify({origin,source:{origin:fixture.sourceConfig.origin,tenant:fixture.sourceConfig.tenant,scope:"agents"}}),
+    S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: fixture.sourceConfig.origin,
+    S3RCH_STATEMENT_SOURCE_TENANT_ID: fixture.sourceConfig.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: "s3rch-forum-agent",
     S3RCH_IDENTITY_REPLAY_BACKEND:"spanopticon",S3RCH_IDENTITY_REPLAY_ORIGIN:"https://gateway.example",
     S3RCH_IDENTITY_REPLAY_TENANT_ID:fixture.sourceConfig.tenant};
   const fetcher:typeof fetch=async(url,options)=>{
     const path=String(url); assert.equal(options?.redirect,"error");
-    if(path.startsWith("https://acl.example/api/v1/acl/sociacl/delegations/agents/")) {
+    if(path === "https://acl.example/api/v1/acl/sociacl/delegations/s3rch-forum-agent/snapshot") {
+      assert.equal(new Headers(options?.headers).get("X-Tenant-ID"), fixture.sourceConfig.tenant);
+      assert.equal(new Headers(options?.headers).get("X-Api-Key"), fixture.sourceConfig.apiKey);
       reads++; return Response.json(fixture.document);
     }
     assert.ok(path.startsWith("https://gateway.example/api/v1/storage/replays/"));
     if(used.has(path)) return new Response(null,{status:409});
     used.add(path);return new Response(null,{status:204});
   };
-  const call=(action:string,body:unknown,headers:Record<string,string>={})=>siteAgentSession(request(action,body,headers),action,env,fetcher,()=>f.now);
+  const call=(action:string,body:object,headers:Record<string,string>={})=>siteAgentSession(request(action,{forum,...body},headers),action,env,fetcher,()=>f.now);
   return {...fixture,env,fetcher,call,reads:()=>reads};
 }
 test("without owner-signed delegation the agent session is rejected", async () => {
@@ -35,7 +41,10 @@ test("without owner-signed delegation the agent session is rejected", async () =
 
 test("with a valid owner-signed delegation the agent session is accepted", async () => {
   const h = await harness();
-  assert.equal((await h.call("challenge", { delegationId: h.id, scopes: ["forum:read"] })).status, 200);
+  const grant = { delegationId: h.id, scopes: ["forum:read"] };
+  assert.equal((await h.call("challenge", { ...grant, forum: undefined })).status, 400);
+  assert.equal((await h.call("challenge", { ...grant, forum: otherForum })).status, 403);
+  assert.equal((await h.call("challenge", grant)).status, 200);
 });
 
 test("native agent challenge exchanges once and every bearer use rechecks cancellation",async()=>{
@@ -43,14 +52,15 @@ test("native agent challenge exchanges once and every bearer use rechecks cancel
   const response=await h.call("challenge",{delegationId:h.id,scopes:["forum:read"]});assert.equal(response.status,200);
   assert.equal(response.headers.get("set-cookie"),null);
   const {challenge}=await response.json(),signature=await signForumRecord(challenge,h.agentPair);assert.ok(signature);
+  assert.equal((await h.call("exchange", { challenge, signature, forum: otherForum })).status, 403);
   const exchange=await h.call("exchange",{challenge,signature});assert.equal(exchange.status,200);
   assert.equal(exchange.headers.get("set-cookie"),null);assert.match(exchange.headers.get("cache-control")!,/no-store/);
   const {token}=await exchange.json();
   assert.equal((await h.call("exchange",{challenge,signature})).status,403);
   const req=new Request(origin+"/api/rooms",{headers:{Authorization:"Bearer "+token}});
   assert.ok(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now));
-  assert.ok(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now,"a".repeat(32)));
-  assert.equal(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now,"b".repeat(32)),null);
+  assert.ok(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now,squadAgentNoncePrefix(forum)));
+  assert.equal(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now,squadAgentNoncePrefix(otherForum)),null);
   assert.equal(await authenticateAgentRequest(req,["forum:write"],h.env,h.fetcher,()=>f.now),null);
   const before=h.reads();h.document.snapshot.rows.push({kind:"revocation",record:h.revocation});
   assert.equal(await authenticateAgentRequest(req,["forum:read"],h.env,h.fetcher,()=>f.now),null);assert.ok(h.reads()>before);
@@ -59,7 +69,7 @@ test("disabled or cross-tenant configuration never calls providers",async()=>{
   const h=await harness();let calls=0;const fetcher:typeof fetch=async()=>{calls++;throw Error("unexpected");};
   for(const env of [{},{S3RCH_SERVICE_CREDENTIAL:"private-replay-key"},{...h.env,S3RCH_IDENTITY_REPLAY_TENANT_ID:"01234567-89ab-cdef-0123-456789abcdee"},
     {...h.env,S3RCH_IDENTITY_REPLAY_BACKEND:undefined},{...h.env,S3RCH_SESSION_SIGNING_KEY:undefined}])
-    assert.equal((await siteAgentSession(request("challenge",{delegationId:h.id,scopes:["forum:read"]}),"challenge",env,fetcher,()=>f.now)).status,503);
+    assert.equal((await siteAgentSession(request("challenge",{forum,delegationId:h.id,scopes:["forum:read"]}),"challenge",env,fetcher,()=>f.now)).status,503);
   assert.equal(calls,0);
 });
 test("cross-origin, malformed, oversized and unsupported requests deny",async()=>{

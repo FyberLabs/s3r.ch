@@ -29,7 +29,7 @@ Squad, the signed-in owner opens **Agent access**, selects that public key,
 and approves `forum:read` for the configured Squad.
 
 Put the approved delegation ID in a separate owner-only JSON file with
-`version: 1`, the site's HTTPS `origin`, the absolute `pairFile`, and
+`version: 1`, the site's HTTPS `origin`, the minted `forum` ID, the absolute `pairFile`, and
 `delegationId`. The `session` mode exchanges an agent-signed challenge for
 a short-lived bearer. Pipe its output directly to Visor instead of storing
 it in logs. Revoking the delegation stops future exchanges and invalidates
