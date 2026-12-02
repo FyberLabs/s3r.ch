@@ -5,6 +5,8 @@ import { isSeaPubkey } from "@/lib/identity/forum-check";
 import type { SeaPair } from "@/lib/identity/sea";
 import { approveSquadAgent, revokeSquadAgent, type SquadAgentEnrollment } from "@/lib/squad-agent-enrollment";
 
+class EnrollmentCapacity extends Error {}
+
 async function request<T>(forum: string, payload: object, signal: AbortSignal): Promise<T | null> {
   const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/enrollment`, {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -12,6 +14,7 @@ async function request<T>(forum: string, payload: object, signal: AbortSignal): 
     cache: "no-store", signal,
   });
   if (response.status === 403) return null;
+  if (response.status === 429) throw new EnrollmentCapacity();
   if (!response.ok) throw Error("Squad enrollment unavailable");
   return await response.json() as T;
 }
@@ -49,8 +52,10 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       const saved = await request<{ id: string }>(forum, { action, record }, operation.signal);
       if (!saved) throw Error("Squad owner required");
       setNotice(action === "approve" ? "Agent approved." : "Agent access revoked.");
-    } catch {
-      if (!operation.signal.aborted) setNotice("Could not confirm the change. Check the current enrollment and try again.");
+    } catch (error) {
+      if (!operation.signal.aborted) setNotice(error instanceof EnrollmentCapacity
+        ? "The delegation journal is full for this owner or site."
+        : "Could not confirm the change. Check the current enrollment and try again.");
     } finally {
       if (!operation.signal.aborted) {
         const updated = await request<SquadAgentEnrollment>(forum, { action: "list" }, operation.signal).catch(() => null);

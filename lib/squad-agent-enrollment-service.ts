@@ -1,5 +1,5 @@
 import { parseAgentDelegation, parseAgentRevocation } from "sociacl-ids";
-import { createAclGraphSource, StatementSourceConflict, type ProtectedGraphSnapshot } from "./acl-graph-source-server";
+import { createAclGraphSource, MAX_PROTECTED_GRAPH_ROWS, StatementSourceConflict, type ProtectedGraphSnapshot } from "./acl-graph-source-server";
 import { agentSessionConfig } from "./identity/agent-session-config";
 import { readBoundedIdentityText } from "./identity/bounded-json";
 import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
@@ -11,6 +11,7 @@ import { matchesBrowserOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { SQUAD_AGENT_GRANT_SECONDS, squadEnrollmentScopes, type SquadAgentGrant } from "./squad-agent-enrollment";
 
+const MAX_OWNER_DELEGATION_ROWS = 64;
 
 type Journal = Pick<ReturnType<typeof createAclGraphSource>, "read" | "append">;
 type Authenticator = (request: Request) => Promise<{ key: string } | null>;
@@ -24,27 +25,47 @@ function validScopes(scopes: readonly string[]) {
   return scopes.length === allowed.length && scopes.every((scope, i) => scope === allowed[i]);
 }
 
-function squadGrants(snapshot: ProtectedGraphSnapshot, owner: string, origin: string, noncePrefix: string, at: number) {
+function enrollmentSnapshot(snapshot: ProtectedGraphSnapshot, owner: string, origin: string, noncePrefix: string, at: number) {
   if (snapshot.audience !== origin) throw Error("Wrong delegation audience");
   const grants: SquadAgentGrant[] = [];
+  const active = new Map<string, string>();
   const cancelled = new Set<string>();
+  const key = (principal: string, id: string) => principal + ":" + id;
+  let ownerRows = 0;
   for (const row of snapshot.rows) {
     if (!exact(row, "kind,record")) throw Error("Invalid delegation row");
     if (row.kind === "revocation") {
       const parsed = parseAgentRevocation(row.record);
       if (!parsed.ok) throw Error("Invalid revocation");
-      if (parsed.value.revocation.principal === owner) cancelled.add(parsed.value.revocation.delegationId);
+      const { principal, delegationId, issuedAt } = parsed.value.revocation;
+      if (principal === owner) ownerRows++;
+      if (issuedAt <= at) cancelled.add(key(principal, delegationId));
       continue;
     }
     const parsed = row.kind === "delegation" && parseAgentDelegation(row.record);
     if (!parsed || !parsed.ok) throw Error("Invalid delegation");
     const { id, delegation } = parsed.value;
+    if (delegation.principal === owner) ownerRows++;
+    if (delegation.expiresAt > at) active.set(key(delegation.principal, id), delegation.principal);
     if (delegation.principal !== owner || delegation.audience !== origin || !delegation.nonce.startsWith(noncePrefix) ||
         !validScopes(delegation.scopes)) continue;
     grants.push({ id, agent: delegation.agent, expiresAt: delegation.expiresAt,
       status: delegation.expiresAt > at ? "active" : "expired" });
   }
-  return grants.map(grant => cancelled.has(grant.id) ? { ...grant, status: "revoked" as const } : grant);
+  let ownerReserved = 0, tenantReserved = 0;
+  for (const [id, principal] of active) {
+    if (cancelled.has(id)) continue;
+    tenantReserved++;
+    if (principal === owner) ownerReserved++;
+  }
+  // Every approval consumes one row now and reserves a second row for
+  // revocation until the grant expires or is revoked.
+  return {
+    grants: grants.map(grant => cancelled.has(key(owner, grant.id)) ? { ...grant, status: "revoked" as const } : grant),
+    canApprove: ownerRows + ownerReserved + 2 <= MAX_OWNER_DELEGATION_ROWS &&
+      snapshot.rows.length + tenantReserved + 2 <= MAX_PROTECTED_GRAPH_ROWS,
+    canRevoke: snapshot.rows.length < MAX_PROTECTED_GRAPH_ROWS,
+  };
 }
 
 export function createSquadAgentEnrollmentService(input: {
@@ -91,7 +112,7 @@ export function createSquadAgentEnrollmentService(input: {
       if (!owner || authority.graph.principalForKey(session.key, at) !== owner)
         return reply(403, { error: "owner-required" });
       const current = await journal.read(at, signal);
-      const grants = squadGrants(current.snapshot, owner, origin.origin, noncePrefix, at);
+      const { grants, canApprove, canRevoke } = enrollmentSnapshot(current.snapshot, owner, origin.origin, noncePrefix, at);
       const guard = () => { signal.throwIfAborted(); if (clock() !== at) throw new StatementSourceConflict(); };
       guard();
       if (list) return reply(200, { owner, evaluatedAt: at, noncePrefix, grants });
@@ -108,6 +129,7 @@ export function createSquadAgentEnrollmentService(input: {
         if (grants.some(row => row.id === id)) return reply(200, { id });
         if (delegation.issuedAt > at || at - delegation.issuedAt > 60 || delegation.expiresAt - delegation.issuedAt > SQUAD_AGENT_GRANT_SECONDS ||
             grants.some(row => row.agent === delegation.agent && row.status === "active")) return reply(409, { error: "delegation" });
+        if (!canApprove) return reply(429, { error: "enrollment-capacity" });
         return await journal.append(current.fence, [{ kind: "delegation", record: delegation }], guard, signal)
           ? reply(200, { id }) : reply(409, { error: "changed" });
       }
@@ -119,6 +141,7 @@ export function createSquadAgentEnrollmentService(input: {
           !verifyForumKeySignature(session.key, revocation.sig, bytes)) return reply(403, { error: "revocation" });
       if (grant.status === "revoked") return reply(200, { id: grant.id });
       if (revocation.issuedAt > at || at - revocation.issuedAt > 60) return reply(409, { error: "revocation" });
+      if (!canRevoke) return reply(429, { error: "enrollment-capacity" });
       return await journal.append(current.fence, [{ kind: "revocation", record: revocation }], guard, signal)
         ? reply(200, { id: grant.id }) : reply(409, { error: "changed" });
     } catch (error) {

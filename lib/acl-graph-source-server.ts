@@ -2,6 +2,8 @@ import type { PlaneForumUpdateAuthority } from "./forum-bot-statement-admission"
 import type { ForumRecoverySnapshot } from "./identity/forum-recovery-history";
 export type ProtectedGraphSnapshot = Readonly<{ completeThrough: number; history: ForumRecoverySnapshot; rows: readonly unknown[]; audience?: string }>;
 
+export const MAX_PROTECTED_GRAPH_ROWS = 1024;
+
 export class StatementSourceConflict extends Error {}
 class StatementSourceRefused extends Error {}
 export type StatementKeyReader = (signal: AbortSignal) => Promise<string>;
@@ -110,7 +112,7 @@ export function createAclGraphSource(
       if (!result || Object.keys(result).sort().join() !== "fence,snapshot" || typeof result.fence !== "string" || !/^[a-f0-9]{64}$/.test(result.fence) ||
           !result.snapshot || Object.keys(result.snapshot).sort().join() !== (collection === "statements" ? "completeThrough,history,rows" : "audience,completeThrough,history,rows") ||
           result.snapshot.completeThrough !== at || result.snapshot.history?.completeThrough !== at ||
-          !Array.isArray(result.snapshot.rows) || result.snapshot.rows.length > 1024 ||
+          !Array.isArray(result.snapshot.rows) || result.snapshot.rows.length > MAX_PROTECTED_GRAPH_ROWS ||
           !Array.isArray(result.snapshot.history.accounts) || result.snapshot.history.accounts.length > 64 ||
           !Array.isArray(result.snapshot.history.links)) throw Error("Invalid statement snapshot");
       return { snapshot: structuredClone(result.snapshot) as ProtectedGraphSnapshot, fence: `${at}.${result.fence}` };
