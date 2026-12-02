@@ -8,13 +8,59 @@ import { createSpanopticonRecordStore } from "./spanopticon-record-store-server"
 import type { SquadForumServer } from "./squad-forum-server";
 import { createSquadProjectService } from "./squad-project-service";
 import { createSquadProjectStore } from "./squad-project";
+import { createSquadPlaneForum } from "./squad-plane-forum";
+import { createRecordVisorCompanionSetStore } from "./visor-companion-set-store";
+import { createVisorCompanionSquadService } from "./visor-companion-squad-service";
+import { VISOR_COMPANION_AGENT_SCOPE } from "./visor-companion-squad";
 
 const refuse = (status: number) => Response.json({ error: "project-unavailable" }, {
   status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Origin, Authorization" },
 });
 
-export async function serveSquadProject(request: Request, forum: string, server: Pick<SquadForumServer, "origin" | "config" | "source"> &
-    { services: Pick<SquadForumServer["services"], "authenticate"> },
+type ForumRuntime = Pick<SquadForumServer, "origin" | "config" | "source"> &
+  { services: Pick<SquadForumServer["services"], "authenticate"> };
+type Environment = Readonly<Record<string, string | undefined>>;
+
+function recordBinding(env: Environment) {
+  const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
+  const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
+  const apiKey = env.S3RCH_SERVICE_CREDENTIAL;
+  return origin && tenant && apiKey && tenant === env.S3RCH_STATEMENT_SOURCE_TENANT_ID
+    ? { origin, tenant, apiKey } : null;
+}
+
+async function verifiedSquad(request: Request, forum: string, server: ForumRuntime, clock: () => number) {
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
+  const at = clock();
+  const snapshot = await server.source.read(at, signal);
+  const authority = getProductionForumAuthority(server.config, clock);
+  const verified = await authority.refresh(snapshot, at);
+  if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return undefined;
+  const owner = authority.graph.ownerOf(forum, at);
+  return owner ? { forumId: forum, owner, label: "Squad" } : null;
+}
+
+export async function serveVisorCompanion(request: Request, forum: string, server: ForumRuntime,
+  env: Environment = process.env, clock = () => Math.floor(Date.now() / 1000), transport: typeof fetch = fetch) {
+  if (!isForumObjectId(forum, "forum")) return refuse(404);
+  if (!matchesRequestOrigin(request, new URL(server.origin))) return refuse(403);
+  const noncePrefix = squadAgentNoncePrefix(forum);
+  const authenticateAgent = (candidate: Request) =>
+    authenticateAgentRequest(candidate, [VISOR_COMPANION_AGENT_SCOPE], env, transport, clock, noncePrefix);
+  const binding = recordBinding(env);
+  if (!binding) return refuse(503);
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
+  const recordTransport: typeof fetch = (url, init) => transport(url, {
+    ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+  });
+  return createVisorCompanionSquadService({
+    forum, origin: server.origin, config: server.config, tenant: binding.tenant,
+    store: createRecordVisorCompanionSetStore(createSpanopticonRecordStore(binding, recordTransport), forum),
+    authenticateAgent, read: server.source.read, clock,
+  })(request);
+}
+
+export async function serveSquadProject(request: Request, forum: string, server: ForumRuntime,
   env: Readonly<Record<string, string | undefined>> = process.env,
   clock = () => Math.floor(Date.now() / 1000), transport: typeof fetch = fetch) {
   if (!isForumObjectId(forum, "forum")) return refuse(404);
@@ -26,24 +72,21 @@ export async function serveSquadProject(request: Request, forum: string, server:
     authenticateAgentRequest(candidate, ["forum:read"], env, transport, clock, noncePrefix);
   if (!await server.services.authenticate(request) && !await authenticateAgent(request)) return refuse(403);
 
-  const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
-  const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
-  const apiKey = env.S3RCH_SERVICE_CREDENTIAL;
-  if (!origin || !tenant || !apiKey || tenant !== env.S3RCH_STATEMENT_SOURCE_TENANT_ID) return refuse(503);
+  const binding = recordBinding(env);
+  if (!binding) return refuse(503);
+  const squad = await verifiedSquad(request, forum, server, clock);
+  if (squad === undefined) return refuse(503);
+  if (!squad) return refuse(404);
 
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
-  const at = clock();
-  const snapshot = await server.source.read(at, signal);
-  const authority = getProductionForumAuthority(server.config, clock);
-  const verified = await authority.refresh(snapshot, at);
-  if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return refuse(503);
-  const owner = authority.graph.ownerOf(forum, at);
-  if (!owner) return refuse(404);
-
-  const records = createSpanopticonRecordStore({ origin, tenant, apiKey }, transport);
+  const records = createSpanopticonRecordStore(binding, transport);
+  const dispatch = createSquadPlaneForum({
+    siteOrigin: server.origin, squad, plane: { origin: binding.origin, tenant: binding.tenant },
+    config: server.config, authenticate: server.services.authenticate, read: server.source.read,
+    clock, fetch: transport,
+  });
   return createSquadProjectService({
-    origin: server.origin, squad: { forumId: forum, owner, label: "Squad" }, config: server.config,
-    store: createSquadProjectStore(records, tenant, forum),
+    origin: server.origin, squad, config: server.config, dispatch,
+    store: createSquadProjectStore(records, binding.tenant, forum),
     authenticate: server.services.authenticate, authenticateAgent, read: server.source.read, clock,
   })(request);
 }

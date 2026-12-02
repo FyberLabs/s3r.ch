@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { createSpanopticonRecordStore } from "./spanopticon-record-store-server";
 import { RecordConflict, type RecordStore } from "./record-store";
 
 type VisorCompanionBinding = Readonly<{ session: string; generation: string; principal: string }>;
@@ -128,16 +127,6 @@ export function createRecordVisorCompanionSetStore(records: RecordStore, forumId
       await records.put("cache", name, body, expectedRevision);
     },
   });
-}
-
-export function configuredVisorCompanionSetStore(env: Readonly<Record<string, string | undefined>>,
-  forumId: string, fetcher: typeof fetch = fetch): VisorCompanionSetStore | undefined {
-  if (env.S3RCH_AUTHORITY_BACKEND !== "acl") return undefined;
-  const origin = env.S3RCH_VISOR_COMPANION_RECORD_ORIGIN;
-  const tenant = env.S3RCH_VISOR_COMPANION_RECORD_TENANT_ID;
-  const apiKey = env.S3RCH_VISOR_COMPANION_RECORD_API_KEY;
-  if (!origin || !tenant || !apiKey) return undefined;
-  return createRecordVisorCompanionSetStore(createSpanopticonRecordStore({ origin, tenant, apiKey }, fetcher), forumId);
 }
 
 /** Tests only: two instances over one backing store model separate processes. */

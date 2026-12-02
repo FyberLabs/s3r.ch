@@ -5,6 +5,7 @@ import { forumBotFixture } from "./forum-bot.test-fixture";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import vectors from "./identity/vectors/forum-authority.json";
 import { createMemoryVisorCompanionSetStore } from "./visor-companion-set-store";
+import { createVisorCompanionSquadService } from "./visor-companion-squad-service";
 import {
   parseVisorCompanionResolveRequest,
   resolveVisorCompanionSquad,
@@ -51,7 +52,7 @@ test("slice done check: Visor companion binding contract (#551)", async t => {
     ]))! });
   assert.equal(first.ok, true);
   if (!first.ok) return;
-  assert.equal(first.body.destination, squadForumDestination(origin));
+  assert.equal(first.body.destination, `${origin}/feed/squad?forum=${f.forum}`);
   assert.deepEqual(first.body.roster.map(row => row.principal).sort(), [f.a.pub, f.b.pub].sort());
   for (const replaced of [{ session: randomUUID(), principal: f.b.pub }, { session, principal: f.a.pub }]) {
     const result = await resolveVisorCompanionSquad({ ...common,
@@ -111,8 +112,10 @@ test("parser rejects client roster forgery fields and tokenized destinations", (
   const helper = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
   assert.equal(parseVisorCompanionResolveRequest(null), null);
   assert.equal(parseVisorCompanionResolveRequest({ version: 1 }), null);
-  assert.throws(() => squadForumDestination("http://insecure.example"));
-  assert.equal(squadForumDestination("https://pilot.example.test"), "https://pilot.example.test/feed/squad");
+  const forum = `forum_p_${"a".repeat(128)}_${"b".repeat(32)}`;
+  assert.throws(() => squadForumDestination("http://insecure.example", forum));
+  assert.throws(() => squadForumDestination("https://pilot.example.test", forum + "&token=x"));
+  assert.equal(squadForumDestination("https://pilot.example.test", forum), `https://pilot.example.test/feed/squad?forum=${forum}`);
   const tenant = randomUUID();
   const valid = parseVisorCompanionResolveRequest({
     version: 1, evaluatedAt: 1, tenant, machineId, setId, setGeneration: gen(1),
@@ -124,4 +127,37 @@ test("parser rejects client roster forgery fields and tokenized destinations", (
     version: 1, evaluatedAt: 1, tenant, machineId, setId, setGeneration: gen(1),
     members: [{ role: "companion", principal: helper, companion: randomUUID() }],
   }), null);
+});
+test("the native resolver rechecks the enrolled grant before reserving the companion set", async t => {
+  const f = await forumBotFixture(t);
+  const origin = "https://s3r.ch";
+  const store = createMemoryVisorCompanionSetStore();
+  let checks = 0;
+  let revoked = true;
+  const service = createVisorCompanionSquadService({
+    origin, config: FORUM_AUTHORITY_CONFIG, tenant: f.tenant, store, clock: f.now,
+    forum: f.forum,
+    authenticateAgent: async request => {
+      if (request.headers.get("authorization") !== "Bearer agent.fixture" || (++checks === 2 && revoked))
+        return null;
+      return { principal: f.owner.pub, agent: f.a.pub, delegationId: "a".repeat(64), scopes: [VISOR_COMPANION_AGENT_SCOPE] };
+    },
+    read: async () => ({
+      completeThrough: f.now(), rows: f.rows,
+      history: { completeThrough: f.now(), links: [], accounts: [f.owner, f.a, f.b].map(pair => ({
+        principal: pair.pub, rotations: [], revocations: [], genesisEpubBindings: [],
+      })) },
+    }),
+  });
+  const request = (authorization?: string) => new Request(`${origin}/api/squad/${f.forum}/visor-companion`, {
+    method: "POST", headers: { "content-type": "application/json", ...(authorization ? { authorization } : {}) },
+    body: JSON.stringify(body(f, [{ role: "external", principal: f.a.pub }])),
+  });
+  assert.equal((await service(request())).status, 403);
+  assert.equal((await service(request("Bearer agent.fixture"))).status, 403);
+  assert.equal((await store.read(f.tenant, f.owner.pub, machineId)).snapshot, null);
+  revoked = false;
+  const accepted = await service(request("Bearer agent.fixture"));
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).destination, `${origin}/feed/squad?forum=${f.forum}`);
 });

@@ -19,7 +19,7 @@ export type ProjectTask = {
 };
 export type ProjectDelegation = {
   taskId: string; taskRevision: number; cursor: number; requestedBy: string; delegate: string;
-  botId: string; assignmentId: string; sessionId: string; sourceTaskId: string; intentDigest: string;
+  botId: string; delegationId?: string; assignmentId: string; sessionId: string; sourceTaskId: string; intentDigest: string;
   context: { task: ProjectTask; branch: ProjectNode[] };
   status: "pending" | "accepted" | "rejected"; leaseUntil: number; planeTaskId?: string;
 };

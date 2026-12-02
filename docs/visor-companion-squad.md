@@ -1,22 +1,32 @@
-# Visor companion set to Squad forum binding (#551)
+# Visor companion set to Squad forum binding
 
-`POST /api/squad/pilot/visor-companion` resolves an owner- or agent-authenticated
-machine's current companion set to the provisioned Squad pilot forum. Visor sends
-the set identity, generation, and candidate members; the service rechecks forum
-authority and returns only admitted principals plus the canonical browser
-destination `https://{site}/feed/squad` without query strings or embedded
-credentials.
+Send `POST /api/squad/{forum}/visor-companion` with a current agent bearer
+issued for that forum and narrowed to `squad:visor-companion:resolve`.
+The bearer must name the current forum owner as the delegator and its
+agent must still have forum read access. The forum is a minted object ID.
 
-Native machines authenticate with agent bearer scope
-`squad:visor-companion:resolve`. Browser callers may use the same owner SEA
-session as the live pilot page. Client-supplied rosters never grant access.
+Send the version, evaluation time, site tenant, machine ID, set ID, set
+generation, and current members:
 
-Set generation changes retire prior companion session bindings. Presenting an
-older generation or a retired set ID is refused, including an empty snapshot.
-Companion fencing is durable through the squad pilot tenant record store
-(dedicated companion-record credentials, Postgres in
-production). The service evaluates authority at server time; client `evaluatedAt`
-may differ by up to 60 seconds and the response carries the server timestamp.
+```json
+{
+  "version": 1,
+  "evaluatedAt": 1700000000,
+  "tenant": "<site tenant UUID>",
+  "machineId": "<machine UUID>",
+  "setId": "<set UUID>",
+  "setGeneration": "<generation UUID>",
+  "members": []
+}
+```
 
-Consumer: hyperme-sh/visor#223 should call this endpoint for the minimized nest
-icon instead of trusting per-session `companion.toml` forum URLs.
+A companion member has `role: "companion"`, a SEA `principal`, and UUID
+`companion`, `session`, and `generation` fields. Other participants send
+`role: "external"` and their own SEA `principal`. The site rechecks current
+forum access for each member. A removed companion generation cannot be
+restored by retrying a stale request.
+
+The response names the exact forum and set, the admitted roster, and the
+credential-free `/feed/squad?forum=<forum-id>` destination. Open that
+destination with the person's signed-in browser. The service stores the
+set fence using the site's existing tenant record credential.
