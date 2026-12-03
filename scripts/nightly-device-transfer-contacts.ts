@@ -33,6 +33,8 @@ export async function prepareDeviceTransferContactHistory(input: {
     .getByRole("article").filter({ hasText: introduction });
   await request.getByText(principal, { exact: true }).waitFor();
   await request.getByRole("button", { name: "Accept", exact: true }).click();
+  await peer.getByRole("region", { name: "Accepted contacts", exact: true })
+    .getByRole("button", { name: principal, exact: true }).waitFor();
 
   await source.getByRole("button", { name: "Refresh contacts", exact: true }).click();
   await source.getByRole("button", { name: peerPrincipal, exact: true }).click();
@@ -56,14 +58,18 @@ export async function prepareDeviceTransferContactHistory(input: {
     await receiver.getByRole("button", { name: peerPrincipal, exact: true }).click();
     await receiver.getByRole("region", { name: "Contact conversation", exact: true })
       .getByText(message, { exact: true }).waitFor();
-    const status = await receiver.evaluate(async owner => {
-      const response = await fetch("/api/contacts/read", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ owner, kind: "vault", evaluatedAt: Math.floor(Date.now() / 1000) }),
-        credentials: "same-origin", redirect: "error",
-      });
-      return response.status;
-    }, peerPrincipal);
-    assert.equal(status, 403, "Contacts must refuse the peer's private vault");
+    const statuses = await receiver.evaluate(async ({ principal, peerPrincipal }) => {
+      async function status(owner: string) {
+        const response = await fetch("/api/contacts/read", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ owner, kind: "vault", evaluatedAt: Math.floor(Date.now() / 1000) }),
+          credentials: "same-origin", redirect: "error",
+        });
+        await response.body?.cancel();
+        return response.status;
+      }
+      return { own: await status(principal), peer: await status(peerPrincipal) };
+    }, { principal, peerPrincipal });
+    assert.deepEqual(statuses, { own: 200, peer: 400 }, "Contacts must serve only the receiver's private vault");
   };
 }

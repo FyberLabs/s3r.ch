@@ -4,6 +4,7 @@ export function terminalRouteKind(request: Request) {
   if (path === "/api/internal/nightly-run") return "control";
   if (path === "/api/experiments" || path.startsWith("/api/experiments/")) return "experiment";
   if (path.startsWith("/api/identity/device/")) return "device";
+  if (/^\/api\/contacts\/(config|read|write)$/.test(path)) return "contacts";
   if (["/api/identity/nonce", "/api/identity/verify", "/api/identity/sea-signup", "/api/identity/oauth/link"].includes(path)) return "wallet-enrollment";
   if (path.startsWith("/api/identity/startup/") || path === "/api/identity/oauth/callback") return "startup";
   if (/^\/api\/identity\/sea\/(session|challenge|exchange|logout)$/.test(path) || /^\/api\/squad\/pilot\/session\/(challenge|exchange|logout)$/.test(path)) return "sea";

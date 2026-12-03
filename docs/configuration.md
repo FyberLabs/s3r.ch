@@ -318,6 +318,7 @@ remaining access can be pending until the saved epoch and statuses are ready.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `S3RCH_CONTACT_READER_BINDINGS` | no | Server-only fixed principal/API-key bindings for the contacts service. |
+| `S3RCH_CONTACTS_RUN_API_KEY` | no | Server-only Contacts credential for the admitted TEST device-transfer run. |
 
 `S3RCH_CONTACT_READER_BINDINGS` is optional, server-only JSON using the media
 reader binding format (`origin`, `tenant`, `readers`). Each reader

@@ -25,7 +25,9 @@ export function getContactService() {
     if (!result.ok || result.diagnostics.length || Math.floor(Date.now() / 1000) !== at) return null;
     return authority.graph.principalForKey(session.key, at);
   };
-  const service = createContactService(config, site.origin, resolveReader);
+  const runKey = process.env.S3RCH_CONTACTS_RUN_API_KEY;
+  if (runKey !== undefined && !/^[\x21-\x7e]{1,4096}$/.test(runKey)) throw Error("Invalid Contacts run credential");
+  const service = createContactService(config, site.origin, resolveReader, undefined, undefined, runKey);
   cached = { raw, site, service };
   return service;
 }
