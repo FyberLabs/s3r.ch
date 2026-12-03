@@ -4,7 +4,8 @@ import { identitySessionChanged } from "./useIdentitySession";
 import { useEffect, useRef, useState } from "react";
 import { createSeaSessionClient } from "@/lib/identity/sea-session-client";
 import { createSeaIdentityActivation } from "@/lib/identity/sea-identity-activation";
-import { readSingleUnlockedIdentity, subscribeUnlockedMeshPair } from "@/lib/identity/unlocked-mesh";
+import { readSingleUnlockedIdentity, readUnlockedMeshPair, subscribeUnlockedMeshPair } from "@/lib/identity/unlocked-mesh";
+import { parseTestSignupScope, signTestSeaSignup, TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE } from "@/lib/identity/test-sea-signup";
 import { readBoundedIdentityJson } from "@/lib/identity/bounded-json";
 import { parseSiteSeaSessionStatus, type SiteSeaSessionStatus } from "@/lib/identity/site-sea-session-status";
 
@@ -14,6 +15,7 @@ export function SeaIdentitySession() {
   const generation = useRef(0);
   const client = useRef<ReturnType<typeof createSeaSessionClient> | null>(null);
   const activation = useRef<ReturnType<typeof createSeaIdentityActivation> | null>(null);
+  const signupGenesis = useRef<{ principal: string; wallet: string; issuedAt: number } | null>(null);
   const selected = readSingleUnlockedIdentity();
 
   useEffect(() => {
@@ -62,6 +64,31 @@ export function SeaIdentitySession() {
       setRevision(value => value + 1);
     } finally { setBusy(false); }
   }
+  async function registerTestIdentity() {
+    if (busy || !selected || window.location.origin !== TEST_SIGNUP_ORIGIN) return;
+    setBusy(true); setMessage("");
+    const signal = AbortSignal.timeout(10_000);
+    const options = { credentials: "same-origin", mode: "same-origin", redirect: "error",
+      cache: "no-store", signal } as const;
+    try {
+      const context = await fetch(TEST_SIGNUP_ROUTE, options);
+      if (!context.ok) throw Error();
+      const scope = parseTestSignupScope(await readBoundedIdentityJson(context, 1024, signal));
+      if (!scope || readUnlockedMeshPair(scope.wallet)?.pub !== selected.pair.pub ||
+          readSingleUnlockedIdentity()?.revision !== selected.revision) throw Error();
+      const now = Math.floor(Date.now() / 1000);
+      const prior = signupGenesis.current;
+      const issuedAt = prior?.principal === selected.pair.pub && prior.wallet === scope.wallet ? prior.issuedAt : now;
+      signupGenesis.current = { principal: selected.pair.pub, wallet: scope.wallet, issuedAt };
+      const proof = signTestSeaSignup(selected.pair, scope, now, issuedAt);
+      const response = await fetch(TEST_SIGNUP_ROUTE, { ...options, method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(proof) });
+      if (!response.ok) throw Error();
+      setMessage("TEST identity registered. Use your saved identity to continue.");
+    } catch {
+      setMessage("TEST identity registration is unavailable. Try again.");
+    } finally { setBusy(false); }
+  }
   async function logout() {
     if (!client.current || busy) return;
     setBusy(true);
@@ -78,6 +105,11 @@ export function SeaIdentitySession() {
     <button type="button" disabled={busy || !selected} onClick={() => void activate()} className="underline disabled:opacity-50">
       {status.currentKey === selected?.pair.pub ? "Refresh identity session" : "Use saved identity"}
     </button>
+    {selected && !status.principal && typeof window !== "undefined" && window.location.origin === TEST_SIGNUP_ORIGIN && (
+      <button type="button" disabled={busy} onClick={() => void registerTestIdentity()} className="ml-2 underline disabled:opacity-50">
+        Register TEST identity
+      </button>
+    )}
     {!selected && <p className="text-xs text-ink-muted">Unlock one saved identity to continue.</p>}
     {status.principal && <button type="button" disabled={busy} onClick={() => void logout()} className="ml-2 underline disabled:opacity-50">Sign out identity</button>}
     {message && <p role="status" className="text-xs text-ink-muted">{message}</p>}
