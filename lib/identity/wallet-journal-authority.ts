@@ -19,7 +19,7 @@ function claims(token: string, audience: string) {
   if (bytes.toString("base64url") !== payload) throw Error("Journal proof refused");
   const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   const value = JSON.parse(text);
-  if (!value || Object.keys(value).sort().join(" ") !== fields || value.version !== 1 ||
+  if (!value || Object.keys(value).sort((left, right) => left.localeCompare(right)).join(" ") !== fields || value.version !== 1 ||
       value.audience !== audience || value.purpose !== "wallet-device-run" ||
       ![value.issuedAt, value.expiresAt].every(Number.isSafeInteger) ||
       value.expiresAt - value.issuedAt !== 15 ||
