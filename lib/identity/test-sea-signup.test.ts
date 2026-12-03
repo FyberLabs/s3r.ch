@@ -11,6 +11,7 @@ import { squadRunFromClaims } from "./test-squad-scheduled-run";
 import { readSessionToken, signSessionToken } from "./session";
 import { sessionCookieName } from "./cookies";
 import { buildSiweMessage } from "./siwe";
+import { mintSquadForumId } from "../squad-forum-mint";
 import { enrollFreshTestSeaUser, testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
 import { stringToHex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -110,10 +111,23 @@ test("controller waits to retire the exact pending Squad fixture and recovers it
   });
   const authenticate = async () => "1234";
   const calls: string[] = [];
+  const owner = (await createSeaPair()).pub;
+  const forum = mintSquadForumId(owner);
+  const revision = '"' + "a".repeat(64) + '"';
+  let projectRemovals = 0;
   let retiring = false;
   const transport: typeof fetch = async (url, init) => {
     if (String(url).startsWith("https://storage.test.example/")) {
-      assert.match(String(url), /\/records\/cache\/vc-index-/);
+      if (/\/records\/cache\/sqproj-[a-f0-9]{64}$/.test(String(url))) {
+        if (init?.method === "DELETE") {
+          assert.equal(new Headers(init.headers).get("If-Match"), revision);
+          projectRemovals++;
+          return new Response(null, { status: 204 });
+        }
+        if (!projectRemovals) return Response.json({
+          version: 1, tenant, forum, cursor: 0, nodes: [], tasks: [], ledger: [],
+        }, { headers: { ETag: revision } });
+      }
       return new Response(null, { status: 404 });
     }
     const body = JSON.parse(String(init?.body));
@@ -121,7 +135,7 @@ test("controller waits to retire the exact pending Squad fixture and recovers it
     if (body.action === "pending") return Response.json({ pending: { id: "a".repeat(64), until: 1890000000, run: "1234" } });
     assert.match(body.id, /^[a-f0-9]{64}$/);
     if (body.action === "retire" && !retiring) { retiring = true; return Response.json({ state: "settling" }); }
-    if (body.action === "retire") return Response.json({ state: "retiring", owner: null, forums: [] });
+    if (body.action === "retire") return Response.json({ state: "retiring", owner, forums: [forum] });
     if (body.action === "reserve") return Response.json({ reserved: true });
     return Response.json({ state: "closed" });
   };
@@ -134,6 +148,7 @@ test("controller waits to retire the exact pending Squad fixture and recovers it
   assert.equal(result.state, "reserved");
   assert.match(result.capability, /^\d{10}\.[a-f0-9]{64}$/);
   assert.deepEqual(calls, ["pending", "retire", "pending", "retire", "finish", "pending", "retire", "finish", "reserve"]);
+  assert.equal(projectRemovals, 1);
 });
 
 test("only the first native scheduled Infra batch is a Squad controller", () => {

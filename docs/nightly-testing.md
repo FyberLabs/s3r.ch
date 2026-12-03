@@ -79,9 +79,18 @@ the roster, revokes the delegation, and checks explicit refusal of a challenge
 for another forum and after revocation, as well as refusal of the earlier
 bearer. The two roster observations and cleanup have separate CI case results.
 
-The browser wallet passes the usual SIWE and age checks and receives a
-short-lived signup-only cookie for this run. Its scoped SEA proof enrolls a
-disposable principal. Infra retains the run capability privately before
-opening the browser. The TEST retirement route first asks ACL to retire the
-fixture's principals, forums and grants, then removes its exact companion
-record and reservation. Infra can retry the same cleanup after interruption.
+In the same owner-created forum, the signed-in owner creates a map node and
+task, then hands it off to the local agent. The agent reads the task, branch,
+source link and handoff through the forum-scoped project endpoint. It reopens
+its saved identity and resumes at the saved cursor with a fresh bearer. After
+revocation the same request must fail while that bearer is still within its
+lifetime. The report records `squad-task-resumed` and
+`revoked-squad-task-resume-refused` separately. This case uses the lease-free
+task-ID path. Plane-delivery resume belongs to the Hypermesh-backed journey.
+
+The browser wallet passes SIWE and age checks and receives a short-lived,
+signup-only cookie for this run. Its scoped SEA proof enrolls a disposable
+principal. Infra reserves the run capability before opening the browser. The
+TEST controller asks ACL to retire the fixture's principals, forums and grants,
+then removes the companion record, its reservation, and the fixture's local
+project record. The next natural run can retry cleanup after interruption.

@@ -3,6 +3,7 @@ import { aclStatementConfig } from "../acl-statement-source-server";
 import { matchesRequestOrigin } from "../request-origin";
 import { createSpanopticonRecordStore } from "../spanopticon-record-store-server";
 import { recordBinding } from "../squad-project-runtime";
+import { createSquadProjectStore } from "../squad-project";
 import { retireTestVisorCompanionSet } from "../visor-companion-set-store";
 import { isForumObjectId, isSeaPubkey } from "./forum-check";
 import { readBoundedIdentityJson } from "./bounded-json";
@@ -56,6 +57,9 @@ export async function siteTestSquadRetirement(request: Request,
         const machine = testSquadMachineId(token.id);
         for (const forum of retired.forums) {
           await retireTestVisorCompanionSet(records, storage.tenant, retired.owner, forum, machine, signal);
+          const project = createSquadProjectStore(records, storage.tenant, forum);
+          const { etag } = await project.read(signal);
+          if (etag) await project.remove(etag, signal);
         }
         const done = await call("test-squad-retirement", { ...token, action: "finish" }, signal);
         if (done?.state !== "closed") return reply(503, { error: "retirement-unavailable" });

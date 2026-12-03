@@ -9,7 +9,7 @@ import { registerFreshSquadAgent, setupFreshSquadOwner } from "./nightly-squad-o
 
 const SUITE = "s3rch-squad-signup";
 const CASES = ["fresh-owner-squads", "visor-roster-rendered", "visor-companion-removed",
-  "squad-enrollment-bearer-revocation", "browser-cleanup"] as const;
+  "squad-task-resumed", "revoked-squad-task-resume-refused", "squad-enrollment-bearer-revocation", "browser-cleanup"] as const;
 type Case = (typeof CASES)[number];
 
 async function run() {
@@ -41,7 +41,7 @@ async function run() {
         const result = await proveSquadEnrollment({
           ...owner, tenant, machineId,
           registerAgent: (pairFile, principal) => registerFreshSquadAgent(browser, tenant, fixture, pairFile, principal),
-          recordRosterCase: name => { passed.add(name); },
+          recordCase: name => { passed.add(name); },
           async openOwnerForum(target) {
             if (target !== `${TEST_SIGNUP_ORIGIN}/feed/squad?forum=${owner.forum}`) throw Error("Wrong owner forum");
             await page.goto(target, { waitUntil: "domcontentloaded" });
