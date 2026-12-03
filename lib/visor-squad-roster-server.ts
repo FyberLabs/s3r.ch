@@ -21,6 +21,24 @@ export function createVisorSquadRosterHandler(input: {
   });
   const deny = (status: number) => reply(status, { error: "squad-roster-unavailable" });
 
+  async function authorize(key: string, signal: AbortSignal) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const at = clock();
+      const snapshot = await readAuthority(at, signal);
+      const authority = getProductionForumAuthority(config, clock);
+      const verified = await authority.refresh(snapshot, at);
+      signal.throwIfAborted();
+      if (clock() !== at) continue;
+      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return deny(503);
+
+      const owner = authority.graph.ownerOf(forum, at);
+      const reader = authority.graph.principalForKey(key, at);
+      if (!owner || !reader || !authority.graph.checkForumSee(forum, reader, at).allowed) return deny(403);
+      return { owner, at, graph: authority.graph };
+    }
+    return deny(503);
+  }
+
   return async (request: Request) => {
     if (!isForumObjectId(forum, "forum")) return deny(404);
     const suppliedOrigin = request.headers.get("origin");
@@ -32,22 +50,21 @@ export function createVisorSquadRosterHandler(input: {
       const session = await authenticate(request);
       if (!session) return deny(401);
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5_000)]);
-      const at = clock();
-      const snapshot = await readAuthority(at, signal);
-      const authority = getProductionForumAuthority(config, clock);
-      const verified = await authority.refresh(snapshot, at);
-      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return deny(503);
-
-      const owner = authority.graph.ownerOf(forum, at);
-      const reader = authority.graph.principalForKey(session.key, at);
-      if (!owner || !reader || !authority.graph.checkForumSee(forum, reader, at).allowed) return deny(403);
+      let access = await authorize(session.key, signal);
+      if (access instanceof Response) return access;
+      const { owner } = access;
       const roster = await readRoster(owner, signal);
       signal.throwIfAborted();
-      // The projection must use the same current authority cut as the reader check.
-      if (clock() !== at) return deny(503);
+      // Recheck after a record read that crossed the authority snapshot's second.
+      if (clock() !== access.at) {
+        access = await authorize(session.key, signal);
+        if (access instanceof Response) return access;
+        if (access.owner !== owner) return deny(403);
+      }
 
+      const { graph, at } = access;
       const members = roster
-        .filter(member => authority.graph.checkForumSee(forum, member.principal, at).allowed)
+        .filter(member => graph.checkForumSee(forum, member.principal, at).allowed)
         .map(({ principal, role }) => ({ principal, role }));
       return reply(200, { forum, members });
     } catch {

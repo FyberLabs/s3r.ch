@@ -37,10 +37,14 @@ test("signed-in Squad reads the registered participants and drops a removed comp
     body: JSON.stringify({ version: 1, evaluatedAt: f.now(), tenant: f.tenant, machineId, setId, setGeneration, members }),
   }));
   let viewer: string = f.owner.pub;
+  let tickOnRead = false;
   const read = createVisorSquadRosterHandler({
     forum: f.forum, origin, config: FORUM_AUTHORITY_CONFIG, clock: f.now, readAuthority: snapshot,
     authenticate: async request => request.headers.get("cookie") === "session=browser" ? { key: viewer } : null,
-    readRoster: owner => browserStore.readRoster(f.tenant, owner),
+    async readRoster(owner) {
+      if (tickOnRead) f.tick();
+      return browserStore.readRoster(f.tenant, owner);
+    },
   });
   const signal = new AbortController().signal;
   const path = `/api/squad/${f.forum}/visor-roster`;
@@ -69,7 +73,9 @@ test("signed-in Squad reads the registered participants and drops a removed comp
     new Map([[f.b.pub, "companion"], [f.a.pub, "external"]]));
 
   viewer = f.a.pub;
+  tickOnRead = true;
   assert.equal((await navigate()).length, 2);
+  tickOnRead = false;
   viewer = f.owner.pub;
   assert.deepEqual(await createRecordVisorCompanionSetStore(records, "forum_other").readRoster(f.tenant, f.owner.pub), []);
   assert.deepEqual(await browserStore.readRoster(f.tenant, f.a.pub), []);

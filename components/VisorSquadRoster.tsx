@@ -10,7 +10,7 @@ export function VisorSquadRoster({ forum }: { forum: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     async function refresh() {
       try {
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(7_000)]);
