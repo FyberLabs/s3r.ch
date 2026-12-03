@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { forumBotFixture } from "./forum-bot.test-fixture";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
-import { createRecordVisorCompanionSetStore, createSimulatedRecordStore } from "./visor-companion-set-store";
+import {
+  createRecordVisorCompanionSetStore, createSimulatedRecordStore, MAX_VISOR_OWNER_RECORDS, MAX_VISOR_TENANT_RECORDS,
+} from "./visor-companion-set-store";
 import {
   parseVisorCompanionResolveRequest,
   resolveVisorCompanionSquad,
@@ -98,4 +100,39 @@ test("resolve returns server evaluatedAt while honoring in-window client skew", 
     assert.equal(result.body.evaluatedAt, serverAt);
     assert.notEqual(result.body.evaluatedAt, clientAt);
   }
+});
+
+test("companion record creation has atomic owner and tenant capacity across store instances", async () => {
+  const records = createSimulatedRecordStore();
+  const tenant = randomUUID();
+  const first = createRecordVisorCompanionSetStore(records, "forum_a");
+  const second = createRecordVisorCompanionSetStore(records, "forum_b");
+  const snapshot = {
+    setId: randomUUID(), setGeneration: randomUUID(), companions: new Map(), retired: new Map(),
+    retiredSetIds: [], retiredSetGenerations: [],
+  };
+  const owner = "owner-a";
+  const registered = randomUUID();
+  await first.write(tenant, owner, registered, snapshot, null);
+  for (let i = 1; i < MAX_VISOR_OWNER_RECORDS - 1; i++) {
+    await first.write(tenant, owner, randomUUID(), snapshot, null);
+  }
+  const race = await Promise.allSettled([
+    first.write(tenant, owner, randomUUID(), snapshot, null),
+    second.write(tenant, owner, randomUUID(), snapshot, null),
+  ]);
+  assert.equal(race.filter(result => result.status === "fulfilled").length, 1);
+  const rejected = race.find(result => result.status === "rejected");
+  assert.match(String(rejected?.reason), /Visor companion set capacity/);
+
+  const saved = await first.read(tenant, owner, registered);
+  assert.ok(saved.revision);
+  await first.write(tenant, owner, registered, snapshot, saved.revision);
+  for (let i = MAX_VISOR_OWNER_RECORDS; i < MAX_VISOR_TENANT_RECORDS; i++) {
+    await second.write(tenant, "owner-" + i, randomUUID(), snapshot, null);
+  }
+  await assert.rejects(first.write(tenant, "new owner", randomUUID(), snapshot, null), /Visor companion set capacity/);
+  const current = await first.read(tenant, owner, registered);
+  assert.ok(current.revision);
+  await first.write(tenant, owner, registered, snapshot, current.revision);
 });

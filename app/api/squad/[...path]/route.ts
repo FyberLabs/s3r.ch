@@ -1,7 +1,8 @@
 import { isForumObjectId } from "@/lib/identity/forum-check";
-import { serveSquadProject } from "@/lib/squad-project-runtime";
+import { serveSquadProject, serveVisorCompanion } from "@/lib/squad-project-runtime";
 import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { getSquadForumServer } from "@/lib/squad-forum-server";
+import { configuredSquadAgentEnrollment } from "@/lib/squad-agent-enrollment-service";
 import { createSquadForumHandler } from "@/lib/squad-forum-create";
 import { readSeaRequestSessionResult } from "@/lib/identity/sea-request-session";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
@@ -42,6 +43,14 @@ async function nativePOST(request: Request, context: { params: Promise<{ path: s
     const server = getSquadForumServer();
     if (!server) return deny(503);
     if (path.length === 2 && path[1] === "project") return await serveSquadProject(request, path[0], server);
+    if (path.length === 2 && path[1] === "visor-companion") return await serveVisorCompanion(request, path[0], server);
+    if (path.length === 2 && path[1] === "enrollment") {
+      const enrollment = configuredSquadAgentEnrollment({
+        forum: path[0], config: server.config, origin: server.origin,
+        authenticate: server.services.authenticate, read: server.source.read,
+      });
+      return enrollment ? await enrollment(request) : deny(503);
+    }
     if (path.length === 1 && path[0] === "create") {
       return createSquadForumHandler(server.services.authenticate, server.statements)(request);
     }

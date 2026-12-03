@@ -1,13 +1,13 @@
 import { shortSea } from "./forum-squad";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
-import { isSeaPubkey } from "./identity/forum-check";
+import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import type { LiveSquadSpec } from "./squad-view";
 import { RecordConflict } from "./record-store";
 import { MAX_RETIRED_SET_COORDINATES, type VisorCompanionSetSnapshot, type VisorCompanionSetStore } from "./visor-companion-set-store";
 
 export type { VisorCompanionSetSnapshot, VisorCompanionSetStore } from "./visor-companion-set-store";
-export const VISOR_COMPANION_AGENT_SCOPE = "squad:visor-companion:resolve";
+export { VISOR_COMPANION_AGENT_SCOPE } from "./squad-agent-enrollment";
 export const VISOR_COMPANION_EVALUATED_AT_SKEW_SECONDS = 60;
 
 export type VisorCompanionMemberRole = "companion" | "external";
@@ -101,9 +101,11 @@ export function parseVisorCompanionResolveRequest(body: unknown): VisorCompanion
   });
 }
 
-export function squadForumDestination(origin: string): string {
+export function squadForumDestination(origin: string, forum: string): string {
   const url = new URL("/feed/squad", origin);
-  if (url.origin !== origin || url.protocol !== "https:" || url.search || url.hash || url.username || url.password) throw Error("Canonical squad destination required");
+  if (url.origin !== origin || url.protocol !== "https:" || !isForumObjectId(forum, "forum"))
+    throw Error("Canonical squad destination required");
+  url.searchParams.set("forum", forum);
   return url.href;
 }
 
@@ -233,7 +235,7 @@ export async function resolveVisorCompanionSquad(input: VisorCompanionResolveInp
       forumId: input.squad.forumId,
       owner: input.squad.owner,
       label: input.squad.label,
-      destination: squadForumDestination(input.origin),
+      destination: squadForumDestination(input.origin, input.squad.forumId),
       setId: input.request.setId,
       setGeneration: input.request.setGeneration,
       roster: Object.freeze(roster),

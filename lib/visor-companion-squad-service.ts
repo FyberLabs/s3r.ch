@@ -1,42 +1,34 @@
-import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
+import { matchesRequestOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
-import { authenticateAgentRequest } from "./identity/site-agent-session-server";
-import type { LiveSquadSpec } from "./squad-view";
 import {
   parseVisorCompanionResolveRequest,
   resolveVisorCompanionSquad,
-  VISOR_COMPANION_AGENT_SCOPE,
   visorCompanionEvaluatedAtWithinSkew,
   type VisorCompanionSetStore,
 } from "./visor-companion-squad";
 
 export function createVisorCompanionSquadService(input: {
-  squad: LiveSquadSpec;
+  forum: string;
   origin: string;
   config: ForumAuthorityConfig;
   tenant: string;
   store: VisorCompanionSetStore;
-  authenticate(request: Request): Promise<{ key: string } | null>;
-  authenticateAgent?: (request: Request) => Promise<{ principal: string; agent: string; delegationId: string; scopes: readonly string[] } | null>;
+  authenticateAgent: (request: Request) => Promise<{ principal: string; agent: string; delegationId: string; scopes: readonly string[] } | null>;
   read(at: number, signal: AbortSignal): Promise<ForumAuthoritySnapshot>;
   clock?: () => number;
 }) {
   const origin = new URL(input.origin);
   if (origin.origin !== input.origin || origin.protocol !== "https:") throw Error("HTTPS origin required");
-  const spec = Object.freeze({ ...input.squad }), config = structuredClone(input.config);
-  const { authenticate, read, store, tenant } = input;
-  const authenticateAgent = input.authenticateAgent
-    ?? (request => authenticateAgentRequest(request, [VISOR_COMPANION_AGENT_SCOPE]));
+  const config = structuredClone(input.config);
+  const { authenticateAgent, read, store, tenant, forum } = input;
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const reply = (status: number, body: unknown) => Response.json(body, { status, headers: {
     "Cache-Control": "no-store", Vary: "Cookie, Authorization, Origin", "X-Content-Type-Options": "nosniff" } });
   return async (request: Request): Promise<Response> => {
     try {
-      const agentRequest = request.headers.has("authorization");
       const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-      if (request.method !== "POST" || contentType !== "application/json") return reply(403, { error: "origin-or-type" });
-      if (agentRequest ? !matchesRequestOrigin(request, origin) : !matchesBrowserOrigin(request, origin)) {
+      if (request.method !== "POST" || contentType !== "application/json" || !matchesRequestOrigin(request, origin)) {
         return reply(403, { error: "origin-or-type" });
       }
       if (!request.body) return reply(400, { error: "request" });
@@ -65,11 +57,9 @@ export function createVisorCompanionSquadService(input: {
       catch { return reply(400, { error: "request" }); }
       const parsed = parseVisorCompanionResolveRequest(body);
       if (!parsed) return reply(400, { error: "request" });
-      const agent = agentRequest ? await authenticateAgent(request) : null;
-      if (agentRequest && !agent) return reply(403, { error: "authentication" });
-      const browser = agentRequest ? null : await authenticate(request);
-      const ownerKey = agent?.principal ?? browser?.key;
-      if (!ownerKey) return reply(403, { error: "authentication" });
+      const agent = await authenticateAgent(request);
+      if (!agent) return reply(403, { error: "authentication" });
+      const squad = { forumId: forum, owner: agent.principal, label: "Squad" };
       const evaluatedAt = clock();
       if (!visorCompanionEvaluatedAtWithinSkew(parsed.evaluatedAt, evaluatedAt)) return reply(409, { error: "scope-or-time" });
       request.signal.throwIfAborted();
@@ -81,17 +71,15 @@ export function createVisorCompanionSquadService(input: {
       if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) {
         return reply(503, { error: "authority-unavailable" });
       }
-      const ownerPrincipal = agent ? ownerKey : authority.graph.principalForKey(ownerKey, evaluatedAt);
-      if (!ownerPrincipal) return reply(403, { error: "authentication" });
-      if (agent && !authority.graph.checkForumSee(spec.forumId, agent.agent, evaluatedAt).allowed) {
+      if (authority.graph.ownerOf(forum, evaluatedAt) !== agent.principal ||
+          !authority.graph.checkForumSee(forum, agent.agent, evaluatedAt).allowed) {
         return reply(403, { error: "authentication" });
       }
       const result = await resolveVisorCompanionSquad({
-        squad: spec, origin: origin.origin, authority: config, tenant, ownerPrincipal, evaluatedAt,
+        squad, origin: origin.origin, authority: config, tenant, ownerPrincipal: agent.principal, evaluatedAt,
         request: parsed, snapshot, store, clock,
         authorizeWrite: async () => {
           request.signal.throwIfAborted();
-          if (!agent) return true;
           const current = await authenticateAgent(request);
           return current?.principal === agent.principal && current.agent === agent.agent &&
             current.delegationId === agent.delegationId;

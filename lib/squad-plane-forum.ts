@@ -12,26 +12,7 @@ const uuid = (value: unknown): value is string => typeof value === "string" &&
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 
-export type SquadPlaneConfig = Readonly<{ origin: string; tenant: string; roster: Readonly<Record<string, string>>; controlCredential?: string }>;
-
-export function parseSquadPlaneConfig(value: unknown): SquadPlaneConfig {
-  if (!record(value) || !["origin,roster,tenant", "controlCredential,origin,roster,tenant"].includes(
-      Object.keys(value).sort((left, right) => left.localeCompare(right, "en")).join()) ||
-      ("controlCredential" in value && (typeof value.controlCredential !== "string" ||
-        !/^hm_fop_[a-f0-9]{64}$/.test(value.controlCredential))) ||
-      typeof value.origin !== "string" || !value.origin.startsWith("https://") ||
-      new URL(value.origin).origin !== value.origin || !uuid(value.tenant) || !record(value.roster)) {
-    throw Error("Invalid squad Plane configuration");
-  }
-  const entries = Object.entries(value.roster);
-  if (entries.length === 0 || entries.length > 128 ||
-      new Set(entries.map(([, principal]) => principal)).size !== entries.length ||
-      !entries.every(([bot, principal]) => uuid(bot) && typeof principal === "string" && isSeaPubkey(principal))) {
-    throw Error("Invalid squad Plane roster");
-  }
-  return { origin: value.origin, tenant: value.tenant, roster: value.roster as Record<string, string>,
-    ...(typeof value.controlCredential === "string" ? { controlCredential: value.controlCredential } : {}) };
-}
+export type SquadPlaneConfig = Readonly<{ origin: string; tenant: string }>;
 
 export function squadPlaneTaskId(tenant: string, forum: string, sourceTask: string): string {
   const bytes = createHash("sha256")
@@ -44,7 +25,6 @@ export function squadPlaneTaskId(tenant: string, forum: string, sourceTask: stri
 }
 
 type Action = "tasks" | "control";
-type PlaneRequest = Action | "bot-controls";
 
 export function parseSquadPlaneCommand(action: Action, json: unknown) {
   if (!record(json) || json.version !== 1 || !uuid(json.bot_id) || !uuid(json.source_task_id) ||
@@ -84,7 +64,10 @@ export function createSquadPlaneForum(input: {
 }) {
   const site = new URL(input.siteOrigin);
   const squad = structuredClone(input.squad);
-  const plane = parseSquadPlaneConfig(structuredClone(input.plane));
+  const plane = Object.freeze({ ...input.plane });
+  const gateway = new URL(plane.origin);
+  if (gateway.protocol !== "https:" || gateway.origin !== plane.origin || !uuid(plane.tenant))
+    throw Error("Invalid Squad Plane gateway");
   const config = structuredClone(input.config);
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const send = input.fetch ?? fetch;
@@ -104,45 +87,13 @@ export function createSquadPlaneForum(input: {
 
   function post(botId: string, path: string, credential: string, body: object, signal: AbortSignal) {
     return send(new URL(`/api/v1/hypermesh/bots/${botId}/forum/${path}`, plane.origin), {
-      method: "POST", redirect: "error", cache: "no-store", signal,
+      method: "POST", redirect: "error", cache: "no-store", credentials: "omit", signal,
       headers: { Authorization: credential, "Content-Type": "application/json", "X-Tenant-ID": plane.tenant },
       body: JSON.stringify(body),
     });
   }
 
-  async function browserControl(body: unknown, key: string, signal: AbortSignal) {
-    if (!plane.controlCredential) return reply(404);
-    if (!record(body) || body.version !== 1 ||
-        Object.keys(body).some(field => !["version", "bot_id", "action"].includes(field)) ||
-        (body.action !== undefined && body.action !== "pause" && body.action !== "resume")) return reply(400);
-    const current = await ownerGraph(key, signal);
-    if (!current) return reply(403);
-    const eligible = Object.entries(plane.roster).filter(([, principal]) =>
-      current.graph.checkForumSee(squad.forumId, principal, current.at).allowed &&
-      current.graph.checkPost(squad.forumId, principal, current.at).allowed);
-    if (body.bot_id === undefined) {
-      return body.action === undefined ? reply(200, { bots: eligible.map(([id, principal]) => ({ id, principal })) }) : reply(400);
-    }
-    const match = eligible.find(([id]) => id === body.bot_id);
-    if (!match) return reply(403);
-    const [id, principal] = match;
-    const response = await post(id, "control-current", "Bearer " + plane.controlCredential,
-      { version: 1, forum_id: squad.forumId, principal, action: body.action }, signal);
-    if (!response.ok) {
-      await response.body?.cancel();
-      return reply(response.status === 409 ? 409 : 503);
-    }
-    const fact = await readBoundedIdentityJson(response, 4096, signal);
-    if (!record(fact) || fact.version !== 1 || fact.tenant_id !== plane.tenant ||
-        fact.bot_id !== id || !record(fact.forum) || fact.forum.id !== squad.forumId ||
-        fact.forum.principal !== principal ||
-        (fact.desired !== "running" && fact.desired !== "paused" && fact.desired !== "stopped") ||
-        (body.action === "pause" && fact.desired !== "paused") ||
-        (body.action === "resume" && fact.desired !== "running")) return reply(503);
-    return reply(200, { desired: fact.desired });
-  }
-
-  return async (request: Request, action: PlaneRequest) => {
+  return async (request: Request, action: Action) => {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
     const credential = request.headers.get("Authorization");
     if (request.method !== "POST" || !matchesBrowserOrigin(request, site) ||
@@ -152,22 +103,22 @@ export function createSquadPlaneForum(input: {
       const session = await input.authenticate(request);
       if (!session) return reply(403);
       let body;
-      try { body = await readBoundedIdentityJson(new Response(request.body), action === "bot-controls" ? 1024 : 90000, signal); }
+      try { body = await readBoundedIdentityJson(new Response(request.body), action === "control" ? 1024 : 90000, signal); }
       catch { return reply(400); }
-      if (action === "bot-controls") return await browserControl(body, session.key, signal);
-      if (!credential || credential.length > 8192 || !/^Bearer [A-Za-z0-9._~-]+$/.test(credential)) return reply(403);
-      const parsed = parseSquadPlaneCommand(action, body);
-      if (!parsed) return reply(400);
-      const principal = plane.roster[parsed.bot_id];
-      if (!principal) return reply(403);
+      if (!credential || credential.length > 8192 || !/^Bearer [A-Za-z0-9._~-]+$/.test(credential) || !record(body)) return reply(403);
+      const { delegation_id, principal, ...intent } = body;
+      const parsed = parseSquadPlaneCommand(action, intent);
+      if (!parsed || typeof delegation_id !== "string" || !/^[a-f0-9]{64}$/.test(delegation_id) ||
+          typeof principal !== "string" || !isSeaPubkey(principal) || principal === squad.owner) return reply(400);
 
       const current = await ownerGraph(session.key, signal);
-      if (!current ||
-          !current.graph.checkForumSee(squad.forumId, principal, current.at).allowed ||
-          !current.graph.checkPost(squad.forumId, principal, current.at).allowed) return reply(403);
+      if (!current || (action === "tasks" &&
+          (!current.graph.checkForumSee(squad.forumId, principal, current.at).allowed ||
+           !current.graph.checkPost(squad.forumId, principal, current.at).allowed))) return reply(403);
 
-      const response = await post(parsed.bot_id, action, credential,
-        { ...parsed.scope, forum_id: squad.forumId, ...(action === "tasks" ? { principal } : {}) }, signal);
+      const response = await post(parsed.bot_id, action, credential, {
+        ...parsed.scope, forum_id: squad.forumId, delegation_id, ...(action === "tasks" ? { principal } : {}),
+      }, signal);
       if (!response.ok) {
         await response.body?.cancel();
         return reply([401, 403, 404, 409, 422].includes(response.status) ? response.status : 503);
@@ -185,7 +136,7 @@ export function createSquadPlaneForum(input: {
           typeof fact.status !== "string" || !["queued", "delivered", "completed", "cancelled", "failed", "unknown"].includes(fact.status)) {
         return reply(503);
       }
-      return reply(200, { taskId: fact.task_id, status: fact.status, desired: fact.desired });
+      return reply(200, { taskId: fact.task_id, status: fact.status, desired: fact.desired, principal });
     } catch {
       return reply(503);
     }

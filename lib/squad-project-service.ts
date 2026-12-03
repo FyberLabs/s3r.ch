@@ -11,14 +11,14 @@ import { handlePreviewAction, previewReadAction } from "./squad-preview";
 import { handleWorkbookAction, isWorkbookAction, workbookReadAction } from "./squad-workbook";
 import { briefReadAction, handleBriefAction, isBriefAction } from "./squad-brief-editor";
 import type { LiveSquadSpec } from "./squad-view";
-import { parseSquadPlaneCommand, type SquadPlaneConfig, type createSquadPlaneForum } from "./squad-plane-forum";
+import { parseSquadPlaneCommand, type createSquadPlaneForum } from "./squad-plane-forum";
 import {
   isAssignedProjectContributor, isProjectLabel, latestProjectDelegation, projectBoard, projectBranch, projectDigest, projectUuid, validTaskDependencies,
   type createSquadProjectStore, type ProjectDelegation, type ProjectTask, type SquadProject,
 } from "./squad-project";
 
 type Agent = { agent: string; principal: string; delegationId: string };
-type Actor = { principal: string; graph: ForumAuthorityGraph; at: number; agent: boolean };
+type Actor = { principal: string; graph: ForumAuthorityGraph; at: number; agent: boolean; delegationId?: string };
 const artifactReadAction = (action: unknown) => briefReadAction(action) || workbookReadAction(action) || previewReadAction(action);
 const nativeRead = (request: Request, action: string) =>
   action === "resume" || action === "my-tasks" || (artifactReadAction(action) && request.headers.has("authorization"));
@@ -43,7 +43,7 @@ function sourceLink(value: unknown): value is string {
 }
 
 export function createSquadProjectService(input: {
-  origin: string; squad: LiveSquadSpec; config: ForumAuthorityConfig; plane?: SquadPlaneConfig;
+  origin: string; squad: LiveSquadSpec; config: ForumAuthorityConfig;
   store: ReturnType<typeof createSquadProjectStore>;
   dispatch?: ReturnType<typeof createSquadPlaneForum>;
   authenticate(request: Request): Promise<{ key: string } | null>;
@@ -53,7 +53,6 @@ export function createSquadProjectService(input: {
   fixtureCleanup?: true;
 }) {
   const site = new URL(input.origin), { forumId: forum, owner } = input.squad;
-  const roster = input.plane?.roster ?? {};
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const agentSession = input.authenticateAgent ?? (request => authenticateAgentRequest(request, ["forum:read"]));
   const reply = (status: number, body: object) => Response.json(body, { status, headers: {
@@ -79,21 +78,16 @@ export function createSquadProjectService(input: {
       return refuse(403, "access");
     if (agent && agent.principal !== owner)
       return refuse(403, "access");
-    if (!isNative && Object.values(roster).includes(principal)) return refuse(403, "access");
     if ((isNative || (action !== "board" && !artifactReadAction(action))) &&
         !graph.checkPost(forum, principal, at).allowed) return refuse(403, "access");
     if ((action === "delegate" || action === "cleanup-fixture") && principal !== owner)
       return refuse(403, "owner-required");
-    return { principal, graph, at, agent: isNative };
+    return { principal, graph, at, agent: isNative, delegationId: agent?.delegationId };
   }
 
   function eligible(actor: Actor, principal: string) {
     return actor.graph.checkForumSee(forum, principal, actor.at).allowed &&
       actor.graph.checkPost(forum, principal, actor.at).allowed;
-  }
-
-  function eligibleReviewer(actor: Actor, principal: string) {
-    return !Object.values(roster).includes(principal) && eligible(actor, principal);
   }
 
   async function dispatch(request: Request, signal: AbortSignal, action: "tasks" | "control", body: object) {
@@ -105,7 +99,7 @@ export function createSquadProjectService(input: {
       await result.body?.cancel();
       return refuse(result.status, "plane-assignment");
     }
-    return await readBoundedIdentityJson(result, 4096, signal) as { taskId: string; status: string };
+    return await readBoundedIdentityJson(result, 4096, signal) as { taskId: string; status: string; principal: string };
   }
 
   async function delegate(body: Record<string, unknown>, request: Request, signal: AbortSignal, actor: Actor,
@@ -113,16 +107,21 @@ export function createSquadProjectService(input: {
     if (!input.dispatch) return refuse(404, "plane-assignment");
     const intent = parseSquadPlaneCommand("tasks", body.intent);
     const credential = request.headers.get("authorization");
-    if (!sameFields(body, "action,cursor,forum,intent,taskId,taskRevision") || !intent || !natural(body.cursor) || !natural(body.taskRevision) ||
-        !projectUuid(body.taskId) || !credential || !/^Bearer [A-Za-z0-9._~-]{1,8185}$/.test(credential))
+    const { delegate, delegationId } = body;
+    if (!sameFields(body, "action,cursor,delegate,delegationId,forum,intent,taskId,taskRevision") ||
+        !intent || !natural(body.cursor) || !natural(body.taskRevision) || !projectUuid(body.taskId) ||
+        !credential || !/^Bearer [A-Za-z0-9._~-]{1,8185}$/.test(credential) ||
+        typeof delegate !== "string" || !isSeaPubkey(delegate) ||
+        typeof delegationId !== "string" || !/^[a-f0-9]{64}$/.test(delegationId))
       return refuse(400, "delegate-fields");
-    const delegate = roster[intent.bot_id];
-    if (!delegate || delegate === actor.principal || !eligible(actor, delegate)) return refuse(403, "delegate-access");
+    if (delegate === actor.principal || !eligible(actor, delegate)) return refuse(403, "delegate-access");
     const { project } = current;
     const task = project.tasks.find(row => row.id === body.taskId);
     if (!task) return refuse(404, "task");
+    if (task.status !== undefined && !isAssignedProjectContributor(project, task, delegate))
+      return refuse(409, "assignment");
     const previous = latestProjectDelegation(project, task.id);
-    const intentBody = { ...intent.scope, bot_id: intent.bot_id };
+    const intentBody = { ...intent.scope, bot_id: intent.bot_id, principal: delegate, delegation_id: delegationId };
     const digest = projectDigest(intentBody);
     let registered: ProjectDelegation;
     let recovered = false;
@@ -137,13 +136,17 @@ export function createSquadProjectService(input: {
       await input.store.save(project, current.etag, signal);
     } else {
       if (task.revision !== body.taskRevision || project.cursor !== body.cursor || previous?.status === "pending" ||
-          project.ledger.some(item => item.sourceTaskId === intent.scope.source_task_id && item.status !== "rejected")) return refuse(409, "revision");
+          project.ledger.some(item => item.sourceTaskId === intent.scope.source_task_id)) return refuse(409, "revision");
       if (previous?.status === "accepted") {
+        const priorDelegation = previous.delegationId;
+        if (typeof priorDelegation !== "string") return refuse(409, "active-assignment");
         const fact = await dispatch(request, signal, "control", {
           version: 1, bot_id: previous.botId, assignment_id: previous.assignmentId,
           session_id: previous.sessionId, source_task_id: previous.sourceTaskId,
+          principal: previous.delegate, delegation_id: priorDelegation,
         });
-        if (!["completed", "cancelled", "failed"].includes(fact.status)) return refuse(409, "active-assignment");
+        if (fact.taskId !== previous.planeTaskId || fact.principal !== previous.delegate ||
+            !["completed", "cancelled", "failed"].includes(fact.status)) return refuse(409, "active-assignment");
       }
       const branch = projectBranch(project, task.nodeId);
       if (!branch || project.ledger.length >= 160) return refuse(409, "project-capacity");
@@ -151,7 +154,7 @@ export function createSquadProjectService(input: {
       if (!eligible(nextActor, delegate)) return refuse(403, "delegate-access");
       registered = {
         taskId: task.id, taskRevision: task.revision, cursor: ++project.cursor, requestedBy: actor.principal,
-        delegate, botId: intent.bot_id, assignmentId: intent.scope.assignment_id, sessionId: intent.scope.session_id,
+        delegate, delegationId, botId: intent.bot_id, assignmentId: intent.scope.assignment_id, sessionId: intent.scope.session_id,
         sourceTaskId: intent.scope.source_task_id, intentDigest: digest, context: { task: { ...task }, branch },
         status: "pending", leaseUntil: clock() + 20,
       };
@@ -159,7 +162,7 @@ export function createSquadProjectService(input: {
       project.ledger.push(registered);
       await input.store.save(project, current.etag, signal);
     }
-    let fact: { taskId: string; status: string };
+    let fact: { taskId: string; status: string; principal: string };
     try {
       fact = await dispatch(request, signal, "tasks", intentBody);
     } catch (error) {
@@ -176,6 +179,7 @@ export function createSquadProjectService(input: {
       }
       throw error;
     }
+    if (!projectUuid(fact.taskId) || fact.principal !== delegate) return refuse(503, "plane-assignment");
     const refreshed = await input.store.read(signal);
     const held = latestProjectDelegation(refreshed.project, task.id);
     if (!held || held.intentDigest !== registered.intentDigest || held.leaseUntil !== registered.leaseUntil)
@@ -232,15 +236,16 @@ export function createSquadProjectService(input: {
     if (byDelivery && assignment?.planeTaskId !== body.planeTaskId) return refuse(404, "task");
     if (!task || !isAssignedProjectContributor(project, task, actor.principal) ||
         !assignment || assignment.delegate !== actor.principal || assignment.status !== "accepted" ||
-        roster[assignment.botId] !== actor.principal) return refuse(404, "task");
+        !assignment.delegationId || assignment.delegationId !== actor.delegationId) return refuse(404, "task");
     if (body.since > assignment.cursor) return refuse(409, "cursor");
     if (body.since === assignment.cursor) return reply(200, { taskId: assignment.taskId, cursor: assignment.cursor, changed: false });
+    const handoff = project.activity?.findLast(entry => entry.taskId === task.id && entry.to === actor.principal && entry.note);
     return reply(200, {
       taskId: assignment.taskId, cursor: assignment.cursor, changed: true, planeTaskId: assignment.planeTaskId,
       owner: assignment.context.task.owner, delegate: assignment.delegate, taskRevision: assignment.taskRevision,
       outcome: assignment.context.task.outcome, issue: assignment.context.task.issue, sources: assignment.context.task.sources,
       branch: assignment.context.branch, label: assignment.context.task.label,
-      stage: assignment.context.task.stage, dependencies: assignment.context.task.dependencies ?? [],
+      stage: assignment.context.task.stage, dependencies: assignment.context.task.dependencies ?? [], handoff,
     });
   }
 
@@ -271,8 +276,7 @@ export function createSquadProjectService(input: {
             const notice = revision === undefined ? undefined : brief.finalReviews?.[revision];
             return notice?.reviewer === reader.principal && notice.requestedAt !== undefined && !notice.decisions?.length
               ? [{ taskId: brief.taskId, revision, mode: notice.mode }] : [];
-          }), canDelegate: !!input.dispatch && reader.principal === owner, bots: reader.principal !== owner ? [] : Object.entries(roster)
-            .filter(([, principal]) => principal !== owner && eligible(reader, principal)).map(([id, principal]) => ({ id, principal })) });
+          }), canDelegate: !!input.dispatch && reader.principal === owner });
       }
       if (action === "resume" || action === "my-tasks") {
         const refreshed = await authorize(request, signal, action);
@@ -291,7 +295,7 @@ export function createSquadProjectService(input: {
         const checked = await authorize(request, signal, action);
         if (checked.principal !== actor.principal) return refuse(403, "access");
         const handle = isBriefAction(action) ? handleBriefAction : isWorkbookAction(action) ? handleWorkbookAction : handlePreviewAction;
-        const result = handle(body, project, checked, owner, principal => eligibleReviewer(checked, principal));
+        const result = handle(body, project, checked, owner, principal => eligible(checked, principal));
         if (result.changed) {
           // Recheck after preparing the change and before the fenced write.
           const writer = await authorize(request, signal, action);
@@ -299,7 +303,7 @@ export function createSquadProjectService(input: {
           const reviewer = isBriefAction(action) ? project.briefs?.find(brief => brief.taskId === body.taskId)
             ?.finalReviews?.[String(body.revisionId)]?.reviewer : undefined;
           if ((action === "brief-final-config" || (action === "brief-review" && body.kind === "approve")) &&
-              reviewer && !eligibleReviewer(writer, reviewer)) return refuse(403, "brief-reviewer");
+              reviewer && !eligible(writer, reviewer)) return refuse(403, "brief-reviewer");
           project.cursor++;
           await input.store.save(project, current.etag, signal);
         }
@@ -382,6 +386,9 @@ export function createSquadProjectService(input: {
         const activity = project.activity ??= [];
         if (task.revision !== taskRevision || task.status === "completed" || activity.length >= 240)
           return refuse(409, "revision");
+        const pending = latestProjectDelegation(project, task.id);
+        if (pending?.status === "pending" && (pending.leaseUntil > clock() || actor.principal !== owner))
+          return refuse(409, "assignment-in-progress");
         const from = task.owner;
         const ownTask = from === actor.principal;
         switch (operation) {
@@ -411,6 +418,10 @@ export function createSquadProjectService(input: {
             break;
           default:
             return refuse(400, "task-operation");
+        }
+        if (pending?.status === "pending") {
+          pending.status = "rejected";
+          pending.cursor = project.cursor + 1;
         }
         if (!task.createdBy && from) task.createdBy = from;
         task.revision++;

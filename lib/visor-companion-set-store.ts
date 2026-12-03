@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { createSpanopticonRecordStore } from "./spanopticon-record-store-server";
 import { RecordConflict, type RecordStore } from "./record-store";
 
 type VisorCompanionBinding = Readonly<{ session: string; generation: string; principal: string }>;
@@ -25,6 +24,8 @@ export type VisorCompanionSetStore = Readonly<{
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_ACTIVE_COMPANIONS = 8;
+export const MAX_VISOR_TENANT_RECORDS = 256;
+export const MAX_VISOR_OWNER_RECORDS = 16;
 const MAX_RETIRED_COMPANIONS = 8;
 export const MAX_RETIRED_SET_COORDINATES = 64;
 const sortedFieldNames = (row: Record<string, unknown>) => Object.keys(row).sort((a, b) => a.localeCompare(b));
@@ -110,6 +111,46 @@ function recordName(forumId: string, tenant: string, owner: string, machineId: s
   return "vc-" + digest.slice(0, 56);
 }
 
+type Reservation = { owner: string; name: string };
+
+function decodeReservations(bytes: Uint8Array): Reservation[] {
+  if (bytes.byteLength > 40_960) throw new Error("Invalid Visor reservation index");
+  const entries = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  if (!Array.isArray(entries) || entries.length > MAX_VISOR_TENANT_RECORDS) throw new Error("Invalid Visor reservation index");
+  const names = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || sortedFieldNames(entry).join() !== "name,owner" ||
+        typeof entry.owner !== "string" || !/^[a-f0-9]{64}$/.test(entry.owner) ||
+        typeof entry.name !== "string" || !/^vc-[a-f0-9]{56}$/.test(entry.name) || names.has(entry.name)) {
+      throw new Error("Invalid Visor reservation index");
+    }
+    names.add(entry.name);
+  }
+  return entries;
+}
+
+async function reserveCompanionRecord(records: RecordStore, tenant: string, owner: string, name: string) {
+  const index = "vc-index-" + tenant;
+  const ownerKey = createHash("sha256").update(owner).digest("hex");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const saved = await records.get("cache", index);
+    const reservations = saved ? decodeReservations(saved.bytes) : [];
+    if (reservations.some(entry => entry.name === name && entry.owner === ownerKey)) return;
+    if (reservations.length >= MAX_VISOR_TENANT_RECORDS ||
+        reservations.filter(entry => entry.owner === ownerKey).length >= MAX_VISOR_OWNER_RECORDS) {
+      throw new Error("Visor companion set capacity");
+    }
+    try {
+      const next = new TextEncoder().encode(JSON.stringify([...reservations, { owner: ownerKey, name }]));
+      await records.put("cache", index, next, saved?.revision ?? null);
+      return;
+    } catch (error) {
+      if (!(error instanceof RecordConflict)) throw error;
+    }
+  }
+  throw new RecordConflict();
+}
+
 /** Durable companion-set fencing through the tenant record store (Postgres-backed in production). */
 export function createRecordVisorCompanionSetStore(records: RecordStore, forumId: string): VisorCompanionSetStore {
   if (typeof forumId !== "string" || !forumId.startsWith("forum_")) throw new Error("Live forum scope required");
@@ -125,19 +166,12 @@ export function createRecordVisorCompanionSetStore(records: RecordStore, forumId
       if (!uuid.test(tenant) || !uuid.test(machineId)) throw new Error("Invalid visor companion scope");
       const name = recordName(forumId, tenant, owner, machineId);
       const body = encode(snapshot);
+      // Claim a durable slot before creating data. Keep the slot after failures
+      // so retrying the same machine reuses it and its generation fence.
+      if (expectedRevision === null) await reserveCompanionRecord(records, tenant, owner, name);
       await records.put("cache", name, body, expectedRevision);
     },
   });
-}
-
-export function configuredVisorCompanionSetStore(env: Readonly<Record<string, string | undefined>>,
-  forumId: string, fetcher: typeof fetch = fetch): VisorCompanionSetStore | undefined {
-  if (env.S3RCH_AUTHORITY_BACKEND !== "acl") return undefined;
-  const origin = env.S3RCH_VISOR_COMPANION_RECORD_ORIGIN;
-  const tenant = env.S3RCH_VISOR_COMPANION_RECORD_TENANT_ID;
-  const apiKey = env.S3RCH_VISOR_COMPANION_RECORD_API_KEY;
-  if (!origin || !tenant || !apiKey) return undefined;
-  return createRecordVisorCompanionSetStore(createSpanopticonRecordStore({ origin, tenant, apiKey }, fetcher), forumId);
 }
 
 /** Tests only: two instances over one backing store model separate processes. */
