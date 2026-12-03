@@ -1,15 +1,13 @@
 /** Explicit private backend process; never imported by Next or started by default. */
-import { readFileSync, lstatSync } from "node:fs";
 import { createPrivateKey } from "node:crypto";
 import { createServer } from "node:https";
 import { Readable } from "node:stream";
 import { resolve } from "node:path";
 import { createStreamAuthority } from "../lib/stream-authority-server";
+import { readPrivateOwnerFile } from "../lib/private-owner-file";
 function privateFile(path: string): Buffer {
   if (typeof path !== "string" || resolve(path) !== path) throw Error();
-  const stat=lstatSync(path);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.uid!==process.getuid?.() || (stat.mode & 0o077) || stat.size>65536) throw Error();
-  return readFileSync(path);
+  return readPrivateOwnerFile(path);
 }
 try {
   if(process.argv.length!==3)throw Error();
