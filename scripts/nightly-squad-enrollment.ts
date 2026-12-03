@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -7,6 +7,7 @@ import type { Page } from "playwright-core";
 import { decodeJwt } from "jose";
 import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
+import { isSeaPair, type SeaPair } from "../lib/identity/sea";
 import { VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
 import type {
@@ -23,6 +24,7 @@ type Journey = Readonly<{
   forum: string;
   otherForum: string;
   tenant: string;
+  registerAgent: (pair: SeaPair) => Promise<void>;
   // The owner journey must admit the fresh public key through the product.
   admitContributor: (principal: string) => Promise<void>;
   // Reopen the forum through the owner's existing browser session and unlock flow.
@@ -96,7 +98,7 @@ export async function requireSquadRosterWrite(response: Response, expected: Rost
  * This step never prints keys, requests, or bearer claims.
  */
 export async function proveSquadEnrollment({
-  page, forum, otherForum, tenant, admitContributor, openOwnerForum,
+  page, forum, otherForum, tenant, registerAgent, admitContributor, openOwnerForum,
 }: Journey) {
   if (process.env.GITHUB_ACTIONS !== "true" || process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
       new URL(page.url()).origin !== ORIGIN ||
@@ -118,6 +120,10 @@ export async function proveSquadEnrollment({
     const pairFile = join(directory, "agent.json");
     const agent = await generateSquadAgentKey(pairFile);
     principal = agent;
+    const pair: unknown = JSON.parse(await readFile(pairFile, "utf8"));
+    if (!isSeaPair(pair) || pair.pub !== agent) throw Error("Invalid native agent key");
+    stage = "agent-signup";
+    await registerAgent(pair);
     const row = panel.getByRole("listitem").filter({ hasText: agent });
     stage = "contributor-admission";
     await admitContributor(agent);

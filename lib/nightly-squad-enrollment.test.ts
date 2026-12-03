@@ -4,6 +4,7 @@ import {
   requireSquadNestClaims, requireSquadResponse, requireSquadRosterWrite,
 } from "../scripts/nightly-squad-enrollment";
 import { createSeaPair } from "./identity/sea";
+import { requireSquadSignupRun } from "../scripts/nightly-squad-signup";
 
 test("the scheduled Squad step checks the exact audience, owner, agent, grant and narrowed scope", async () => {
   const owner = (await createSeaPair()).pub;
@@ -60,4 +61,21 @@ test("the scheduled Squad write must acknowledge the exact roster and set for th
   }
   await assert.rejects(requireSquadRosterWrite(Response.json(success, { status: 409 }), registered),
     /Squad roster write refused/);
+});
+
+test("the composed Squad check requires the native first-attempt TEST schedule", () => {
+  const scheduled = {
+    GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "schedule", GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_WORKFLOW_REF: "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main",
+    GITHUB_REPOSITORY: "FyberLabs/s3r.ch", GITHUB_REF: "refs/heads/master",
+    NIGHTLY_SUITE: "s3rch-squad-signup", NIGHTLY_SQUAD_TENANT: "11111111-1111-4111-8111-111111111111",
+  };
+  assert.equal(requireSquadSignupRun(scheduled), scheduled.NIGHTLY_SQUAD_TENANT);
+  for (const override of [
+    { GITHUB_EVENT_NAME: "workflow_dispatch" }, { GITHUB_RUN_ATTEMPT: "2" },
+    { GITHUB_WORKFLOW_REF: "FyberLabs/infra/.github/workflows/independent-browser.yml@refs/heads/main" },
+    { GITHUB_REF: "refs/heads/feature" }, { NIGHTLY_SQUAD_TENANT: "" },
+  ]) {
+    assert.throws(() => requireSquadSignupRun({ ...scheduled, ...override }), /Scheduled Squad TEST context required/);
+  }
 });

@@ -6,7 +6,8 @@ import { MESH_LINK_STATEMENT, SIWE_STATEMENT } from "../lib/identity/config";
 import { isSeaPubkey } from "../lib/identity/forum-check";
 import { buildMeshLinkStatement } from "../lib/identity/mesh-link";
 import { parseSiweMessage } from "../lib/identity/siwe";
-import { TEST_SIGNUP_ORIGIN } from "../lib/identity/test-sea-signup";
+import { parseTestSignupScope, signTestSeaSignup, TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE } from "../lib/identity/test-sea-signup";
+import type { SeaPair } from "../lib/identity/sea";
 import { parseSiteSeaSessionStatus } from "../lib/identity/site-sea-session-status";
 import { squadView } from "../lib/squad-view";
 
@@ -54,9 +55,7 @@ function requireScheduledSignup(suite: "s3rch-squad-signup" | "s3rch-device-tran
   }
 }
 
-/** Register an ordinary user in the caller's fresh browser without creating a Squad. */
-export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer") {
-  requireScheduledSignup(suite);
+async function signInFreshTestWallet(page: Page) {
   const wallet = privateKeyToAccount(generatePrivateKey());
   page.setDefaultTimeout(timeout);
   await page.exposeBinding("signSquadTestWallet", ({ frame }, raw: unknown, account: unknown) => {
@@ -92,8 +91,37 @@ export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-sig
   await signIn.getByRole("button", { name: "Sign in with wallet" }).click();
   await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
   await signIn.getByRole("button", { name: "Continue", exact: true }).click();
+  await signIn.getByRole("button", { name: "Sign out", exact: true }).waitFor();
+  return wallet.address.toLowerCase();
+}
 
-  const identity = signIn.getByTestId("sea-identity-session");
+/** Register the native agent's own key using a separate ordinary TEST wallet. */
+export async function registerFreshSquadAgent(browser: Browser, pair: SeaPair, tenant: string) {
+  requireScheduledSignup("s3rch-squad-signup");
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const wallet = await signInFreshTestWallet(page);
+    const endpoint = origin.origin + TEST_SIGNUP_ROUTE;
+    const options = { maxRedirects: 0, timeout, headers: { Origin: origin.origin } };
+    const response = await page.request.get(endpoint, options);
+    if (!response.ok()) throw Error("Native agent signup context unavailable");
+    const scope = parseTestSignupScope(await response.json());
+    if (!scope || scope.wallet !== wallet || scope.tenant !== tenant) throw Error("Unexpected agent signup scope");
+    const data = signTestSeaSignup(pair, scope, Math.floor(Date.now() / 1000));
+    const created = await page.request.post(endpoint, { ...options, data });
+    if (!created.ok() || (await created.json())?.created !== true) throw Error("Fresh native agent signup refused");
+  } finally {
+    await context.close();
+  }
+}
+
+/** Register an ordinary user in the caller's fresh browser without creating a Squad. */
+export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer") {
+  requireScheduledSignup(suite);
+  await signInFreshTestWallet(page);
+
+  const identity = page.locator("#sign-in").getByTestId("sea-identity-session");
   await identity.getByRole("button", { name: "Register TEST identity" }).click();
   await identity.getByText("TEST identity registered. Use your saved identity to continue.").waitFor();
   await identity.getByRole("button", { name: "Use saved identity" }).click();
