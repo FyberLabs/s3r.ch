@@ -52,6 +52,21 @@ the prior reader. It does not create a session, record or Blob in production.
 
 ### Scheduled user-owned Squad enrollment
 
+The scheduled browser setup calls `setupFreshSquadOwner` from
+`scripts/nightly-squad-owner-setup.ts` with a Chromium browser. It opens a
+fresh context, creates an unfunded wallet, signs in through the ordinary
+wallet controls, registers the browser-generated SEA key, and activates the
+SEA session. It then creates two Squads through the owner UI. The result
+includes the two forum IDs, the owner principal, and a function to close the
+browser context. This step requires the GitHub scheduled event and the
+`s3rch-squad-signup` suite context.
+
+Shared TEST needs ACL's protected enrollment binding, the TEST witness, and
+`acl:statements:test-signup` on the existing s3r.ch backend credential.
+The site uses the verified wallet cookie to select the account for the ACL
+request. Existing terminal-run restrictions still apply. The browser needs
+only the wallet and its own SEA keys.
+
 The owner-composed fresh signup scenario calls
 `proveSquadEnrollment` in `scripts/nightly-squad-enrollment.ts` after
 normal browser signup and account activation. Provide the canonical TEST

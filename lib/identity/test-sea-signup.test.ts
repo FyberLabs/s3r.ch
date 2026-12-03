@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { lengthPrefixed, linkId, verifyGenesisEpubRequest, verifyKeySignature } from "sociacl-ids";
+import { buildMeshLinkStatement } from "./mesh-link";
+import { createSeaPair } from "./sea";
+import { signTestSeaSignup } from "./test-sea-signup";
+import { siteTestSeaSignup } from "./site-test-sea-signup";
+import { signSessionToken } from "./session";
+import { sessionCookieName } from "./cookies";
+import { buildSiweMessage } from "./siwe";
+import { testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
+import { stringToHex } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { sepolia } from "viem/chains";
+
+const origin = "https://test.s3r.ch";
+const tenant = "a5ed86d0-cb50-4404-a5ac-410aab086a82";
+const scope = "forum-test";
+const secret = "unit-test-wallet-session-secret-value";
+const env = {
+  S3RCH_SESSION_SIGNING_KEY: secret,
+  S3RCH_AUTHORITY_BACKEND: "acl",
+  S3RCH_STATEMENT_SOURCE_ORIGIN: "https://acl.test.example",
+  S3RCH_STATEMENT_SOURCE_TENANT_ID: tenant,
+  S3RCH_STATEMENT_SOURCE_SCOPE: scope,
+  S3RCH_SERVICE_CREDENTIAL: "fixture-server-only",
+};
+
+test("signs native genesis and the ACL proof over the exact TEST tenant, scope and wallet", async () => {
+  const pair = await createSeaPair();
+  const wallet = privateKeyToAccount(generatePrivateKey()).address.toLowerCase();
+  const at = 1700000000;
+  const proof = signTestSeaSignup(pair, { tenant, scope, wallet }, at);
+  const checked = verifyGenesisEpubRequest(proof.genesis, proof.principal, at, { clockSkewSeconds: 0,
+    allowedDomains: [], allowedUris: [], allowedChainIds: [] });
+  assert.ok(checked.ok);
+  const id = linkId(proof.genesis);
+  assert.ok(id.ok);
+  const forWallet = (address: string) => {
+    const bytes = lengthPrefixed(["acl-service-history-enrollment-v1",
+      `s3rch-test-signup-v1:${origin}:${tenant}:${scope}:${address}`, pair.pub, proof.nonce,
+      String(proof.expiresAt), id.value]);
+    assert.ok(bytes.ok);
+    return verifyKeySignature(proof.principal, proof.signature, bytes.value);
+  };
+  assert.ok(forWallet(wallet).ok);
+  assert.equal(forWallet(privateKeyToAccount(generatePrivateKey()).address.toLowerCase()).ok, false);
+  assert.deepEqual(signTestSeaSignup(pair, { tenant, scope, wallet }, at + 1, at).genesis, proof.genesis);
+  assert.equal(JSON.stringify(proof).includes(pair.priv), false);
+});
+
+test("broker uses the verified wallet cookie and keeps deployment credentials server-side", async () => {
+  const wallet = privateKeyToAccount(generatePrivateKey()).address;
+  const cookie = `${sessionCookieName(true)}=${await signSessionToken({ address: wallet, chainId: sepolia.id }, secret)}`;
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const fetcher: typeof fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return Response.json({ created: true });
+  };
+  const request = (method: "GET" | "POST", options?: { host?: string; origin?: string; cookie?: string; body?: object }) =>
+    new Request((options?.host ?? origin) + "/api/identity/sea-signup", { method,
+      headers: { Origin: options?.origin ?? origin, Cookie: options?.cookie ?? cookie, "Content-Type": "application/json" },
+      ...(method === "POST" ? { body: JSON.stringify(options?.body ?? {}) } : {}) });
+  assert.equal((await siteTestSeaSignup(request("GET", { host: "https://s3r.ch" }), env, fetcher)).status, 404);
+  assert.equal((await siteTestSeaSignup(request("GET", { cookie: "" }), env, fetcher)).status, 401);
+  assert.equal((await siteTestSeaSignup(request("POST", { origin: "https://s3r.ch" }), env, fetcher)).status, 403);
+  const context = await siteTestSeaSignup(request("GET"), env, fetcher);
+  assert.deepEqual(await context.json(), { tenant, scope, wallet: wallet.toLowerCase() });
+  const proof = signTestSeaSignup(await createSeaPair(), { tenant, scope, wallet: wallet.toLowerCase() },
+    Math.floor(Date.now() / 1000));
+  assert.equal((await siteTestSeaSignup(request("POST", { body: { ...proof, wallet } }), env, fetcher)).status, 400);
+  assert.equal(calls.length, 0);
+  const response = await siteTestSeaSignup(request("POST", { body: proof }), env, fetcher);
+  assert.deepEqual(await response.json(), { created: true });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, `https://acl.test.example/api/v1/acl/sociacl/statements/${scope}/test-signup`);
+  assert.equal(new Headers(calls[0].init?.headers).get("x-api-key"), env.S3RCH_SERVICE_CREDENTIAL);
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { ...proof, wallet: wallet.toLowerCase() });
+});
+
+test("the scheduled wallet accepts TEST login and link proofs only", async () => {
+  const address = privateKeyToAccount(generatePrivateKey()).address;
+  const siwe = { domain: "test.s3r.ch", uri: origin, address, chainId: sepolia.id, nonce: "signup123456" };
+  const login = buildSiweMessage(siwe);
+  const link = buildMeshLinkStatement({ ...siwe, seaPub: (await createSeaPair()).pub });
+  assert.equal(testSquadWalletMessage(stringToHex(login), address), login);
+  assert.equal(testSquadWalletMessage(stringToHex(link), address), link);
+  assert.throws(() => testSquadWalletMessage(stringToHex(buildSiweMessage({
+    ...siwe, domain: "s3r.ch", uri: "https://s3r.ch",
+  })), address));
+  assert.throws(() => testSquadWalletMessage(stringToHex("sign this arbitrary action"), address));
+});
