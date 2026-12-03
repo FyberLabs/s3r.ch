@@ -1,8 +1,11 @@
 /** Local owner approvals are separate from untrusted forum task references. */
-import { constants, openSync, closeSync, fstatSync, readSync, lstatSync } from "node:fs";
+import { lstatSync } from "node:fs";
+import { readPrivateOwnerFile as readPrivateBotFile } from "./private-owner-file";
 import { join, isAbsolute } from "node:path";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { BotInboxScope } from "./forum-bot-inbox";
+export { readPrivateBotFile };
+
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 export type LocalBotApproval = Readonly<{
   version: 1; tenant: string; forum: string; bot: string; principal: string;
@@ -15,18 +18,6 @@ export function privateBotDirectory(path: string) {
   const stat = lstatSync(path);
   if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== process.getuid() || (stat.mode & 0o077))
     throw Error("Private owner directory required");
-}
-export function readPrivateBotFile(path: string, limit = 65536): Buffer {
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const stat = fstatSync(fd);
-    if (!process.getuid || !stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > limit)
-      throw Error("Private owner file required");
-    const data = Buffer.alloc(limit + 1); let size = 0;
-    for (;;) { const count = readSync(fd, data, size, data.length - size, null); if (!count) break; size += count;
-      if (size > limit) throw Error("Private file too large"); }
-    return data.subarray(0, size);
-  } finally { closeSync(fd); }
 }
 export function openLocalBotApprovals(directory: string, scope: BotInboxScope, clock = () => Math.floor(Date.now() / 1000)) {
   privateBotDirectory(directory);
