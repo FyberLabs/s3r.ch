@@ -5,12 +5,17 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import { decodeJwt } from "jose";
-import { isForumObjectId } from "../lib/identity/forum-check";
+import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
+import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
 import { VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
+import type {
+  VisorCompanionMemberRequest, VisorCompanionResolveResponse, VisorRosterMember,
+} from "../lib/visor-companion-squad";
 
 const ORIGIN = "https://test.s3r.ch";
 const BROWSER_TIMEOUT = 12_000;
+const ROSTER_TIMEOUT = 45_000; // Allow for the open Squad's 15-second refresh interval.
 const HTTP_TIMEOUT = 12_000;
 
 type Journey = Readonly<{
@@ -44,10 +49,12 @@ export function requireSquadNestClaims(token: string, agent: string, delegationI
   try { claims = decodeJwt(token); }
   catch { throw Error("Unexpected Squad bearer claims"); }
   if (claims.iss !== ORIGIN || claims.aud !== ORIGIN || claims.agent !== agent ||
-      claims.delegationId !== delegationId || !Array.isArray(claims.scopes) ||
+      claims.delegationId !== delegationId || typeof claims.sub !== "string" || !isSeaPubkey(claims.sub) ||
+      claims.sub === agent || !Array.isArray(claims.scopes) ||
       claims.scopes.length !== 1 || claims.scopes[0] !== VISOR_COMPANION_AGENT_SCOPE) {
     throw Error("Unexpected Squad bearer claims");
   }
+  return claims.sub;
 }
 
 export async function requireSquadResponse(response: Response, status: number, error: string) {
@@ -57,6 +64,29 @@ export async function requireSquadResponse(response: Response, status: number, e
   }
   const body = await response.json();
   if (body?.error !== error) throw Error("Unexpected Squad refusal");
+}
+
+type RosterWrite = Pick<VisorCompanionResolveResponse, "forumId" | "owner" | "destination" | "setId" | "setGeneration"> & {
+  members: readonly VisorRosterMember[];
+};
+
+export async function requireSquadRosterWrite(response: Response, expected: RosterWrite) {
+  if (response.status !== 200 ||
+      response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    await response.body?.cancel();
+    throw Error("Squad roster write refused");
+  }
+  const body = await readBoundedIdentityJson(response, 65_536, AbortSignal.timeout(HTTP_TIMEOUT)) as
+    Partial<VisorCompanionResolveResponse> | null;
+  const roster = body?.roster;
+  if (body?.version !== 1 || body.forumId !== expected.forumId || body.owner !== expected.owner ||
+      body.destination !== expected.destination || body.setId !== expected.setId ||
+      body.setGeneration !== expected.setGeneration || !Array.isArray(roster) ||
+      roster.length !== expected.members.length ||
+      !expected.members.every(member => roster.some(row =>
+        row?.principal === member.principal && row.role === member.role))) {
+    throw Error("Unexpected Squad roster write result");
+  }
 }
 
 /**
@@ -83,6 +113,7 @@ export async function proveSquadEnrollment({
   let revokeConfirmed = false;
   let principal: string | undefined;
   let failure: string | undefined;
+  let clearRoster: (() => Promise<void>) | undefined;
   try {
     const pairFile = join(directory, "agent.json");
     const agent = await generateSquadAgentKey(pairFile);
@@ -106,17 +137,53 @@ export async function proveSquadEnrollment({
     await writeFile(identityFile, JSON.stringify({ version: 1, origin: ORIGIN, forum, pairFile, delegationId }),
       { mode: 0o600, flag: "wx" });
     const bearer = await openSquadAgentIdentity(identityFile).session(undefined, VISOR_COMPANION_AGENT_SCOPE);
-    requireSquadNestClaims(bearer, agent, delegationId);
+    const owner = requireSquadNestClaims(bearer, agent, delegationId);
 
-    // The resolver authenticates before applying its time fence. A stale
-    // evaluation proves the bearer reached that fence without reserving a set.
-    stage = "resolver-admission";
     const resolver = "/api/squad/" + forum + "/visor-companion";
-    const probe = {
-      version: 1, evaluatedAt: Math.floor(Date.now() / 1000) - 3600, tenant,
-      machineId: randomUUID(), setId: randomUUID(), setGeneration: randomUUID(), members: [],
+    const coordinates = { tenant, machineId: randomUUID(), setId: randomUUID(), setGeneration: randomUUID() };
+    const request = (members: readonly VisorCompanionMemberRequest[]) => ({
+      version: 1, ...coordinates, evaluatedAt: Math.floor(Date.now() / 1000), members,
+    });
+    const writeRoster = async (members: readonly VisorCompanionMemberRequest[]) => {
+      // A scope-or-time conflict can occur when the authority read crosses a clock tick.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const response = await post(resolver, request(members), bearer);
+        if (response.status === 409) {
+          await requireSquadResponse(response, 409, "scope-or-time");
+          continue;
+        }
+        await requireSquadRosterWrite(response, { ...coordinates, forumId: forum, owner, destination: target, members });
+        return;
+      }
+      throw Error("Squad roster write did not meet the time fence");
     };
-    await requireSquadResponse(await post(resolver, probe, bearer), 409, "scope-or-time");
+
+    stage = "visor-roster-write";
+    const companion = { principal: agent, role: "companion" as const, companion: randomUUID(),
+      session: randomUUID(), generation: randomUUID() };
+    const external = { principal: owner, role: "external" as const };
+    clearRoster = () => writeRoster([]);
+    await writeRoster([companion, external]);
+
+    stage = "visor-roster-render";
+    const roster = page.getByRole("region", { name: "Visor participants", exact: true });
+    const companionRow = page.getByTitle(agent, { exact: true });
+    const visible = { state: "visible", timeout: ROSTER_TIMEOUT } as const;
+    await Promise.all([
+      roster.getByTitle(agent, { exact: true }).getByText("Companion", { exact: true }).waitFor(visible),
+      roster.getByTitle(owner, { exact: true }).getByText("External participant", { exact: true }).waitFor(visible),
+    ]);
+
+    stage = "visor-companion-removal";
+    await writeRoster([external]);
+    // Keep the same page open. A failed roster read would hide both rows.
+    await roster.filter({ hasNot: companionRow }).getByTitle(owner, { exact: true })
+      .getByText("External participant", { exact: true }).waitFor(visible);
+    if (page.url() !== target) throw Error("Squad page moved");
+
+    stage = "visor-roster-cleanup";
+    await clearRoster();
+    clearRoster = undefined;
 
     stage = "other-forum-refusal";
     const challenge = { delegationId, scopes: [VISOR_COMPANION_AGENT_SCOPE] };
@@ -129,11 +196,19 @@ export async function proveSquadEnrollment({
 
     stage = "revoked-agent-refusal";
     await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum }), 403, "delegation");
-    await requireSquadResponse(await post(resolver, probe, bearer), 403, "authentication");
+    await requireSquadResponse(await post(resolver, request([]), bearer), 403, "authentication");
   } catch {
     failure = "Squad TEST enrollment check failed at " + stage;
   }
 
+  if (clearRoster) {
+    try {
+      await clearRoster();
+    } catch {
+      failure = [failure, "Squad TEST enrollment cleanup could not confirm the Visor roster was cleared"]
+        .filter(Boolean).join(". ");
+    }
+  }
   if (approvalAttempted && !revokeConfirmed && principal) {
     try {
       const row = panel.getByRole("listitem").filter({ hasText: principal });
@@ -154,13 +229,13 @@ export async function proveSquadEnrollment({
       }
       if (!revokeConfirmed) throw Error("Approval outcome uncertain");
     } catch {
-      failure = "Squad TEST enrollment cleanup could not confirm revocation";
+      failure = [failure, "Squad TEST enrollment cleanup could not confirm revocation"].filter(Boolean).join(". ");
     }
   }
   try {
     await rm(directory, { recursive: true, force: true });
   } catch {
-    failure = "Squad TEST enrollment could not remove the private agent directory";
+    failure = [failure, "Squad TEST enrollment could not remove the private agent directory"].filter(Boolean).join(". ");
   }
   if (failure) throw Error(failure);
   return { case: "squad-enrollment-bearer-revocation", status: "passed" } as const;
