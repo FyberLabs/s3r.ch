@@ -8,7 +8,7 @@ const WORKFLOW = "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs
 const TENANT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const TIMEOUT = 20_000;
 
-export function requireSquadSignupRun(env: NodeJS.ProcessEnv) {
+export function requireSquadSignupRun(env: Record<string, string | undefined>) {
   const tenant = env.NIGHTLY_SQUAD_TENANT;
   if (env.GITHUB_ACTIONS !== "true" || env.GITHUB_EVENT_NAME !== "schedule" || env.GITHUB_RUN_ATTEMPT !== "1" ||
       env.GITHUB_WORKFLOW_REF !== WORKFLOW || env.GITHUB_REPOSITORY !== "FyberLabs/s3r.ch" ||
