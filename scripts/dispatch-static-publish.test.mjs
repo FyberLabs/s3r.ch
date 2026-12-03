@@ -142,6 +142,7 @@ test('TEST release credentials are repository scoped and isolated from deploymen
   const end = deploy.indexOf('      - name: Attest the verified test deployment manifest', start);
   const publish = deploy.slice(deploy.indexOf('\n  publish:'), deploy.indexOf('\n  static:'));
   assert.match(publish, /needs: deploy/);
+  assert.match(publish, /needs\.deploy\.outputs\.rollout_outcome == 'deployed'/);
   assert.match(publish, /runs-on: ubuntu-latest/);
   assert.doesNotMatch(publish, /actions\/checkout|uses: \.\/|npm |scripts\/deploy-test/);
   assert.match(publish, /ref=1b476725b096df0452ab1c2cc529579b46c95b6b/);
@@ -192,4 +193,15 @@ test('web-only verification needs a completed marker from the successful Infra r
   assert.equal(await refreshScope(4242, token, jobs([])), 'web-and-peer');
   assert.equal(await refreshScope(4242, token, jobs([{ ...marker, conclusion: 'skipped' }])), 'web-and-peer');
   await assert.rejects(refreshScope(4242, token, jobs([marker], 'failure')), /did not report success/);
+});
+
+test('only a successful supersession marker skips the owner deployment', async () => {
+  const marker = { name: 'Confirm superseded TEST publication', status: 'completed', conclusion: 'success' };
+  const jobs = (steps, conclusion = 'success') => async () =>
+    Response.json({ jobs: [{ name: 'refresh', conclusion, steps }] });
+  assert.equal(await refreshScope(4242, token, jobs([marker])), 'superseded');
+  assert.equal(await refreshScope(4242, token, jobs([{ ...marker, conclusion: 'skipped' }])), 'web-and-peer');
+  await assert.rejects(refreshScope(4242, token, jobs([marker], 'failure')), /did not report success/);
+  const webOnly = { ...marker, name: 'Confirm declared web-only TEST routing' };
+  await assert.rejects(refreshScope(4242, token, jobs([marker, webOnly])), /conflicting outcomes/);
 });
