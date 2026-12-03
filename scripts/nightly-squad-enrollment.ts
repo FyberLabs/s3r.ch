@@ -7,7 +7,7 @@ import type { Page } from "playwright-core";
 import { decodeJwt } from "jose";
 import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
-import { VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
+import { SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
 import type {
   VisorCompanionMemberRequest, VisorCompanionResolveResponse, VisorRosterMember,
@@ -18,7 +18,8 @@ const BROWSER_TIMEOUT = 12_000;
 const ROSTER_TIMEOUT = 45_000; // Allow for the open Squad's 15-second refresh interval.
 const HTTP_TIMEOUT = 12_000;
 
-export type VisorRosterCase = "visor-roster-rendered" | "visor-companion-removed";
+export type SquadEnrollmentCase = "visor-roster-rendered" | "visor-companion-removed" |
+  "squad-task-resumed" | "revoked-squad-task-resume-refused";
 
 type Journey = Readonly<{
   page: Page;
@@ -26,7 +27,7 @@ type Journey = Readonly<{
   otherForum: string;
   tenant: string;
   registerAgent: (pairFile: string, principal: string) => Promise<void>;
-  recordRosterCase: (name: VisorRosterCase) => void;
+  recordCase: (name: SquadEnrollmentCase) => void;
   // The owner journey must admit the fresh public key through the product.
   admitContributor: (principal: string) => Promise<void>;
   // Reopen the forum through the owner's existing browser session and unlock flow.
@@ -48,17 +49,22 @@ async function post(path: string, body: object, bearer?: string) {
   });
 }
 
-export function requireSquadNestClaims(token: string, agent: string, delegationId: string) {
+function requireSquadAgentClaims(token: string, agent: string, delegationId: string,
+  scope: typeof SQUAD_AGENT_SCOPE | typeof VISOR_COMPANION_AGENT_SCOPE) {
   let claims: ReturnType<typeof decodeJwt>;
   try { claims = decodeJwt(token); }
   catch { throw Error("Unexpected Squad bearer claims"); }
   if (claims.iss !== ORIGIN || claims.aud !== ORIGIN || claims.agent !== agent ||
       claims.delegationId !== delegationId || typeof claims.sub !== "string" || !isSeaPubkey(claims.sub) ||
       claims.sub === agent || !Array.isArray(claims.scopes) ||
-      claims.scopes.length !== 1 || claims.scopes[0] !== VISOR_COMPANION_AGENT_SCOPE) {
+      claims.scopes.length !== 1 || claims.scopes[0] !== scope) {
     throw Error("Unexpected Squad bearer claims");
   }
   return claims.sub;
+}
+
+export function requireSquadNestClaims(token: string, agent: string, delegationId: string) {
+  return requireSquadAgentClaims(token, agent, delegationId, VISOR_COMPANION_AGENT_SCOPE);
 }
 
 export async function requireSquadResponse(response: Response, status: number, error: string) {
@@ -93,6 +99,67 @@ export async function requireSquadRosterWrite(response: Response, expected: Rost
   }
 }
 
+type TaskHandoff = Readonly<{
+  taskId: string;
+  nodeId: string;
+  title: string;
+  outcome: string;
+  source: string;
+  note: string;
+  owner: string;
+  agent: string;
+}>;
+
+export async function requireSquadTaskResume(response: Response, task: TaskHandoff, savedCursor?: number) {
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    throw Error("Squad task resume refused");
+  }
+  const body = await readBoundedIdentityJson(response, 65_536, AbortSignal.timeout(HTTP_TIMEOUT)) as {
+    taskId?: unknown; cursor?: number; changed?: boolean; owner?: string; delegate?: string; outcome?: string;
+    branch?: { id: string; parentId: string | null; title: string }[]; sources?: string[];
+    handoff?: { taskId: string; actor: string; from: string; to: string; operation: string; note: string; cursor: number };
+  } | null;
+  const cursor = body?.cursor;
+  if (body?.taskId !== task.taskId || typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor <= 0)
+    throw Error("Unexpected Squad resume task or cursor");
+
+  if (savedCursor !== undefined) {
+    if (body.changed !== false || cursor !== savedCursor || Object.keys(body).length !== 3)
+      throw Error("Unexpected Squad resume checkpoint");
+    return cursor;
+  }
+
+  const branch = body.branch, sources = body.sources, handoff = body.handoff;
+  if (body.changed !== true || body.owner !== task.agent || body.delegate !== task.agent || body.outcome !== task.outcome ||
+      !Array.isArray(branch) || branch.length !== 1 || branch[0]?.id !== task.nodeId || branch[0].parentId !== null ||
+      branch[0].title !== task.title || !Array.isArray(sources) || sources.length !== 1 || sources[0] !== task.source ||
+      handoff?.taskId !== task.taskId || handoff.actor !== task.owner || handoff.from !== task.owner ||
+      handoff.to !== task.agent || handoff.operation !== "handoff" || handoff.note !== task.note ||
+      handoff.cursor !== cursor) {
+    throw Error("Unexpected Squad resume handoff");
+  }
+  return cursor;
+}
+
+async function handOffLocalTask(page: Page, forum: string, project: string, task: TaskHandoff) {
+  async function write(body: object) {
+    const response = await page.request.post(ORIGIN + project, {
+      data: { ...body, forum }, headers: { Origin: ORIGIN }, maxRedirects: 0, timeout: HTTP_TIMEOUT,
+    });
+    try {
+      if (response.status() !== 200) throw Error("Squad task setup refused");
+    } finally {
+      await response.dispose();
+    }
+  }
+  await write({ action: "node", id: task.nodeId, parentId: null, title: task.title, cursor: 0 });
+  await write({ action: "create-task", id: task.taskId, nodeId: task.nodeId, outcome: task.outcome,
+    issue: null, label: "pricing", sources: [task.source] });
+  await write({ action: "task-transition", operation: "handoff", target: task.agent,
+    taskId: task.taskId, taskRevision: 0, note: task.note });
+}
+
 /**
  * Product-owned step for the canonical scheduled fresh signup journey.
  * The caller supplies its live browser with the fresh owner signed in and
@@ -100,7 +167,7 @@ export async function requireSquadRosterWrite(response: Response, expected: Rost
  * This step never prints keys, requests, or bearer claims.
  */
 export async function proveSquadEnrollment({
-  page, forum, otherForum, tenant, registerAgent, recordRosterCase, admitContributor, openOwnerForum,
+  page, forum, otherForum, tenant, registerAgent, recordCase, admitContributor, openOwnerForum,
 }: Journey) {
   if (process.env.GITHUB_ACTIONS !== "true" || process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
       new URL(page.url()).origin !== ORIGIN ||
@@ -181,7 +248,7 @@ export async function proveSquadEnrollment({
       roster.getByTitle(owner, { exact: true }).getByText("External participant", { exact: true }).waitFor(visible),
     ]);
 
-    recordRosterCase("visor-roster-rendered");
+    recordCase("visor-roster-rendered");
 
     stage = "visor-companion-removal";
     await writeRoster([external]);
@@ -189,7 +256,7 @@ export async function proveSquadEnrollment({
     await roster.filter({ hasNot: companionRow }).getByTitle(owner, { exact: true })
       .getByText("External participant", { exact: true }).waitFor(visible);
     if (page.url() !== target) throw Error("Squad page moved");
-    recordRosterCase("visor-companion-removed");
+    recordCase("visor-companion-removed");
 
     stage = "visor-roster-cleanup";
     await clearRoster();
@@ -199,6 +266,31 @@ export async function proveSquadEnrollment({
     const challenge = { delegationId, scopes: [VISOR_COMPANION_AGENT_SCOPE] };
     await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum: otherForum }), 403, "delegation");
 
+    stage = "local-task-handoff";
+    const project = "/api/squad/" + forum + "/project";
+    const task = {
+      taskId: randomUUID(), nodeId: randomUUID(), title: "Scheduled Squad source branch",
+      outcome: "Review the scheduled Squad handoff", source: ORIGIN + "/features/groups",
+      note: "Review the source before drafting the next update.", owner, agent,
+    };
+    await handOffLocalTask(page, forum, project, task);
+
+    stage = "local-task-context";
+    const readBearer = await openSquadAgentIdentity(identityFile).session();
+    if (requireSquadAgentClaims(readBearer, agent, delegationId, SQUAD_AGENT_SCOPE) !== owner)
+      throw Error("Squad task bearer changed owner");
+    const resume = { action: "resume", forum, taskId: task.taskId, since: 0 };
+    const cursor = await requireSquadTaskResume(await post(project, resume, readBearer), task);
+
+    stage = "local-task-resume";
+    // Reopen the saved identity and exchange a fresh bearer without reusing the first client.
+    const resumedBearer = await openSquadAgentIdentity(identityFile).session();
+    if (requireSquadAgentClaims(resumedBearer, agent, delegationId, SQUAD_AGENT_SCOPE) !== owner)
+      throw Error("Squad task bearer changed owner");
+    const checkpoint = { ...resume, since: cursor };
+    await requireSquadTaskResume(await post(project, checkpoint, resumedBearer), task, cursor);
+    recordCase("squad-task-resumed");
+
     stage = "owner-revocation";
     await row.getByRole("button", { name: "Revoke" }).click({ timeout: BROWSER_TIMEOUT });
     await row.getByText(agent + " · revoked", { exact: true }).waitFor({ timeout: BROWSER_TIMEOUT });
@@ -207,6 +299,13 @@ export async function proveSquadEnrollment({
     stage = "revoked-agent-refusal";
     await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum }), 403, "delegation");
     await requireSquadResponse(await post(resolver, request([]), bearer), 403, "authentication");
+
+    stage = "revoked-task-resume";
+    const expiry = decodeJwt(resumedBearer).exp;
+    if (typeof expiry !== "number" || expiry <= Date.now() / 1000 + HTTP_TIMEOUT / 1000)
+      throw Error("Squad task bearer expired before revocation could be verified");
+    await requireSquadResponse(await post(project, checkpoint, resumedBearer), 403, "project-unavailable");
+    recordCase("revoked-squad-task-resume-refused");
   } catch {
     failure = "Squad TEST enrollment check failed at " + stage;
   }
