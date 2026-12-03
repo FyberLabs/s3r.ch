@@ -1,5 +1,5 @@
 import type { VerifiedForumUpdate } from "./forum-plane-update";
-import { latestProjectDelegation, type SquadProject } from "./squad-project";
+import { currentProjectDelivery, type SquadProject } from "./squad-project";
 
 export class ArtifactRefusal extends Error {
   constructor(readonly status: number, reason: string) { super(reason); }
@@ -26,8 +26,9 @@ export function appendArtifactRevision<T extends ArtifactRevision>(revisions: T[
 }
 
 export function requireDeliveredArtifactTask(project: SquadProject, taskId: string, update: VerifiedForumUpdate, kind: string) {
-  const run = latestProjectDelegation(project, taskId);
-  if (update.status !== "completed" || !run || run.status !== "accepted" || run.delegate !== update.principal ||
+  const task = project.tasks.find(candidate => candidate.id === taskId);
+  const run = task && currentProjectDelivery(project, task);
+  if (update.status !== "completed" || !run || run.delegate !== update.principal ||
       run.botId !== update.botId || run.assignmentId !== update.assignmentId || run.sessionId !== update.sessionId ||
       run.planeTaskId !== update.taskId || project.forum !== update.forumId || project.tenant !== update.tenant)
     return refuseArtifact(403, kind + "-run");

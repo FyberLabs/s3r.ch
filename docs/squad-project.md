@@ -32,15 +32,20 @@ forum grants.
 For a Plane-backed delivery the signed-in forum owner sends `action: "delegate"`
 with `forum`, `cursor`, `taskId`, `taskRevision`, the agent SEA key in
 `delegate`, the signed ACL grant ID in `delegationId`, and the staged Plane
-task `intent`. The authorization header carries the owner's Hypermesh tenant
+task `intent`. The owner can keep ownership of a task they have refined
+or claimed. An optional `note` carries decisions and next actions into the
+delegation history and the agent's resume context as `delegationNote`.
+The authorization header carries the owner's Hypermesh tenant
 session. The site forwards the grant ID to Plane, which checks the account
 link, current grant, and owner-signed bot binding before admitting the task.
 The project records the exact delivery, delegate, and grant only after
 confirming Plane's response for that forum, tenant, bot, assignment and session.
 
 Visor resumes with `planeTaskId` in place of `taskId` and the agent bearer
-for the admitted grant. The latest accepted delivery, grant and cursor
-must still match. An owner sends a new source task ID for a new delivery
+for the admitted grant. The agent's `my-tasks` results include the Plane task
+ID for each authorized delivery. Resume and source reads check the current
+assignment and admitted grant. Releasing, completing or handing off a task
+ends access through its previous delivery. An owner sends a new source task ID for a new delivery
 and confirms the previous delivery is terminal through Plane before replacing
 it. Preserve the grant used by the previous delivery until that confirmation.
 

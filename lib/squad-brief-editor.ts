@@ -13,12 +13,12 @@ function isBriefReviewKind(value: unknown): value is BriefAnnotation["kind"] {
 }
 
 export function handleBriefAction(body: Record<string, unknown>, project: SquadProject,
-  actor: { principal: string; agent: boolean; at: number }, forumOwner: string, canContribute?: (principal: string) => boolean) {
+  actor: { principal: string; agent: boolean; at: number; delegationId?: string }, forumOwner: string, canContribute?: (principal: string) => boolean) {
   if (!projectUuid(body.taskId)) return refuseBrief(400, "brief-task");
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseBrief(404, "brief-task");
   if (actor.agent) {
-    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseBrief(404, "brief-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal, actor.delegationId)) return refuseBrief(404, "brief-task");
   }
   const brief = project.briefs?.find(row => row.taskId === task.id);
   if (briefReadAction(body.action)) {
