@@ -12,6 +12,8 @@ import { createSquadPlaneForum } from "./squad-plane-forum";
 import { createRecordVisorCompanionSetStore } from "./visor-companion-set-store";
 import { createVisorCompanionSquadService } from "./visor-companion-squad-service";
 import { VISOR_COMPANION_AGENT_SCOPE } from "./visor-companion-squad";
+import { createVisorSquadRosterHandler } from "./visor-squad-roster-server";
+import { readSeaRequestSessionResult } from "./identity/sea-request-session";
 
 const refuse = (status: number) => Response.json({ error: "project-unavailable" }, {
   status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Origin, Authorization" },
@@ -57,6 +59,26 @@ export async function serveVisorCompanion(request: Request, forum: string, serve
     forum, origin: server.origin, config: server.config, tenant: binding.tenant,
     store: createRecordVisorCompanionSetStore(createSpanopticonRecordStore(binding, recordTransport), forum),
     authenticateAgent, read: server.source.read, clock,
+  })(request);
+}
+
+export async function serveVisorSquadRoster(request: Request, forum: string, server: ForumRuntime,
+  env: Environment = process.env, transport: typeof fetch = fetch) {
+  const binding = recordBinding(env);
+  if (!binding) return refuse(503);
+  return createVisorSquadRosterHandler({
+    forum, origin: server.origin, config: server.config, readAuthority: server.source.read,
+    async authenticate(candidate) {
+      const result = await readSeaRequestSessionResult(candidate, env);
+      return result.ok ? { key: result.session.currentKey } : null;
+    },
+    readRoster(owner, signal) {
+      const recordTransport: typeof fetch = (url, init) => transport(url, {
+        ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+      });
+      return createRecordVisorCompanionSetStore(createSpanopticonRecordStore(binding, recordTransport), forum)
+        .readRoster(binding.tenant, owner);
+    },
   })(request);
 }
 

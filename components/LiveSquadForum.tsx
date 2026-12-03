@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useState } from "react";
 import { SquadForum } from "./SquadForum";
+import { VisorSquadRoster } from "./VisorSquadRoster";
 import { ForumAuthorityProvider } from "./ForumAuthorityProvider";
 import { createSquadConnection, type SquadConnectionState } from "@/lib/squad-connection";
 import { squadView } from "@/lib/squad-view";
@@ -40,6 +41,7 @@ function ConnectedSquad(props: Props) {
   useLayoutEffect(() => {
     if (connection) void connection.selectKey(props.pair);
   }, [connection, props.pair]);
+  const sessionKey = props.pair && connection?.sessionKey() === props.pair.pub ? props.pair.pub : null;
   return <ForumAuthorityProvider source={connection?.source}>
     <div className="flex items-center gap-3 p-3" aria-live="polite">
       <span>{state === "connecting" ? "Connecting…" : state === "connected" ? "Session connected" : "Disconnected"}</span>
@@ -48,8 +50,9 @@ function ConnectedSquad(props: Props) {
       <button type="button" disabled={!connection}
         onClick={() => { void connection?.selectKey(null); }}>Disconnect</button>
     </div>
+    {sessionKey && <VisorSquadRoster key={sessionKey} forum={props.squad.forumId} />}
     <SquadForum reportParents={props.reportParents}
-      sessionKey={props.pair && connection?.sessionKey() === props.pair.pub ? props.pair.pub : null}
+      sessionKey={sessionKey}
       key={props.pair?.pub ?? "locked"} live={props.squad} />
   </ForumAuthorityProvider>;
 }
