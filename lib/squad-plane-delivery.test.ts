@@ -74,8 +74,26 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
     body: JSON.stringify({ forum: f.forum, ...body }),
   }));
   const resume = { action: "resume", planeTaskId: delivery, since: 0 };
+  const taskResume = { action: "resume", taskId, since: 0 };
+  const list = { action: "my-tasks", since: 0 };
+  const ownerBoard = async () => (await invoke({ action: "board" }, true)).json();
+  const transition = (operation: string, taskRevision: number, target: string | null = null, note = "") =>
+    invoke({ action: "task-transition", taskId, operation, taskRevision, target, note }, true);
+
+  assert.equal((await transition("release", 0)).status, 200);
+  assert.equal((await transition("claim", 1)).status, 200);
+  assert.equal((await invoke({ action: "refine-task", taskId, taskRevision: 2, stage: "execution",
+    outcome: "Draft the partner brief", dependencies: [], note: "Use the agreed pricing source" }, true)).status, 200);
+  const briefRevision = randomUUID();
+  assert.equal((await invoke({ action: "brief-create", taskId, artifactId: randomUUID(),
+    revisionId: briefRevision, markdown: "# Partner briefing" }, true)).status, 200);
+  const artifact = { action: "brief-read", taskId, revisionId: briefRevision };
+  assert.deepEqual((await (await invoke(list)).json()).tasks, []);
+  assert.equal((await invoke(artifact)).status, 404);
   assert.equal((await invoke(resume)).status, 404);
-  const delegate = { action: "delegate", cursor: 0, taskId, taskRevision: 0, delegate: f.a.pub, delegationId, intent };
+  const note = "Draft the brief from the linked pricing source.";
+  const delegate = { action: "delegate", cursor: (await ownerBoard()).cursor, taskId, taskRevision: 3,
+    delegate: f.a.pub, delegationId, intent, note };
   assert.equal((await invoke(delegate, true)).status, 503);
   assert.equal((await store.read(new AbortController().signal)).project.ledger[0].status, "pending");
   assert.equal((await invoke(resume)).status, 404);
@@ -84,12 +102,30 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
   planePrincipal = f.a.pub;
   assert.equal((await invoke(delegate, true)).status, 200);
   assert.equal(planeCalls, 2);
+  const ownerView = await ownerBoard();
+  assert.equal(ownerView.tasks[0].owner, f.owner.pub);
+  assert.equal(ownerView.ledger[0].note, note);
+  assert.equal((await invoke(delegate, true)).status, 200);
+  assert.equal((await invoke({ ...delegate, note: "Changed note" }, true)).status, 409);
+  assert.equal(planeCalls, 2);
+
+  const discovered = await (await invoke(list)).json();
+  assert.deepEqual(discovered.tasks, [{ id: taskId, outcome: "Draft the partner brief", revision: 3,
+    status: "active", stage: "execution", dependencies: [], planeTaskId: delivery }]);
+  assert.deepEqual(await (await invoke({ ...list, since: discovered.cursor })).json(),
+    { cursor: discovered.cursor, changed: false, tasks: [] });
   const result = await invoke(resume);
   assert.equal(result.status, 200);
   const context = await result.json();
   assert.equal(context.taskId, taskId);
   assert.equal(context.planeTaskId, delivery);
   assert.equal(context.delegate, f.a.pub);
+  assert.equal(context.owner, f.owner.pub);
+  assert.equal(context.delegationNote, note);
+  assert.equal(context.stage, "execution");
+  assert.deepEqual(await (await invoke(taskResume)).json(), context);
+  const brief = await (await invoke(artifact)).json();
+  assert.equal(brief.brief.selected.id, briefRevision);
   assert.equal(context.branch[0].id, nodeId);
   assert.deepEqual(context.sources, ["https://sources.example/prices"]);
   assert.deepEqual(await (await invoke({ ...resume, since: context.cursor })).json(),
@@ -101,8 +137,32 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
   principal = f.a.pub;
   currentGrant = "c".repeat(64);
   assert.equal((await invoke(resume)).status, 404);
+  assert.equal((await invoke(taskResume)).status, 404);
+  assert.equal((await invoke(artifact)).status, 404);
+  assert.deepEqual((await (await invoke(list)).json()).tasks, []);
   currentGrant = "";
   assert.equal((await invoke(resume)).status, 403);
+
+  currentGrant = delegationId;
+  const nextAction = "Review the assumptions in the brief.";
+  assert.equal((await transition("handoff", 4, f.b.pub, nextAction)).status, 200);
+  const reassigned = await (await invoke({ ...list, since: discovered.cursor })).json();
+  assert.ok(reassigned.cursor > discovered.cursor);
+  assert.deepEqual(reassigned.tasks, []);
+  assert.equal((await invoke(resume)).status, 404);
+  principal = f.b.pub;
+  currentGrant = "d".repeat(64);
+  const successor = await (await invoke(taskResume)).json();
+  assert.equal(successor.owner, f.b.pub);
+  assert.equal(successor.handoff.note, nextAction);
+  assert.equal((await invoke(artifact)).status, 200);
+  assert.equal((await invoke(resume)).status, 404);
+  principal = f.a.pub;
+  currentGrant = delegationId;
+  assert.equal((await transition("assign", 5, f.owner.pub)).status, 200);
+  assert.equal((await invoke(resume)).status, 404);
+  assert.equal((await invoke(artifact)).status, 404);
+  assert.equal((await invoke(delegate, true)).status, 409);
 
   const expired = await store.read(new AbortController().signal);
   const reservation = expired.project.ledger[0];
