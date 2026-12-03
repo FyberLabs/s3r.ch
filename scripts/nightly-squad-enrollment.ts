@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -8,6 +8,7 @@ import { decodeJwt } from "jose";
 import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
 import { isSeaPair, type SeaPair } from "../lib/identity/sea";
+import { readPrivateBotFile } from "../lib/forum-bot-local-access";
 import { VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
 import type {
@@ -120,7 +121,7 @@ export async function proveSquadEnrollment({
     const pairFile = join(directory, "agent.json");
     const agent = await generateSquadAgentKey(pairFile);
     principal = agent;
-    const pair: unknown = JSON.parse(await readFile(pairFile, "utf8"));
+    const pair: unknown = JSON.parse(readPrivateBotFile(pairFile, 4096).toString("utf8"));
     if (!isSeaPair(pair) || pair.pub !== agent) throw Error("Invalid native agent key");
     stage = "agent-signup";
     await registerAgent(pair);
