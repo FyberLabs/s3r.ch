@@ -52,8 +52,12 @@ export async function prepareDeviceTransferContactHistory(input: {
       assert.equal(await receiver.getByRole("heading", { name: "Saved identity", exact: true }).count(), 0);
       return;
     }
-    await receiver.getByText(principal, { exact: true }).waitFor();
-    await receiver.getByText("Signed in with the saved identity.", { exact: true }).waitFor();
+    await receiver.waitForFunction(async expected => {
+      const response = await fetch("/api/identity/sea/session", { cache: "no-store", redirect: "error" });
+      if (!response.ok) return false;
+      const session = await response.json();
+      return session.enabled === true && session.principal === expected;
+    }, principal, { polling: 500 });
     await openContacts(receiver, origin);
     await receiver.getByRole("button", { name: peerPrincipal, exact: true }).click();
     await receiver.getByRole("region", { name: "Contact conversation", exact: true })
