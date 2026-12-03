@@ -81,6 +81,7 @@ export async function proveSquadEnrollment({
   let approvalAttempted = false;
   let revokeConfirmed = false;
   let principal: string | undefined;
+  let failure: string | undefined;
   try {
     const pairFile = join(directory, "agent.json");
     const agent = await generateSquadAgentKey(pairFile);
@@ -121,27 +122,31 @@ export async function proveSquadEnrollment({
       version: 1, evaluatedAt: Math.floor(Date.now() / 1000), tenant, machineId: randomUUID(),
       setId: randomUUID(), setGeneration: randomUUID(), members: [],
     }, bearer), "authentication");
-    return { case: "squad-enrollment-bearer-revocation", status: "passed" } as const;
   } catch {
-    throw Error("Squad TEST enrollment check failed at " + stage);
-  } finally {
+    failure = "Squad TEST enrollment check failed at " + stage;
+  }
+
+  if (approvalAttempted && !revokeConfirmed && principal) {
     try {
-      if (approvalAttempted && !revokeConfirmed && principal) {
-        // A lost approval response may still have written the grant.
-        await openOwnerForum(target);
-        if (page.url() !== target) throw Error("Squad page moved");
-        await panel.waitFor({ timeout: BROWSER_TIMEOUT });
-        const row = panel.getByRole("listitem").filter({ hasText: principal });
-        const revoke = row.getByRole("button", { name: "Revoke" });
-        if (await revoke.count()) {
-          await revoke.click({ timeout: BROWSER_TIMEOUT });
-          await row.getByText(principal + " · revoked", { exact: true }).waitFor({ timeout: BROWSER_TIMEOUT });
-        }
+      // A lost approval response may still have written the grant.
+      await openOwnerForum(target);
+      if (page.url() !== target) throw Error("Squad page moved");
+      await panel.waitFor({ timeout: BROWSER_TIMEOUT });
+      const row = panel.getByRole("listitem").filter({ hasText: principal });
+      const revoke = row.getByRole("button", { name: "Revoke" });
+      if (await revoke.count()) {
+        await revoke.click({ timeout: BROWSER_TIMEOUT });
+        await row.getByText(principal + " · revoked", { exact: true }).waitFor({ timeout: BROWSER_TIMEOUT });
       }
     } catch {
-      throw Error("Squad TEST enrollment cleanup could not confirm revocation");
-    } finally {
-      await rm(directory, { recursive: true, force: true });
+      failure = "Squad TEST enrollment cleanup could not confirm revocation";
     }
   }
+  try {
+    await rm(directory, { recursive: true, force: true });
+  } catch {
+    failure = "Squad TEST enrollment could not remove the private agent directory";
+  }
+  if (failure) throw Error(failure);
+  return { case: "squad-enrollment-bearer-revocation", status: "passed" } as const;
 }
