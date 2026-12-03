@@ -55,9 +55,12 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       if (!snapshot) throw Error("Squad owner required");
       if (action === "admit") {
         const rows = signSquadContributorGrant(pair, snapshot.owner, forum, id, snapshot.evaluatedAt);
-        const saved = await request<{ ok: true }>(forum, { contributor: id, rows }, operation.signal, "contributors");
-        if (!saved?.ok) throw Error("Squad owner required");
-        setNotice("Contributor admitted for 24 hours.");
+        const saved = await request<{ admission: "admitted" | "existing" }>(
+          forum, { contributor: id, rows }, operation.signal, "contributors");
+        if (!saved) throw Error("Squad owner required");
+        setNotice(saved.admission === "existing"
+          ? "Contributor already has access. The existing grants were kept."
+          : "Contributor admitted for 24 hours.");
         return;
       }
       const record = action === "approve"

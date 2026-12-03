@@ -30,41 +30,41 @@ export function createSquadContributorAdmission({
   floorStore?: ForumOwnerChainFloorStore;
 }) {
   const site = new URL(origin);
-  const reply = (status: number, error?: string) => Response.json(error ? { error } : { ok: true }, {
+  const reply = (status: number, body: { error: string } | { admission: "admitted" | "existing" }) => Response.json(body, {
     status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Origin" },
   });
   return async (request: Request) => {
-    if (!isForumObjectId(forum, "forum")) return reply(404, "squad");
+    if (!isForumObjectId(forum, "forum")) return reply(404, { error: "squad" });
     if (request.method !== "POST" || request.headers.has("authorization") || !matchesBrowserOrigin(request, site) ||
         request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-      return reply(403, "origin-or-type");
+      return reply(403, { error: "origin-or-type" });
     }
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
     let body: unknown;
     try { body = uniqueJson(await readBoundedIdentityText(new Response(request.body), 4096, signal)); }
-    catch { return reply(400, "request"); }
+    catch { return reply(400, { error: "request" }); }
     if (!exact(body, "contributor,forum,rows") || body.forum !== forum ||
         typeof body.contributor !== "string" || !isSeaPubkey(body.contributor) ||
-        !Array.isArray(body.rows) || body.rows.length !== 2) return reply(400, "request");
+        !Array.isArray(body.rows) || body.rows.length !== 2) return reply(400, { error: "request" });
 
     try {
       const session = await authenticate(request);
-      if (!session) return reply(403, "owner-required");
+      if (!session) return reply(403, { error: "owner-required" });
       const at = clock();
       const { snapshot, fence } = await source.read(at, signal);
       const authority = getProductionForumAuthority(config, clock);
       const verified = await authority.refresh(snapshot, at);
       if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) {
-        return reply(503, "authority-unavailable");
+        return reply(503, { error: "authority-unavailable" });
       }
       const owner = authority.graph.ownerOf(forum, at);
       if (!owner || authority.graph.principalForKey(session.key, at) !== owner ||
           authority.graph.writerKey(owner, at, at) !== session.key || body.contributor === owner ||
           !authority.graph.checkForumSee(forum, owner, at).allowed ||
-          !authority.graph.checkPost(forum, owner, at).allowed) return reply(403, "owner-required");
+          !authority.graph.checkPost(forum, owner, at).allowed) return reply(403, { error: "owner-required" });
 
       if (!snapshot.history.accounts.some(account => account.principal === body.contributor)) {
-        return reply(403, "contributor-identity");
+        return reply(403, { error: "contributor-identity" });
       }
 
       const guard = () => {
@@ -79,7 +79,7 @@ export function createSquadContributorAdmission({
         const row: unknown = body.rows[index];
         if (!exact(row, "kind,record,soul") || row.kind !== kind ||
             !exact(row.record, "accessor,from,hamState,issuedAt,object,owner,sig,stated,until")) {
-          return reply(400, "grant");
+          return reply(400, { error: "grant" });
         }
         const parsed = parseForumAuthority(kind, row.record);
         if (!parsed || (parsed.kind !== "see" && parsed.kind !== "post") || parsed.soul !== row.soul ||
@@ -87,28 +87,27 @@ export function createSquadContributorAdmission({
             parsed.row.stated !== 1 || parsed.row.issuedAt > at || parsed.row.issuedAt < at - 60 ||
             parsed.row.from !== parsed.row.issuedAt || parsed.row.hamState !== parsed.row.issuedAt ||
             parsed.row.until !== parsed.row.issuedAt + SQUAD_CONTRIBUTOR_GRANT_SECONDS ||
-            !verifyForumAuthorityRowAtEdge(kind, row.record, edge)) return reply(403, "grant");
+            !verifyForumAuthorityRowAtEdge(kind, row.record, edge)) return reply(403, { error: "grant" });
         additions.push({ kind, soul: parsed.soul, record: row.record });
       }
       guard();
 
-      // An exact signed retry is already durable. Existing membership stays
-      // intact, including grants established by other owner operations.
+      // Preserve existing access, including grants established by other owner operations.
       if (authority.graph.checkForumSee(forum, body.contributor, at).allowed &&
-          authority.graph.checkPost(forum, body.contributor, at).allowed) return reply(200);
+          authority.graph.checkPost(forum, body.contributor, at).allowed) return reply(200, { admission: "existing" });
       const next = { ...snapshot, rows: [...snapshot.rows, ...additions] };
       if (next.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
           forumSnapshotResponseBytes(forum, owner, at, next) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP ||
-          forumOwnerQuotaExceeded(next, owner, snapshot.history.accounts.length)) return reply(429, "capacity");
+          forumOwnerQuotaExceeded(next, owner, snapshot.history.accounts.length)) return reply(429, { error: "capacity" });
 
       const updated = await authority.refresh(next, at);
       if (!updated.ok || roomAuthorityReadDiagnosticsBlock(updated.diagnostics, next) ||
           !authority.graph.checkForumSee(forum, body.contributor, at).allowed ||
-          !authority.graph.checkPost(forum, body.contributor, at).allowed) return reply(409, "grant-changed");
+          !authority.graph.checkPost(forum, body.contributor, at).allowed) return reply(409, { error: "grant-changed" });
       guard();
-      return await source.append(fence, additions, guard, signal) ? reply(200) : reply(409, "grant-changed");
+      return await source.append(fence, additions, guard, signal) ? reply(200, { admission: "admitted" }) : reply(409, { error: "grant-changed" });
     } catch (error) {
-      return error instanceof StatementSourceConflict ? reply(409, "grant-changed") : reply(503, "authority-unavailable");
+      return error instanceof StatementSourceConflict ? reply(409, { error: "grant-changed" }) : reply(503, { error: "authority-unavailable" });
     }
   };
 }

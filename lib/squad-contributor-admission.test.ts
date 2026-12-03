@@ -69,8 +69,19 @@ test("a Squad owner signs exactly one contributor's read and post access on the 
   assert.equal((await send()).status, 409);
   assert.equal(appends, 0);
   conflict = false;
-  assert.equal((await send()).status, 200);
+  const admitted = await send();
+  assert.equal(admitted.status, 200);
+  assert.deepEqual(await admitted.json(), { admission: "admitted" });
   assert.equal(current.rows.length, 3);
-  assert.equal((await send()).status, 200);
+  const existing = await send();
+  assert.equal(existing.status, 200);
+  assert.deepEqual(await existing.json(), { admission: "existing" });
+  assert.equal(appends, 1);
+
+  // A contributor with older, shorter access keeps the original grants.
+  const short = signSquadContributorGrant(f.owner, f.owner.pub, f.forum, f.a.pub, at - 3600);
+  current = { ...snapshot, rows: [...snapshot.rows, ...short] };
+  const preserved = await send();
+  assert.deepEqual(await preserved.json(), { admission: "existing" });
   assert.equal(appends, 1);
 });
