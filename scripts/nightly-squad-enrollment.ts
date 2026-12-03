@@ -164,8 +164,7 @@ async function handOffLocalTask(page: Page, forum: string, project: string, task
 export async function proveSquadEnrollment({
   page, forum, otherForum, tenant, admitContributor, openOwnerForum,
 }: Journey) {
-  if (process.env.GITHUB_ACTIONS !== "true" || process.env.GITHUB_EVENT_NAME !== "schedule" ||
-      process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
+  if (process.env.GITHUB_ACTIONS !== "true" || process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
       new URL(page.url()).origin !== ORIGIN ||
       forum === otherForum || !isForumObjectId(forum, "forum") || !isForumObjectId(otherForum, "forum") ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(tenant)) {
