@@ -90,9 +90,17 @@ async function signInFreshTestWallet(page: Page) {
   await signIn.getByRole("button", { name: /Browser wallet/ }).click();
   await signIn.getByRole("button", { name: "Sign in with wallet" }).click();
   await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
-  await signIn.getByRole("button", { name: "Continue", exact: true }).click();
-  await signIn.getByRole("button", { name: "Sign out", exact: true }).waitFor();
-  return wallet.address.toLowerCase();
+  const [verified] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin.origin + "/api/identity/verify" &&
+      response.request().method() === "POST", { timeout }),
+    signIn.getByRole("button", { name: "Continue", exact: true }).click(),
+  ]);
+  if (!verified.ok()) throw Error("TEST wallet sign-in refused");
+  const response = await page.request.get(origin.origin + TEST_SIGNUP_ROUTE, { maxRedirects: 0, timeout });
+  if (!response.ok()) throw Error("TEST wallet signup context unavailable");
+  const scope = parseTestSignupScope(await response.json());
+  if (!scope || scope.wallet !== wallet.address.toLowerCase()) throw Error("Unexpected TEST wallet signup scope");
+  return scope;
 }
 
 /** Register the native agent's own key using a separate ordinary TEST wallet. */
@@ -101,13 +109,10 @@ export async function registerFreshSquadAgent(browser: Browser, pair: SeaPair, t
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    const wallet = await signInFreshTestWallet(page);
+    const scope = await signInFreshTestWallet(page);
+    if (scope.tenant !== tenant) throw Error("Unexpected agent signup scope");
     const endpoint = origin.origin + TEST_SIGNUP_ROUTE;
     const options = { maxRedirects: 0, timeout, headers: { Origin: origin.origin } };
-    const response = await page.request.get(endpoint, options);
-    if (!response.ok()) throw Error("Native agent signup context unavailable");
-    const scope = parseTestSignupScope(await response.json());
-    if (!scope || scope.wallet !== wallet || scope.tenant !== tenant) throw Error("Unexpected agent signup scope");
     const data = signTestSeaSignup(pair, scope, Math.floor(Date.now() / 1000));
     const created = await page.request.post(endpoint, { ...options, data });
     if (!created.ok() || (await created.json())?.created !== true) throw Error("Fresh native agent signup refused");
