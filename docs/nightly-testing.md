@@ -49,3 +49,19 @@ with distinct baseline and candidate source. The forum check runs both real
 serializers and writers against an in-process conditional Blob substitute. It
 checks a prior write on the candidate and a candidate write after restoring
 the prior reader. It does not create a session, record or Blob in production.
+
+### Scheduled user-owned Squad enrollment
+
+The owner-composed fresh signup scenario calls
+`proveSquadEnrollment` in `scripts/nightly-squad-enrollment.ts` after
+normal browser signup and account activation. Provide the canonical TEST
+tenant, two distinct owner-created forums, the signed-in browser page, and
+the product action that admits the generated agent key to the target forum.
+The step requires the scheduled `s3rch-squad-signup` suite context.
+
+The step uses Agent access for approval and revocation and exchanges a
+native agent challenge for the narrow nest bearer. It requires an explicit
+refusal for another forum, an explicit refusal for a new challenge after
+revocation, and refusal of the earlier bearer by the companion resolver.
+It keeps credentials private and attempts cleanup even after an uncertain
+approval. This step does not register the scheduled scenario.
