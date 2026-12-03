@@ -9,15 +9,19 @@ export type TestSquadRole = "owner" | "agent";
 type Fixture = { id: string; until: number; role: TestSquadRole };
 type Scope = { tenant: string; scope: string; wallet: string; fixture?: Fixture };
 
+function sortedFields(value: object) {
+  return Object.keys(value).sort((left, right) => left.localeCompare(right)).join();
+}
+
 export function parseTestSignupScope(value: unknown): Scope | null {
   if (!value || typeof value !== "object" ||
-      !["scope,tenant,wallet", "fixture,scope,tenant,wallet"].includes(Object.keys(value).sort().join())) return null;
+      !["scope,tenant,wallet", "fixture,scope,tenant,wallet"].includes(sortedFields(value))) return null;
   const { tenant, scope, wallet, fixture } = value as Scope;
   if (typeof tenant !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(tenant) ||
       typeof scope !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(scope) ||
       typeof wallet !== "string" || !/^0x[a-f0-9]{40}$/.test(wallet)) return null;
   if (Object.hasOwn(value, "fixture")) {
-    if (!fixture || typeof fixture !== "object" || Object.keys(fixture).sort().join() !== "id,role,until" ||
+    if (!fixture || typeof fixture !== "object" || sortedFields(fixture) !== "id,role,until" ||
         typeof fixture.id !== "string" || !/^[a-f0-9]{64}$/.test(fixture.id) ||
         !Number.isSafeInteger(fixture.until) || fixture.until < 1 ||
         !["owner", "agent"].includes(fixture.role)) return null;

@@ -6,4 +6,4 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const GET = withConfiguredTerminalHandler((request: Request) => siteTestSeaSignup(request));
 export const POST = withConfiguredTerminalHandler((request: Request) => siteTestSeaSignup(request));
-export const DELETE = withConfiguredTerminalHandler((request: Request) => siteTestSquadRetirement(request));
+export const PATCH = withConfiguredTerminalHandler((request: Request) => siteTestSquadRetirement(request));

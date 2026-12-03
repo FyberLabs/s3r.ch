@@ -7,6 +7,7 @@ import { signTestSeaSignup, TEST_SQUAD_FIXTURE } from "./test-sea-signup";
 import { siteTestSeaSignup } from "./site-test-sea-signup";
 import { siteTestSquadRetirement } from "./site-test-squad-retirement";
 import { issueSquadWalletSession, readSquadSignupBinding, squadWalletCookie } from "./test-squad-wallet-session";
+import { squadRunFromClaims } from "./test-squad-scheduled-run";
 import { readSessionToken, signSessionToken } from "./session";
 import { sessionCookieName } from "./cookies";
 import { buildSiweMessage } from "./siwe";
@@ -102,27 +103,47 @@ test("disposable signup uses a wallet proof bound to the exact fixture and role"
   assert.equal(await issueSquadWalletSession(request, binding, address, 1, secret), null);
 });
 
-test("retirement relays only the capability digest and waits for settled storage cleanup", async () => {
-  const fixture = `${Math.floor(Date.now() / 1000) + 300}.${"b".repeat(64)}`;
+test("controller waits to retire the exact pending Squad fixture and recovers its predecessor", async () => {
   const scopeEnv = { ...env, S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.test.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant };
-  const request = (site = origin) => new Request(site + "/api/identity/sea-signup", {
-    method: "DELETE", headers: { [TEST_SQUAD_FIXTURE]: fixture },
+  const request = (site = origin, action = "recover") => new Request(site + "/api/identity/sea-signup", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }),
   });
+  const authenticate = async () => "1234";
   const calls: string[] = [];
+  let retiring = false;
   const transport: typeof fetch = async (url, init) => {
-    assert.match(String(url), /\/test-squad-retirement$/);
     const body = JSON.parse(String(init?.body));
-    assert.match(body.id, /^[a-f0-9]{64}$/);
-    assert.ok(!String(init?.body).includes(fixture));
     calls.push(body.action);
-    if (calls.length === 1) return Response.json({ state: "settling" });
+    if (body.action === "pending") return Response.json({ pending: { id: "a".repeat(64), until: 1890000000, run: "1234" } });
+    assert.match(body.id, /^[a-f0-9]{64}$/);
+    if (body.action === "retire" && !retiring) { retiring = true; return Response.json({ state: "settling" }); }
     if (body.action === "retire") return Response.json({ state: "retiring", owner: null, forums: [] });
+    if (body.action === "reserve") return Response.json({ reserved: true });
     return Response.json({ state: "closed" });
   };
-  assert.equal((await siteTestSquadRetirement(request("https://s3r.ch"), scopeEnv, transport)).status, 404);
-  assert.equal((await siteTestSquadRetirement(request(), scopeEnv, transport)).status, 202);
-  assert.deepEqual(await (await siteTestSquadRetirement(request(), scopeEnv, transport)).json(), { state: "closed" });
-  assert.deepEqual(calls, ["retire", "retire", "finish"]);
+  assert.equal((await siteTestSquadRetirement(request("https://s3r.ch"), scopeEnv, transport, authenticate)).status, 404);
+  assert.equal((await siteTestSquadRetirement(request(), scopeEnv, transport, async () => null)).status, 403);
+  assert.equal((await siteTestSquadRetirement(request(), scopeEnv, transport, authenticate)).status, 202);
+  assert.deepEqual(await (await siteTestSquadRetirement(request(), scopeEnv, transport, authenticate)).json(), { state: "closed" });
+  const prepared = await siteTestSquadRetirement(request(origin, "prepare"), scopeEnv, transport, async () => "9876");
+  const result = await prepared.json();
+  assert.equal(result.state, "reserved");
+  assert.match(result.capability, /^\d{10}\.[a-f0-9]{64}$/);
+  assert.deepEqual(calls, ["pending", "retire", "pending", "retire", "finish", "pending", "retire", "finish", "reserve"]);
+});
+
+test("only the first native scheduled Infra batch is a Squad controller", () => {
+  const native = {
+    repository: "FyberLabs/infra", repository_id: "1170063982", sub: "repo:FyberLabs/infra:ref:refs/heads/main",
+    ref: "refs/heads/main", event_name: "schedule", run_attempt: "1",
+    workflow_ref: "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main",
+    job_workflow_ref: "FyberLabs/infra/.github/workflows/nightly-batch.yml@refs/heads/main", run_id: "123",
+  };
+  assert.equal(squadRunFromClaims(native), "123");
+  for (const invalid of [{ event_name: "workflow_dispatch" }, { run_attempt: "2" },
+    { repository_id: "1" }, { job_workflow_ref: native.workflow_ref }, { sub: "repo:other:ref:refs/heads/main" }]) {
+    assert.equal(squadRunFromClaims({ ...native, ...invalid }), null);
+  }
 });
 
 test("the scheduled wallet accepts TEST login and link proofs only", async () => {
