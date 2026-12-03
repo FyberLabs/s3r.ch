@@ -76,12 +76,21 @@ Pass the same browser driver's forum navigation and SEA unlock step. The
 enrollment check calls it again when it needs to recover an uncertain approval.
 The step requires the scheduled `s3rch-squad-signup` suite context.
 
-The step uses Agent access for approval and revocation and exchanges a
-native agent challenge for the narrow nest bearer. It requires an explicit
-refusal for another forum, an explicit refusal for a new challenge after
-revocation, and refusal of the earlier bearer by the companion resolver. It first
-checks that the bearer reaches the resolver's time fence, then submits
-the exact request after revocation. The stale evaluation avoids creating
-a durable machine registration on every scheduled run.
-It keeps credentials private and attempts cleanup even after an uncertain
-approval. This step does not register the scheduled scenario.
+The step uses Agent access to grant the fresh agent forum read and Visor nest
+scopes. It registers the enrolled companion and owner through the nest
+resolver, checks both rows in the signed-in forum, then removes the companion
+and clears that run's roster.
+
+In the same owner-created forum, the signed-in owner creates a map node and
+task and hands it off to the local agent. The agent reads the exact task,
+branch, source link, and pending handoff through the forum-scoped project
+endpoint. It reopens its saved identity and resumes at the saved cursor with a
+fresh bearer. This checks the lease-free task-ID path. Plane-delivery resume
+belongs to the Hypermesh-backed journey.
+
+The step checks that another forum refuses the grant. After the owner revokes
+the delegation, a new challenge is refused and both the resolver and the
+project endpoint refuse their previous bearers. The resume check confirms the
+earlier bearer is still within its lifetime. The step keeps credentials private
+and attempts cleanup even after an uncertain approval. Infra registration is
+tracked in [Infra #4050](https://github.com/FyberLabs/infra/issues/4050).
