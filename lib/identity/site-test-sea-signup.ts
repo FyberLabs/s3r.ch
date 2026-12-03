@@ -39,7 +39,7 @@ export async function siteTestSeaSignup(
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
     const body = request.body && await readBoundedIdentityJson(new Response(request.body), 4096, signal).catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).sort().join() !== "expiresAt,genesis,nonce,principal,signature") {
+        Object.keys(body).sort((left, right) => left.localeCompare(right)).join() !== "expiresAt,genesis,nonce,principal,signature") {
       return reply(400, { error: "invalid-signup" });
     }
     // Account, destination and service credential come only from verified

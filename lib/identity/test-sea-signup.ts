@@ -7,7 +7,7 @@ export const TEST_SIGNUP_ROUTE = "/api/identity/sea-signup";
 type Scope = { tenant: string; scope: string; wallet: string };
 
 export function parseTestSignupScope(value: unknown): Scope | null {
-  if (!value || typeof value !== "object" || Object.keys(value).sort().join() !== "scope,tenant,wallet") return null;
+  if (!value || typeof value !== "object" || Object.keys(value).sort((left, right) => left.localeCompare(right)).join() !== "scope,tenant,wallet") return null;
   const { tenant, scope, wallet } = value as Scope;
   if (typeof tenant !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(tenant) ||
       typeof scope !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(scope) ||
