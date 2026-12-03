@@ -26,7 +26,9 @@ case "$(basename "$0"):$*" in
   'docker:buildx imagetools inspect '*'.Image}}') printf '{"config":{"Labels":{"org.opencontainers.image.revision":"%s"}}}' "$PRIOR" ;;
   'docker:buildx imagetools create '*) value=${!#}; echo "${value##*@}" > "$STATE"; echo "set ${value##*@}" >> "$TRACE"; [[ "$CASE:${value##*@}" != "lost-response:$IMAGE_DIGEST" ]] ;;
   gh:*)
-    if [[ "$CASE" == stale ]] || { [[ "$CASE" == superseded ]] && [[ -s "$TRACE" ]]; }; then
+    if [[ "$CASE" == unknown-head ]]; then
+      echo invalid
+    elif [[ "$CASE" == stale ]] || { [[ "$CASE" == superseded ]] && [[ -s "$TRACE" ]]; }; then
       echo "$PRIOR"
     else
       echo "$GITHUB_SHA"
@@ -51,7 +53,7 @@ esac
 MOCK
 chmod +x "$tmp/mock"
 for cmd in docker gh node; do ln -s mock "$tmp/$cmd"; done
-for CASE in healthy web-only unhealthy restart lost-response stale repeat stale-once stale-twice superseded receiver-superseded repeat-superseded channel-moved; do
+for CASE in healthy web-only unhealthy restart lost-response stale unknown-head repeat stale-once stale-twice superseded receiver-superseded repeat-superseded channel-moved; do
   export CASE
   echo "$OLD" > "$STATE"
   if [[ "$CASE" == repeat || "$CASE" == repeat-superseded ]]; then echo "$IMAGE_DIGEST" > "$STATE"; fi
@@ -66,15 +68,19 @@ for CASE in healthy web-only unhealthy restart lost-response stale repeat stale-
       grep -Fxq "rollout_outcome=deployed" "$GITHUB_OUTPUT" ;;
     web-only) [[ "$rc" == 0 && "$(cat "$STATE")" == "$IMAGE_DIGEST" ]]
       grep -Fxq "verify https://test.s3r.ch $GITHUB_SHA" "$TRACE"
-      ! grep -q '/_peer' "$TRACE"
+      if grep -q '/_peer' "$TRACE"; then exit 1; fi
       grep -Fxq "rollout_outcome=deployed" "$GITHUB_OUTPUT" ;;
     stale) [[ "$rc" == 0 && ! -s "$TRACE" && "$(cat "$STATE")" == "$OLD" ]]
       grep -Fxq "rollout_outcome=superseded" "$GITHUB_OUTPUT" ;;
     superseded|receiver-superseded|repeat-superseded)
       [[ "$rc" == 0 && "$(cat "$STATE")" == "$IMAGE_DIGEST" ]]
       [[ "$(cat "$GITHUB_OUTPUT")" == "rollout_outcome=superseded" ]]
-      ! grep -Fxq "set $OLD" "$TRACE"
-      ! grep -Fxq "verify https://test.s3r.ch/_peer $GITHUB_SHA" "$TRACE" ;;
+      if grep -Fxq "set $OLD" "$TRACE" || grep -Fxq "verify https://test.s3r.ch/_peer $GITHUB_SHA" "$TRACE"; then
+        echo "Superseded candidate attempted rollback or peer verification ($CASE)" >&2
+        exit 1
+      fi ;;
+    unknown-head)
+      [[ "$rc" != 0 && ! -s "$TRACE" && ! -s "$GITHUB_OUTPUT" && "$(cat "$STATE")" == "$OLD" ]] ;;
     channel-moved) [[ "$rc" != 0 && "$(cat "$STATE")" == "$OTHER" ]]
       ! grep -Fxq "set $OLD" "$TRACE" ;;
     *) [[ "$rc" != 0 && "$(cat "$STATE")" == "$OLD" ]]
@@ -84,7 +90,7 @@ for CASE in healthy web-only unhealthy restart lost-response stale repeat stale-
   esac
   expected_attempts=1
   case "$CASE" in
-    stale|restart|lost-response|receiver-superseded|repeat-superseded) expected_attempts=0 ;;
+    stale|unknown-head|restart|lost-response|receiver-superseded|repeat-superseded) expected_attempts=0 ;;
     stale-once|stale-twice) expected_attempts=2 ;;
   esac
   attempts=$(awk -v expected="verify https://test.s3r.ch $GITHUB_SHA" '$0 == expected { count++ } END { print count+0 }' "$TRACE")
