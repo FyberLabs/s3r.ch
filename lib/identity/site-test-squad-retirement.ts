@@ -33,6 +33,7 @@ export async function siteTestSquadRetirement(request: Request,
         !("action" in input) || (input.action !== "prepare" && input.action !== "recover")) {
       return reply(400, { error: "invalid-fixture" });
     }
+    const records = createSpanopticonRecordStore(storage, transport);
     const call = createAclGraphTransport(config, "statements", transport);
     const journal = await call("test-squad-controller", { action: "pending" }, signal);
     const pending = journal?.pending;
@@ -53,7 +54,6 @@ export async function siteTestSquadRetirement(request: Request,
           return reply(503, { error: "retirement-unavailable" });
         }
         const machine = testSquadMachineId(token.id);
-        const records = createSpanopticonRecordStore(storage, transport);
         for (const forum of retired.forums) {
           await retireTestVisorCompanionSet(records, storage.tenant, retired.owner, forum, machine, signal);
         }
@@ -62,6 +62,11 @@ export async function siteTestSquadRetirement(request: Request,
       }
     }
     if (input.action === "recover") return reply(200, { state: "closed" });
+    try {
+      await records.get("cache", "vc-index-" + storage.tenant, signal);
+    } catch {
+      return reply(503, { error: "roster-storage-unavailable" });
+    }
     const capability = `${Math.floor(Date.now() / 1000) + 1500}.${randomBytes(32).toString("hex")}`;
     const token = testSquadFixtureToken(capability)!;
     const reserved = await call("test-squad-controller", { ...token, action: "reserve", run }, signal);

@@ -112,6 +112,10 @@ test("controller waits to retire the exact pending Squad fixture and recovers it
   const calls: string[] = [];
   let retiring = false;
   const transport: typeof fetch = async (url, init) => {
+    if (String(url).startsWith("https://storage.test.example/")) {
+      assert.match(String(url), /\/records\/cache\/vc-index-/);
+      return new Response(null, { status: 404 });
+    }
     const body = JSON.parse(String(init?.body));
     calls.push(body.action);
     if (body.action === "pending") return Response.json({ pending: { id: "a".repeat(64), until: 1890000000, run: "1234" } });
