@@ -30,6 +30,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
   const [invitation, setInvitation] = useState("");
+  const [qrReady, setQrReady] = useState(false);
   const [comparison, setComparison] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,9 +45,13 @@ export function DirectDeviceTransfer({ role, adapters }: {
   }, []);
   useEffect(() => {
     if (invitation && qr.current) {
-      void drawPairingQr(qr.current, invitation).catch(() => {
-        if (!pairing.current.abort.signal.aborted) setError("Use the invitation text if the QR code is unavailable.");
+      let active = true;
+      void drawPairingQr(qr.current, invitation).then(() => {
+        if (active) setQrReady(true);
+      }, () => {
+        if (active) setError("Use the invitation text if the QR code is unavailable.");
       });
+      return () => { active = false; };
     }
   }, [invitation]);
 
@@ -57,6 +62,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
     setInput("");
     setOutput("");
     setInvitation("");
+    setQrReady(false);
     setComparison("");
     setError("");
     setBusy(false);
@@ -166,7 +172,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
       <video ref={camera} muted playsInline className={busy ? "max-w-xs" : "hidden"} />
     </> : <button disabled={busy} onClick={() => void work(startReceiver)}>Create transfer invitation</button>)}
     {stage === "offer" && <>
-      <canvas ref={qr} aria-label="Transfer invitation QR code" />
+      <canvas ref={qr} hidden={!qrReady} role="img" aria-label="Pairing QR for the source device" />
       <label className="block">Invitation for sending device<textarea readOnly value={invitation} /></label>
       <label className="block">Offer from sending device
         <textarea disabled={busy} value={input} onChange={event => setInput(event.target.value)} maxLength={8192} />
