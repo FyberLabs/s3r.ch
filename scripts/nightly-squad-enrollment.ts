@@ -18,11 +18,16 @@ const BROWSER_TIMEOUT = 12_000;
 const ROSTER_TIMEOUT = 45_000; // Allow for the open Squad's 15-second refresh interval.
 const HTTP_TIMEOUT = 12_000;
 
+export type SquadEnrollmentCase = "visor-roster-rendered" | "visor-companion-removed" |
+  "squad-task-resumed" | "revoked-squad-task-resume-refused";
+
 type Journey = Readonly<{
   page: Page;
   forum: string;
   otherForum: string;
   tenant: string;
+  registerAgent: (pairFile: string, principal: string) => Promise<void>;
+  recordCase: (name: SquadEnrollmentCase) => void;
   // The owner journey must admit the fresh public key through the product.
   admitContributor: (principal: string) => Promise<void>;
   // Reopen the forum through the owner's existing browser session and unlock flow.
@@ -162,7 +167,7 @@ async function handOffLocalTask(page: Page, forum: string, project: string, task
  * This step never prints keys, requests, or bearer claims.
  */
 export async function proveSquadEnrollment({
-  page, forum, otherForum, tenant, admitContributor, openOwnerForum,
+  page, forum, otherForum, tenant, registerAgent, recordCase, admitContributor, openOwnerForum,
 }: Journey) {
   if (process.env.GITHUB_ACTIONS !== "true" || process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
       new URL(page.url()).origin !== ORIGIN ||
@@ -185,11 +190,14 @@ export async function proveSquadEnrollment({
     const agent = await generateSquadAgentKey(pairFile);
     principal = agent;
     const row = panel.getByRole("listitem").filter({ hasText: agent });
+    stage = "contributor-registration";
+    await registerAgent(pairFile, agent);
+    stage = "owner-navigation";
+    await openOwnerForum(target);
+    if (page.url() !== target) throw Error("Squad page moved");
     stage = "contributor-admission";
     await admitContributor(agent);
     stage = "owner-approval";
-    await openOwnerForum(target);
-    if (page.url() !== target) throw Error("Squad page moved");
     await panel.getByLabel("Agent public key", { exact: false }).fill(agent, { timeout: BROWSER_TIMEOUT });
     await panel.getByLabel("Allow this agent to resolve the Visor nest forum").check({ timeout: BROWSER_TIMEOUT });
     approvalAttempted = true;
@@ -240,12 +248,15 @@ export async function proveSquadEnrollment({
       roster.getByTitle(owner, { exact: true }).getByText("External participant", { exact: true }).waitFor(visible),
     ]);
 
+    recordCase("visor-roster-rendered");
+
     stage = "visor-companion-removal";
     await writeRoster([external]);
     // Keep the same page open. A failed roster read would hide both rows.
     await roster.filter({ hasNot: companionRow }).getByTitle(owner, { exact: true })
       .getByText("External participant", { exact: true }).waitFor(visible);
     if (page.url() !== target) throw Error("Squad page moved");
+    recordCase("visor-companion-removed");
 
     stage = "visor-roster-cleanup";
     await clearRoster();
@@ -278,6 +289,7 @@ export async function proveSquadEnrollment({
       throw Error("Squad task bearer changed owner");
     const checkpoint = { ...resume, since: cursor };
     await requireSquadTaskResume(await post(project, checkpoint, resumedBearer), task, cursor);
+    recordCase("squad-task-resumed");
 
     stage = "owner-revocation";
     await row.getByRole("button", { name: "Revoke" }).click({ timeout: BROWSER_TIMEOUT });
@@ -293,6 +305,7 @@ export async function proveSquadEnrollment({
     if (typeof expiry !== "number" || expiry <= Date.now() / 1000 + HTTP_TIMEOUT / 1000)
       throw Error("Squad task bearer expired before revocation could be verified");
     await requireSquadResponse(await post(project, checkpoint, resumedBearer), 403, "project-unavailable");
+    recordCase("revoked-squad-task-resume-refused");
   } catch {
     failure = "Squad TEST enrollment check failed at " + stage;
   }
@@ -334,6 +347,5 @@ export async function proveSquadEnrollment({
     failure = [failure, "Squad TEST enrollment could not remove the private agent directory"].filter(Boolean).join(". ");
   }
   if (failure) throw Error(failure);
-  return { case: "squad-enrollment-bearer-revocation", status: "passed",
-    taskResume: "passed", revokedTaskResume: "refused" } as const;
+  return { case: "squad-enrollment-bearer-revocation", status: "passed" } as const;
 }

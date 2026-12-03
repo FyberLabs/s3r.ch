@@ -6,7 +6,9 @@ import { MESH_LINK_STATEMENT, SIWE_STATEMENT } from "../lib/identity/config";
 import { isSeaPubkey } from "../lib/identity/forum-check";
 import { buildMeshLinkStatement } from "../lib/identity/mesh-link";
 import { parseSiweMessage } from "../lib/identity/siwe";
-import { TEST_SIGNUP_ORIGIN } from "../lib/identity/test-sea-signup";
+import { TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE, parseTestSignupScope, signTestSeaSignup } from "../lib/identity/test-sea-signup";
+import { isSeaPair } from "../lib/identity/sea";
+import { readPrivateBotFile } from "../lib/forum-bot-local-access";
 import { parseSiteSeaSessionStatus } from "../lib/identity/site-sea-session-status";
 import { squadView } from "../lib/squad-view";
 
@@ -54,9 +56,7 @@ function requireScheduledSignup(suite: "s3rch-squad-signup" | "s3rch-device-tran
   }
 }
 
-/** Register an ordinary user in the caller's fresh browser without creating a Squad. */
-export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer") {
-  requireScheduledSignup(suite);
+async function openFreshWalletSession(page: Page) {
   const wallet = privateKeyToAccount(generatePrivateKey());
   page.setDefaultTimeout(timeout);
   await page.exposeBinding("signSquadTestWallet", ({ frame }, raw: unknown, account: unknown) => {
@@ -91,9 +91,20 @@ export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-sig
   await signIn.getByRole("button", { name: /Browser wallet/ }).click();
   await signIn.getByRole("button", { name: "Sign in with wallet" }).click();
   await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
-  await signIn.getByRole("button", { name: "Continue", exact: true }).click();
+  const [verified] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin.origin + "/api/identity/verify" &&
+      response.request().method() === "POST", { timeout }),
+    signIn.getByRole("button", { name: "Continue", exact: true }).click(),
+  ]);
+  if (!verified.ok() || page.url() !== origin.origin + "/") throw Error("Fresh TEST wallet sign-in failed");
+  return wallet.address.toLowerCase();
+}
 
-  const identity = signIn.getByTestId("sea-identity-session");
+/** Register an ordinary user in the caller's fresh browser without creating a Squad. */
+export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer") {
+  requireScheduledSignup(suite);
+  await openFreshWalletSession(page);
+  const identity = page.locator("#sign-in").getByTestId("sea-identity-session");
   await identity.getByRole("button", { name: "Register TEST identity" }).click();
   await identity.getByText("TEST identity registered. Use your saved identity to continue.").waitFor();
   await identity.getByRole("button", { name: "Use saved identity" }).click();
@@ -109,6 +120,29 @@ export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-sig
   const active = parseSiteSeaSessionStatus(session, Date.now());
   if (!active?.principal || active.currentKey !== active.principal) throw Error("Fresh TEST identity required");
   return active.principal;
+}
+
+/** Register the agent's native SEA key under a separate, fresh TEST wallet session. */
+export async function registerFreshSquadAgent(browser: Browser, tenant: string, pairFile: string, principal: string) {
+  requireScheduledSignup("s3rch-squad-signup");
+  const pair: unknown = JSON.parse(readPrivateBotFile(pairFile, 4096).toString("utf8"));
+  if (!isSeaPair(pair) || pair.pub !== principal) throw Error("Unexpected Squad agent key");
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const wallet = await openFreshWalletSession(page);
+    const url = origin.origin + TEST_SIGNUP_ROUTE;
+    const options = { timeout, maxRedirects: 0 };
+    const contextResponse = await page.request.get(url, options);
+    if (!contextResponse.ok()) throw Error("Squad agent signup context unavailable");
+    const scope = parseTestSignupScope(await contextResponse.json());
+    if (!scope || scope.tenant !== tenant || scope.wallet !== wallet) throw Error("Unexpected Squad agent signup scope");
+    const proof = signTestSeaSignup(pair, scope, Math.floor(Date.now() / 1000));
+    const response = await page.request.post(url, { ...options, headers: { Origin: origin.origin }, data: proof });
+    if (!response.ok() || (await response.json())?.created !== true) throw Error("Squad agent signup failed");
+  } finally {
+    await context.close();
+  }
 }
 
 /** Owner setup for the scheduled browser journey, with a new wallet and clean storage each run. */

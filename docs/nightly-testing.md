@@ -67,30 +67,28 @@ The site uses the verified wallet cookie to select the account for the ACL
 request. Existing terminal-run restrictions still apply. The browser needs
 only the wallet and its own SEA keys.
 
-The owner-composed fresh signup scenario calls
-`proveSquadEnrollment` in `scripts/nightly-squad-enrollment.ts` after
-normal browser signup and account activation. Provide the canonical TEST
-tenant, two distinct owner-created forums, the signed-in browser page, and
-the product action that admits the generated agent key to the target forum.
-Pass the same browser driver's forum navigation and SEA unlock step. The
-enrollment check calls it again when it needs to recover an uncertain approval.
-The step requires the scheduled `s3rch-squad-signup` suite context.
+Infra runs the product-owned entry point in
+`scripts/nightly-squad-signup.ts` with the declared TEST tenant. It registers a
+fresh native agent key through the TEST signup route with a separate browser
+wallet session. The owner then opens its Squad, admits that contributor through
+Agent access, and approves it for the narrow Visor Nest scope.
 
-The step uses Agent access to grant the fresh agent forum read and Visor nest
-scopes. It registers the enrolled companion and owner through the nest
-resolver, checks both rows in the signed-in forum, then removes the companion
-and clears that run's roster.
+The same signed-in Squad must render the agent as a Companion and keep its
+external participant visible when the companion is removed. The run clears
+the roster, revokes the delegation, and checks explicit refusal of a challenge
+for another forum and after revocation, as well as refusal of the earlier
+bearer. The two roster observations and cleanup have separate CI case results.
 
 In the same owner-created forum, the signed-in owner creates a map node and
-task and hands it off to the local agent. The agent reads the exact task,
-branch, source link, and pending handoff through the forum-scoped project
-endpoint. It reopens its saved identity and resumes at the saved cursor with a
-fresh bearer. This checks the lease-free task-ID path. Plane-delivery resume
-belongs to the Hypermesh-backed journey.
+task, then hands it off to the local agent. The agent reads the task, branch,
+source link and handoff through the forum-scoped project endpoint. It reopens
+its saved identity and resumes at the saved cursor with a fresh bearer. After
+revocation the same request must fail while that bearer is still within its
+lifetime. The report records `squad-task-resumed` and
+`revoked-squad-task-resume-refused` separately. This case uses the lease-free
+task-ID path. Plane-delivery resume belongs to the Hypermesh-backed journey.
 
-The step checks that another forum refuses the grant. After the owner revokes
-the delegation, a new challenge is refused and both the resolver and the
-project endpoint refuse their previous bearers. The resume check confirms the
-earlier bearer is still within its lifetime. The step keeps credentials private
-and attempts cleanup even after an uncertain approval. Infra registration is
-tracked in [Infra #4050](https://github.com/FyberLabs/infra/issues/4050).
+The browser contexts and native key directory are run-owned and discarded.
+Fresh TEST account histories, the owner-created forums and the companion
+record's replay fence are retained by their services. The roster is emptied and
+the contributor's ordinary forum grants expire after 24 hours.
