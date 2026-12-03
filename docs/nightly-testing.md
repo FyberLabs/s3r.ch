@@ -79,7 +79,9 @@ the roster, revokes the delegation, and checks explicit refusal of a challenge
 for another forum and after revocation, as well as refusal of the earlier
 bearer. The two roster observations and cleanup have separate CI case results.
 
-The browser contexts and native key directory are run-owned and discarded.
-Fresh TEST account histories, the owner-created forums and the companion
-record's replay fence are retained by their services. The roster is emptied and
-the contributor's ordinary forum grants expire after 24 hours.
+The browser wallet passes the usual SIWE and age checks and receives a
+short-lived signup-only cookie for this run. Its scoped SEA proof enrolls a
+disposable principal. Infra retains the run capability privately before
+opening the browser. The TEST retirement route first asks ACL to retire the
+fixture's principals, forums and grants, then removes its exact companion
+record and reservation. Infra can retry the same cleanup after interruption.

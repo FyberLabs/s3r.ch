@@ -25,6 +25,7 @@ type Journey = Readonly<{
   forum: string;
   otherForum: string;
   tenant: string;
+  machineId: string;
   registerAgent: (pairFile: string, principal: string) => Promise<void>;
   recordRosterCase: (name: VisorRosterCase) => void;
   // The owner journey must admit the fresh public key through the product.
@@ -100,7 +101,7 @@ export async function requireSquadRosterWrite(response: Response, expected: Rost
  * This step never prints keys, requests, or bearer claims.
  */
 export async function proveSquadEnrollment({
-  page, forum, otherForum, tenant, registerAgent, recordRosterCase, admitContributor, openOwnerForum,
+  page, forum, otherForum, tenant, machineId, registerAgent, recordRosterCase, admitContributor, openOwnerForum,
 }: Journey) {
   if (process.env.GITHUB_ACTIONS !== "true" || process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
       new URL(page.url()).origin !== ORIGIN ||
@@ -147,7 +148,7 @@ export async function proveSquadEnrollment({
     const owner = requireSquadNestClaims(bearer, agent, delegationId);
 
     const resolver = "/api/squad/" + forum + "/visor-companion";
-    const coordinates = { tenant, machineId: randomUUID(), setId: randomUUID(), setGeneration: randomUUID() };
+    const coordinates = { tenant, machineId, setId: randomUUID(), setGeneration: randomUUID() };
     const request = (members: readonly VisorCompanionMemberRequest[]) => ({
       version: 1, ...coordinates, evaluatedAt: Math.floor(Date.now() / 1000), members,
     });

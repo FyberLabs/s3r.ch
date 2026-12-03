@@ -3,9 +3,11 @@ import test from "node:test";
 import { lengthPrefixed, linkId, verifyGenesisEpubRequest, verifyKeySignature } from "sociacl-ids";
 import { buildMeshLinkStatement } from "./mesh-link";
 import { createSeaPair } from "./sea";
-import { signTestSeaSignup } from "./test-sea-signup";
+import { signTestSeaSignup, TEST_SQUAD_FIXTURE } from "./test-sea-signup";
 import { siteTestSeaSignup } from "./site-test-sea-signup";
-import { signSessionToken } from "./session";
+import { siteTestSquadRetirement } from "./site-test-squad-retirement";
+import { issueSquadWalletSession, readSquadSignupBinding, squadWalletCookie } from "./test-squad-wallet-session";
+import { readSessionToken, signSessionToken } from "./session";
 import { sessionCookieName } from "./cookies";
 import { buildSiweMessage } from "./siwe";
 import { enrollFreshTestSeaUser, testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
@@ -76,6 +78,51 @@ test("broker uses the verified wallet cookie and keeps deployment credentials se
   assert.equal(calls[0].url, `https://acl.test.example/api/v1/acl/sociacl/statements/${scope}/test-signup`);
   assert.equal(new Headers(calls[0].init?.headers).get("x-api-key"), env.S3RCH_SERVICE_CREDENTIAL);
   assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { ...proof, wallet: wallet.toLowerCase() });
+});
+
+test("disposable signup uses a wallet proof bound to the exact fixture and role", async () => {
+  const address = privateKeyToAccount(generatePrivateKey()).address;
+  const fixture = `${Math.floor(Date.now() / 1000) + 300}.${"a".repeat(64)}`;
+  const headers = { Origin: origin, [TEST_SQUAD_FIXTURE]: fixture, "X-S3RCH-Test-Squad-Role": "owner" };
+  const request = new Request(origin + "/api/identity/verify", { method: "PUT", headers });
+  const binding = readSquadSignupBinding(request);
+  assert.ok(binding);
+  const token = await issueSquadWalletSession(request, binding, address, sepolia.id, secret);
+  assert.ok(token);
+  await assert.rejects(readSessionToken(token, secret));
+  const native = new Request(origin + "/api/identity/sea-signup", {
+    headers: { ...headers, Cookie: `${squadWalletCookie}=${token}` },
+  });
+  const context = await siteTestSeaSignup(native, env);
+  assert.deepEqual(await context.json(), { tenant, scope, wallet: address.toLowerCase(), fixture: binding });
+  const differentHeaders = new Headers(native.headers);
+  differentHeaders.set("X-S3RCH-Test-Squad-Role", "agent");
+  const differentRole = new Request(native, { headers: differentHeaders });
+  assert.equal((await siteTestSeaSignup(differentRole, env)).status, 401);
+  assert.equal(await issueSquadWalletSession(request, binding, address, 1, secret), null);
+});
+
+test("retirement relays only the capability digest and waits for settled storage cleanup", async () => {
+  const fixture = `${Math.floor(Date.now() / 1000) + 300}.${"b".repeat(64)}`;
+  const scopeEnv = { ...env, S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.test.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant };
+  const request = (site = origin) => new Request(site + "/api/identity/sea-signup", {
+    method: "DELETE", headers: { [TEST_SQUAD_FIXTURE]: fixture },
+  });
+  const calls: string[] = [];
+  const transport: typeof fetch = async (url, init) => {
+    assert.match(String(url), /\/test-squad-retirement$/);
+    const body = JSON.parse(String(init?.body));
+    assert.match(body.id, /^[a-f0-9]{64}$/);
+    assert.ok(!String(init?.body).includes(fixture));
+    calls.push(body.action);
+    if (calls.length === 1) return Response.json({ state: "settling" });
+    if (body.action === "retire") return Response.json({ state: "retiring", owner: null, forums: [] });
+    return Response.json({ state: "closed" });
+  };
+  assert.equal((await siteTestSquadRetirement(request("https://s3r.ch"), scopeEnv, transport)).status, 404);
+  assert.equal((await siteTestSquadRetirement(request(), scopeEnv, transport)).status, 202);
+  assert.deepEqual(await (await siteTestSquadRetirement(request(), scopeEnv, transport)).json(), { state: "closed" });
+  assert.deepEqual(calls, ["retire", "retire", "finish"]);
 });
 
 test("the scheduled wallet accepts TEST login and link proofs only", async () => {
