@@ -1,7 +1,9 @@
 import { terminalTokenClaims, verifyTerminalToken } from "./terminal-run";
 import { parseLinkedCredential, type LinkedSessionAdmission } from "./linked-session-admission";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
-import { parseAgentDelegation, parsePrincipalId, verifyAgentDelegation, type ResolutionContext } from "sociacl-ids";
+import { parseAgentDelegation, parseAgentRevocation, parsePrincipalId, verifyAgentDelegation, verifyKeySignature,
+  type ResolutionContext } from "sociacl-ids";
+import { resolveOwnerChain } from "sociacl-ids/owner-chain";
 import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { readForumSignature } from "../forum-sign";
@@ -15,8 +17,40 @@ import type { IdentityReplay } from "./spanopticon-replay-server";
  */
 export type AgentDelegationSource = (id: string, at: number) => Promise<Readonly<{
   completeThrough: number; delegation: unknown; rotations: readonly unknown[];
-  context: Omit<ResolutionContext, "now">; revocations: readonly unknown[];
+  context: Omit<ResolutionContext, "now">; revocations: readonly unknown[]; ownerChain?: boolean;
 }> | null>;
+function verifyOwnerChainDelegation(parsed: Extract<ReturnType<typeof parseAgentDelegation>, { ok: true }>["value"],
+  snapshot: NonNullable<Awaited<ReturnType<AgentDelegationSource>>>, audience: string, scopes: readonly string[], at: number) {
+  const { delegation, bytes, id } = parsed;
+  const { principal, issuedAt, expiresAt } = delegation;
+  if (delegation.audience !== audience || issuedAt > at || expiresAt <= at ||
+      !scopes.every(scope => delegation.scopes.includes(scope))) throw Error("Invalid delegation authority");
+  const chain = resolveOwnerChain(principal, snapshot.rotations, { now: at, policy: { clockSkewSeconds: 0 } });
+  if (!chain.ok || chain.diagnostics.length || chain.value.rotations.length !== snapshot.rotations.length) {
+    throw Error("Invalid delegation history");
+  }
+  const keyAt = (time: number) => chain.value.rotations.findLast(row => row.issuedAt <= time)?.nextKey ?? principal;
+  if (keyAt(issuedAt) !== chain.value.currentKey || !verifyKeySignature(chain.value.currentKey, delegation.sig, bytes).ok) {
+    throw Error("Invalid delegation signature");
+  }
+  if (snapshot.revocations.length > 1024) throw Error("Invalid delegation cancellations");
+  for (const raw of snapshot.revocations) {
+    const parsedRevocation = parseAgentRevocation(raw);
+    if (!parsedRevocation.ok) throw Error("Invalid delegation cancellation");
+    const { revocation, bytes: revocationBytes } = parsedRevocation.value;
+    if (revocation.principal !== principal || revocation.issuedAt > at ||
+        revocation.delegationId === id) throw Error("Invalid delegation authority");
+    const key = keyAt(revocation.issuedAt);
+    // A retained cancellation can precede a rotation recorded in the same second.
+    const previous = chain.value.rotations.findLast(row => row.issuedAt < revocation.issuedAt)?.nextKey ?? principal;
+    if (!verifyKeySignature(key, revocation.sig, revocationBytes).ok &&
+        (key === previous || !verifyKeySignature(previous, revocation.sig, revocationBytes).ok)) {
+      throw Error("Invalid delegation cancellation");
+    }
+  }
+  return delegation;
+}
+
 type HumanExchangeResult = { status: "issued"; token: string } | { status: "unauthorized" | "unavailable" };
 const denied = { status: "unauthorized" } as const;
 const unavailable = { status: "unavailable" } as const;
@@ -96,6 +130,11 @@ export function createIdentitySessions(input: {
     if (!snapshot || !Number.isSafeInteger(snapshot.completeThrough) || snapshot.completeThrough < at || clock() !== at) throw Error("Stale delegation source");
     const parsed = parseAgentDelegation(snapshot.delegation);
     if (!parsed.ok || parsed.value.id !== id) throw Error("Invalid delegation");
+    if (snapshot.ownerChain) {
+      const grant = verifyOwnerChainDelegation(parsed.value, snapshot, audience, scopes, at);
+      if (clock() !== at) throw Error("Stale delegation source");
+      return grant;
+    }
     const result = verifyAgentDelegation(parsed.value.delegation, snapshot.rotations, { ...snapshot.context, now: at },
       { audience, agent: parsed.value.delegation.agent, scopes, revocations: snapshot.revocations });
     if (!result.ok || clock() !== at) throw Error("Invalid delegation authority");
