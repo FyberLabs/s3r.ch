@@ -123,8 +123,14 @@ export async function refreshScope(runId, token, fetchImpl = globalThis.fetch) {
   const result = await call('/repos/' + INFRA_REPOSITORY + '/actions/runs/' + runId + '/jobs?filter=latest&per_page=100');
   const jobs = (result.jobs ?? []).filter(job => job.name === 'refresh' && job.conclusion === 'success');
   if (jobs.length !== 1) throw Error('The Infra refresh job did not report success');
-  return (jobs[0].steps ?? []).some(step => step.name === 'Confirm declared web-only TEST routing' &&
-    step.status === 'completed' && step.conclusion === 'success') ? 'web-only' : 'web-and-peer';
+  const confirmed = (name) => (jobs[0].steps ?? []).some(step => step.name === name &&
+    step.status === 'completed' && step.conclusion === 'success');
+  const webOnly = confirmed('Confirm declared web-only TEST routing');
+  if (confirmed('Confirm superseded TEST publication')) {
+    if (webOnly) throw Error('The Infra refresh job reported conflicting outcomes');
+    return 'superseded';
+  }
+  return webOnly ? 'web-only' : 'web-and-peer';
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

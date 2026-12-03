@@ -10,6 +10,7 @@ channel="$IMAGE:test"
 rollout_dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/s3rch-rollout.XXXXXXXX")
 trap 'rm -rf -- "$rollout_dir"' EXIT
 export DEPLOY_INFRA_RUN_FILE="$rollout_dir/refresh-run"
+readonly SUPERSEDED=4
 
 
 channel_digest() {
@@ -25,6 +26,7 @@ refresh() {
     DISPATCH_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" DISPATCH_CHANNEL_DIGEST="$digest" \
     node scripts/dispatch-static-publish.mjs refresh) || return 1
   case "$scope" in
+    superseded) return "$SUPERSEDED" ;;
     web-only)
       node scripts/verify-deployed-release.mjs https://test.s3r.ch "$@" --web-only
       ;;
@@ -44,26 +46,49 @@ refresh_candidate() {
   # The verifier reserves exit 3 for a previous TEST revision that is still serving.
   if [[ "$status" != 3 ]]; then return "$status"; fi
   head=$(gh api repos/FyberLabs/s3r.ch/branches/master --jq .commit.sha) || return 1
+  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
+  if [[ "$head" != "$GITHUB_SHA" ]]; then return "$SUPERSEDED"; fi
   digest=$(channel_digest) || return 1
-  if [[ "$head" != "$GITHUB_SHA" || "$digest" != "$IMAGE_DIGEST" ]]; then
-    echo 'TEST candidate lost the rollout before its refresh retry.' >&2
+  if [[ "$digest" != "$IMAGE_DIGEST" ]]; then
+    echo 'TEST channel changed before the refresh retry.' >&2
     return 1
   fi
   echo 'Previous TEST revision is still serving. Refreshing the moving TEST channel once.'
   refresh "$IMAGE_DIGEST" "$GITHUB_SHA" "$@"
 }
+record_rollout() {
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'rollout_outcome=%s\n' "$1" >> "$GITHUB_OUTPUT"
+  fi
+  if [[ "$1" == superseded ]]; then
+    echo 'A newer default-branch revision superseded this TEST publication.'
+  fi
+}
+deploy_candidate() {
+  local status=0
+  refresh_candidate "$@" || status=$?
+  case "$status" in
+    0) record_rollout deployed ;;
+    "$SUPERSEDED") record_rollout superseded ;;
+    *) return "$status" ;;
+  esac
+}
+head=$(gh api repos/FyberLabs/s3r.ch/branches/master --jq .commit.sha)
+[[ "$head" =~ ^[0-9a-f]{40}$ ]]
+if [[ "$head" != "$GITHUB_SHA" ]]; then
+  record_rollout superseded
+  exit 0
+fi
 previous=$(channel_digest)
 [[ "$previous" =~ ^sha256:[0-9a-f]{64}$ ]]
-head=$(gh api repos/FyberLabs/s3r.ch/branches/master --jq .commit.sha)
-[[ "$head" == "$GITHUB_SHA" ]] || { echo 'Superseded TEST deployment' >&2; exit 1; }
 if [[ "$previous" == "$IMAGE_DIGEST" ]]; then
-  refresh_candidate
+  deploy_candidate
   exit
 fi
 prior_revision=$(docker buildx imagetools inspect "$IMAGE@$previous" --format '{{json .Image}}' |
   python3 -c 'import json,sys; doc=json.load(sys.stdin); cfg=doc.get("linux/amd64",doc); print(cfg["config"]["Labels"]["org.opencontainers.image.revision"])')
 [[ "$prior_revision" =~ ^[0-9a-f]{40}$ ]]
-if set_channel "$IMAGE_DIGEST" && [[ "$(channel_digest)" == "$IMAGE_DIGEST" ]] && refresh_candidate "$prior_revision"; then
+if set_channel "$IMAGE_DIGEST" && [[ "$(channel_digest)" == "$IMAGE_DIGEST" ]] && deploy_candidate "$prior_revision"; then
   exit 0
 fi
 candidate_refresh=$(cat "$DEPLOY_INFRA_RUN_FILE" 2>/dev/null || true)

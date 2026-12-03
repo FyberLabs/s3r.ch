@@ -97,6 +97,7 @@ jobs:
       packages: write
     outputs:
       image_digest: ${{ needs.qualify-test-candidate.outputs.image_digest }}
+      rollout_outcome: ${{ steps.rollout.outputs.rollout_outcome }}
       rollback_revision: ${{ steps.rollout.outputs.rollback_revision }}
       startup_diagnostics: ${{ steps.rollout.outputs.startup_diagnostics }}
     env:
@@ -151,7 +152,7 @@ jobs:
 
   publish:
     needs: deploy
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && needs.deploy.outputs.rollout_outcome == 'deployed'
     # Public repository: a fresh hosted VM isolates the reusable key from all
     # checked-out deployment code and persistent self-hosted runner state.
     runs-on: ubuntu-latest
