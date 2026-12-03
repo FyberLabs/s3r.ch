@@ -36,10 +36,10 @@ function createTransfer(scope: Scope, onWalletChange: () => void, refresh: () =>
       if (!same(record.binding.scope, scope)) throw Error("Foreign identity");
       const signal = controller.signal;
       await authorizeReceivingWallet(wallet, record.binding, signal);
-      const state = await wallet.authority.keyringState(record.binding.identity);
       const opened = await unlockDeviceRecord(record);
       try {
         signal.throwIfAborted();
+        const state = await wallet.authority.keyringState(record.binding.identity);
         return await activateDeviceKeyring(opened.keyring, record.binding.identity, state, {
           current: wallet.current,
           signIn: pair => createSeaSessionClient({ base: "/api/identity/sea", origin: scope.destinationOrigin }).signIn(pair, signal),

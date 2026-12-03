@@ -3,6 +3,8 @@ import type { Binding, Identity, Scope } from "sea-device-link";
 import { createAuthority } from "acl-sea-device-authority";
 import { readBoundedIdentityJson } from "./bounded-json";
 import { exact } from "./device-public";
+import { getConnection, watchConnection } from "wagmi/actions";
+import { wagmiConfig } from "./wagmi";
 
 type Role = "sender" | "receiver";
 type Challenge = {
@@ -53,7 +55,8 @@ async function walletRequest(action: string, signal: AbortSignal, body?: unknown
 
 export function createWalletTransferAuthority(scope: Scope, onWalletChange: () => void) {
   const abort = new AbortController();
-  const provider = (window as Window & { ethereum?: BrowserWallet }).ethereum;
+  let observedProvider: BrowserWallet | undefined;
+  const walletEvents = ["accountsChanged", "chainChanged", "disconnect"];
   let proof: { challenge: Challenge; signature: string } | undefined;
   let walletRevision = 0;
   function invalidate() {
@@ -65,7 +68,13 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
   function current() {
     return !abort.signal.aborted && !!proof && Date.now() < proof.challenge.expiresAt * 1000;
   }
-  for (const event of ["accountsChanged", "chainChanged", "disconnect"]) provider?.on?.(event, invalidate);
+  function observe(provider?: BrowserWallet) {
+    if (provider === observedProvider) return;
+    for (const event of walletEvents) observedProvider?.removeListener?.(event, invalidate);
+    observedProvider = provider;
+    for (const event of walletEvents) provider?.on?.(event, invalidate);
+  }
+  const stopWatching = watchConnection(wagmiConfig, { onChange: invalidate });
   const authority = createAuthority({
     scope,
     async request(action, request) {
@@ -82,9 +91,18 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
     authority,
     current,
     async authorize(role: Role, session: string, identity: Identity, signal: AbortSignal, transcript = "") {
-      if (!provider) throw Error("Browser wallet required");
       const linked = AbortSignal.any([abort.signal, signal, AbortSignal.timeout(30000)]);
-      const accounts = await provider.request({ method: "eth_requestAccounts" });
+      const connection = getConnection(wagmiConfig);
+      const provider = connection.connector
+        ? await connection.connector.getProvider({ chainId: connection.chainId })
+        : (window as Window & { ethereum?: BrowserWallet }).ethereum;
+      linked.throwIfAborted();
+      if (!provider || typeof (provider as BrowserWallet).request !== "function") throw Error("Browser wallet required");
+      const walletProvider = provider as BrowserWallet;
+      observe(walletProvider);
+      const accounts = connection.connector
+        ? await connection.connector.getAccounts()
+        : await walletProvider.request({ method: "eth_requestAccounts" });
       linked.throwIfAborted();
       if (!Array.isArray(accounts) || typeof accounts[0] !== "string") throw Error("Wallet account required");
       const wallet = getAddress(accounts[0]);
@@ -99,11 +117,13 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
           challenge.issuedAt > now || challenge.expiresAt <= now || challenge.expiresAt > challenge.issuedAt + 120) {
         throw Error("Invalid wallet challenge");
       }
-      const signature = await provider.request({
+      const signature = await walletProvider.request({
         method: "personal_sign", params: [stringToHex(walletTransferMessage(scope, identity.principal, challenge)), wallet],
       });
       linked.throwIfAborted();
-      const after = await provider.request({ method: "eth_accounts" });
+      const after = connection.connector
+        ? await connection.connector.getAccounts()
+        : await walletProvider.request({ method: "eth_accounts" });
       linked.throwIfAborted();
       if (revision !== walletRevision || !Array.isArray(after) || typeof after[0] !== "string" || getAddress(after[0]) !== wallet ||
           typeof signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(signature)) throw Error("Wallet account changed");
@@ -123,7 +143,8 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
       abort.abort();
       proof = undefined;
       authority.close();
-      for (const event of ["accountsChanged", "chainChanged", "disconnect"]) provider?.removeListener?.(event, invalidate);
+      stopWatching();
+      observe();
     },
   };
 }

@@ -21,7 +21,8 @@ for (const method of ['qr', 'copy-paste']) {
         textContent: async () => Array(8).fill('1234abcd').join('-'),
       });
       return {
-        goto: async () => {},
+        url: () => name === 'source' ? 'https://example.test/identity/devices' : 'about:blank',
+        goto: async () => calls.push(name + ':goto'),
         getByRole: (_role, options) => locator(options.name),
         getByLabel: locator,
         getByText: locator,
@@ -42,6 +43,7 @@ for (const method of ['qr', 'copy-paste']) {
     }, { method, cancelFirst: false, checkpoint: async name => checkpoints.push(name) });
 
     assert.equal(imported, true);
+    assert.equal(calls.includes('source:goto'), false);
     assert.deepEqual(checkpoints, ['invited', 'confirmed', 'sent']);
     assert.equal(calls.includes('scan'), method === 'qr');
     assert.equal(filled.get('source:Invitation from receiving device'), method === 'copy-paste' ? 'invitation' : undefined);

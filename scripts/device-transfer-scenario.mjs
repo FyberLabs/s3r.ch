@@ -7,7 +7,7 @@ export async function deviceTransferScenario({
   assert.ok(['copy-paste', 'file', 'qr'].includes(method));
   const qr = method === 'qr';
   for (const page of [source, receiver]) {
-    await page.goto(origin + '/identity/devices');
+    if (page.url() !== origin + '/identity/devices') await page.goto(origin + '/identity/devices');
     await authenticate(page);
   }
   await source.getByRole('button', { name: 'Send from this device', exact: true }).click();
