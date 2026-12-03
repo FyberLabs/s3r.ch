@@ -85,12 +85,12 @@ export const isWorkbookAction = (action: unknown) =>
   workbookReadAction(action) || action === "workbook-revise" || action === "workbook-comment";
 
 export function handleWorkbookAction(body: Record<string, unknown>, project: SquadProject,
-  actor: { principal: string; agent: boolean; at: number }, forumOwner: string) {
+  actor: { principal: string; agent: boolean; at: number; delegationId?: string }, forumOwner: string) {
   if (!projectUuid(body.taskId)) return refuseArtifact(400, "workbook-task");
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseArtifact(404, "workbook-task");
   if (actor.agent) {
-    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseArtifact(404, "workbook-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal, actor.delegationId)) return refuseArtifact(404, "workbook-task");
   }
   const workbook = project.workbooks?.find(row => row.taskId === task.id);
   if (workbookReadAction(body.action)) {
