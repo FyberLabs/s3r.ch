@@ -1,4 +1,3 @@
-import { parseAgentDelegation } from "sociacl-ids";
 // HTTP, replay and cryptographic contracts: CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
