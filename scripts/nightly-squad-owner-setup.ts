@@ -7,6 +7,7 @@ import { isSeaPubkey } from "../lib/identity/forum-check";
 import { buildMeshLinkStatement } from "../lib/identity/mesh-link";
 import { parseSiweMessage } from "../lib/identity/siwe";
 import { TEST_SIGNUP_ORIGIN } from "../lib/identity/test-sea-signup";
+import { parseSiteSeaSessionStatus } from "../lib/identity/site-sea-session-status";
 import { squadView } from "../lib/squad-view";
 
 const origin = new URL(TEST_SIGNUP_ORIGIN);
@@ -44,61 +45,85 @@ async function createSquad(page: Page, label: string) {
   return squad;
 }
 
+function requireScheduledSignup(suite: "s3rch-squad-signup" | "s3rch-device-transfer") {
+  if (process.env.GITHUB_ACTIONS !== "true" || process.env.GITHUB_EVENT_NAME !== "schedule" ||
+      process.env.NIGHTLY_SUITE !== suite ||
+      (suite === "s3rch-device-transfer" &&
+       process.env.GITHUB_WORKFLOW_REF !== "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main")) {
+    throw Error("Scheduled TEST signup context required");
+  }
+}
+
+/** Register an ordinary user in the caller's fresh browser without creating a Squad. */
+export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer") {
+  requireScheduledSignup(suite);
+  const wallet = privateKeyToAccount(generatePrivateKey());
+  page.setDefaultTimeout(timeout);
+  await page.exposeBinding("signSquadTestWallet", ({ frame }, raw: unknown, account: unknown) => {
+    if (frame !== page.mainFrame() || new URL(frame.url()).origin !== origin.origin ||
+        typeof account !== "string" || account.toLowerCase() !== wallet.address.toLowerCase()) {
+      throw Error("Invalid TEST wallet context");
+    }
+    return wallet.signMessage({ message: testSquadWalletMessage(raw, wallet.address) });
+  });
+  await page.addInitScript(({ site, address, chain }) => {
+    if (window.top !== window || window.location.origin !== site) return;
+    const sign = (window as unknown as {
+      signSquadTestWallet(raw: unknown, account: unknown): Promise<string>;
+    }).signSquadTestWallet;
+    let connected = false;
+    Object.defineProperty(window, "ethereum", {
+      value: {
+        on() {},
+        removeListener() {},
+        async request({ method, params = [] }: { method: string; params?: unknown[] }) {
+          if (method === "eth_chainId") return chain;
+          if (method === "eth_accounts") return connected ? [address] : [];
+          if (method === "eth_requestAccounts") { connected = true; return [address]; }
+          if (method === "personal_sign" && connected) return sign(params[0], params[1]);
+          throw Error("Unsupported TEST wallet request");
+        },
+      },
+    });
+  }, { site: origin.origin, address: wallet.address, chain: "0x" + sepolia.id.toString(16) });
+  await page.goto(origin.origin + "/", { waitUntil: "domcontentloaded" });
+  const signIn = page.locator("#sign-in");
+  await signIn.getByRole("button", { name: /Browser wallet/ }).click();
+  await signIn.getByRole("button", { name: "Sign in with wallet" }).click();
+  await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
+  await signIn.getByRole("button", { name: "Continue", exact: true }).click();
+
+  const identity = signIn.getByTestId("sea-identity-session");
+  await identity.getByRole("button", { name: "Register TEST identity" }).click();
+  await identity.getByText("TEST identity registered. Use your saved identity to continue.").waitFor();
+  await identity.getByRole("button", { name: "Use saved identity" }).click();
+  await identity.getByText("Identity session ready.").waitFor();
+
+  const session = await page.evaluate(async () => {
+    const response = await fetch("/api/identity/sea/session", {
+      cache: "no-store", credentials: "same-origin", redirect: "error",
+    });
+    if (!response.ok) throw Error("TEST identity session unavailable");
+    return response.json();
+  });
+  const active = parseSiteSeaSessionStatus(session, Date.now());
+  if (!active?.principal || active.currentKey !== active.principal) throw Error("Fresh TEST identity required");
+  return active.principal;
+}
+
 /** Owner setup for the scheduled browser journey, with a new wallet and clean storage each run. */
 export async function setupFreshSquadOwner(browser: Browser) {
-  if (process.env.GITHUB_ACTIONS !== "true" || process.env.GITHUB_EVENT_NAME !== "schedule" ||
-      process.env.NIGHTLY_SUITE !== "s3rch-squad-signup") throw Error("Scheduled TEST Squad context required");
-  const wallet = privateKeyToAccount(generatePrivateKey());
+  requireScheduledSignup("s3rch-squad-signup");
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    page.setDefaultTimeout(timeout);
-    await page.exposeBinding("signSquadTestWallet", ({ frame }, raw: unknown, account: unknown) => {
-      if (frame !== page.mainFrame() || new URL(frame.url()).origin !== origin.origin ||
-          typeof account !== "string" || account.toLowerCase() !== wallet.address.toLowerCase()) {
-        throw Error("Invalid TEST wallet context");
-      }
-      return wallet.signMessage({ message: testSquadWalletMessage(raw, wallet.address) });
-    });
-    await page.addInitScript(({ site, address, chain }) => {
-      if (window.top !== window || window.location.origin !== site) return;
-      const sign = (window as unknown as {
-        signSquadTestWallet(raw: unknown, account: unknown): Promise<string>;
-      }).signSquadTestWallet;
-      let connected = false;
-      Object.defineProperty(window, "ethereum", {
-        value: {
-          on() {},
-          removeListener() {},
-          async request({ method, params = [] }: { method: string; params?: unknown[] }) {
-            if (method === "eth_chainId") return chain;
-            if (method === "eth_accounts") return connected ? [address] : [];
-            if (method === "eth_requestAccounts") { connected = true; return [address]; }
-            if (method === "personal_sign" && connected) return sign(params[0], params[1]);
-            throw Error("Unsupported TEST wallet request");
-          },
-        },
-      });
-    }, { site: origin.origin, address: wallet.address, chain: "0x" + sepolia.id.toString(16) });
-    await page.goto(origin.origin + "/", { waitUntil: "domcontentloaded" });
-    const signIn = page.locator("#sign-in");
-    await signIn.getByRole("button", { name: /Browser wallet/ }).click();
-    await signIn.getByRole("button", { name: "Sign in with wallet" }).click();
-    await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
-    await signIn.getByRole("button", { name: "Continue", exact: true }).click();
-
-    const identity = signIn.getByTestId("sea-identity-session");
-    await identity.getByRole("button", { name: "Register TEST identity" }).click();
-    await identity.getByText("TEST identity registered. Use your saved identity to continue.").waitFor();
-    await identity.getByRole("button", { name: "Use saved identity" }).click();
-    await identity.getByText("Identity session ready.").waitFor();
-
+    const principal = await enrollFreshTestSeaUser(page, "s3rch-squad-signup");
     await page.getByRole("banner").getByRole("link", { name: "Feed", exact: true }).click();
     await page.getByRole("link", { name: "View squads", exact: true }).click();
     await page.waitForURL(origin.origin + "/feed/squad");
     const first = await createSquad(page, "TEST Squad");
     const second = await createSquad(page, "Other TEST Squad");
-    if (first.forumId === second.forumId || first.owner !== second.owner) throw Error("Expected two owner-created Squads");
+    if (first.forumId === second.forumId || first.owner !== principal || second.owner !== principal) throw Error("Expected two owner-created Squads");
     return { page, forum: first.forumId, otherForum: second.forumId, owner: first.owner, close: () => context.close() };
   } catch (error) {
     await context.close();
