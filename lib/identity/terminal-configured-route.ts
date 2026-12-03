@@ -11,7 +11,8 @@ const refused = () => Response.json({ error: "unavailable" }, { status: 503, hea
 export async function configuredTerminalRequest(request: Request, native: Native): Promise<Response> {
   try {
     if (request.headers.has("x-infra-wallet-run") || request.headers.has("x-infra-wallet-acl")) {
-      const { S3RCH_WALLET_JOURNAL_KEY: controllerKey, S3RCH_STATEMENT_SOURCE_TENANT_ID: tenant } = process.env;
+      const controllerKey = process.env.S3RCH_WALLET_JOURNAL_KEY;
+      const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
       if (!controllerKey || !tenant) return refused();
       const { createWalletJournalAuthority } = await import("./wallet-journal-authority");
       const { withTerminalRun } = await import("./terminal-run");
