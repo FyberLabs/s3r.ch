@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { decodeRequest, encodeRequest, Receiver, Sender } from "sea-device-link";
+import { decodeRequest, encodeRequest, Receiver, Sender, type Binding, type Request } from "sea-device-link";
 import { drawPairingQr, scanPairingQr } from "sea-device-link-ui";
 import type { Adapters } from "sea-device-link-ui";
 import {
@@ -15,6 +15,11 @@ type Pairing = {
   receiver?: Receiver;
   abort: AbortController;
 };
+type DirectAdapters = Pick<Adapters, "scope" | "authority" | "storage" | "prepareProtection"> & {
+  unlock(signal: AbortSignal, request: Request): ReturnType<Adapters["unlock"]>;
+  authorizeReceiver?(binding: Binding, signal: AbortSignal): Promise<void>;
+  reset?(): void;
+};
 
 function cancel(pairing: Pairing) {
   pairing.abort.abort();
@@ -24,7 +29,7 @@ function cancel(pairing: Pairing) {
 
 export function DirectDeviceTransfer({ role, adapters }: {
   role: Role;
-  adapters: Pick<Adapters, "scope" | "authority" | "storage" | "unlock" | "prepareProtection">;
+  adapters: DirectAdapters;
 }) {
   const [stage, setStage] = useState<Stage>("start");
   const [input, setInput] = useState("");
@@ -57,6 +62,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
 
   function reset() {
     cancel(pairing.current);
+    adapters.reset?.();
     pairing.current = { abort: new AbortController() };
     setStage("start");
     setInput("");
@@ -96,7 +102,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
 
   async function startSender(live: Pairing, requestText: string) {
     const request = decodeRequest(requestText);
-    const unlocked = await adapters.unlock(live.abort.signal);
+    const unlocked = await adapters.unlock(live.abort.signal, request);
     try {
       live.abort.signal.throwIfAborted();
       const sender = await Sender.create({
@@ -142,6 +148,8 @@ export function DirectDeviceTransfer({ role, adapters }: {
       setOutput(ciphertext);
     } else {
       if (!live.receiver) throw Error();
+      await adapters.authorizeReceiver?.(live.receiver.binding, live.abort.signal);
+      live.abort.signal.throwIfAborted();
       const completion = await openDirectTransfer(live.receiver, input, adapters.authority, adapters.storage);
       live.abort.signal.throwIfAborted();
       setInput("");

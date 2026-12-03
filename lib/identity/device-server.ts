@@ -6,6 +6,7 @@ import {requestHost,requestIsSecure,matchesRequestOrigin} from '../request-origi
 import {deviceConfig} from './device-config';
 import {readDevicePerson,devicePersonOAuth,personClearCookies} from './device-person';
 import {readBoundedIdentityJson} from './bounded-json';
+import {deviceWalletAuthority} from './device-wallet-authority-server';
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',Vary:'Cookie, Origin'};
 const reply=(status:number,value:unknown)=>Response.json(value,{status,headers});
 async function body(request:Request,maximum=710000){
@@ -15,7 +16,11 @@ async function body(request:Request,maximum=710000){
 export async function deviceServer(request:Request,action:string,env:Record<string,string|undefined>=process.env,fetcher:typeof fetch=fetch){
  try{
   if(!requestIsSecure(request))return reply(403,{error:'unavailable'});
-  const origin='https://'+requestHost(request),config=deviceConfig(origin,env);if(!matchesRequestOrigin(request,new URL(origin)))return reply(403,{error:'unavailable'});if(!config)return reply(503,{error:'unavailable'});
+  const origin='https://'+requestHost(request);
+  if(!matchesRequestOrigin(request,new URL(origin)))return reply(403,{error:'unavailable'});
+  if(request.method==='GET'&&action==='config'&&env.S3RCH_DEVICE_WALLET_CONFIG)return deviceWalletAuthority(request,'wallet-config',origin,env,fetcher);
+  if(['wallet-config','wallet-challenge','wallet-state','wallet-current'].includes(action))return deviceWalletAuthority(request,action,origin,env,fetcher);
+  const config=deviceConfig(origin,env);if(!config)return reply(503,{error:'unavailable'});
   if(request.method==='GET'&&(action==='authorize'||action==='callback'))return devicePersonOAuth(request,action,config,origin,env,{fetch:fetcher});
   if(request.method==='POST'&&request.headers.get('origin')!==origin)return reply(403,{error:'unavailable'});
   if(action==='logout'&&request.method==='POST'){const r=reply(200,{ok:true});for(const c of personClearCookies())r.headers.append('Set-Cookie',c);return r;}
