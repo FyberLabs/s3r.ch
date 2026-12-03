@@ -56,6 +56,8 @@ export async function deviceTransferScenario({
   }
   await checkpoint('confirmed', { source, receiver });
 
+  const authorization = await receiver.getByLabel('Wallet authorization for sending device').inputValue();
+  await source.getByLabel('Wallet authorization from receiving device').fill(authorization);
   await button(source, 'Encrypt transfer').click();
   const encrypted = await source.getByLabel('Encrypted transfer for receiving device').inputValue();
   await receiver.getByLabel('Encrypted transfer from sending device').fill(encrypted);

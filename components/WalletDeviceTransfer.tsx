@@ -78,7 +78,10 @@ export function WalletDeviceTransfer({ scope }: { scope: Scope }) {
     authority: client.wallet.authority,
     storage: client.storage,
     prepareProtection: client.prepareProtection,
-    authorizeReceiver: (binding: DeviceRecord["binding"], signal: AbortSignal) => authorizeReceivingWallet(client.wallet, binding, signal),
+    async authorizeReceiver(binding: DeviceRecord["binding"], signal: AbortSignal) {
+      return JSON.stringify(await authorizeReceivingWallet(client.wallet, binding, signal));
+    },
+    verifyReceiver: client.wallet.verifyReceiver,
     reset: client.reset,
     async unlock(signal: AbortSignal, request: { session: string }) {
       const selected = readSingleUnlockedIdentity();

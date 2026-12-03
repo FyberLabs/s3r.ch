@@ -9,6 +9,7 @@ type Challenge = {
   wallet: string;
   role: Role;
   session: string;
+  transcript: string;
   nonce: string;
   issuedAt: number;
   expiresAt: number;
@@ -32,6 +33,7 @@ function walletTransferMessage(scope: Scope, principal: string, challenge: Chall
     "Wallet: " + challenge.wallet,
     "Role: " + challenge.role,
     "Pairing session: " + challenge.session,
+    "Pairing transcript: " + challenge.transcript,
     "Browser challenge: " + challenge.nonce,
     "Issued at: " + challenge.issuedAt,
     "Expires at: " + challenge.expiresAt,
@@ -79,7 +81,7 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
   return {
     authority,
     current,
-    async authorize(role: Role, session: string, identity: Identity, signal: AbortSignal) {
+    async authorize(role: Role, session: string, identity: Identity, signal: AbortSignal, transcript = "") {
       if (!provider) throw Error("Browser wallet required");
       const linked = AbortSignal.any([abort.signal, signal, AbortSignal.timeout(30000)]);
       const accounts = await provider.request({ method: "eth_requestAccounts" });
@@ -87,11 +89,11 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
       if (!Array.isArray(accounts) || typeof accounts[0] !== "string") throw Error("Wallet account required");
       const wallet = getAddress(accounts[0]);
       const revision = walletRevision;
-      const value: unknown = await walletRequest("challenge", linked, { role, session, principal: identity.principal, wallet });
-      if (!exact(value, "challenge") || !exact(value.challenge, "expiresAt issuedAt nonce role session wallet")) throw Error("Invalid challenge");
+      const value: unknown = await walletRequest("challenge", linked, { role, session, transcript, principal: identity.principal, wallet });
+      if (!exact(value, "challenge") || !exact(value.challenge, "expiresAt issuedAt nonce role session transcript wallet")) throw Error("Invalid challenge");
       const challenge = value.challenge as Challenge;
       const now = Math.floor(Date.now() / 1000);
-      if (challenge.wallet !== wallet || challenge.role !== role || challenge.session !== session ||
+      if (challenge.wallet !== wallet || challenge.role !== role || challenge.session !== session || challenge.transcript !== transcript ||
           typeof challenge.nonce !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(challenge.nonce) ||
           !Number.isSafeInteger(challenge.issuedAt) || !Number.isSafeInteger(challenge.expiresAt) ||
           challenge.issuedAt > now || challenge.expiresAt <= now || challenge.expiresAt > challenge.issuedAt + 120) {
@@ -106,6 +108,15 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
       if (revision !== walletRevision || !Array.isArray(after) || typeof after[0] !== "string" || getAddress(after[0]) !== wallet ||
           typeof signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(signature)) throw Error("Wallet account changed");
       proof = { challenge, signature };
+      return structuredClone(proof);
+    },
+    async verifyReceiver(binding: Binding, text: string, signal: AbortSignal) {
+      const held = proof;
+      if (!held || !current() || held.challenge.role !== "sender" || !text || text.length > 2048) throw Error("Receiver authorization required");
+      const verified: unknown = await walletRequest("peer", AbortSignal.any([abort.signal, signal]), {
+        nonce: held.challenge.nonce, request: { binding }, proof: JSON.parse(text),
+      });
+      if (held !== proof || !current() || !exact(verified, "verified") || verified.verified !== true) throw Error("Receiver authorization refused");
     },
     reset() { proof = undefined; },
     close() {
@@ -118,5 +129,5 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
 }
 
 export function authorizeReceivingWallet(client: ReturnType<typeof createWalletTransferAuthority>, binding: Binding, signal: AbortSignal) {
-  return client.authorize("receiver", binding.session, binding.identity, signal);
+  return client.authorize("receiver", binding.session, binding.identity, signal, binding.transcript);
 }

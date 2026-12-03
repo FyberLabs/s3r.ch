@@ -8,6 +8,7 @@ for (const method of ['qr', 'copy-paste']) {
     const messages = {
       'Invitation for sending device': 'invitation',
       'Offer for receiving device': 'offer',
+      'Wallet authorization for sending device': 'wallet-proof',
       'Encrypted transfer for receiving device': 'ciphertext',
       'Saved transfer acknowledgement': 'acknowledgement',
     };
@@ -45,6 +46,7 @@ for (const method of ['qr', 'copy-paste']) {
     assert.equal(calls.includes('scan'), method === 'qr');
     assert.equal(filled.get('source:Invitation from receiving device'), method === 'copy-paste' ? 'invitation' : undefined);
     assert.equal(filled.get('receiver:Offer from sending device'), 'offer');
+    assert.equal(filled.get('source:Wallet authorization from receiving device'), 'wallet-proof');
     assert.equal(filled.get('receiver:Encrypted transfer from sending device'), 'ciphertext');
     assert.equal(filled.get('source:Acknowledgement from receiving device'), 'acknowledgement');
     assert.ok(calls.indexOf('receiver:reload') < calls.indexOf('receiver:Show saved acknowledgement'));

@@ -48,14 +48,26 @@ test('wallet transfer forwards only the original proof bound to the browser chal
   assert.deepEqual(JSON.parse(String(options?.body)).walletProof,{challenge,signature});
   return Response.json({checkpoint:{revision:'current'}});
  };
- const initiated=await deviceServer(request('wallet-challenge',{wallet,role:'receiver',principal,session}),'wallet-challenge',walletEnv,fetcher);
+ const transcript='t'.repeat(43);
+ const initiated=await deviceServer(request('wallet-challenge',{wallet,role:'receiver',principal,session,transcript}),'wallet-challenge',walletEnv,fetcher);
  assert.equal(initiated.status,200);
  const {challenge}=await initiated.json();
  const cookie=initiated.headers.getSetCookie()[0].split(';')[0];
- const binding={scope,session,transcript:'t'.repeat(43),expiresAt:Date.now()+30000,identity:{principal,pub:principal,epub:principal,rotationSeq:0}};
+ const binding={scope,session,transcript,expiresAt:Date.now()+30000,identity:{principal,pub:principal,epub:principal,rotationSeq:0}};
  const body={nonce:challenge.nonce,signature,request:{binding}};
  assert.equal((await deviceServer(request('wallet-current',body),'wallet-current',walletEnv,fetcher)).status,401);
  assert.equal((await deviceServer(request('wallet-current',{...body,request:{binding:{...binding,session:'q'.repeat(43)}}},cookie),'wallet-current',walletEnv,fetcher)).status,403);
  assert.equal((await deviceServer(request('wallet-current',body,cookie),'wallet-current',walletEnv,fetcher)).status,200);
  assert.equal(calls,1);
+
+ const sender=await deviceServer(request('wallet-challenge',{wallet,role:'sender',principal,session,transcript:''}),'wallet-challenge',walletEnv,fetcher);
+ assert.equal(sender.status,200);
+ const senderCookie=sender.headers.getSetCookie()[0].split(';')[0];
+ const senderChallenge=(await sender.json()).challenge;
+ const peer={nonce:senderChallenge.nonce,proof:{challenge,signature},request:{binding}};
+ const rejected={...peer,proof:{challenge:{...challenge,transcript:'q'.repeat(43)},signature}};
+ assert.equal((await deviceServer(request('wallet-peer',rejected,senderCookie),'wallet-peer',walletEnv,fetcher)).status,403);
+ const verified=await deviceServer(request('wallet-peer',peer,senderCookie),'wallet-peer',walletEnv,fetcher);
+ assert.deepEqual(await verified.json(),{verified:true});
+ assert.equal(calls,2);
 });

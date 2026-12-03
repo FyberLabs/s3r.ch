@@ -19,7 +19,7 @@ export async function deviceServer(request:Request,action:string,env:Record<stri
   const origin='https://'+requestHost(request);
   if(!matchesRequestOrigin(request,new URL(origin)))return reply(403,{error:'unavailable'});
   if(request.method==='GET'&&action==='config'&&env.S3RCH_DEVICE_WALLET_CONFIG)return deviceWalletAuthority(request,'wallet-config',origin,env,fetcher);
-  if(['wallet-config','wallet-challenge','wallet-state','wallet-current'].includes(action))return deviceWalletAuthority(request,action,origin,env,fetcher);
+  if(['wallet-config','wallet-challenge','wallet-state','wallet-current','wallet-peer'].includes(action))return deviceWalletAuthority(request,action,origin,env,fetcher);
   const config=deviceConfig(origin,env);if(!config)return reply(503,{error:'unavailable'});
   if(request.method==='GET'&&(action==='authorize'||action==='callback'))return devicePersonOAuth(request,action,config,origin,env,{fetch:fetcher});
   if(request.method==='POST'&&request.headers.get('origin')!==origin)return reply(403,{error:'unavailable'});

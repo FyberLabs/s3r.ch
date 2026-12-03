@@ -14,6 +14,8 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | --- | --- | --- | --- | --- |
 | `S3RCH_NIGHTLY_RUN_CONFIG` | no | unset | yes | Private TEST owner JSON with separate controller/owner keys and both declared suite scopes. Enables guarded Next entry routing when explicitly configured; absent preserves native handlers, malformed or changed configuration refuses. No credentials or reader cases are installed by source wiring. |
 | `S3RCH_DEVICE_TRANSFER_CONFIG` | for device transfer | unset | no | Exact scope, Auth/ACL routes and existing OIDC provider; see below. |
+| `S3RCH_DEVICE_WALLET_CONFIG` | for wallet-backed device transfer | unset | no | Exact site scope and HTTPS ACL device-authority URL. |
+| `S3RCH_DEVICE_WALLET_ACL_KEY` | for wallet-backed device transfer | unset | yes | ACL service credential with an explicit wallet transfer binding. |
 | `S3RCH_RECOVERY_ROTATION_ENABLED` | no | unset | no | Enable person-authenticated wallet rotation signing/publication/readback and signed recovery promotion. ACL publication must also be configured. |
 | `S3RCH_RECOVERY_STORE_ENABLED` | no | unset | no | Explicitly enable person-authenticated recovery ciphertext reads and signed puts. |
 | `S3RCH_EXPERIMENTS_ENABLED` | no | unset | no | Set to 1 to enable the optional landing experiment. Withdrawal remains available after disabling. |
