@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { isSeaPubkey } from "@/lib/identity/forum-check";
 import type { SeaPair } from "@/lib/identity/sea";
+import { signSquadContributorGrant } from "@/lib/squad-contributor-grant";
 import { approveSquadAgent, revokeSquadAgent, type SquadAgentEnrollment } from "@/lib/squad-agent-enrollment";
 
 class EnrollmentCapacity extends Error {}
 
-async function request<T>(forum: string, payload: object, signal: AbortSignal): Promise<T | null> {
-  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/enrollment`, {
+async function request<T>(forum: string, payload: object, signal: AbortSignal, path = "enrollment"): Promise<T | null> {
+  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...payload, forum }), redirect: "error", credentials: "same-origin",
     cache: "no-store", signal,
@@ -35,7 +36,7 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
     return () => { action.abort(); active.current?.abort(); };
   }, [forum]);
 
-  async function change(action: "approve" | "revoke", id: string) {
+  async function change(action: "admit" | "approve" | "revoke", id: string) {
     if (!state || busy) return;
     active.current?.abort();
     const operation = new AbortController();
@@ -46,6 +47,13 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       const snapshot = await request<SquadAgentEnrollment>(forum, { action: "list" }, operation.signal);
       operation.signal.throwIfAborted();
       if (!snapshot) throw Error("Squad owner required");
+      if (action === "admit") {
+        const rows = signSquadContributorGrant(pair, snapshot.owner, forum, id, snapshot.evaluatedAt);
+        const saved = await request<{ ok: true }>(forum, { contributor: id, rows }, operation.signal, "contributors");
+        if (!saved?.ok) throw Error("Squad owner required");
+        setNotice("Contributor admitted for 24 hours.");
+        return;
+      }
       const record = action === "approve"
         ? approveSquadAgent(pair, snapshot, origin, id, visorNest)
         : revokeSquadAgent(pair, snapshot, id);
@@ -76,6 +84,9 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       Agent public key for {label}
       <input value={agent} onChange={event => setAgent(event.target.value)} disabled={busy} autoComplete="off" />
     </label>
+    <button type="button" disabled={busy || !eligible} onClick={() => void change("admit", agentKey)}>
+      Admit contributor for 24 hours
+    </button>
     <label>
       <input type="checkbox" checked={visorNest} onChange={event => setVisorNest(event.target.checked)} disabled={busy} />
       Allow this agent to resolve the Visor nest forum
