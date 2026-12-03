@@ -7,8 +7,10 @@ import type { Page } from "playwright-core";
 import { decodeJwt } from "jose";
 import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
-import { SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
+import { LOCAL_SQUAD_ARTIFACT_SCOPES, SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
+import { parseLocalSquadArtifact } from "../lib/squad-local-artifact";
+import { openLocalSquadArtifactPublisher } from "../lib/squad-local-reporter";
 import type {
   VisorCompanionMemberRequest, VisorCompanionResolveResponse, VisorRosterMember,
 } from "../lib/visor-companion-squad";
@@ -19,7 +21,8 @@ const ROSTER_TIMEOUT = 45_000; // Allow for the open Squad's 15-second refresh i
 const HTTP_TIMEOUT = 12_000;
 
 export type SquadEnrollmentCase = "visor-roster-rendered" | "visor-companion-removed" |
-  "squad-task-resumed" | "revoked-squad-task-resume-refused";
+  "squad-task-resumed" | "revoked-squad-task-resume-refused" |
+  "squad-artifact-published" | "revoked-squad-artifact-write-refused";
 
 type Journey = Readonly<{
   page: Page;
@@ -50,21 +53,22 @@ async function post(path: string, body: object, bearer?: string) {
 }
 
 function requireSquadAgentClaims(token: string, agent: string, delegationId: string,
-  scope: typeof SQUAD_AGENT_SCOPE | typeof VISOR_COMPANION_AGENT_SCOPE) {
+  scopes: readonly string[]) {
   let claims: ReturnType<typeof decodeJwt>;
   try { claims = decodeJwt(token); }
   catch { throw Error("Unexpected Squad bearer claims"); }
+  const claimedScopes = claims.scopes;
   if (claims.iss !== ORIGIN || claims.aud !== ORIGIN || claims.agent !== agent ||
       claims.delegationId !== delegationId || typeof claims.sub !== "string" || !isSeaPubkey(claims.sub) ||
-      claims.sub === agent || !Array.isArray(claims.scopes) ||
-      claims.scopes.length !== 1 || claims.scopes[0] !== scope) {
+      claims.sub === agent || !Array.isArray(claimedScopes) ||
+      claimedScopes.length !== scopes.length || scopes.some((scope, index) => claimedScopes[index] !== scope)) {
     throw Error("Unexpected Squad bearer claims");
   }
   return claims.sub;
 }
 
 export function requireSquadNestClaims(token: string, agent: string, delegationId: string) {
-  return requireSquadAgentClaims(token, agent, delegationId, VISOR_COMPANION_AGENT_SCOPE);
+  return requireSquadAgentClaims(token, agent, delegationId, [VISOR_COMPANION_AGENT_SCOPE]);
 }
 
 export async function requireSquadResponse(response: Response, status: number, error: string) {
@@ -101,6 +105,7 @@ export async function requireSquadRosterWrite(response: Response, expected: Rost
 
 type TaskHandoff = Readonly<{
   taskId: string;
+  taskRevision: number;
   nodeId: string;
   title: string;
   outcome: string;
@@ -116,7 +121,7 @@ export async function requireSquadTaskResume(response: Response, task: TaskHando
     throw Error("Squad task resume refused");
   }
   const body = await readBoundedIdentityJson(response, 65_536, AbortSignal.timeout(HTTP_TIMEOUT)) as {
-    taskId?: unknown; cursor?: number; changed?: boolean; owner?: string; delegate?: string; outcome?: string;
+    taskId?: unknown; taskRevision?: number; cursor?: number; changed?: boolean; owner?: string; delegate?: string; outcome?: string;
     branch?: { id: string; parentId: string | null; title: string }[]; sources?: string[];
     handoff?: { taskId: string; actor: string; from: string; to: string; operation: string; note: string; cursor: number };
   } | null;
@@ -131,7 +136,8 @@ export async function requireSquadTaskResume(response: Response, task: TaskHando
   }
 
   const branch = body.branch, sources = body.sources, handoff = body.handoff;
-  if (body.changed !== true || body.owner !== task.agent || body.delegate !== task.agent || body.outcome !== task.outcome ||
+  if (body.changed !== true || body.taskRevision !== task.taskRevision ||
+      body.owner !== task.agent || body.delegate !== task.agent || body.outcome !== task.outcome ||
       !Array.isArray(branch) || branch.length !== 1 || branch[0]?.id !== task.nodeId || branch[0].parentId !== null ||
       branch[0].title !== task.title || !Array.isArray(sources) || sources.length !== 1 || sources[0] !== task.source ||
       handoff?.taskId !== task.taskId || handoff.actor !== task.owner || handoff.from !== task.owner ||
@@ -158,6 +164,25 @@ async function handOffLocalTask(page: Page, forum: string, project: string, task
     issue: null, label: "pricing", sources: [task.source] });
   await write({ action: "task-transition", operation: "handoff", target: task.agent,
     taskId: task.taskId, taskRevision: 0, note: task.note });
+}
+
+async function requireOwnerBrief(page: Page, endpoint: string, forum: string, task: TaskHandoff,
+  draft: { artifactId: string; revisionId: string; markdown: string }) {
+  const response = await page.request.post(ORIGIN + endpoint, {
+    data: { action: "brief-read", forum, taskId: task.taskId, revisionId: draft.revisionId },
+    headers: { Origin: ORIGIN }, maxRedirects: 0, timeout: HTTP_TIMEOUT,
+  });
+  try {
+    if (response.status() !== 200) throw Error("Owner brief read refused");
+    const { brief } = await response.json();
+    if (brief?.id !== draft.artifactId || brief.taskId !== task.taskId ||
+        brief.selected?.id !== draft.revisionId || brief.selected.author !== task.agent ||
+        brief.selected.markdown !== draft.markdown || brief.selected.run !== null ||
+        !Array.isArray(brief.selected.sources) || brief.selected.sources.length !== 1 ||
+        brief.selected.sources[0] !== task.source) throw Error("Unexpected published brief revision");
+  } finally {
+    await response.dispose();
+  }
 }
 
 /**
@@ -200,6 +225,7 @@ export async function proveSquadEnrollment({
     stage = "owner-approval";
     await panel.getByLabel("Agent public key", { exact: false }).fill(agent, { timeout: BROWSER_TIMEOUT });
     await panel.getByLabel("Allow this agent to resolve the Visor nest forum").check({ timeout: BROWSER_TIMEOUT });
+    await panel.getByLabel("Allow artifact drafts on tasks assigned to this agent").check({ timeout: BROWSER_TIMEOUT });
     approvalAttempted = true;
     await panel.getByRole("button", { name: "Approve for 24 hours" }).click({ timeout: BROWSER_TIMEOUT });
     await row.getByRole("button", { name: "Revoke" }).waitFor({ timeout: BROWSER_TIMEOUT });
@@ -269,7 +295,7 @@ export async function proveSquadEnrollment({
     stage = "local-task-handoff";
     const project = "/api/squad/" + forum + "/project";
     const task = {
-      taskId: randomUUID(), nodeId: randomUUID(), title: "Scheduled Squad source branch",
+      taskId: randomUUID(), taskRevision: 1, nodeId: randomUUID(), title: "Scheduled Squad source branch",
       outcome: "Review the scheduled Squad handoff", source: ORIGIN + "/features/groups",
       note: "Review the source before drafting the next update.", owner, agent,
     };
@@ -277,7 +303,7 @@ export async function proveSquadEnrollment({
 
     stage = "local-task-context";
     const readBearer = await openSquadAgentIdentity(identityFile).session();
-    if (requireSquadAgentClaims(readBearer, agent, delegationId, SQUAD_AGENT_SCOPE) !== owner)
+    if (requireSquadAgentClaims(readBearer, agent, delegationId, [SQUAD_AGENT_SCOPE]) !== owner)
       throw Error("Squad task bearer changed owner");
     const resume = { action: "resume", forum, taskId: task.taskId, since: 0 };
     const cursor = await requireSquadTaskResume(await post(project, resume, readBearer), task);
@@ -285,11 +311,30 @@ export async function proveSquadEnrollment({
     stage = "local-task-resume";
     // Reopen the saved identity and exchange a fresh bearer without reusing the first client.
     const resumedBearer = await openSquadAgentIdentity(identityFile).session();
-    if (requireSquadAgentClaims(resumedBearer, agent, delegationId, SQUAD_AGENT_SCOPE) !== owner)
+    if (requireSquadAgentClaims(resumedBearer, agent, delegationId, [SQUAD_AGENT_SCOPE]) !== owner)
       throw Error("Squad task bearer changed owner");
     const checkpoint = { ...resume, since: cursor };
     await requireSquadTaskResume(await post(project, checkpoint, resumedBearer), task, cursor);
     recordCase("squad-task-resumed");
+
+    stage = "local-artifact-publication";
+    const artifact = parseLocalSquadArtifact({ kind: "brief", draft: {
+      taskId: task.taskId, artifactId: randomUUID(), revisionId: randomUUID(), base: null,
+      markdown: "# Scheduled Squad brief\n10 seats for 30 days.",
+    } });
+    if (artifact?.kind !== "brief") throw Error("Invalid scheduled brief");
+    await openLocalSquadArtifactPublisher(identityFile)(
+      { version: 1, taskRevision: task.taskRevision, artifact }, AbortSignal.timeout(20_000),
+    );
+    await requireOwnerBrief(page, project, forum, task, artifact.draft);
+    recordCase("squad-artifact-published");
+
+    const writer = openSquadAgentIdentity(identityFile);
+    const writeBearer = await writer.session(undefined, LOCAL_SQUAD_ARTIFACT_SCOPES);
+    if (requireSquadAgentClaims(writeBearer, agent, delegationId, LOCAL_SQUAD_ARTIFACT_SCOPES) !== owner)
+      throw Error("Squad artifact bearer changed owner");
+    const publication = { action: "local-artifact", forum, taskRevision: task.taskRevision, artifact,
+      signature: writer.signLocalArtifact(artifact, task.taskRevision) };
 
     stage = "owner-revocation";
     await row.getByRole("button", { name: "Revoke" }).click({ timeout: BROWSER_TIMEOUT });
@@ -306,6 +351,13 @@ export async function proveSquadEnrollment({
       throw Error("Squad task bearer expired before revocation could be verified");
     await requireSquadResponse(await post(project, checkpoint, resumedBearer), 403, "project-unavailable");
     recordCase("revoked-squad-task-resume-refused");
+
+    stage = "revoked-artifact-publication";
+    const writeExpiry = decodeJwt(writeBearer).exp;
+    if (typeof writeExpiry !== "number" || writeExpiry <= Date.now() / 1000 + HTTP_TIMEOUT / 1000)
+      throw Error("Squad artifact bearer expired before revocation could be verified");
+    await requireSquadResponse(await post(project, publication, writeBearer), 403, "project-unavailable");
+    recordCase("revoked-squad-artifact-write-refused");
   } catch {
     failure = "Squad TEST enrollment check failed at " + stage;
   }
