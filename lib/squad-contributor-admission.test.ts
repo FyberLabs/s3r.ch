@@ -56,7 +56,14 @@ test("a Squad owner signs exactly one contributor's read and post access on the 
   assert.equal((await send({ rows: [rows[0], rows[0]] })).status, 400);
   const stale = signSquadContributorGrant(f.owner, f.owner.pub, f.forum, f.a.pub, at - 61);
   assert.equal((await send({ rows: stale })).status, 403);
+  current = { ...snapshot, history: {
+    ...snapshot.history, accounts: snapshot.history.accounts.filter(account => account.principal !== f.a.pub),
+  } };
+  const unknownIdentity = await send();
+  assert.equal(unknownIdentity.status, 403);
+  assert.deepEqual(await unknownIdentity.json(), { error: "contributor-identity" });
   assert.equal(appends, 0);
+  current = snapshot;
 
   conflict = true;
   assert.equal((await send()).status, 409);

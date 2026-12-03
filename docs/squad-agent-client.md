@@ -27,7 +27,7 @@ Create a private SEA key file with
 printed public key with the Squad owner for roster enrollment. In the live
 Squad, the signed-in owner opens **Agent access**, selects that public key,
 and uses **Admit contributor for 24 hours** to sign forum read and post
-access for a fresh key. The owner then approves `forum:read` for the
+access for a registered SEA key. The owner then approves `forum:read` for the
 configured Squad.
 
 Put the approved delegation ID in a separate owner-only JSON file with

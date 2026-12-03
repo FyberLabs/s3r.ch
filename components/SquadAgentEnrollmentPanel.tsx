@@ -7,6 +7,7 @@ import { signSquadContributorGrant } from "@/lib/squad-contributor-grant";
 import { approveSquadAgent, revokeSquadAgent, type SquadAgentEnrollment } from "@/lib/squad-agent-enrollment";
 
 class EnrollmentCapacity extends Error {}
+class ContributorIdentityRequired extends Error {}
 
 async function request<T>(forum: string, payload: object, signal: AbortSignal, path = "enrollment"): Promise<T | null> {
   const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/${path}`, {
@@ -14,7 +15,12 @@ async function request<T>(forum: string, payload: object, signal: AbortSignal, p
     body: JSON.stringify({ ...payload, forum }), redirect: "error", credentials: "same-origin",
     cache: "no-store", signal,
   });
-  if (response.status === 403) return null;
+  if (response.status === 403) {
+    if (path === "contributors" && (await response.json().catch(() => null))?.error === "contributor-identity") {
+      throw new ContributorIdentityRequired();
+    }
+    return null;
+  }
   if (response.status === 429) throw new EnrollmentCapacity();
   if (!response.ok) throw Error("Squad enrollment unavailable");
   return await response.json() as T;
@@ -62,8 +68,10 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       setNotice(action === "approve" ? "Agent approved." : "Agent access revoked.");
     } catch (error) {
       if (!operation.signal.aborted) setNotice(error instanceof EnrollmentCapacity
-        ? "The delegation journal is full for this owner or site."
-        : "Could not confirm the change. Check the current enrollment and try again.");
+        ? "This Squad has reached its access record limit."
+        : error instanceof ContributorIdentityRequired
+          ? "The contributor must register this SEA identity before you can admit it."
+          : "Could not confirm the change. Check the current enrollment and try again.");
     } finally {
       if (!operation.signal.aborted) {
         const updated = await request<SquadAgentEnrollment>(forum, { action: "list" }, operation.signal).catch(() => null);

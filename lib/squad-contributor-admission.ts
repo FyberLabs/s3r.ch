@@ -63,6 +63,10 @@ export function createSquadContributorAdmission({
           !authority.graph.checkForumSee(forum, owner, at).allowed ||
           !authority.graph.checkPost(forum, owner, at).allowed) return reply(403, "owner-required");
 
+      if (!snapshot.history.accounts.some(account => account.principal === body.contributor)) {
+        return reply(403, "contributor-identity");
+      }
+
       const guard = () => {
         signal.throwIfAborted();
         if (clock() !== at) throw new StatementSourceConflict();
