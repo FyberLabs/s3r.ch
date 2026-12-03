@@ -142,4 +142,16 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
   ]);
   revoked.add("fixture.b");
   await assert.rejects(second({ version: 1, taskRevision: 2, artifact: successorDraft }, signal), /publication refused/);
+  revoked.delete("fixture.b");
+  const managed = await store.read(signal);
+  managed.project.ledger.push({
+    taskId, taskRevision: 2, cursor: managed.project.cursor, requestedBy: f.owner.pub,
+    delegate: f.b.pub, botId: f.botB, delegationId: grantIds.get("fixture.b"),
+    assignmentId: randomUUID(), sessionId: randomUUID(), sourceTaskId: randomUUID(), intentDigest: "fixture",
+    context: { task: managed.project.tasks[0], branch: managed.project.nodes },
+    status: "accepted", leaseUntil: 0, planeTaskId: randomUUID(),
+  });
+  await store.save(managed.project, managed.etag, signal);
+  await assert.rejects(second({ version: 1, taskRevision: 2, artifact: successorDraft }, signal), /publication refused/);
+  assert.equal((await store.read(signal)).project.previews?.[0]?.revisions.length, 2);
 });

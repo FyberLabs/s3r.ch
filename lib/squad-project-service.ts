@@ -8,6 +8,7 @@ import { RecordConflict } from "./record-store";
 import { isProjectStage } from "./squad-project-stages";
 import { ArtifactRefusal } from "./squad-artifact";
 import { LOCAL_SQUAD_ARTIFACT_SCOPES, SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
+import { squadAgentNoncePrefix } from "./squad-agent-scope";
 import { applyLocalSquadArtifact, parseLocalSquadArtifact } from "./squad-local-artifact";
 import { handlePreviewAction, previewReadAction } from "./squad-preview";
 import { handleWorkbookAction, isWorkbookAction, workbookReadAction } from "./squad-workbook";
@@ -58,7 +59,9 @@ export function createSquadProjectService(input: {
 }) {
   const site = new URL(input.origin), { forumId: forum, owner } = input.squad;
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
-  const agentSession = input.authenticateAgent ?? authenticateAgentRequest;
+  const noncePrefix = squadAgentNoncePrefix(forum);
+  const agentSession = input.authenticateAgent ?? ((request, scopes) =>
+    authenticateAgentRequest(request, scopes, undefined, undefined, clock, noncePrefix));
   const reply = (status: number, body: object) => Response.json(body, { status, headers: {
     "Cache-Control": "private, no-store", Vary: "Cookie, Origin, Authorization", "X-Content-Type-Options": "nosniff",
   } });

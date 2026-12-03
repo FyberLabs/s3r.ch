@@ -144,68 +144,43 @@ test("cross-origin, malformed, oversized and unsupported requests deny",async()=
   assert.equal(h.reads(),0);
 });
 
-test("owner opt-in issues a revocable nest-only bearer for the named forum", async () => {
-  const h = await harness();
-  const scopes = [VISOR_COMPANION_AGENT_SCOPE];
-  assert.equal((await h.call("challenge", { delegationId: h.id, scopes })).status, 403);
+const squadOptIns = [
+  { label: "Visor nest", scopes: [VISOR_COMPANION_AGENT_SCOPE], excluded: ["forum:read"], nest: true, artifacts: false },
+  { label: "local artifact publication", scopes: [...LOCAL_SQUAD_ARTIFACT_SCOPES],
+    excluded: [VISOR_COMPANION_AGENT_SCOPE], nest: false, artifacts: true },
+];
 
-  const state = { owner: h.ownerPair.pub, evaluatedAt: f.now, noncePrefix: squadAgentNoncePrefix(h.forum), grants: [] };
-  const grant = approveSquadAgent(h.ownerPair, state, origin, h.agentPair.pub, true);
-  const parsed = parseAgentDelegation(grant);
-  assert.ok(parsed.ok);
-  const delegationId = parsed.value.id;
-  h.document.snapshot.rows.push({ kind: "delegation", record: grant });
-  assert.equal((await h.call("challenge", { delegationId, scopes, forum: h.otherForum })).status, 403);
-  const issued = await h.call("challenge", { delegationId, scopes });
-  assert.equal(issued.status, 200);
-  const { challenge } = await issued.json();
-  const signature = await signForumRecord(challenge, h.agentPair);
-  const exchanged = await h.call("exchange", { challenge, signature });
-  assert.equal(exchanged.status, 200);
-  const { token } = await exchanged.json();
-  const req = new Request(origin + "/api/squad/" + h.forum + "/visor-companion", {
-    headers: { Authorization: "Bearer " + token },
+for (const { label, scopes, excluded, nest, artifacts } of squadOptIns) {
+  test("owner opt-in issues a revocable bearer for " + label, async () => {
+    const h = await harness();
+    assert.equal((await h.call("challenge", { delegationId: h.id, scopes })).status, 403);
+
+    const state = { owner: h.ownerPair.pub, evaluatedAt: f.now, noncePrefix: squadAgentNoncePrefix(h.forum), grants: [] };
+    const grant = approveSquadAgent(h.ownerPair, state, origin, h.agentPair.pub, nest, artifacts);
+    const parsed = parseAgentDelegation(grant);
+    assert.ok(parsed.ok);
+    const delegationId = parsed.value.id;
+    h.document.snapshot.rows.push({ kind: "delegation", record: grant });
+    assert.equal((await h.call("challenge", { delegationId, scopes, forum: h.otherForum })).status, 403);
+    const issued = await h.call("challenge", { delegationId, scopes });
+    assert.equal(issued.status, 200);
+    const { challenge } = await issued.json();
+    const signature = await signForumRecord(challenge, h.agentPair);
+    const exchanged = await h.call("exchange", { challenge, signature });
+    assert.equal(exchanged.status, 200);
+    const { token } = await exchanged.json();
+    const req = new Request(origin + "/api/squad/" + h.forum + "/project", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    const authenticate = (required: string[], forum: string) =>
+      authenticateAgentRequest(req, required, h.env, h.fetcher, () => f.now, squadAgentNoncePrefix(forum));
+    assert.ok(await authenticate(scopes, h.forum));
+    assert.equal(await authenticate(scopes, h.otherForum), null);
+    assert.equal(await authenticate(excluded, h.forum), null);
+    const revocation = revokeSquadAgent(h.ownerPair, {
+      ...state, grants: [{ id: delegationId, agent: h.agentPair.pub, expiresAt: grant.expiresAt, status: "active" }],
+    }, delegationId);
+    h.document.snapshot.rows.push({ kind: "revocation", record: revocation });
+    assert.equal(await authenticate(scopes, h.forum), null);
   });
-  const authenticate = (scopes: string[], forum: string) =>
-    authenticateAgentRequest(req, scopes, h.env, h.fetcher, () => f.now, squadAgentNoncePrefix(forum));
-  assert.ok(await authenticate(scopes, h.forum));
-  assert.equal(await authenticate(scopes, h.otherForum), null);
-  assert.equal(await authenticate(["forum:read"], h.forum), null);
-  const revocation = revokeSquadAgent(h.ownerPair, {
-    ...state, grants: [{ id: delegationId, agent: h.agentPair.pub, expiresAt: grant.expiresAt, status: "active" }],
-  }, delegationId);
-  h.document.snapshot.rows.push({ kind: "revocation", record: revocation });
-  assert.equal(await authenticate(scopes, h.forum), null);
-});
-
-test("only a current owner-signed artifact grant issues a publishing bearer", async () => {
-  const h = await harness();
-  const scopes = [...LOCAL_SQUAD_ARTIFACT_SCOPES];
-  assert.equal((await h.call("challenge", { delegationId: h.id, scopes })).status, 403);
-
-  const state = { owner: h.ownerPair.pub, evaluatedAt: f.now, noncePrefix: squadAgentNoncePrefix(h.forum), grants: [] };
-  const grant = approveSquadAgent(h.ownerPair, state, origin, h.agentPair.pub, false, true);
-  const parsed = parseAgentDelegation(grant);
-  assert.ok(parsed.ok);
-  const delegationId = parsed.value.id;
-  h.document.snapshot.rows.push({ kind: "delegation", record: grant });
-  assert.equal((await h.call("challenge", { delegationId, scopes, forum: h.otherForum })).status, 403);
-  const issued = await h.call("challenge", { delegationId, scopes });
-  assert.equal(issued.status, 200);
-  const { challenge } = await issued.json();
-  const signature = await signForumRecord(challenge, h.agentPair);
-  const exchanged = await h.call("exchange", { challenge, signature });
-  assert.equal(exchanged.status, 200);
-  const { token } = await exchanged.json();
-  const req = new Request(origin + "/api/squad/" + h.forum + "/project", {
-    headers: { Authorization: "Bearer " + token },
-  });
-  const authenticate = () =>
-    authenticateAgentRequest(req, scopes, h.env, h.fetcher, () => f.now, squadAgentNoncePrefix(h.forum));
-  assert.ok(await authenticate());
-  const revoke = revokeSquadAgent(h.ownerPair, {
-    ...state, grants: [{ id: delegationId, agent: h.agentPair.pub, expiresAt: grant.expiresAt, status: "active" }],
-  }, delegationId);
-  h.document.snapshot.rows.push({ kind: "revocation", record: revoke });
-  assert.equal(await authenticate(), null);
-});
+}
