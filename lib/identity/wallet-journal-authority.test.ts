@@ -6,10 +6,7 @@ import { createWalletJournalAuthority } from "./wallet-journal-authority";
 const origin = "https://test.s3r.ch";
 const key = "1".repeat(64);
 const tenant = "11111111-1111-1111-1111-111111111111";
-const config = {
-  controllerKey: key,
-  scopes: { "s3rch-device-transfer": { tenant } },
-} as Parameters<typeof createWalletJournalAuthority>[1];
+const config = { controllerKey: key, tenant };
 
 function signed(claims: Record<string, unknown>, secret: string) {
   const ordered = Object.fromEntries(Object.entries(claims).sort(([a], [b]) => a.localeCompare(b)));
@@ -27,7 +24,7 @@ test("Infra proof is required for the exact browser request and suite", async ()
     context: "22222222-2222-2222-2222-222222222222", request: "33333333-3333-3333-3333-333333333333",
     target, method: "GET", issuedAt: now, expiresAt: now + 15,
   };
-  const env = { S3RCH_DEVICE_WALLET_CONFIG: "configured" };
+  const env = { S3RCH_STATEMENT_SOURCE_ORIGIN: "https://api.test.hyperme.sh" };
   const headers = {
     "x-infra-wallet-run": signed(proof, key),
     "x-infra-wallet-acl": signed({ ...proof, audience: "acl" }, "2".repeat(64)),

@@ -10,14 +10,15 @@ const refused = () => Response.json({ error: "unavailable" }, { status: 503, hea
 /** Every route bundle shares only immutable configuration and request-local ALS. */
 export async function configuredTerminalRequest(request: Request, native: Native): Promise<Response> {
   try {
-    const snapshot = terminalRuntimeConfig();
     if (request.headers.has("x-infra-wallet-run") || request.headers.has("x-infra-wallet-acl")) {
-      if (!snapshot.config) return refused();
+      const { S3RCH_WALLET_JOURNAL_KEY: controllerKey, S3RCH_STATEMENT_SOURCE_TENANT_ID: tenant } = process.env;
+      if (!controllerKey || !tenant) return refused();
       const { createWalletJournalAuthority } = await import("./wallet-journal-authority");
       const { withTerminalRun } = await import("./terminal-run");
-      return withTerminalRun(request, createWalletJournalAuthority(request, snapshot.config, process.env),
+      return withTerminalRun(request, createWalletJournalAuthority(request, { controllerKey, tenant }, process.env),
         native, () => true, request.headers.get("x-infra-wallet-acl") ?? undefined);
     }
+    const snapshot = terminalRuntimeConfig();
     if (!snapshot.config) return await native();
     if (!shared[key]) {
       const callbacks = new AsyncLocalStorage<Native>(), env = Object.freeze({ ...process.env });

@@ -6,7 +6,7 @@ import { readBoundedIdentityJson } from "./bounded-json";
 import { cookieOptions, readCookie, serializeCookie } from "./cookies";
 import { exact, publicBinding, publicIdentity, sameScope } from "./device-public";
 import { getIdentitySecret } from "./secret";
-import { terminalAclHeaders } from "./terminal-run";
+import { terminalAclHeaders, terminalWalletJournalActive } from "./terminal-run";
 
 const cookieName = "__Host-s3rch-device-wallet";
 const kind = "s3rch-device-wallet-v1";
@@ -18,8 +18,14 @@ const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy"
 const reply = (status: number, value: unknown) => Response.json(value, { status, headers: privateHeaders });
 
 export function deviceWalletConfiguration(origin: string, env: Readonly<Record<string, string | undefined>>) {
-  const raw = env.S3RCH_DEVICE_WALLET_CONFIG;
-  const apiKey = env.S3RCH_DEVICE_WALLET_ACL_KEY;
+  const journal = terminalWalletJournalActive();
+  if (journal && (origin !== "https://test.s3r.ch" || env.S3RCH_STATEMENT_SOURCE_ORIGIN !== "https://api.test.hyperme.sh")) return null;
+  const raw = journal ? JSON.stringify({
+    acl: `${env.S3RCH_STATEMENT_SOURCE_ORIGIN}/api/v1/acl/sociacl/device-transfer/`,
+    scope: { sourceOrigin: origin, destinationOrigin: origin, application: "s3r.ch",
+      tenant: env.S3RCH_STATEMENT_SOURCE_TENANT_ID, audience: "s3rch-device-transfer" },
+  }) : env.S3RCH_DEVICE_WALLET_CONFIG;
+  const apiKey = journal ? env.S3RCH_SERVICE_CREDENTIAL : env.S3RCH_DEVICE_WALLET_ACL_KEY;
   if (!raw || raw.length > 8192 || !apiKey || !/^[\x21-\x7e]{1,4096}$/.test(apiKey)) return null;
   const value: unknown = JSON.parse(raw);
   if (!exact(value, "acl scope") || typeof value.acl !== "string") return null;

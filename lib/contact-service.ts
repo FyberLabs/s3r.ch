@@ -2,11 +2,11 @@ import {parseMediaReaderConfig,type MediaReaderConfig} from './media-wrap-servic
 import {contactAction,parseContactRequest,parseContactResult,CONTACT_BODY_LIMIT,CONTACT_RESPONSE_LIMIT} from './contact-document';
 import {readBoundedIdentityJson} from './identity/bounded-json';
 import {matchesBrowserOrigin} from './request-origin';
-import {terminalContactsHeaders,terminalWorkBinding} from './identity/terminal-run';
+import {terminalContactsHeaders,terminalWalletJournalActive,terminalWorkBinding} from './identity/terminal-run';
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',Vary:'Cookie, Origin'};
 export function createContactService(config:MediaReaderConfig,siteOrigin:string,
   resolveReader:(request:Request,signal:AbortSignal)=>Promise<string|null>,fetcher:typeof fetch=fetch,clock=()=>Date.now()/1000,
-  runKey?:string){
+  runKey?:string,journalKey?:string){
   const held=parseMediaReaderConfig(JSON.stringify(config)),origin=new URL(siteOrigin);
   if(origin.origin!==siteOrigin||origin.protocol!=='https:')throw Error('Invalid contacts origin');
   const credentials=new Map(held.readers.map(r=>[r.principal,r.apiKey])),active=new Set<string>();let preflights=0;
@@ -22,7 +22,7 @@ export function createContactService(config:MediaReaderConfig,siteOrigin:string,
       preflights++;try{reader=await resolveReader(request,signal);signal.throwIfAborted();}finally{preflights--;}
       const run=terminalWorkBinding();
       const scoped=!!run&&run.run.endsWith('-s3rch-device-transfer');
-      const credential=scoped?runKey:reader&&credentials.get(reader);
+      const credential=scoped?(terminalWalletJournalActive()?journalKey:runKey):reader&&credentials.get(reader);
       if(!reader||!credential)return reply(403);
       if(active.has(reader))return reply(429);active.add(reader);occupied=true;
       let body:Record<string,unknown>;

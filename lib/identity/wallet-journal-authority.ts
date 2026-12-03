@@ -3,7 +3,6 @@ import { isSeaPubkey } from "./forum-check";
 import { matchesRequestOrigin } from "../request-origin";
 import { isFreshDeviceRunActor } from "./site-test-sea-signup";
 import type { RunAdmission, TerminalRunAuthority } from "./terminal-run";
-import type { parseTerminalOwnerConfig } from "./terminal-owner-config";
 
 const origin = new URL("https://test.s3r.ch");
 const tokenShape = /^[A-Za-z0-9_-]{1,4096}\.[a-f0-9]{64}$/;
@@ -36,10 +35,12 @@ function claims(token: string, audience: string) {
 }
 
 export function createWalletJournalAuthority(
-  request: Request, config: ReturnType<typeof parseTerminalOwnerConfig>,
+  request: Request, config: { controllerKey: string; tenant: string },
   env: Record<string, string | undefined>, fetcher: typeof fetch = fetch,
 ): TerminalRunAuthority {
-  if (!env.S3RCH_DEVICE_WALLET_CONFIG || !matchesRequestOrigin(request, origin)) throw Error("Journal proof refused");
+  if (!/^[a-f0-9]{64}$/.test(config.controllerKey) || !uuid.test(config.tenant) ||
+      env.S3RCH_STATEMENT_SOURCE_ORIGIN !== "https://api.test.hyperme.sh" ||
+      !matchesRequestOrigin(request, origin)) throw Error("Journal proof refused");
   const siteToken = request.headers.get("x-infra-wallet-run") ?? "";
   const aclToken = request.headers.get("x-infra-wallet-acl") ?? "";
   const site = claims(siteToken, "s3rch"), acl = claims(aclToken, "acl");
@@ -49,7 +50,7 @@ export function createWalletJournalAuthority(
   if (!timingSafeEqual(expected, Buffer.from(supplied, "hex"))) throw Error("Journal proof refused");
   const target = new URL(request.url);
   if (site.target !== origin.origin + target.pathname + target.search || site.method !== request.method ||
-      site.tenant !== config.scopes["s3rch-device-transfer"].tenant ||
+      site.tenant !== config.tenant ||
       JSON.stringify(site) !== JSON.stringify({ ...acl, audience: "s3rch" })) throw Error("Journal proof refused");
   const admission = Object.freeze({ binding: { run: site.run, generation: site.generation }, operation: site.request });
   function live(value: RunAdmission) {

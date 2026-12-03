@@ -1,6 +1,6 @@
 import {walletRotation,rotationAttestation,rotationPublished,rotationState,recoveryCommit} from './recovery-rotation-protocol';
 import {recoveryPut,recoveryView,recoveryGeneration,recoveryResponseLimit} from './recovery-store-protocol';
-import {terminalRelayHeaders,terminalAclHeaders} from "./terminal-run";
+import {terminalRelayHeaders,terminalAclHeaders,terminalWalletJournalActive} from "./terminal-run";
 import {exact,sameScope,publicIdentity,publicBinding,publicRelayPayload} from './device-public';
 import {requestHost,requestIsSecure,matchesRequestOrigin} from '../request-origin';
 import {deviceConfig} from './device-config';
@@ -18,7 +18,7 @@ export async function deviceServer(request:Request,action:string,env:Record<stri
   if(!requestIsSecure(request))return reply(403,{error:'unavailable'});
   const origin='https://'+requestHost(request);
   if(!matchesRequestOrigin(request,new URL(origin)))return reply(403,{error:'unavailable'});
-  if(request.method==='GET'&&action==='config'&&env.S3RCH_DEVICE_WALLET_CONFIG)return deviceWalletAuthority(request,'wallet-config',origin,env,fetcher);
+  if(request.method==='GET'&&action==='config'&&(env.S3RCH_DEVICE_WALLET_CONFIG||terminalWalletJournalActive()))return deviceWalletAuthority(request,'wallet-config',origin,env,fetcher);
   if(['wallet-config','wallet-challenge','wallet-state','wallet-current','wallet-peer'].includes(action))return deviceWalletAuthority(request,action,origin,env,fetcher);
   const config=deviceConfig(origin,env);if(!config)return reply(503,{error:'unavailable'});
   if(request.method==='GET'&&(action==='authorize'||action==='callback'))return devicePersonOAuth(request,action,config,origin,env,{fetch:fetcher});

@@ -117,6 +117,10 @@ export function terminalWorkBinding(): RunBinding | undefined {
   if (current?.closed) return fail();
   return current?.admission ? { ...current.admission.binding } : undefined;
 }
+export function terminalWalletJournalActive(): boolean {
+  const current = context.getStore();
+  return !!current?.admission && !current.closed && !!current.aclProof;
+}
 export function verifyTerminalWork(original: unknown): void {
   const current = terminalWorkBinding();
   if (original === undefined) { if (current) fail(); return; }
