@@ -23,7 +23,7 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
   const revoked = new Set<string>();
   const store = createSquadProjectStore(createSimulatedRecordStore(), f.tenant, f.forum);
   const signal = new AbortController().signal;
-  let revokeAtRecheck = false, writeAuthChecks = 0;
+  let revokeAtRecheck = false, writeAuthChecks = 0, captureSignature = false;
   const signedRequests: Request[] = [];
   const service = createSquadProjectService({
     origin, squad: { forumId: f.forum, owner: f.owner.pub, label: "Squad" }, config: FORUM_AUTHORITY_CONFIG, store,
@@ -68,7 +68,7 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
       assert.equal(init?.redirect, "error");
       const request = new Request(url, init);
       if (String(url) === endpoint) {
-        if (!signedRequests.length) signedRequests.push(request.clone());
+        if (captureSignature) signedRequests.push(request.clone());
         return service(request);
       }
       if (String(url) === origin + "/api/identity/agent/challenge") {
@@ -97,14 +97,18 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
   assert.equal((await store.read(signal)).project.briefs, undefined);
   revokeAtRecheck = false;
   const receipt = { version: 1, taskId, artifactId: briefId, revisionId: briefRevision };
+  captureSignature = true;
   assert.deepEqual(await first(firstBrief, signal), receipt);
+  captureSignature = false;
   const [firstSignedRequest] = signedRequests;
   assert.ok(firstSignedRequest);
   const signed = await firstSignedRequest.json();
-  assert.equal((await service(new Request(endpoint, {
+  const tampered = await service(new Request(endpoint, {
     method: "POST", headers: firstSignedRequest.headers,
     body: JSON.stringify({ ...signed, artifact: { ...brief, draft: { ...brief.draft, markdown: "Unsigned change" } } }),
-  }))).status, 403);
+  }));
+  assert.equal(tampered.status, 403);
+  assert.deepEqual(await tampered.json(), { error: "artifact-signature" });
   const cursor = (await store.read(signal)).project.cursor;
   assert.deepEqual(await first(firstBrief, signal), receipt);
   assert.equal((await store.read(signal)).project.cursor, cursor);
