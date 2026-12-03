@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { requireSquadNestClaims, requireSquadRefusal } from "../scripts/nightly-squad-enrollment";
+import { requireSquadNestClaims, requireSquadResponse } from "../scripts/nightly-squad-enrollment";
 
 test("the scheduled Squad step checks the exact audience, agent, grant and narrowed scope", () => {
   const claims = {
@@ -19,8 +19,10 @@ test("the scheduled Squad step checks the exact audience, agent, grant and narro
 
 test("the scheduled Squad step distinguishes revocation from outages and wrong routes", async () => {
   const response = (status: number, error: string) => Response.json({ error }, { status });
-  await requireSquadRefusal(response(403, "delegation"), "delegation");
-  await assert.rejects(requireSquadRefusal(response(503, "agent-identity-unavailable"), "delegation"));
-  await assert.rejects(requireSquadRefusal(response(404, "not-found"), "delegation"));
-  await assert.rejects(requireSquadRefusal(response(403, "authentication"), "delegation"));
+  await requireSquadResponse(response(403, "delegation"), 403, "delegation");
+  await requireSquadResponse(response(409, "scope-or-time"), 409, "scope-or-time");
+  await assert.rejects(requireSquadResponse(response(403, "authentication"), 409, "scope-or-time"));
+  await assert.rejects(requireSquadResponse(response(503, "agent-identity-unavailable"), 403, "delegation"));
+  await assert.rejects(requireSquadResponse(response(404, "not-found"), 403, "delegation"));
+  await assert.rejects(requireSquadResponse(response(403, "authentication"), 403, "delegation"));
 });

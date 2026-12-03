@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import { decodeJwt } from "jose";
 import { isForumObjectId } from "../lib/identity/forum-check";
@@ -49,10 +50,10 @@ export function requireSquadNestClaims(token: string, agent: string, delegationI
   }
 }
 
-export async function requireSquadRefusal(response: Response, error: string) {
-  if (response.status !== 403) {
+export async function requireSquadResponse(response: Response, status: number, error: string) {
+  if (response.status !== status) {
     await response.body?.cancel();
-    throw Error("Expected a signed-authority refusal");
+    throw Error("Unexpected Squad response status");
   }
   const body = await response.json();
   if (body?.error !== error) throw Error("Unexpected Squad refusal");
@@ -107,9 +108,19 @@ export async function proveSquadEnrollment({
     const bearer = await openSquadAgentIdentity(identityFile).session(undefined, VISOR_COMPANION_AGENT_SCOPE);
     requireSquadNestClaims(bearer, agent, delegationId);
 
+    // The resolver authenticates before applying its time fence. A stale
+    // evaluation proves the bearer reached that fence without reserving a set.
+    stage = "resolver-admission";
+    const resolver = "/api/squad/" + forum + "/visor-companion";
+    const probe = {
+      version: 1, evaluatedAt: Math.floor(Date.now() / 1000) - 3600, tenant,
+      machineId: randomUUID(), setId: randomUUID(), setGeneration: randomUUID(), members: [],
+    };
+    await requireSquadResponse(await post(resolver, probe, bearer), 409, "scope-or-time");
+
     stage = "other-forum-refusal";
     const challenge = { delegationId, scopes: [VISOR_COMPANION_AGENT_SCOPE] };
-    await requireSquadRefusal(await post("/api/identity/agent/challenge", { ...challenge, forum: otherForum }), "delegation");
+    await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum: otherForum }), 403, "delegation");
 
     stage = "owner-revocation";
     await row.getByRole("button", { name: "Revoke" }).click({ timeout: BROWSER_TIMEOUT });
@@ -117,27 +128,31 @@ export async function proveSquadEnrollment({
     revokeConfirmed = true;
 
     stage = "revoked-agent-refusal";
-    await requireSquadRefusal(await post("/api/identity/agent/challenge", { ...challenge, forum }), "delegation");
-    await requireSquadRefusal(await post("/api/squad/" + forum + "/visor-companion", {
-      version: 1, evaluatedAt: Math.floor(Date.now() / 1000), tenant, machineId: randomUUID(),
-      setId: randomUUID(), setGeneration: randomUUID(), members: [],
-    }, bearer), "authentication");
+    await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum }), 403, "delegation");
+    await requireSquadResponse(await post(resolver, probe, bearer), 403, "authentication");
   } catch {
     failure = "Squad TEST enrollment check failed at " + stage;
   }
 
   if (approvalAttempted && !revokeConfirmed && principal) {
     try {
-      // A lost approval response may still have written the grant.
-      await openOwnerForum(target);
-      if (page.url() !== target) throw Error("Squad page moved");
-      await panel.waitFor({ timeout: BROWSER_TIMEOUT });
       const row = panel.getByRole("listitem").filter({ hasText: principal });
       const revoke = row.getByRole("button", { name: "Revoke" });
-      if (await revoke.count()) {
-        await revoke.click({ timeout: BROWSER_TIMEOUT });
-        await row.getByText(principal + " · revoked", { exact: true }).waitFor({ timeout: BROWSER_TIMEOUT });
+      const revoked = row.getByText(principal + " · revoked", { exact: true });
+      // Re-read after an uncertain approval. A first read can precede commit.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt) await delay(2_000);
+        await openOwnerForum(target);
+        if (page.url() !== target) throw Error("Squad page moved");
+        await panel.waitFor({ timeout: BROWSER_TIMEOUT });
+        if (await revoke.count()) await revoke.click({ timeout: BROWSER_TIMEOUT });
+        if (await row.count()) {
+          await revoked.waitFor({ timeout: BROWSER_TIMEOUT });
+          revokeConfirmed = true;
+          break;
+        }
       }
+      if (!revokeConfirmed) throw Error("Approval outcome uncertain");
     } catch {
       failure = "Squad TEST enrollment cleanup could not confirm revocation";
     }

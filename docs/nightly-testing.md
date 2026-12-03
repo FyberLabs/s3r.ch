@@ -64,6 +64,9 @@ The step requires the scheduled `s3rch-squad-signup` suite context.
 The step uses Agent access for approval and revocation and exchanges a
 native agent challenge for the narrow nest bearer. It requires an explicit
 refusal for another forum, an explicit refusal for a new challenge after
-revocation, and refusal of the earlier bearer by the companion resolver.
+revocation, and refusal of the earlier bearer by the companion resolver. It first
+checks that the bearer reaches the resolver's time fence, then submits
+the exact request after revocation. The stale evaluation avoids creating
+a durable machine registration on every scheduled run.
 It keeps credentials private and attempts cleanup even after an uncertain
 approval. This step does not register the scheduled scenario.
