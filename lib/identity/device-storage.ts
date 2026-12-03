@@ -36,9 +36,9 @@ export async function unlockDeviceRecord(record:DeviceRecord){
  const key=await deviceProtectionKey(raw),packed=base64UrlToBytes(record.sealed);
  const plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(packed.slice(0,12)),additionalData:new TextEncoder().encode(canonical(record.binding))},key,new Uint8Array(packed.slice(12))));
  try {const value=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(plain));
-  if(!value||typeof value.keyring!=='string')return fail();
-  const fields=Object.keys(value).sort().join();
-  if(fields!=='keyring'&&(fields!=='keyring,receiverCapability'||typeof value.receiverCapability!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value.receiverCapability)))return fail();
+  if(!value||!Object.hasOwn(value,'keyring')||typeof value.keyring!=='string')return fail();
+  const fields=Object.keys(value).length;
+  if(fields!==1&&(fields!==2||!Object.hasOwn(value,'receiverCapability')||typeof value.receiverCapability!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value.receiverCapability)))return fail();
   return {keyring:base64UrlToBytes(value.keyring)};
  }finally{plain.fill(0);}
 }
