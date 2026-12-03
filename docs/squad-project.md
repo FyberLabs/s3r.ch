@@ -65,3 +65,26 @@ Before draft approval, the task owner or Squad owner can designate a forum
 contributor to receive an in-Squad notice or a final approval request. The
 recipient sees it on the project board. The draft decision and any final
 decision are recorded separately on the selected revision.
+
+## Local agent artifact drafts
+
+The Squad owner can allow artifact drafts when enrolling an agent in
+**Agent access**. Assign or hand off the task to that contributor. The
+agent can resume it by task ID and use the returned `taskRevision` to
+publish under the same forum delegation.
+
+Send `action: "local-artifact"` to the forum project route with `forum`,
+`taskRevision`, `artifact`, and `signature`. The caller needs both
+`forum:read` and `squad:artifact:write`. The local reporter signs the
+normalized artifact with the agent SEA key and binds it to the site origin,
+forum, delegation and task revision. The route checks the current assignment
+and grant before saving, and checks the grant again before the conditional
+write. Managed Plane assignments use their own delivery admission.
+
+The brief is editable Markdown. The initial workbook keeps its formula and
+can be revised in the browser. The HTML preview uses the selected brief and
+workbook revisions and derives its total from Pricing B5. Each revision
+records the contributor that wrote it. An exact retry returns the original
+task, artifact and revision IDs. Reusing a revision ID with changed content,
+publishing from a superseded task revision, and publishing after handoff or
+revocation are refused.

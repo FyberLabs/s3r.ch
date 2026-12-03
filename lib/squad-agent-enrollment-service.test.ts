@@ -17,7 +17,7 @@ test("Squad enrollment reserves revocation space within owner and tenant capacit
       principal: pair.pub, rotations: [], revocations: [], genesisEpubBindings: [],
     })),
   };
-  const grant = approveSquadAgent(f.owner, state, origin, f.a.pub, true);
+  const grant = approveSquadAgent(f.owner, state, origin, f.a.pub, true, true);
   const second = approveSquadAgent(f.owner, state, origin, f.b.pub, true);
   const expired = { ...state, evaluatedAt: at - SQUAD_AGENT_GRANT_SECONDS };
   const ownHistory = { kind: "delegation", record: approveSquadAgent(f.owner, expired, origin, f.a.pub) };

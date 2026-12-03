@@ -2,6 +2,7 @@ import { createSquadAgentMcp, openSquadAgentClient } from "../lib/squad-agent-cl
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
 import { VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { SQUAD_ARTIFACT_BYTES, SQUAD_ARTIFACT_FRAME_BYTES } from "../lib/squad-agent-artifacts";
+import { openLocalSquadArtifactPublisher } from "../lib/squad-local-reporter";
 
 async function readToolInput() {
   const chunks: Buffer[] = [];
@@ -25,9 +26,15 @@ async function main() {
     process.stdout.write(await openSquadAgentIdentity(config).session(undefined, scope) + "\n");
     return;
   }
+  if (config && mode === "publish-local" && !operation && !extra.length) {
+    const signal = AbortSignal.timeout(20_000);
+    const result = await openLocalSquadArtifactPublisher(config)(await readToolInput(), signal);
+    process.stdout.write(JSON.stringify(result) + "\n");
+    return;
+  }
   const usesOperation = mode === "submit" || mode === "resume" || mode === "publish";
   if (!config || extra.length || (usesOperation ? !operation : mode !== "mcp" || !!operation)) {
-    throw Error("Usage: s3rch-squad-agent CONFIG submit|resume|publish OPERATION_ID | CONFIG mcp | IDENTITY_CONFIG session [--visor-nest] | KEY_FILE keygen");
+    throw Error("Usage: s3rch-squad-agent CONFIG submit|resume|publish OPERATION_ID | CONFIG mcp | IDENTITY_CONFIG session [--visor-nest] | IDENTITY_CONFIG publish-local | KEY_FILE keygen");
   }
   const client = openSquadAgentClient(config);
   if (mode === "submit") {

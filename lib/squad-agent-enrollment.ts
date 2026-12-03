@@ -2,10 +2,14 @@ import { agentDelegationBytes, agentRevocationBytes, parsePrincipalId, signWithK
 import type { SeaPair } from "./identity/sea";
 
 export const SQUAD_AGENT_SCOPE = "forum:read";
+export const SQUAD_ARTIFACT_WRITE_SCOPE = "squad:artifact:write";
 export const VISOR_COMPANION_AGENT_SCOPE = "squad:visor-companion:resolve";
+export const LOCAL_SQUAD_ARTIFACT_SCOPES = [SQUAD_AGENT_SCOPE, SQUAD_ARTIFACT_WRITE_SCOPE] as const;
 
-export function squadEnrollmentScopes(visorNest: boolean) {
-  return visorNest ? [SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE] : [SQUAD_AGENT_SCOPE];
+export function squadEnrollmentScopes(visorNest: boolean, localArtifacts: boolean) {
+  const scopes: string[] = localArtifacts ? [...LOCAL_SQUAD_ARTIFACT_SCOPES] : [SQUAD_AGENT_SCOPE];
+  if (visorNest) scopes.push(VISOR_COMPANION_AGENT_SCOPE);
+  return scopes;
 }
 export const SQUAD_AGENT_GRANT_SECONDS = 86_400;
 
@@ -34,14 +38,15 @@ function signature(pair: SeaPair, bytes: Uint8Array) {
   } finally { scalar.fill(0); }
 }
 
-export function approveSquadAgent(pair: SeaPair, state: SquadAgentEnrollment, origin: string, agentKey: string, visorNest = false) {
+export function approveSquadAgent(pair: SeaPair, state: SquadAgentEnrollment, origin: string, agentKey: string,
+  visorNest = false, localArtifacts = false) {
   const principal = parsePrincipalId(state.owner), agent = parsePrincipalId(agentKey);
   if (!principal.ok || !agent.ok || agent.value === principal.value || !/^[a-f0-9]{32}$/.test(state.noncePrefix))
     throw Error("Choose a Squad agent");
   const entropy = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
   const nonce = state.noncePrefix + entropy;
   const record = { v: 1 as const, principal: principal.value, agent: agent.value, audience: origin,
-    scopes: squadEnrollmentScopes(visorNest), nonce, issuedAt: state.evaluatedAt, expiresAt: state.evaluatedAt + SQUAD_AGENT_GRANT_SECONDS };
+    scopes: squadEnrollmentScopes(visorNest, localArtifacts), nonce, issuedAt: state.evaluatedAt, expiresAt: state.evaluatedAt + SQUAD_AGENT_GRANT_SECONDS };
   return { ...record, sig: signature(pair, agentDelegationBytes(record)) };
 }
 

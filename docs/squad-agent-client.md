@@ -64,3 +64,27 @@ Run the agent CLI with `IDENTITY_CONFIG session --visor-nest` to request
 only `squad:visor-companion:resolve`. Pass its stdout directly to the
 Visor component that resolves the named forum. The default `session`
 operation continues to request only `forum:read`.
+
+## Local artifact drafts
+
+In **Agent access**, the owner can allow artifact drafts on tasks assigned
+to the agent. For an existing enrollment, revoke it before issuing the
+replacement and update the private identity file with the replacement ID.
+Resume the directly assigned task to get its current `taskRevision`.
+
+Run `npm run -s squad-agent -- IDENTITY_CONFIG publish-local` and pass
+`{"version":1,"taskRevision":1,"artifact":{"kind":"brief","draft":{...}}}`
+on standard input. This command obtains the agent session, signs the draft
+with the private SEA key and returns only its task, artifact and revision IDs.
+The same request is accepted as one newline-terminated JSON frame by the
+private reporter started with
+`tsx scripts/s3rch-visor-forum-reporter.ts --local IDENTITY_CONFIG PRIVATE_STATE_DIRECTORY`.
+Keep the socket open for the reply. The directory must be owned by the
+current user and accessible only to that user.
+
+A brief draft takes `taskId`, `artifactId`, `revisionId`, `base` and
+`markdown`. A workbook takes the same IDs and `inputs` with `quantity`,
+`unitPriceCents` and `discountBps`. A preview takes the same IDs, `base`,
+`briefRevisionId`, `workbookRevisionId` and `copy` with `title`, `summary`,
+`highlights` and `nextStep`. The first brief or preview uses a null base.
+Keep the draft IDs and task revision when retrying an interrupted reply.

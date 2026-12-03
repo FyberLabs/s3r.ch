@@ -9,7 +9,7 @@ import { siteAgentSession, authenticateAgentRequest } from "./site-agent-session
 import { signForumRecord } from "../forum-sign";
 import { squadAgentNoncePrefix } from "../squad-agent-scope";
 import { mintSquadForumId } from "../squad-forum-mint";
-import { approveSquadAgent, revokeSquadAgent, VISOR_COMPANION_AGENT_SCOPE } from "../squad-agent-enrollment";
+import { approveSquadAgent, LOCAL_SQUAD_ARTIFACT_SCOPES, revokeSquadAgent, VISOR_COMPANION_AGENT_SCOPE } from "../squad-agent-enrollment";
 const foreignForum = `forum_p_${"a".repeat(128)}_${"1".repeat(32)}`;
 const origin="https://s3r.ch";
 const request=(action:string,body:unknown,headers:Record<string,string>={})=>new Request(origin+"/api/identity/agent/"+action,
@@ -176,4 +176,36 @@ test("owner opt-in issues a revocable nest-only bearer for the named forum", asy
   }, delegationId);
   h.document.snapshot.rows.push({ kind: "revocation", record: revocation });
   assert.equal(await authenticate(scopes, h.forum), null);
+});
+
+test("only a current owner-signed artifact grant issues a publishing bearer", async () => {
+  const h = await harness();
+  const scopes = [...LOCAL_SQUAD_ARTIFACT_SCOPES];
+  assert.equal((await h.call("challenge", { delegationId: h.id, scopes })).status, 403);
+
+  const state = { owner: h.ownerPair.pub, evaluatedAt: f.now, noncePrefix: squadAgentNoncePrefix(h.forum), grants: [] };
+  const grant = approveSquadAgent(h.ownerPair, state, origin, h.agentPair.pub, false, true);
+  const parsed = parseAgentDelegation(grant);
+  assert.ok(parsed.ok);
+  const delegationId = parsed.value.id;
+  h.document.snapshot.rows.push({ kind: "delegation", record: grant });
+  assert.equal((await h.call("challenge", { delegationId, scopes, forum: h.otherForum })).status, 403);
+  const issued = await h.call("challenge", { delegationId, scopes });
+  assert.equal(issued.status, 200);
+  const { challenge } = await issued.json();
+  const signature = await signForumRecord(challenge, h.agentPair);
+  const exchanged = await h.call("exchange", { challenge, signature });
+  assert.equal(exchanged.status, 200);
+  const { token } = await exchanged.json();
+  const req = new Request(origin + "/api/squad/" + h.forum + "/project", {
+    headers: { Authorization: "Bearer " + token },
+  });
+  const authenticate = () =>
+    authenticateAgentRequest(req, scopes, h.env, h.fetcher, () => f.now, squadAgentNoncePrefix(h.forum));
+  assert.ok(await authenticate());
+  const revoke = revokeSquadAgent(h.ownerPair, {
+    ...state, grants: [{ id: delegationId, agent: h.agentPair.pub, expiresAt: grant.expiresAt, status: "active" }],
+  }, delegationId);
+  h.document.snapshot.rows.push({ kind: "revocation", record: revoke });
+  assert.equal(await authenticate(), null);
 });

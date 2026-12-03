@@ -32,6 +32,7 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
   const [state, setState] = useState<SquadAgentEnrollment | null>(null);
   const [agent, setAgent] = useState("");
   const [visorNest, setVisorNest] = useState(false);
+  const [localArtifacts, setLocalArtifacts] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -64,7 +65,7 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
         return;
       }
       const record = action === "approve"
-        ? approveSquadAgent(pair, snapshot, origin, id, visorNest)
+        ? approveSquadAgent(pair, snapshot, origin, id, visorNest, localArtifacts)
         : revokeSquadAgent(pair, snapshot, id);
       const saved = await request<{ id: string }>(forum, { action, record }, operation.signal);
       if (!saved) throw Error("Squad owner required");
@@ -101,6 +102,11 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
     <label>
       <input type="checkbox" checked={visorNest} onChange={event => setVisorNest(event.target.checked)} disabled={busy} />
       Allow this agent to resolve the Visor nest forum
+    </label>
+    <label>
+      <input type="checkbox" checked={localArtifacts}
+        onChange={event => setLocalArtifacts(event.target.checked)} disabled={busy} />
+      Allow artifact drafts on tasks assigned to this agent
     </label>
     <button type="button" disabled={busy || !eligible} onClick={() => void change("approve", agentKey)}>
       Approve for 24 hours
