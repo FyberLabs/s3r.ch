@@ -1,0 +1,75 @@
+import { writeFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import { chromium } from "playwright-core";
+import { TEST_SIGNUP_ORIGIN } from "../lib/identity/test-sea-signup";
+import { proveSquadEnrollment } from "./nightly-squad-enrollment";
+import { registerFreshSquadAgent, setupFreshSquadOwner } from "./nightly-squad-owner-setup";
+
+const SUITE = "s3rch-squad-signup";
+const CASES = ["fresh-owner-squads", "visor-roster-rendered", "visor-companion-removed",
+  "squad-enrollment-bearer-revocation", "browser-cleanup"] as const;
+type Case = (typeof CASES)[number];
+
+async function run() {
+  const { GITHUB_ACTIONS, GITHUB_EVENT_NAME, GITHUB_RUN_ATTEMPT, GITHUB_WORKFLOW_REF,
+    NIGHTLY_SUITE, TEST_EVIDENCE_DIR } = process.env;
+  const [tenant] = process.argv.slice(2);
+  if (GITHUB_ACTIONS !== "true" || GITHUB_EVENT_NAME !== "schedule" || GITHUB_RUN_ATTEMPT !== "1" ||
+      GITHUB_WORKFLOW_REF !== "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main" ||
+      NIGHTLY_SUITE !== SUITE || !TEST_EVIDENCE_DIR || !isAbsolute(TEST_EVIDENCE_DIR) ||
+      !tenant || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(tenant) || process.argv.length !== 3) {
+    throw Error("Scheduled Squad signup context required");
+  }
+
+  const passed = new Set<Case>();
+  let enrollmentFailed = false;
+  try {
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const owner = await setupFreshSquadOwner(browser);
+      try {
+        passed.add("fresh-owner-squads");
+        const { page } = owner;
+        const panel = page.getByRole("region", { name: "Squad agent enrollment" });
+        const result = await proveSquadEnrollment({
+          ...owner, tenant,
+          registerAgent: (pairFile, principal) => registerFreshSquadAgent(browser, tenant, pairFile, principal),
+          recordRosterCase: name => { passed.add(name); },
+          async openOwnerForum(target) {
+            if (target !== `${TEST_SIGNUP_ORIGIN}/feed/squad?forum=${owner.forum}`) throw Error("Wrong owner forum");
+            await page.goto(target, { waitUntil: "domcontentloaded" });
+            await panel.waitFor({ state: "visible" });
+          },
+          async admitContributor(principal) {
+            await panel.getByLabel("Agent public key", { exact: false }).fill(principal);
+            await panel.getByRole("button", { name: "Admit contributor for 24 hours", exact: true }).click();
+            await panel.getByRole("status").getByText("Contributor admitted for 24 hours.", { exact: true }).waitFor();
+          },
+        });
+        passed.add(result.case);
+      } finally {
+        await owner.close();
+      }
+    } finally {
+      await browser.close();
+      passed.add("browser-cleanup");
+    }
+  } catch (error) {
+    enrollmentFailed = true;
+    // The enrollment step reports only a fixed stage. Browser failures can contain private data.
+    if (error instanceof Error && /^Squad TEST enrollment check failed at [a-z-]+$/.test(error.message)) {
+      console.error(error.message);
+    }
+  }
+
+  const rows = CASES.map(name => `<testcase classname="${SUITE}" name="${name}">` +
+    (passed.has(name) ? "" : '<failure message="Check did not complete"/>') + "</testcase>");
+  await writeFile(join(TEST_EVIDENCE_DIR, "squad-signup.xml"),
+    `<testsuite name="${SUITE}">${rows.join("")}</testsuite>`, { flag: "wx", mode: 0o600 });
+  if (enrollmentFailed || passed.size !== CASES.length) throw Error("Scheduled Squad signup did not complete");
+}
+
+run().catch(() => {
+  console.error("Scheduled Squad signup did not complete.");
+  process.exitCode = 1;
+});

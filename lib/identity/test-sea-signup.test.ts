@@ -121,6 +121,13 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
     exposeBinding: async () => {},
     addInitScript: async () => {},
     goto: visit,
+    url: () => origin + "/",
+    waitForResponse: async (predicate: (value: unknown) => boolean) => {
+      const response = { url: () => origin + "/api/identity/verify",
+        request: () => ({ method: () => "POST" }), ok: () => true };
+      assert.ok(predicate(response));
+      return response;
+    },
     locator: () => control,
     evaluate: async () => reply,
   } as unknown as Parameters<typeof enrollFreshTestSeaUser>[0];

@@ -18,11 +18,15 @@ const BROWSER_TIMEOUT = 12_000;
 const ROSTER_TIMEOUT = 45_000; // Allow for the open Squad's 15-second refresh interval.
 const HTTP_TIMEOUT = 12_000;
 
+export type VisorRosterCase = "visor-roster-rendered" | "visor-companion-removed";
+
 type Journey = Readonly<{
   page: Page;
   forum: string;
   otherForum: string;
   tenant: string;
+  registerAgent: (pairFile: string, principal: string) => Promise<void>;
+  recordRosterCase: (name: VisorRosterCase) => void;
   // The owner journey must admit the fresh public key through the product.
   admitContributor: (principal: string) => Promise<void>;
   // Reopen the forum through the owner's existing browser session and unlock flow.
@@ -96,7 +100,7 @@ export async function requireSquadRosterWrite(response: Response, expected: Rost
  * This step never prints keys, requests, or bearer claims.
  */
 export async function proveSquadEnrollment({
-  page, forum, otherForum, tenant, admitContributor, openOwnerForum,
+  page, forum, otherForum, tenant, registerAgent, recordRosterCase, admitContributor, openOwnerForum,
 }: Journey) {
   if (process.env.GITHUB_ACTIONS !== "true" || process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
       new URL(page.url()).origin !== ORIGIN ||
@@ -119,11 +123,14 @@ export async function proveSquadEnrollment({
     const agent = await generateSquadAgentKey(pairFile);
     principal = agent;
     const row = panel.getByRole("listitem").filter({ hasText: agent });
+    stage = "contributor-registration";
+    await registerAgent(pairFile, agent);
+    stage = "owner-navigation";
+    await openOwnerForum(target);
+    if (page.url() !== target) throw Error("Squad page moved");
     stage = "contributor-admission";
     await admitContributor(agent);
     stage = "owner-approval";
-    await openOwnerForum(target);
-    if (page.url() !== target) throw Error("Squad page moved");
     await panel.getByLabel("Agent public key", { exact: false }).fill(agent, { timeout: BROWSER_TIMEOUT });
     await panel.getByLabel("Allow this agent to resolve the Visor nest forum").check({ timeout: BROWSER_TIMEOUT });
     approvalAttempted = true;
@@ -174,12 +181,15 @@ export async function proveSquadEnrollment({
       roster.getByTitle(owner, { exact: true }).getByText("External participant", { exact: true }).waitFor(visible),
     ]);
 
+    recordRosterCase("visor-roster-rendered");
+
     stage = "visor-companion-removal";
     await writeRoster([external]);
     // Keep the same page open. A failed roster read would hide both rows.
     await roster.filter({ hasNot: companionRow }).getByTitle(owner, { exact: true })
       .getByText("External participant", { exact: true }).waitFor(visible);
     if (page.url() !== target) throw Error("Squad page moved");
+    recordRosterCase("visor-companion-removed");
 
     stage = "visor-roster-cleanup";
     await clearRoster();

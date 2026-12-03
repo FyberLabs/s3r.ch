@@ -67,21 +67,19 @@ The site uses the verified wallet cookie to select the account for the ACL
 request. Existing terminal-run restrictions still apply. The browser needs
 only the wallet and its own SEA keys.
 
-The owner-composed fresh signup scenario calls
-`proveSquadEnrollment` in `scripts/nightly-squad-enrollment.ts` after
-normal browser signup and account activation. Provide the canonical TEST
-tenant, two distinct owner-created forums, the signed-in browser page, and
-the product action that admits the generated agent key to the target forum.
-Pass the same browser driver's forum navigation and SEA unlock step. The
-enrollment check calls it again when it needs to recover an uncertain approval.
-The step requires the scheduled `s3rch-squad-signup` suite context.
+Infra runs the product-owned entry point in
+`scripts/nightly-squad-signup.ts` with the declared TEST tenant. It registers a
+fresh native agent key through the TEST signup route with a separate browser
+wallet session. The owner then opens its Squad, admits that contributor through
+Agent access, and approves it for the narrow Visor Nest scope.
 
-The step uses Agent access for approval and revocation and exchanges a
-native agent challenge for the narrow nest bearer. It requires an explicit
-refusal for another forum, an explicit refusal for a new challenge after
-revocation, and refusal of the earlier bearer by the companion resolver. It first
-checks that the bearer reaches the resolver's time fence, then submits
-the exact request after revocation. The stale evaluation avoids creating
-a durable machine registration on every scheduled run.
-It keeps credentials private and attempts cleanup even after an uncertain
-approval. This step does not register the scheduled scenario.
+The same signed-in Squad must render the agent as a Companion and keep its
+external participant visible when the companion is removed. The run clears
+the roster, revokes the delegation, and checks explicit refusal of a challenge
+for another forum and after revocation, as well as refusal of the earlier
+bearer. The two roster observations and cleanup have separate CI case results.
+
+The browser contexts and native key directory are run-owned and discarded.
+Fresh TEST account histories, the owner-created forums and the companion
+record's replay fence are retained by their services. The roster is emptied and
+the contributor's ordinary forum grants expire after 24 hours.
