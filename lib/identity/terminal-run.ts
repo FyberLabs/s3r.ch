@@ -16,7 +16,7 @@ export interface TerminalRunAuthority {
   authorizeToken(admission: RunAdmission, token: RunToken): Promise<boolean>;
   complete(admission: RunAdmission): Promise<void>;
 }
-type Context = { authority: TerminalRunAuthority; admission: RunAdmission | null; cookies: string; closed: boolean };
+type Context = { authority: TerminalRunAuthority; admission: RunAdmission | null; cookies: string; aclProof?: string; closed: boolean };
 const admissionKey = Symbol.for("s3rch.terminal.admission.v1");
 const policyKey = Symbol.for("s3rch.terminal.policy.v1");
 const shared = globalThis as typeof globalThis & { [admissionKey]?: AsyncLocalStorage<Context>; [policyKey]?: AsyncLocalStorage<IdentityPolicy> };
@@ -55,13 +55,13 @@ async function active(value: Context) {
  * and the fixture credential bypass inventory are complete.
  */
 export async function withTerminalRun<T>(request: Request, authority: TerminalRunAuthority,
-  work: () => Promise<T>, completed: (result: T) => boolean): Promise<T> {
+  work: () => Promise<T>, completed: (result: T) => boolean, verifiedAclProof?: string): Promise<T> {
   if (context.getStore()) return fail();
   const cookies = request.headers?.get("cookie") ?? "";
   const admitted = await authority.admit(request);
   const admission = admitted === null ? null : Object.freeze({ binding: binding(admitted.binding), operation: admitted.operation });
   if (admission && (typeof admission.operation !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(admission.operation))) return fail();
-  const current = { authority, admission, cookies, closed: false };
+  const current = { authority, admission, cookies, aclProof: verifiedAclProof, closed: false };
   return context.run(current, async () => {
     try {
       await active(current);
@@ -138,6 +138,11 @@ async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "sta
     : owner === "signup" ? /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/statements\/[A-Za-z0-9_-]{1,128}\/test-signup(-actor)?$/
     : /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/device-transfer\/(state|current|wallet-state|wallet-current)$/;
   if (!allowed.test(target)) return fail();
+  if (current.aclProof) {
+    if (!["acl", "contacts", "signup"].includes(owner)) return fail();
+    await active(current);
+    return { "X-Infra-Wallet-Run": current.aclProof };
+  }
   if (current.cookies.length > 16384) return fail();
   const grants = current.cookies.split(";").map(value => value.trim()).filter(value => value.startsWith("__Host-nightly-run-grant="));
   const grant = grants[0]?.slice("__Host-nightly-run-grant=".length);

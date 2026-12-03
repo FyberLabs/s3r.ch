@@ -1,3 +1,4 @@
+import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { requestHost, requestIsSecure } from "@/lib/request-origin";
 import { completeWalletSignIn, isSyntheticMediaWallet } from "@/lib/identity/age";
 import { SESSION_TTL_SECONDS } from "@/lib/identity/config";
@@ -26,7 +27,7 @@ type VerifyBody = {
   ageConfirmed?: unknown;
 };
 
-export async function POST(request: Request) {
+async function nativePOST(request: Request) {
   let secret: string;
   try {
     secret = identitySecretOrThrow();
@@ -129,3 +130,5 @@ export async function POST(request: Request) {
     owner: prepared.owner,
   });
 }
+
+export const POST = withConfiguredTerminalHandler(nativePOST);

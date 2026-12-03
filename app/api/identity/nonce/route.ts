@@ -1,3 +1,4 @@
+import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { requestIsSecure } from "@/lib/request-origin";
 import { NONCE_TTL_SECONDS } from "@/lib/identity/config";
 import {
@@ -13,7 +14,7 @@ import { issueNonce } from "@/lib/identity/nonce";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-export async function GET(request: Request) {
+async function nativeGET(request: Request) {
   let secret: string;
   try {
     secret = identitySecretOrThrow();
@@ -26,3 +27,5 @@ export async function GET(request: Request) {
   await setIdentityCookie(nonceCookieName(secure), token, secure, NONCE_TTL_SECONDS);
   return Response.json({ nonce });
 }
+
+export const GET = withConfiguredTerminalHandler(nativeGET);

@@ -11,6 +11,13 @@ const refused = () => Response.json({ error: "unavailable" }, { status: 503, hea
 export async function configuredTerminalRequest(request: Request, native: Native): Promise<Response> {
   try {
     const snapshot = terminalRuntimeConfig();
+    if (request.headers.has("x-infra-wallet-run") || request.headers.has("x-infra-wallet-acl")) {
+      if (!snapshot.config) return refused();
+      const { createWalletJournalAuthority } = await import("./wallet-journal-authority");
+      const { withTerminalRun } = await import("./terminal-run");
+      return withTerminalRun(request, createWalletJournalAuthority(request, snapshot.config, process.env),
+        native, () => true, request.headers.get("x-infra-wallet-acl") ?? undefined);
+    }
     if (!snapshot.config) return await native();
     if (!shared[key]) {
       const callbacks = new AsyncLocalStorage<Native>(), env = Object.freeze({ ...process.env });
