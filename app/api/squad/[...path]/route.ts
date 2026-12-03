@@ -1,5 +1,5 @@
 import { isForumObjectId } from "@/lib/identity/forum-check";
-import { serveSquadProject, serveVisorCompanion } from "@/lib/squad-project-runtime";
+import { serveSquadProject, serveVisorCompanion, serveVisorSquadRoster } from "@/lib/squad-project-runtime";
 import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { getSquadForumServer } from "@/lib/squad-forum-server";
 import { configuredSquadAgentEnrollment } from "@/lib/squad-agent-enrollment-service";
@@ -31,6 +31,10 @@ async function nativeGET(request: Request, context: { params: Promise<{ path: st
       return Response.json({
         config: squadForumClientConfig(server.origin, resolution.squad, server.config),
       }, { status: 200, headers: { "Cache-Control": "no-store" } });
+    }
+    if (path.length === 2 && path[1] === "visor-roster") {
+      const server = getSquadForumServer();
+      return server ? await serveVisorSquadRoster(request, path[0], server) : deny(503);
     }
     return deny(404);
   } catch {

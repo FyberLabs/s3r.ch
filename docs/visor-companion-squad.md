@@ -37,3 +37,15 @@ forum, owner and machine combination. Reuse the same machine UUID on a
 registered desktop. A slot is retained with its generation fence so a
 retired allocation cannot be reintroduced by replay. A new registration
 consumes one of the tenant's 256 slots and one of the owner's 16 slots.
+
+The signed-in Squad shows **Visor participants** from the latest registered
+set on each machine for that forum. Open the Nest again after changing the set to
+publish its current members. An already open Squad refreshes the list while
+its browser session is connected. A companion disappears when its latest set
+omits it, unless another current set still names that principal. External
+participants appear with their own principal and current forum grant.
+
+The browser reads this roster with its own SEA session. The site checks the
+viewer and each participant against current forum authority. The response
+contains only the forum ID, participant principals and roles. Existing sets
+populate this display on their next successful Nest resolution.
