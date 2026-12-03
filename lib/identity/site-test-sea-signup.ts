@@ -6,10 +6,34 @@ import { readCookie, sessionCookieName } from "./cookies";
 import { getIdentitySecret } from "./secret";
 import { readSessionToken } from "./session";
 import { TEST_SIGNUP_ORIGIN } from "./test-sea-signup";
+import { terminalSignupHeaders, terminalWorkBinding } from "./terminal-run";
 
 const origin = new URL(TEST_SIGNUP_ORIGIN);
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Origin", "X-Content-Type-Options": "nosniff" };
 const reply = (status: number, value: object) => Response.json(value, { status, headers });
+
+function signupTransport(env: Record<string, string | undefined>, fetcher: typeof fetch) {
+  const config = aclStatementConfig(env, fetcher);
+  if (!config) return null;
+  return createAclGraphTransport(config, "statements", async (url, init) => {
+    const forwarded = new Headers(init?.headers);
+    for (const [name, value] of Object.entries(await terminalSignupHeaders(String(url)))) forwarded.set(name, value);
+    return fetcher(url, { ...init, headers: forwarded });
+  });
+}
+
+export async function isFreshDeviceRunActor(principal: string, env: Record<string, string | undefined>, fetcher: typeof fetch) {
+  const run = terminalWorkBinding();
+  if (!run?.run.endsWith("-s3rch-device-transfer")) return false;
+  const transport = signupTransport(env, fetcher);
+  if (!transport) return false;
+  try {
+    const value = await transport("test-signup-actor", { principal });
+    return value && Object.keys(value).join() === "admitted" && value.admitted === true;
+  } catch {
+    return false;
+  }
+}
 
 export async function siteTestSeaSignup(
   request: Request,
@@ -44,7 +68,8 @@ export async function siteTestSeaSignup(
     }
     // Account, destination and service credential come only from verified
     // server state. ACL independently verifies the bound possession proof.
-    const call = createAclGraphTransport(config, "statements", fetcher);
+    const call = signupTransport(env, fetcher);
+    if (!call) return reply(503, { error: "signup-unavailable" });
     const result = await call("test-signup", { ...body, wallet }, signal);
     if (!result || Object.keys(result).join() !== "created" || typeof result.created !== "boolean") {
       return reply(503, { error: "signup-unavailable" });

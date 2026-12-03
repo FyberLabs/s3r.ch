@@ -11,7 +11,7 @@ export type AclStatementConfig = Readonly<{ origin: string; tenant: string; apiK
 function validKey(value: unknown): value is string {
   return typeof value === "string" && /^[\x21-\x7e]{1,4096}$/.test(value);
 }
-type Operation = "snapshot" | "append" | "forum-update" | "test-signup" |
+type Operation = "snapshot" | "append" | "forum-update" | "test-signup" | "test-signup-actor" |
   "owner-chain-floor-read" | "owner-chain-floor-advance" | "owner-chain-floors-read" | "owner-chain-floors-advance";
 
 export function createAclGraphTransport(

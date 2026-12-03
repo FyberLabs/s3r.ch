@@ -126,7 +126,7 @@ export function verifyTerminalWork(original: unknown): void {
 
 /** Only the original admitted grant reaches the independently admitting Auth
  * relay. No arbitrary target, caller header, or current replacement grant. */
-async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "startup" | "linkedOidc" | "contacts"): Promise<Record<string, string>> {
+async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "startup" | "linkedOidc" | "contacts" | "signup"): Promise<Record<string, string>> {
   const current = context.getStore();
   if (current?.closed) return fail();
   if (!current?.admission) return {};
@@ -135,6 +135,7 @@ async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "sta
     : owner === "linkedOidc" ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/linked-oidc\/v1\/(start|exchange|result|cancel)$/
     : owner === "startup" ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/startup\/identity$/
     : owner === "contacts" ? /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/contacts\/(config|read|write)$/
+    : owner === "signup" ? /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/statements\/[A-Za-z0-9_-]{1,128}\/test-signup(-actor)?$/
     : /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/device-transfer\/(state|current|wallet-state|wallet-current)$/;
   if (!allowed.test(target)) return fail();
   if (current.cookies.length > 16384) return fail();
@@ -155,6 +156,10 @@ export function terminalAclHeaders(target: string): Promise<Record<string, strin
 
 export function terminalContactsHeaders(target: string): Promise<Record<string, string>> {
   return terminalOwnerHeaders(target, "contacts");
+}
+
+export function terminalSignupHeaders(target: string): Promise<Record<string, string>> {
+  return terminalOwnerHeaders(target, "signup");
 }
 
 export function terminalStartupHeaders(target: string): Promise<Record<string, string>> {
