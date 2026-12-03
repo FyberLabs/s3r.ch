@@ -3,17 +3,24 @@
 import { useEffect, useRef, useState } from "react";
 import { isSeaPubkey } from "@/lib/identity/forum-check";
 import type { SeaPair } from "@/lib/identity/sea";
+import { signSquadContributorGrant } from "@/lib/squad-contributor-grant";
 import { approveSquadAgent, revokeSquadAgent, type SquadAgentEnrollment } from "@/lib/squad-agent-enrollment";
 
 class EnrollmentCapacity extends Error {}
+class ContributorIdentityRequired extends Error {}
 
-async function request<T>(forum: string, payload: object, signal: AbortSignal): Promise<T | null> {
-  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/enrollment`, {
+async function request<T>(forum: string, payload: object, signal: AbortSignal, path = "enrollment"): Promise<T | null> {
+  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...payload, forum }), redirect: "error", credentials: "same-origin",
     cache: "no-store", signal,
   });
-  if (response.status === 403) return null;
+  if (response.status === 403) {
+    if (path === "contributors" && (await response.json().catch(() => null))?.error === "contributor-identity") {
+      throw new ContributorIdentityRequired();
+    }
+    return null;
+  }
   if (response.status === 429) throw new EnrollmentCapacity();
   if (!response.ok) throw Error("Squad enrollment unavailable");
   return await response.json() as T;
@@ -35,7 +42,7 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
     return () => { action.abort(); active.current?.abort(); };
   }, [forum]);
 
-  async function change(action: "approve" | "revoke", id: string) {
+  async function change(action: "admit" | "approve" | "revoke", id: string) {
     if (!state || busy) return;
     active.current?.abort();
     const operation = new AbortController();
@@ -46,6 +53,16 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       const snapshot = await request<SquadAgentEnrollment>(forum, { action: "list" }, operation.signal);
       operation.signal.throwIfAborted();
       if (!snapshot) throw Error("Squad owner required");
+      if (action === "admit") {
+        const rows = signSquadContributorGrant(pair, snapshot.owner, forum, id, snapshot.evaluatedAt);
+        const saved = await request<{ admission: "admitted" | "existing" }>(
+          forum, { contributor: id, rows }, operation.signal, "contributors");
+        if (!saved) throw Error("Squad owner required");
+        setNotice(saved.admission === "existing"
+          ? "Contributor already has access. The existing grants were kept."
+          : "Contributor admitted for 24 hours.");
+        return;
+      }
       const record = action === "approve"
         ? approveSquadAgent(pair, snapshot, origin, id, visorNest)
         : revokeSquadAgent(pair, snapshot, id);
@@ -54,8 +71,10 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       setNotice(action === "approve" ? "Agent approved." : "Agent access revoked.");
     } catch (error) {
       if (!operation.signal.aborted) setNotice(error instanceof EnrollmentCapacity
-        ? "The delegation journal is full for this owner or site."
-        : "Could not confirm the change. Check the current enrollment and try again.");
+        ? "This Squad has reached its access record limit."
+        : error instanceof ContributorIdentityRequired
+          ? "The contributor must register this SEA identity before you can admit it."
+          : "Could not confirm the change. Check the current enrollment and try again.");
     } finally {
       if (!operation.signal.aborted) {
         const updated = await request<SquadAgentEnrollment>(forum, { action: "list" }, operation.signal).catch(() => null);
@@ -76,6 +95,9 @@ export function SquadAgentEnrollmentPanel({ forum, label, origin, pair }: {
       Agent public key for {label}
       <input value={agent} onChange={event => setAgent(event.target.value)} disabled={busy} autoComplete="off" />
     </label>
+    <button type="button" disabled={busy || !eligible} onClick={() => void change("admit", agentKey)}>
+      Admit contributor for 24 hours
+    </button>
     <label>
       <input type="checkbox" checked={visorNest} onChange={event => setVisorNest(event.target.checked)} disabled={busy} />
       Allow this agent to resolve the Visor nest forum
