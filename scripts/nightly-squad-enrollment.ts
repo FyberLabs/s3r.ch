@@ -19,6 +19,8 @@ type Journey = Readonly<{
   tenant: string;
   // The owner journey must admit the fresh public key through the product.
   admitContributor: (principal: string) => Promise<void>;
+  // Reopen the forum through the owner's existing browser session and unlock flow.
+  openOwnerForum: (target: string) => Promise<void>;
 }>;
 
 async function post(path: string, body: object, bearer?: string) {
@@ -62,7 +64,9 @@ export async function requireSquadRefusal(response: Response, error: string) {
  * provides the product action that adds this run's fresh agent as a member.
  * This step never prints keys, requests, or bearer claims.
  */
-export async function proveSquadEnrollment({ page, forum, otherForum, tenant, admitContributor }: Journey) {
+export async function proveSquadEnrollment({
+  page, forum, otherForum, tenant, admitContributor, openOwnerForum,
+}: Journey) {
   if (process.env.GITHUB_ACTIONS !== "true" || process.env.NIGHTLY_SUITE !== "s3rch-squad-signup" ||
       new URL(page.url()).origin !== ORIGIN ||
       forum === otherForum || !isForumObjectId(forum, "forum") || !isForumObjectId(otherForum, "forum") ||
@@ -85,7 +89,7 @@ export async function proveSquadEnrollment({ page, forum, otherForum, tenant, ad
     stage = "contributor-admission";
     await admitContributor(agent);
     stage = "owner-approval";
-    await page.goto(target, { timeout: BROWSER_TIMEOUT });
+    await openOwnerForum(target);
     if (page.url() !== target) throw Error("Squad page moved");
     await panel.getByLabel("Agent public key", { exact: false }).fill(agent, { timeout: BROWSER_TIMEOUT });
     await panel.getByLabel("Allow this agent to resolve the Visor nest forum").check({ timeout: BROWSER_TIMEOUT });
@@ -124,7 +128,7 @@ export async function proveSquadEnrollment({ page, forum, otherForum, tenant, ad
     try {
       if (approvalAttempted && !revokeConfirmed && principal) {
         // A lost approval response may still have written the grant.
-        await page.goto(target, { timeout: BROWSER_TIMEOUT });
+        await openOwnerForum(target);
         if (page.url() !== target) throw Error("Squad page moved");
         await panel.waitFor({ timeout: BROWSER_TIMEOUT });
         const row = panel.getByRole("listitem").filter({ hasText: principal });

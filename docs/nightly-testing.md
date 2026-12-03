@@ -57,6 +57,8 @@ The owner-composed fresh signup scenario calls
 normal browser signup and account activation. Provide the canonical TEST
 tenant, two distinct owner-created forums, the signed-in browser page, and
 the product action that admits the generated agent key to the target forum.
+Pass the same browser driver's forum navigation and SEA unlock step. The
+enrollment check calls it again when it needs to recover an uncertain approval.
 The step requires the scheduled `s3rch-squad-signup` suite context.
 
 The step uses Agent access for approval and revocation and exchanges a
