@@ -8,7 +8,7 @@ import { siteTestSeaSignup } from "./site-test-sea-signup";
 import { signSessionToken } from "./session";
 import { sessionCookieName } from "./cookies";
 import { buildSiweMessage } from "./siwe";
-import { testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
+import { enrollFreshTestSeaUser, testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
 import { stringToHex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
@@ -89,4 +89,50 @@ test("the scheduled wallet accepts TEST login and link proofs only", async () =>
     ...siwe, domain: "s3r.ch", uri: "https://s3r.ch",
   })), address));
   assert.throws(() => testSquadWalletMessage(stringToHex("sign this arbitrary action"), address));
+});
+
+test("device fixture signup requires native nightly and confirms fresh owner identity", async t => {
+  for (const [key, value] of Object.entries({
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "schedule",
+    NIGHTLY_SUITE: "s3rch-device-transfer",
+    GITHUB_WORKFLOW_REF: "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main",
+  })) {
+    const original = process.env[key];
+    process.env[key] = value;
+    t.after(() => {
+      if (original === undefined) delete process.env[key];
+      else process.env[key] = original;
+    });
+  }
+  const control = {
+    click: async () => {},
+    check: async () => {},
+    waitFor: async () => {},
+    getByRole: () => control,
+    getByTestId: () => control,
+    getByText: () => control,
+  };
+  const principal = (await createSeaPair()).pub;
+  const reply = { enabled: true, principal, currentKey: principal, expiresAt: Date.now() + 30_000 };
+  const visit = t.mock.fn(async () => {});
+  const page = {
+    setDefaultTimeout() {},
+    exposeBinding: async () => {},
+    addInitScript: async () => {},
+    goto: visit,
+    locator: () => control,
+    evaluate: async () => reply,
+  } as unknown as Parameters<typeof enrollFreshTestSeaUser>[0];
+
+  const caller = process.env.GITHUB_WORKFLOW_REF;
+  process.env.GITHUB_WORKFLOW_REF = "FyberLabs/infra/.github/workflows/nightly-batch.yml@refs/heads/main";
+  await assert.rejects(enrollFreshTestSeaUser(page, "s3rch-device-transfer"), /Scheduled TEST signup/);
+  assert.equal(visit.mock.callCount(), 0);
+  process.env.GITHUB_WORKFLOW_REF = caller;
+
+  assert.equal(await enrollFreshTestSeaUser(page, "s3rch-device-transfer"), principal);
+  assert.deepEqual(visit.mock.calls[0].arguments, [origin + "/", { waitUntil: "domcontentloaded" }]);
+  reply.currentKey = (await createSeaPair()).pub;
+  await assert.rejects(enrollFreshTestSeaUser(page, "s3rch-device-transfer"), /Fresh TEST identity required/);
 });
