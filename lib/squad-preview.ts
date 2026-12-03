@@ -115,13 +115,13 @@ export function createSquadPreviewPublisher(store: ReturnType<typeof createSquad
 
 export const previewReadAction = (action: unknown) => action === "preview-read" || action === "preview-export";
 
-export function handlePreviewAction(body: Record<string, unknown>, project: SquadProject, actor: { principal: string; agent: boolean }) {
+export function handlePreviewAction(body: Record<string, unknown>, project: SquadProject, actor: { principal: string; agent: boolean; delegationId?: string }) {
   if (!exact(body, "action,forum,revisionId,taskId") || !projectUuid(body.taskId) ||
       !(body.revisionId === null || projectUuid(body.revisionId))) return refuseArtifact(400, "preview-fields");
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseArtifact(404, "preview-task");
   if (actor.agent) {
-    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseArtifact(404, "preview-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal, actor.delegationId)) return refuseArtifact(404, "preview-task");
   }
   const preview = project.previews?.find(row => row.taskId === task.id);
   if (!preview && body.revisionId === null && body.action === "preview-read")

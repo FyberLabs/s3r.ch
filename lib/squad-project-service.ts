@@ -13,7 +13,8 @@ import { briefReadAction, handleBriefAction, isBriefAction } from "./squad-brief
 import type { LiveSquadSpec } from "./squad-view";
 import { parseSquadPlaneCommand, type createSquadPlaneForum } from "./squad-plane-forum";
 import {
-  isAssignedProjectContributor, isProjectLabel, latestProjectDelegation, projectBoard, projectBranch, projectDigest, projectUuid, validTaskDependencies,
+  agentProjectDelivery, currentProjectDelivery, isAssignedProjectContributor, isProjectLabel, latestProjectDelegation,
+  projectBoard, projectBranch, projectDigest, projectUuid, validTaskDependencies,
   type createSquadProjectStore, type ProjectDelegation, type ProjectTask, type SquadProject,
 } from "./squad-project";
 
@@ -107,8 +108,10 @@ export function createSquadProjectService(input: {
     if (!input.dispatch) return refuse(404, "plane-assignment");
     const intent = parseSquadPlaneCommand("tasks", body.intent);
     const credential = request.headers.get("authorization");
-    const { delegate, delegationId } = body;
-    if (!sameFields(body, "action,cursor,delegate,delegationId,forum,intent,taskId,taskRevision") ||
+    const { delegate, delegationId, note = "" } = body;
+    const fields = "action,cursor,delegate,delegationId,forum,intent,";
+    if (!(sameFields(body, fields + "taskId,taskRevision") || sameFields(body, fields + "note,taskId,taskRevision")) ||
+        typeof note !== "string" || note.length > 500 || note.includes("\0") ||
         !intent || !natural(body.cursor) || !natural(body.taskRevision) || !projectUuid(body.taskId) ||
         !credential || !/^Bearer [A-Za-z0-9._~-]{1,8185}$/.test(credential) ||
         typeof delegate !== "string" || !isSeaPubkey(delegate) ||
@@ -118,15 +121,19 @@ export function createSquadProjectService(input: {
     const { project } = current;
     const task = project.tasks.find(row => row.id === body.taskId);
     if (!task) return refuse(404, "task");
-    if (task.status !== undefined && !isAssignedProjectContributor(project, task, delegate))
+    if (task.status === "completed" || (task.status !== undefined && task.owner !== actor.principal &&
+        !(task.owner === delegate && (task.status === "assigned" || task.status === "active"))))
       return refuse(409, "assignment");
     const previous = latestProjectDelegation(project, task.id);
     const intentBody = { ...intent.scope, bot_id: intent.bot_id, principal: delegate, delegation_id: delegationId };
-    const digest = projectDigest(intentBody);
+    const digest = projectDigest(note ? { ...intentBody, note } : intentBody);
     let registered: ProjectDelegation;
     let recovered = false;
     if (previous?.taskRevision === body.taskRevision && previous.intentDigest === digest && previous.status !== "rejected") {
-      if (previous.status === "accepted") return reply(200, projectBoard(project));
+      if (previous.status === "accepted") {
+        if (currentProjectDelivery(project, task) !== previous) return refuse(409, "assignment");
+        return reply(200, projectBoard(project));
+      }
       if (previous.leaseUntil > clock()) return refuse(409, "assignment-in-progress");
       const currentActor = await authorize(request, signal, "delegate");
       if (!eligible(currentActor, delegate)) return refuse(403, "delegate-access");
@@ -156,7 +163,7 @@ export function createSquadProjectService(input: {
         taskId: task.id, taskRevision: task.revision, cursor: ++project.cursor, requestedBy: actor.principal,
         delegate, delegationId, botId: intent.bot_id, assignmentId: intent.scope.assignment_id, sessionId: intent.scope.session_id,
         sourceTaskId: intent.scope.source_task_id, intentDigest: digest, context: { task: { ...task }, branch },
-        status: "pending", leaseUntil: clock() + 20,
+        ...(note ? { note } : {}), status: "pending", leaseUntil: clock() + 20,
       };
       task.revision++;
       project.ledger.push(registered);
@@ -224,7 +231,9 @@ export function createSquadProjectService(input: {
     const taskId = byTask ? body.taskId
       : project.ledger.findLast(row => row.planeTaskId === body.planeTaskId)?.taskId;
     const task = project.tasks.find(row => row.id === taskId);
-    if (byTask && task && task.owner === actor.principal && isAssignedProjectContributor(project, task, actor.principal)) {
+    if (!task) return refuse(404, "task");
+    const assignment = agentProjectDelivery(project, task, actor.principal, actor.delegationId);
+    if (byTask && !assignment && isAssignedProjectContributor(project, task, actor.principal, actor.delegationId)) {
       if (body.since > project.cursor) return refuse(409, "cursor");
       if (body.since === project.cursor) return reply(200, { taskId: task.id, cursor: project.cursor, changed: false });
       const handoff = project.activity?.findLast(entry => entry.taskId === task.id && entry.to === actor.principal && entry.note);
@@ -232,11 +241,7 @@ export function createSquadProjectService(input: {
         owner: task.owner, delegate: actor.principal, taskRevision: task.revision, outcome: task.outcome,
         issue: task.issue, sources: task.sources, branch: projectBranch(project, task.nodeId), label: task.label, stage: task.stage, dependencies: task.dependencies ?? [], handoff });
     }
-    const assignment = typeof taskId === "string" ? latestProjectDelegation(project, taskId) : undefined;
-    if (byDelivery && assignment?.planeTaskId !== body.planeTaskId) return refuse(404, "task");
-    if (!task || !isAssignedProjectContributor(project, task, actor.principal) ||
-        !assignment || assignment.delegate !== actor.principal || assignment.status !== "accepted" ||
-        !assignment.delegationId || assignment.delegationId !== actor.delegationId) return refuse(404, "task");
+    if (!assignment || (byDelivery && assignment.planeTaskId !== body.planeTaskId)) return refuse(404, "task");
     if (body.since > assignment.cursor) return refuse(409, "cursor");
     if (body.since === assignment.cursor) return reply(200, { taskId: assignment.taskId, cursor: assignment.cursor, changed: false });
     const handoff = project.activity?.findLast(entry => entry.taskId === task.id && entry.to === actor.principal && entry.note);
@@ -245,7 +250,7 @@ export function createSquadProjectService(input: {
       owner: assignment.context.task.owner, delegate: assignment.delegate, taskRevision: assignment.taskRevision,
       outcome: assignment.context.task.outcome, issue: assignment.context.task.issue, sources: assignment.context.task.sources,
       branch: assignment.context.branch, label: assignment.context.task.label,
-      stage: assignment.context.task.stage, dependencies: assignment.context.task.dependencies ?? [], handoff,
+      stage: assignment.context.task.stage, dependencies: assignment.context.task.dependencies ?? [], handoff, delegationNote: assignment.note,
     });
   }
 
@@ -280,20 +285,25 @@ export function createSquadProjectService(input: {
       }
       if (action === "resume" || action === "my-tasks") {
         const refreshed = await authorize(request, signal, action);
-        if (refreshed.principal !== actor.principal) return refuse(403, "access");
+        if (refreshed.principal !== actor.principal || refreshed.delegationId !== actor.delegationId)
+          return refuse(403, "access");
         if (action === "resume") return resume(body, project, refreshed);
         if (!sameFields(body, "action,forum,since") || !natural(body.since)) return refuse(400, "task-fields");
         if (body.since > project.cursor) return refuse(409, "cursor");
         const changed = body.since !== project.cursor;
         const tasks = changed ? project.tasks
-          .filter(task => isAssignedProjectContributor(project, task, refreshed.principal))
-          .map(({ id, outcome, revision, status, stage, dependencies }) =>
-            ({ id, outcome, revision, status, stage, dependencies: dependencies ?? [] })) : [];
+          .filter(task => isAssignedProjectContributor(project, task, refreshed.principal, refreshed.delegationId))
+          .map(task => {
+            const delivery = agentProjectDelivery(project, task, refreshed.principal, refreshed.delegationId);
+            const { id, outcome, revision, status, stage, dependencies } = delivery?.context.task ?? task;
+            return { id, outcome, revision, status, stage, dependencies: dependencies ?? [], planeTaskId: delivery?.planeTaskId };
+          }) : [];
         return reply(200, { cursor: project.cursor, changed, tasks });
       }
       if (isBriefAction(action) || isWorkbookAction(action) || previewReadAction(action)) {
         const checked = await authorize(request, signal, action);
-        if (checked.principal !== actor.principal) return refuse(403, "access");
+        if (checked.principal !== actor.principal || checked.delegationId !== actor.delegationId)
+          return refuse(403, "access");
         const handle = isBriefAction(action) ? handleBriefAction : isWorkbookAction(action) ? handleWorkbookAction : handlePreviewAction;
         const result = handle(body, project, checked, owner, principal => eligible(checked, principal));
         if (result.changed) {
