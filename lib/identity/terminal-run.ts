@@ -134,7 +134,7 @@ async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "sta
     ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/sea-device-link\/v1\/sessions\/[A-Za-z0-9_-]{43}\/(admit|create|join|offer|send|receive|complete|completed|cancel)$/
     : owner === "linkedOidc" ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/linked-oidc\/v1\/(start|exchange|result|cancel)$/
     : owner === "startup" ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/startup\/identity$/
-    : /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/device-transfer\/(state|current)$/;
+    : /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/device-transfer\/(state|current|wallet-state|wallet-current)$/;
   if (!allowed.test(target)) return fail();
   if (current.cookies.length > 16384) return fail();
   const grants = current.cookies.split(";").map(value => value.trim()).filter(value => value.startsWith("__Host-nightly-run-grant="));

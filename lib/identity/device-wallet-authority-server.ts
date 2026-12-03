@@ -6,6 +6,7 @@ import { readBoundedIdentityJson } from "./bounded-json";
 import { cookieOptions, readCookie, serializeCookie } from "./cookies";
 import { exact, publicBinding, publicIdentity, sameScope } from "./device-public";
 import { getIdentitySecret } from "./secret";
+import { terminalAclHeaders } from "./terminal-run";
 
 const cookieName = "__Host-s3rch-device-wallet";
 const kind = "s3rch-device-wallet-v1";
@@ -16,7 +17,7 @@ const principalPattern = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/;
 const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 const reply = (status: number, value: unknown) => Response.json(value, { status, headers: privateHeaders });
 
-function configuration(origin: string, env: Readonly<Record<string, string | undefined>>) {
+export function deviceWalletConfiguration(origin: string, env: Readonly<Record<string, string | undefined>>) {
   const raw = env.S3RCH_DEVICE_WALLET_CONFIG;
   const apiKey = env.S3RCH_DEVICE_WALLET_ACL_KEY;
   if (!raw || raw.length > 8192 || !apiKey || !/^[\x21-\x7e]{1,4096}$/.test(apiKey)) return null;
@@ -43,7 +44,7 @@ export async function deviceWalletAuthority(
   request: Request, action: string, origin: string, env: Readonly<Record<string, string | undefined>>, fetcher: typeof fetch,
 ) {
   try {
-    const config = configuration(origin, env);
+    const config = deviceWalletConfiguration(origin, env);
     if (!config) return reply(503, { error: "unavailable" });
     if (request.method === "GET" && action === "wallet-config") return reply(200, { scope: config.scope, wallet: true });
     if (request.method !== "POST" || request.headers.get("origin") !== origin ||
@@ -103,8 +104,9 @@ export async function deviceWalletAuthority(
     if (!exact(proof, "challenge signature") || typeof proof.signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(proof.signature)) {
       return reply(400, { error: "unavailable" });
     }
-    const response = await fetcher(config.acl + (peer ? "wallet-current" : action), {
-      method: "POST", headers: { "X-Api-Key": config.apiKey, "X-Tenant-ID": config.scope.tenant, "Content-Type": "application/json" },
+    const target = config.acl + (peer ? "wallet-current" : action);
+    const response = await fetcher(target, {
+      method: "POST", headers: { ...await terminalAclHeaders(target), "X-Api-Key": config.apiKey, "X-Tenant-ID": config.scope.tenant, "Content-Type": "application/json" },
       body: JSON.stringify({ request: value, walletProof: proof }),
       credentials: "omit", cache: "no-store", redirect: "error", signal,
     });
