@@ -3,8 +3,7 @@ import {RecoveryRotation} from './RecoveryRotation';
 import {encodePassphrase,RecoveryWeakPassphraseError} from 'sociacl-ids/recovery';
 import {readBoundedIdentityJson} from '@/lib/identity/bounded-json';
 import {useEffect,useState,useRef} from 'react';
-import {ReceiverFlow,SenderFlow} from 'sea-device-link-ui';
-import 'sea-device-link-ui/styles.css';
+import {DirectDeviceTransfer} from './DirectDeviceTransfer';
 import {createDeviceClient,readDeviceSession,type DeviceSession} from '@/lib/identity/device-client';
 import {restoredKeyringRecords,type RestoredKeyringRecord} from '@/lib/identity/restored-keyring-storage';
 import {deviceRecords,type DeviceRecord} from '@/lib/identity/device-storage';
@@ -37,6 +36,7 @@ function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
  },[session]);
  const recoveryPassphrase=useRef<HTMLInputElement>(null),newPassphrase=useRef<HTMLInputElement>(null),confirmPassphrase=useRef<HTMLInputElement>(null),accountHandle=useRef<HTMLInputElement>(null);
  const [download,setDownload]=useState<string>();
+ const [savedAcknowledgement,setSavedAcknowledgement]=useState<string>();
  const recoveryCopy=useRef<Uint8Array|undefined>(undefined);
  useEffect(()=>()=>{recoveryCopy.current?.fill(0);recoveryCopy.current=undefined;},[]);
  useEffect(()=>()=>{if(download)URL.revokeObjectURL(download);},[download]);
@@ -57,10 +57,10 @@ function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
    <button disabled={busy} onClick={()=>void work(async()=>{const value=await linked('finish');if(value.ok!==true)throw Error();identitySessionChanged();return 'Signed in through the existing linked account.';})}>Complete linked account sign-in</button>{' '}
    <button disabled={busy} onClick={()=>void work(async()=>{const value=await linked('cancel');return value.status==='cancelled'?'Linked account attempt cancelled.':'Local attempt cleared. Remote cancellation could not be confirmed; the original attempt will expire.';})}>Cancel linked account attempt</button>
   </section>}
-  {client&&mode==='receiver'&&<ReceiverFlow adapters={client.adapters} help="Use a PRF-capable passkey on this device. Import preserves the complete keyring; sign-in is a separate step below."/>}
+  {client&&mode==='receiver'&&<DirectDeviceTransfer key="receiver" role="receiver" adapters={client.adapters}/>}
   {client&&mode==='sender'&&<><p>Unlock your existing identity first. Previously received complete identities can be unlocked here with their passkey. Older pair-only storage needs its complete SociACL keyring JSON export; missing historical keys cannot be recreated.</p>
    <label>Load complete local keyring JSON export <input type="file" disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;void work(async()=>{if(file.size>524288)throw Error();const bytes=new Uint8Array(await file.arrayBuffer());try{await client.selectCompleteSource(bytes);return 'Complete source keyring validated for this identity.';}finally{bytes.fill(0);}});}}/></label>
-   <SenderFlow adapters={client.adapters}/></>}
+   <DirectDeviceTransfer key="sender" role="sender" adapters={client.adapters}/></>}
   {client&&mode==='restore'&&<section><h2>Restore your existing complete keyring</h2>
    <p>Select your complete keyring export and create a passkey to protect it on this device. Keep the original export until you have verified the saved identity. Another local identity will not be replaced.</p>
    <label>Existing complete keyring export <input type="file" disabled={busy} onChange={e=>{setRestoreFile(e.target.files?.[0]??null);e.target.value='';}}/></label>
@@ -151,9 +151,10 @@ function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
    <button disabled={busy||!client} onClick={()=>void work(async()=>{const ok=await client!.signInRestored(record);if(ok){identitySessionChanged();return 'Signed in with the restored existing identity.';}return 'Restored identity is preserved; sign-in failed. Retry without restoring again.';})}>Unlock restored identity and sign in</button>
   </section>)}
   {records.map(record=><section key={record.address}><h2>Saved identity</h2><p className="break-all">{record.principal}</p><p>Import is saved locally. Signing in does not copy source sessions or grant memberships.</p>
-   <button disabled={busy||!client} onClick={()=>void work(async()=>{await client!.resume(record);return 'Saved completion acknowledged. No identity was imported again.';})}>Retry saved acknowledgement</button>{' '}
+   <button disabled={busy||!client} onClick={()=>void work(async()=>{setSavedAcknowledgement(await client!.savedCompletion(record));return 'Saved acknowledgement ready to give to the sending device.';})}>Show saved acknowledgement</button>{' '}
    <button disabled={busy||!client} onClick={()=>void work(async()=>{const ok=await client!.signIn(record);if(ok){identitySessionChanged();return 'Signed in with the saved identity.';}return 'Identity saved; sign-in failed. Retry sign-in without importing again.';})}>Unlock saved identity and sign in</button>
   </section>)}
+  {savedAcknowledgement&&<label className="block">Saved transfer acknowledgement<textarea readOnly value={savedAcknowledgement}/></label>}
   {client&&session.recoveryRotationEnabled&&session.recoveryStoreEnabled&&restored.length===1&&<RecoveryRotation client={client} previous={restored[0]} onBusy={setBusy}/>}
   {busy&&<button onClick={()=>{client?.dispose();recoveryCopy.current?.fill(0);recoveryCopy.current=undefined;setDownload(undefined);if(newPassphrase.current)newPassphrase.current.value='';if(confirmPassphrase.current)confirmPassphrase.current.value='';setRestoreFile(null);setRecoveryFile(null);if(recoveryPassphrase.current)recoveryPassphrase.current.value='';onCancel();}}>Cancel current identity operation</button>}
   {status&&<p role="status">{status}</p>}
