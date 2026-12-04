@@ -1,5 +1,5 @@
 # Next.js standalone — Node 24 (matches App Service / GitHub Actions)
-FROM node:24-alpine AS base
+FROM node:25-alpine AS base
 
 FROM base AS deps
 WORKDIR /app
