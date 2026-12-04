@@ -15,6 +15,7 @@ type Challenge = {
   nonce: string;
   issuedAt: number;
   expiresAt: number;
+  chainId?: number;
 };
 type BrowserWallet = {
   request(input: { method: string; params?: unknown[] }): Promise<unknown>;
@@ -33,6 +34,7 @@ function walletTransferMessage(scope: Scope, principal: string, challenge: Chall
     "Audience: " + scope.audience,
     "Principal: " + principal,
     "Wallet: " + challenge.wallet,
+    ...(challenge.chainId === undefined ? [] : ["Chain ID: " + challenge.chainId]),
     "Role: " + challenge.role,
     "Pairing session: " + challenge.session,
     "Pairing transcript: " + challenge.transcript,
@@ -107,11 +109,14 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
       if (!Array.isArray(accounts) || typeof accounts[0] !== "string") throw Error("Wallet account required");
       const wallet = getAddress(accounts[0]);
       const revision = walletRevision;
-      const value: unknown = await walletRequest("challenge", linked, { role, session, transcript, principal: identity.principal, wallet });
-      if (!exact(value, "challenge") || !exact(value.challenge, "expiresAt issuedAt nonce role session transcript wallet")) throw Error("Invalid challenge");
+      const connectedChain = connection.chainId;
+      const chainId = connectedChain === 8453 || connectedChain === 84532 ? connectedChain : undefined;
+      const value: unknown = await walletRequest("challenge", linked, { role, session, transcript, principal: identity.principal, wallet, chainId });
+      const fields = "expiresAt issuedAt nonce role session transcript wallet" + (chainId === undefined ? "" : " chainId");
+      if (!exact(value, "challenge") || !exact(value.challenge, fields)) throw Error("Invalid challenge");
       const challenge = value.challenge as Challenge;
       const now = Math.floor(Date.now() / 1000);
-      if (challenge.wallet !== wallet || challenge.role !== role || challenge.session !== session || challenge.transcript !== transcript ||
+      if (challenge.wallet !== wallet || challenge.chainId !== chainId || challenge.role !== role || challenge.session !== session || challenge.transcript !== transcript ||
           typeof challenge.nonce !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(challenge.nonce) ||
           !Number.isSafeInteger(challenge.issuedAt) || !Number.isSafeInteger(challenge.expiresAt) ||
           challenge.issuedAt > now || challenge.expiresAt <= now || challenge.expiresAt > challenge.issuedAt + 120) {
@@ -125,14 +130,14 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
         ? await connection.connector.getAccounts()
         : await walletProvider.request({ method: "eth_accounts" });
       linked.throwIfAborted();
-      if (revision !== walletRevision || !Array.isArray(after) || typeof after[0] !== "string" || getAddress(after[0]) !== wallet ||
-          typeof signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(signature)) throw Error("Wallet account changed");
+      if (revision !== walletRevision || !Array.isArray(after) || typeof after[0] !== "string" || getAddress(after[0]) !== wallet) throw Error("Wallet account changed");
+      if (typeof signature !== "string" || !/^0x(?:[0-9a-fA-F]{2}){1,16384}$/.test(signature)) throw Error("Invalid wallet signature");
       proof = { challenge, signature };
       return structuredClone(proof);
     },
     async verifyReceiver(binding: Binding, text: string, signal: AbortSignal) {
       const held = proof;
-      if (!held || !current() || held.challenge.role !== "sender" || !text || text.length > 2048) throw Error("Receiver authorization required");
+      if (!held || !current() || held.challenge.role !== "sender" || !text || text.length > 35000) throw Error("Receiver authorization required");
       const verified: unknown = await walletRequest("peer", AbortSignal.any([abort.signal, signal]), {
         nonce: held.challenge.nonce, request: { binding }, proof: JSON.parse(text),
       });

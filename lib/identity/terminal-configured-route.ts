@@ -7,11 +7,20 @@ type Router = Awaited<ReturnType<typeof createTerminalServingRouter>>;
 const key = Symbol.for("s3rch.terminal.router.v1");
 const shared = globalThis as typeof globalThis & { [key]?: { native: AsyncLocalStorage<Native>; router: Promise<Router> } };
 const refused = () => Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+let walletKeyReader: ReturnType<typeof import("../acl-statement-source-server").vaultStatementKey> | undefined;
+
+async function walletJournalKey(request: Request) {
+  const uri = process.env.S3RCH_WALLET_JOURNAL_KEY_VAULT_URI;
+  if (uri !== "https://kv-fyber-cg47.vault.azure.net/secrets/s3rch-test-wallet-journal-key") return undefined;
+  const { vaultStatementKey } = await import("../acl-statement-source-server");
+  walletKeyReader ??= vaultStatementKey(uri, process.env.AZURE_CLIENT_ID, fetch, () => {});
+  return walletKeyReader(AbortSignal.any([request.signal, AbortSignal.timeout(2500)]));
+}
 /** Every route bundle shares only immutable configuration and request-local ALS. */
 export async function configuredTerminalRequest(request: Request, native: Native): Promise<Response> {
   try {
     if (request.headers.has("x-infra-wallet-run") || request.headers.has("x-infra-wallet-acl")) {
-      const controllerKey = process.env.S3RCH_WALLET_JOURNAL_KEY;
+      const controllerKey = await walletJournalKey(request);
       const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
       if (!controllerKey || !tenant) return refused();
       const { createWalletJournalAuthority } = await import("./wallet-journal-authority");

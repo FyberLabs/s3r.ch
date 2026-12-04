@@ -74,7 +74,7 @@ export function configuredAclStatementSource(
   return config && createAclStatementSource(config, fetcher);
 }
 
-function vaultStatementKey(uri: string, clientId: string | undefined, fetcher: typeof fetch,
+export function vaultStatementKey(uri: string, clientId: string | undefined, fetcher: typeof fetch,
   log = logStatementKeyStatus): StatementKeyReader {
   const url = new URL(uri);
   if (uri !== url.origin + url.pathname || url.protocol !== "https:" || url.port ||
