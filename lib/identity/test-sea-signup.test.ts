@@ -178,6 +178,22 @@ test("the scheduled wallet accepts TEST login and link proofs only", async () =>
   assert.throws(() => testSquadWalletMessage(stringToHex("sign this arbitrary action"), address));
 });
 
+test("only the device fixture signs its exact TEST pairing challenge", async () => {
+  const address = privateKeyToAccount(generatePrivateKey()).address;
+  const { pub } = await createSeaPair();
+  const message = [
+    "Authorize SEA device transfer", "Protocol: s3r.ch-device-transfer-wallet-v1",
+    "Site: " + origin, "Destination: " + origin, "Application: s3r.ch",
+    "Tenant: " + tenant, "Audience: transfer", "Principal: " + pub, "Wallet: " + address,
+    "Role: receiver", "Pairing session: " + "s".repeat(43), "Pairing transcript: " + "t".repeat(43),
+    "Browser challenge: " + "n".repeat(43), "Issued at: 1700000000", "Expires at: 1700000120",
+  ].join("\n");
+  assert.equal(testSquadWalletMessage(stringToHex(message), address, true), message);
+  assert.throws(() => testSquadWalletMessage(stringToHex(message), address));
+  assert.throws(() => testSquadWalletMessage(stringToHex(message.replace("Destination: " + origin, "Destination: https://s3r.ch")), address, true));
+  assert.throws(() => testSquadWalletMessage(stringToHex(message.replace("Role: receiver", "Role: sender")), address, true));
+});
+
 test("device fixture signup requires native nightly and confirms fresh owner identity", async t => {
   for (const [key, value] of Object.entries({
     GITHUB_ACTIONS: "true",

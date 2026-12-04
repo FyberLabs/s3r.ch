@@ -4,6 +4,7 @@ import { exportOperatorBinding, operatorBindingDomain } from "@/lib/identity/ope
 import { readUnlockedMeshPair, readUnlockedMeshRevision } from "@/lib/identity/unlocked-mesh";
 import { exportOwnerLinkEvidence } from "@/lib/identity/owner-link-evidence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   useConnect,
   useConnection,
@@ -989,7 +990,7 @@ function IdentityBarInner() {
         )}
       </div>
       <SeaIdentitySession />
-      <a href="/identity/devices" className="text-sm underline">Add another device / receive identity</a>
+      <Link href="/identity/devices" className="text-sm underline">Add another device / receive identity</Link>
       <StartupLinkedLogin address={session === undefined ? undefined : session?.address ?? null} />
       {showWrap ? (
         <label className="mt-3 flex items-center gap-2 text-xs text-ink-muted">

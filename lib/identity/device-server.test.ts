@@ -27,3 +27,47 @@ test('public allowlist rejects nested private material; scope order is irrelevan
  assert.equal(publicRelayPayload('send',{transcript:'t',iv:'iv',ciphertext:'encrypted',keyring:'secret'},scope,'s'),false);
  assert.equal(publicBinding({session:'s',transcript:'t',expiresAt:100,scope,identity:{principal:'p',pub:'p',epub:'e',rotationSeq:0,priv:'secret'}},scope),false);
 });
+
+test('wallet transfer forwards only the original proof bound to the browser challenge', async () => {
+ const walletEnv = {
+  S3RCH_DEVICE_WALLET_CONFIG: JSON.stringify({scope,acl:configured.acl}),
+  S3RCH_DEVICE_WALLET_ACL_KEY: 'wallet-service-key',
+  S3RCH_SESSION_SIGNING_KEY: env.S3RCH_SESSION_SIGNING_KEY,
+ };
+ const principal = 'a'.repeat(43)+'.'+'b'.repeat(43), session = 's'.repeat(43);
+ const wallet = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
+ const signature = '0x'+'a'.repeat(130);
+ const request = (action:string, body:unknown, cookie='') => new Request(origin+'/api/identity/device/'+action,{
+  method:'POST',headers:{Origin:origin,'Content-Type':'application/json',cookie},body:JSON.stringify(body),
+ });
+ let calls = 0;
+ const fetcher:typeof fetch = async (url, options) => {
+  calls++;
+  assert.equal(String(url),configured.acl+'wallet-current');
+  assert.equal(new Headers(options?.headers).get('X-Api-Key'),'wallet-service-key');
+  assert.deepEqual(JSON.parse(String(options?.body)).walletProof,{challenge,signature});
+  return Response.json({checkpoint:{revision:'current'}});
+ };
+ const transcript='t'.repeat(43);
+ const initiated=await deviceServer(request('wallet-challenge',{wallet,role:'receiver',principal,session,transcript}),'wallet-challenge',walletEnv,fetcher);
+ assert.equal(initiated.status,200);
+ const {challenge}=await initiated.json();
+ const cookie=initiated.headers.getSetCookie()[0].split(';')[0];
+ const binding={scope,session,transcript,expiresAt:Date.now()+30000,identity:{principal,pub:principal,epub:principal,rotationSeq:0}};
+ const body={nonce:challenge.nonce,signature,request:{binding}};
+ assert.equal((await deviceServer(request('wallet-current',body),'wallet-current',walletEnv,fetcher)).status,401);
+ assert.equal((await deviceServer(request('wallet-current',{...body,request:{binding:{...binding,session:'q'.repeat(43)}}},cookie),'wallet-current',walletEnv,fetcher)).status,403);
+ assert.equal((await deviceServer(request('wallet-current',body,cookie),'wallet-current',walletEnv,fetcher)).status,200);
+ assert.equal(calls,1);
+
+ const sender=await deviceServer(request('wallet-challenge',{wallet,role:'sender',principal,session,transcript:''}),'wallet-challenge',walletEnv,fetcher);
+ assert.equal(sender.status,200);
+ const senderCookie=sender.headers.getSetCookie()[0].split(';')[0];
+ const senderChallenge=(await sender.json()).challenge;
+ const peer={nonce:senderChallenge.nonce,proof:{challenge,signature},request:{binding}};
+ const rejected={...peer,proof:{challenge:{...challenge,transcript:'q'.repeat(43)},signature}};
+ assert.equal((await deviceServer(request('wallet-peer',rejected,senderCookie),'wallet-peer',walletEnv,fetcher)).status,403);
+ const verified=await deviceServer(request('wallet-peer',peer,senderCookie),'wallet-peer',walletEnv,fetcher);
+ assert.deepEqual(await verified.json(),{verified:true});
+ assert.equal(calls,2);
+});

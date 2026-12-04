@@ -38,6 +38,14 @@ export async function createTerminalServingRouter(input: { config: string; env: 
           if (kind === "device") return grant ? device(request) : refused();
           if (kind === "startup") return grant ? startup(request) : refused();
           if (kind === "sea") return grant ? sea(request) : native(request);
+          if (kind === "wallet-enrollment" || kind === "contacts" && grant) {
+            if (!grant || !env.S3RCH_DEVICE_WALLET_CONFIG ||
+                (kind === "contacts" && !env.S3RCH_CONTACTS_RUN_API_KEY) ||
+                (request.method === "POST" && request.headers.get("origin") !== origin.origin)) return refused();
+            const authority = createTerminalHttpAuthority({ serviceKey, scopes: [config.scopes["s3rch-device-transfer"]] }, fetcher);
+            return withTerminalRun(request, authority, () => native(request),
+              response => response.status === 200 || (kind === "contacts" && response.status === 400));
+          }
           if (kind === "auxiliary") {
             if (!grant) return native(request);
             if (request.method === "POST" && request.headers.get("origin") !== origin.origin) return refused();

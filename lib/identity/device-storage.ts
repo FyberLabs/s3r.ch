@@ -36,20 +36,22 @@ export async function unlockDeviceRecord(record:DeviceRecord){
  const key=await deviceProtectionKey(raw),packed=base64UrlToBytes(record.sealed);
  const plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(packed.slice(0,12)),additionalData:new TextEncoder().encode(canonical(record.binding))},key,new Uint8Array(packed.slice(12))));
  try {const value=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(plain));
-  if(!value||Object.keys(value).sort().join()!=='keyring,receiverCapability'||typeof value.receiverCapability!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value.receiverCapability))return fail();
-  return {keyring:base64UrlToBytes(value.keyring),receiverCapability:value.receiverCapability};
+  if(!value||!Object.hasOwn(value,'keyring')||typeof value.keyring!=='string')return fail();
+  const fields=Object.keys(value).length;
+  if(fields!==1&&(fields!==2||!Object.hasOwn(value,'receiverCapability')||typeof value.receiverCapability!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value.receiverCapability)))return fail();
+  return {keyring:base64UrlToBytes(value.keyring),receiverCapability:fields===2 ? value.receiverCapability as string : undefined};
  }finally{plain.fill(0);}
 }
 /** The existing identity DB owns keyring, checkpoint and completion in one row. */
 export function createDeviceStorage(input:{factory?:IDBFactory;protection:()=>{key:CryptoKey;protection:DeviceProtection}|undefined;
- receiverCapability:()=>string|undefined;current:()=>boolean;now?:()=>number}){
+ receiverCapability?:()=>string|undefined;current:()=>boolean;now?:()=>number}){
  const now=input.now??Date.now;
  const guard=(signal?:AbortSignal)=>{signal?.throwIfAborted();if(!input.current())return fail();};
  return {
   async lookup(binding:Binding):Promise<Completion|null>{guard();const rows=await deviceRecords(input.factory);guard();const row=rows.find(r=>r.principal===binding.identity.principal);
    return row&&same(row.binding,binding)?structuredClone(row.completion):null;},
   async commit(value:CommitInput){
-   guard(value.signal);const held=input.protection(),capability=input.receiverCapability();if(!held||!capability)return fail();
+   guard(value.signal);const held=input.protection(),capability=input.receiverCapability?.();if(!held||(input.receiverCapability&&!capability))return fail();
    const plain=new TextEncoder().encode(JSON.stringify({keyring:bytesToBase64Url(value.keyring),receiverCapability:capability}));
    let sealed:string;
    try {const iv=crypto.getRandomValues(new Uint8Array(12));const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(canonical(value.binding))},held.key,plain));

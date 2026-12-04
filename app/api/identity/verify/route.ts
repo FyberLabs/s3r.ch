@@ -1,3 +1,4 @@
+import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { requestHost, requestIsSecure } from "@/lib/request-origin";
 import { completeWalletSignIn, isSyntheticMediaWallet } from "@/lib/identity/age";
 import { SESSION_TTL_SECONDS } from "@/lib/identity/config";
@@ -143,9 +144,7 @@ async function verifyWallet(request: Request, fixture?: NonNullable<ReturnType<t
   });
 }
 
-export async function POST(request: Request) {
-  return verifyWallet(request);
-}
+export const POST = withConfiguredTerminalHandler((request: Request) => verifyWallet(request));
 
 export async function PUT(request: Request) {
   const fixture = readSquadSignupBinding(request);

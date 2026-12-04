@@ -38,10 +38,27 @@ async function routeFixtureWallet(page: Page, token: string, role: TestSquadRole
   });
 }
 
-/** Allow the fresh, unfunded wallet to sign only the product's TEST login and mesh link. */
-export function testSquadWalletMessage(raw: unknown, address: string) {
+function isDeviceTransferSigningMessage(message: string, address: string) {
+  const lines = message.split("\n");
+  return lines.length === 15 && lines[0] === "Authorize SEA device transfer" &&
+    lines[1] === "Protocol: s3r.ch-device-transfer-wallet-v1" &&
+    lines[2] === "Site: " + origin.origin && lines[3] === "Destination: " + origin.origin &&
+    lines[4] === "Application: s3r.ch" &&
+    /^Tenant: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(lines[5]) &&
+    /^Audience: [!-~]{1,128}$/.test(lines[6]) &&
+    /^Principal: [A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(lines[7]) &&
+    lines[8] === "Wallet: " + address && /^Role: (sender|receiver)$/.test(lines[9]) &&
+    /^Pairing session: [A-Za-z0-9_-]{43}$/.test(lines[10]) &&
+    (lines[9] === "Role: sender" ? lines[11] === "Pairing transcript: " : /^Pairing transcript: [A-Za-z0-9_-]{43}$/.test(lines[11])) &&
+    /^Browser challenge: [A-Za-z0-9_-]{43}$/.test(lines[12]) &&
+    /^Issued at: \d{1,10}$/.test(lines[13]) && /^Expires at: \d{1,10}$/.test(lines[14]);
+}
+
+/** Allow only the fresh TEST wallet's enrollment and designated device transfer. */
+export function testSquadWalletMessage(raw: unknown, address: string, transfer = false) {
   if (typeof raw !== "string" || !/^0x(?:[a-fA-F0-9]{2}){1,1500}$/.test(raw)) throw Error("Invalid wallet message");
   const message = hexToString(raw as Hex);
+  if (transfer && isDeviceTransferSigningMessage(message, address)) return message;
   if (message.startsWith(MESH_LINK_STATEMENT + "\n")) {
     const publicKey = message.split("\n").at(-1)?.replace(/^SEA pub: /, "");
     if (publicKey && isSeaPubkey(publicKey) && message === buildMeshLinkStatement({
@@ -79,15 +96,14 @@ function requireScheduledSignup(suite: "s3rch-squad-signup" | "s3rch-device-tran
   }
 }
 
-async function openFreshWalletSession(page: Page) {
-  const wallet = privateKeyToAccount(generatePrivateKey());
+async function installWallet(page: Page, wallet: ReturnType<typeof privateKeyToAccount>, transfer: boolean) {
   page.setDefaultTimeout(timeout);
   await page.exposeBinding("signSquadTestWallet", ({ frame }, raw: unknown, account: unknown) => {
     if (frame !== page.mainFrame() || new URL(frame.url()).origin !== origin.origin ||
         typeof account !== "string" || account.toLowerCase() !== wallet.address.toLowerCase()) {
       throw Error("Invalid TEST wallet context");
     }
-    return wallet.signMessage({ message: testSquadWalletMessage(raw, wallet.address) });
+    return wallet.signMessage({ message: testSquadWalletMessage(raw, wallet.address, transfer) });
   });
   await page.addInitScript(({ site, address, chain }) => {
     if (window.top !== window || window.location.origin !== site) return;
@@ -109,6 +125,10 @@ async function openFreshWalletSession(page: Page) {
       },
     });
   }, { site: origin.origin, address: wallet.address, chain: "0x" + sepolia.id.toString(16) });
+}
+
+async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(generatePrivateKey()), transfer = false) {
+  await installWallet(page, wallet, transfer);
   await page.goto(origin.origin + "/", { waitUntil: "domcontentloaded" });
   const signIn = page.locator("#sign-in");
   await signIn.getByRole("button", { name: /Browser wallet/ }).click();
@@ -124,9 +144,15 @@ async function openFreshWalletSession(page: Page) {
 }
 
 /** Register an ordinary user in the caller's fresh browser without creating a Squad. */
-export async function enrollFreshTestSeaUser(page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer") {
+export async function enrollFreshTestSeaUser(
+  page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer", receivingPage?: Page,
+) {
   requireScheduledSignup(suite);
-  await openFreshWalletSession(page);
+  const transfer = suite === "s3rch-device-transfer";
+  if (receivingPage && (!transfer || page.context() === receivingPage.context())) throw Error("Separate receiving browser required");
+  const wallet = privateKeyToAccount(generatePrivateKey());
+  if (receivingPage) await installWallet(receivingPage, wallet, transfer);
+  await openFreshWalletSession(page, wallet, transfer);
   const identity = page.locator("#sign-in").getByTestId("sea-identity-session");
   await identity.getByRole("button", { name: "Register TEST identity" }).click();
   await identity.getByText("TEST identity registered. Use your saved identity to continue.").waitFor();
@@ -171,6 +197,18 @@ export async function registerFreshSquadAgent(browser: Browser, tenant: string, 
   } finally {
     await context.close();
   }
+}
+
+/** Keep the enrolled source and its genesis keyring in the same browser tab. */
+export async function setupFreshDeviceTransferOwner(source: Page, receiver: Page) {
+  const principal = await enrollFreshTestSeaUser(source, "s3rch-device-transfer", receiver);
+  await source.getByRole("link", { name: "Add another device / receive identity", exact: true }).click();
+  await source.waitForURL(origin.origin + "/identity/devices");
+  await receiver.goto(origin.origin + "/identity/devices");
+  for (const page of [source, receiver]) {
+    await page.getByText("Use the externally owned wallet linked to your SEA identity on both devices.", { exact: true }).waitFor();
+  }
+  return { principal, origin: origin.origin };
 }
 
 /** Owner setup for the scheduled browser journey, with a new wallet and clean storage each run. */
