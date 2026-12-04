@@ -159,6 +159,16 @@ test("only the first native scheduled Infra batch is a Squad controller", () => 
     job_workflow_ref: "FyberLabs/infra/.github/workflows/nightly-batch.yml@refs/heads/main", run_id: "123",
   };
   assert.equal(squadRunFromClaims(native), "123");
+  const revision = "a".repeat(40);
+  const batch = "FyberLabs/infra/.github/workflows/nightly-batch.yml";
+  const relative = { ...native, sha: revision, workflow_sha: revision, job_workflow_sha: revision,
+    job_workflow_ref: batch + "@" + revision };
+  assert.equal(squadRunFromClaims(relative), "123");
+  for (const invalid of [
+    { workflow_sha: "b".repeat(40) }, { job_workflow_sha: "b".repeat(40) }, { job_workflow_sha: undefined },
+    { job_workflow_ref: batch + "@" + "b".repeat(40) },
+    { job_workflow_ref: native.workflow_ref.split("@")[0] + "@" + revision }, { event_name: "workflow_dispatch" },
+  ]) assert.equal(squadRunFromClaims({ ...relative, ...invalid }), null);
   for (const invalid of [{ event_name: "workflow_dispatch" }, { run_attempt: "2" },
     { repository_id: "1" }, { job_workflow_ref: native.workflow_ref }, { sub: "repo:other:ref:refs/heads/main" }]) {
     assert.equal(squadRunFromClaims({ ...native, ...invalid }), null);
