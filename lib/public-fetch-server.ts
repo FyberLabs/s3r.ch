@@ -2,7 +2,7 @@
 import { lookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
 import { isIP, type LookupFunction } from "node:net";
-import { Agent } from "undici";
+import { Agent, Dispatcher1Wrapper } from "undici";
 import { PUBLIC_FETCH_MS, PUBLIC_USER_AGENT } from "./public-fetch";
 import { assertPublicHttpUrl, isBlockedIpAddress } from "./url-guard";
 
@@ -53,6 +53,8 @@ export async function fetchPublicOnServer(url: URL, init?: { accept?: string; ra
   if (init?.range && !/^bytes=(?:\d+-\d+|-\d+)$/.test(init.range)) throw new Error("Invalid bounded range");
   const signal = AbortSignal.timeout(PUBLIC_FETCH_MS);
   const dispatcher = new Agent({ connect: { lookup: createPublicLookup(signal) } });
+  // Node’s bundled fetch still accepts the legacy dispatcher handler.
+  const legacyDispatcher = new Dispatcher1Wrapper(dispatcher);
   let current = assertPublicHttpUrl(url.href);
   try {
     for (let hop = 0; hop <= 20; hop += 1) {
@@ -62,8 +64,8 @@ export async function fetchPublicOnServer(url: URL, init?: { accept?: string; ra
       // codeql[js/request-forgery] -- Validated socket lookup; see public-fetch-server.test.ts.
       const response = await fetch(current, {
         headers: { accept: init?.accept ?? "application/json", "user-agent": PUBLIC_USER_AGENT, ...(init?.range ? {range:init.range} : {}) },
-        signal, redirect: "manual", cache: "no-store", dispatcher,
-      } as RequestInit & { dispatcher: Agent });
+        signal, redirect: "manual", cache: "no-store", dispatcher: legacyDispatcher,
+      } as RequestInit & { dispatcher: Dispatcher1Wrapper });
       const location = response.headers.get("location");
       if (![301, 302, 303, 307, 308].includes(response.status) || !location) return response;
       await response.body?.cancel().catch(() => undefined);
