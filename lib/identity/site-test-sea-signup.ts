@@ -6,6 +6,7 @@ import { readCookie, sessionCookieName } from "./cookies";
 import { getIdentitySecret } from "./secret";
 import { readSessionToken } from "./session";
 import { TEST_SIGNUP_ORIGIN } from "./test-sea-signup";
+import { readSquadSignupBinding, readSquadWalletSession, squadWalletCookie } from "./test-squad-wallet-session";
 
 const origin = new URL(TEST_SIGNUP_ORIGIN);
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Origin", "X-Content-Type-Options": "nosniff" };
@@ -23,18 +24,21 @@ export async function siteTestSeaSignup(
       request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")) {
     return reply(403, { error: "origin-or-type" });
   }
+  const fixture = readSquadSignupBinding(request);
+  if (fixture === null) return reply(403, { error: "invalid-fixture" });
+  const signup = fixture ? { fixture } : {};
 
-  const cookie = readCookie(request.headers.get("cookie"), [sessionCookieName(true)]);
+  const cookie = readCookie(request.headers.get("cookie"), [fixture ? squadWalletCookie : sessionCookieName(true)]);
   if (!cookie) return reply(401, { error: "wallet-session-required" });
   try {
     const secret = getIdentitySecret({ ...env, NODE_ENV: "production" });
-    const session = await readSessionToken(cookie, secret).catch(() => null);
-    if (!session) return reply(401, { error: "wallet-session-required" });
+    const wallet = fixture ? await readSquadWalletSession(cookie, fixture, secret).catch(() => null) :
+      await readSessionToken(cookie, secret).then(session => session.address.toLowerCase()).catch(() => null);
+    if (!wallet) return reply(401, { error: "wallet-session-required" });
 
     const config = aclStatementConfig(env, fetcher);
     if (!config) return reply(503, { error: "signup-unavailable" });
-    const wallet = session.address.toLowerCase();
-    if (!write) return reply(200, { tenant: config.tenant, scope: config.scope, wallet });
+    if (!write) return reply(200, { tenant: config.tenant, scope: config.scope, wallet, ...signup });
 
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
     const body = request.body && await readBoundedIdentityJson(new Response(request.body), 4096, signal).catch(() => null);
@@ -45,7 +49,7 @@ export async function siteTestSeaSignup(
     // Account, destination and service credential come only from verified
     // server state. ACL independently verifies the bound possession proof.
     const call = createAclGraphTransport(config, "statements", fetcher);
-    const result = await call("test-signup", { ...body, wallet }, signal);
+    const result = await call("test-signup", { ...body, wallet, ...signup }, signal);
     if (!result || Object.keys(result).join() !== "created" || typeof result.created !== "boolean") {
       return reply(503, { error: "signup-unavailable" });
     }

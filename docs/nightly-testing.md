@@ -95,7 +95,9 @@ with the earlier unexpired bearer after revocation must fail. The report
 records `squad-artifact-published` and `revoked-squad-artifact-write-refused`
 separately.
 
-The browser contexts and native key directory are run-owned and discarded.
-Fresh TEST account histories, the owner-created forums and the companion
-record's replay fence are retained by their services. The roster is emptied and
-the contributor's ordinary forum grants expire after 24 hours.
+The browser wallet passes SIWE and age checks and receives a short-lived,
+signup-only cookie for this run. Its scoped SEA proof enrolls a disposable
+principal. Infra reserves the run capability before opening the browser. The
+TEST controller asks ACL to retire the fixture's principals, forums and grants,
+then removes the companion record, its reservation, and the fixture's local
+project record. The next natural run can retry cleanup after interruption.

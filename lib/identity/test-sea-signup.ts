@@ -4,14 +4,29 @@ import type { SeaPair } from "./sea";
 export const TEST_SIGNUP_ORIGIN = "https://test.s3r.ch";
 export const TEST_SIGNUP_ROUTE = "/api/identity/sea-signup";
 
-type Scope = { tenant: string; scope: string; wallet: string };
+export const TEST_SQUAD_FIXTURE = "X-S3RCH-Test-Squad-Fixture";
+export type TestSquadRole = "owner" | "agent";
+type Fixture = { id: string; until: number; role: TestSquadRole };
+type Scope = { tenant: string; scope: string; wallet: string; fixture?: Fixture };
+
+function sortedFields(value: object) {
+  return Object.keys(value).sort((left, right) => left.localeCompare(right)).join();
+}
 
 export function parseTestSignupScope(value: unknown): Scope | null {
-  if (!value || typeof value !== "object" || Object.keys(value).sort((left, right) => left.localeCompare(right)).join() !== "scope,tenant,wallet") return null;
-  const { tenant, scope, wallet } = value as Scope;
+  if (!value || typeof value !== "object" ||
+      !["scope,tenant,wallet", "fixture,scope,tenant,wallet"].includes(sortedFields(value))) return null;
+  const { tenant, scope, wallet, fixture } = value as Scope;
   if (typeof tenant !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(tenant) ||
       typeof scope !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(scope) ||
       typeof wallet !== "string" || !/^0x[a-f0-9]{40}$/.test(wallet)) return null;
+  if (Object.hasOwn(value, "fixture")) {
+    if (!fixture || typeof fixture !== "object" || sortedFields(fixture) !== "id,role,until" ||
+        typeof fixture.id !== "string" || !/^[a-f0-9]{64}$/.test(fixture.id) ||
+        !Number.isSafeInteger(fixture.until) || fixture.until < 1 ||
+        !["owner", "agent"].includes(fixture.role)) return null;
+    return { tenant, scope, wallet, fixture };
+  }
   return { tenant, scope, wallet };
 }
 
@@ -32,7 +47,9 @@ export function signTestSeaSignup(pair: SeaPair, context: Scope, now: number, is
     const id = take(linkId(genesis));
     const nonce = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
     const expiresAt = now + 45;
-    const authority = `s3rch-test-signup-v1:${TEST_SIGNUP_ORIGIN}:${context.tenant}:${context.scope}:${context.wallet}`;
+    const fixture = context.fixture;
+    const suffix = fixture ? `:squad:${fixture.id}:${fixture.role}:${fixture.until}` : "";
+    const authority = `s3rch-test-signup-v1:${TEST_SIGNUP_ORIGIN}:${context.tenant}:${context.scope}:${context.wallet}${suffix}`;
     const signature = sign(take(lengthPrefixed(["acl-service-history-enrollment-v1", authority,
       principal, nonce, String(expiresAt), id])));
     return { principal, genesis, nonce, expiresAt, signature };

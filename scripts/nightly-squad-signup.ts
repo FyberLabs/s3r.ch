@@ -2,6 +2,8 @@ import { writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { chromium } from "playwright-core";
 import { TEST_SIGNUP_ORIGIN } from "../lib/identity/test-sea-signup";
+import { testSquadFixtureToken, testSquadMachineId } from "../lib/identity/test-squad-fixture-token";
+import { readPrivateBotFile } from "../lib/forum-bot-local-access";
 import { proveSquadEnrollment } from "./nightly-squad-enrollment";
 import { registerFreshSquadAgent, setupFreshSquadOwner } from "./nightly-squad-owner-setup";
 
@@ -13,28 +15,33 @@ type Case = (typeof CASES)[number];
 
 async function run() {
   const { GITHUB_ACTIONS, GITHUB_EVENT_NAME, GITHUB_RUN_ATTEMPT, GITHUB_WORKFLOW_REF,
-    NIGHTLY_SUITE, TEST_EVIDENCE_DIR } = process.env;
+    NIGHTLY_SUITE, TEST_EVIDENCE_DIR, NIGHTLY_SQUAD_FIXTURE_FILE } = process.env;
   const [tenant] = process.argv.slice(2);
   if (GITHUB_ACTIONS !== "true" || GITHUB_EVENT_NAME !== "schedule" || GITHUB_RUN_ATTEMPT !== "1" ||
       GITHUB_WORKFLOW_REF !== "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main" ||
       NIGHTLY_SUITE !== SUITE || !TEST_EVIDENCE_DIR || !isAbsolute(TEST_EVIDENCE_DIR) ||
+      !NIGHTLY_SQUAD_FIXTURE_FILE || !isAbsolute(NIGHTLY_SQUAD_FIXTURE_FILE) ||
       !tenant || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(tenant) || process.argv.length !== 3) {
     throw Error("Scheduled Squad signup context required");
   }
 
+  const fixture = readPrivateBotFile(NIGHTLY_SQUAD_FIXTURE_FILE, 128).toString("ascii");
+  const binding = testSquadFixtureToken(fixture);
+  if (!binding || binding.until <= Math.floor(Date.now() / 1000)) throw Error("TEST Squad fixture unavailable");
+  const machineId = testSquadMachineId(binding.id);
   const passed = new Set<Case>();
   let enrollmentFailed = false;
   try {
     const browser = await chromium.launch({ headless: true });
     try {
-      const owner = await setupFreshSquadOwner(browser);
+      const owner = await setupFreshSquadOwner(browser, tenant, fixture);
       try {
         passed.add("fresh-owner-squads");
         const { page } = owner;
         const panel = page.getByRole("region", { name: "Squad agent enrollment" });
         const result = await proveSquadEnrollment({
-          ...owner, tenant,
-          registerAgent: (pairFile, principal) => registerFreshSquadAgent(browser, tenant, pairFile, principal),
+          ...owner, tenant, machineId,
+          registerAgent: (pairFile, principal) => registerFreshSquadAgent(browser, tenant, fixture, pairFile, principal),
           recordCase: name => { passed.add(name); },
           async openOwnerForum(target) {
             if (target !== `${TEST_SIGNUP_ORIGIN}/feed/squad?forum=${owner.forum}`) throw Error("Wrong owner forum");
