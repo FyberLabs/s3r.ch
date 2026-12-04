@@ -1,6 +1,7 @@
 import { matchesRequestOrigin } from "../request-origin";
 import { deviceConfig } from "./device-config";
 import { deviceServer } from "./device-server";
+import { deviceWalletConfiguration } from "./device-wallet-authority-server";
 import { devicePendingCookie, devicePersonCookie } from "./device-cookies";
 import { createTerminalHttpAuthority, parseTerminalScope } from "./terminal-run-client";
 import { withTerminalRun } from "./terminal-run";
@@ -19,21 +20,26 @@ export function createTerminalDeviceRoute(input: { serviceKey: string; scope: un
   env: Record<string, string | undefined> }, fetcher: typeof fetch = fetch) {
   const env = Object.freeze({ ...input.env }), scope = parseTerminalScope(input.scope);
   const native = deviceConfig(origin.origin, env), serviceKey = input.serviceKey;
-  if (!/^[a-f0-9]{64}$/.test(serviceKey) || scope.suite !== "s3rch-device-transfer" || !native ||
+  const wallet = deviceWalletConfiguration(origin.origin, env);
+  if (!/^[a-f0-9]{64}$/.test(serviceKey) || scope.suite !== "s3rch-device-transfer" ||
+      (wallet ? (wallet.scope.tenant !== scope.tenant ||
+        wallet.acl !== "https://api.test.hyperme.sh/api/v1/acl/sociacl/device-transfer/") : (!native ||
       native.scope.tenant !== scope.tenant || native.provider.issuer !== scope.issuer ||
       !scope.clients.includes(native.provider.clientId) ||
       native.auth !== "https://api.test.hyperme.sh/auth/sea-device-link/v1/" ||
       native.acl !== "https://api.test.hyperme.sh/api/v1/acl/sociacl/device-transfer/" ||
       native.provider.authorizationEndpoint !== scope.issuer + "/protocol/openid-connect/auth" ||
       native.provider.tokenEndpoint !== scope.issuer + "/protocol/openid-connect/token" ||
-      native.provider.jwksUri !== scope.issuer + "/protocol/openid-connect/certs") throw Error("Terminal device configuration unavailable");
-  const authorization = new URL(native.provider.authorizationEndpoint);
+      native.provider.jwksUri !== scope.issuer + "/protocol/openid-connect/certs"))) throw Error("Terminal device configuration unavailable");
+  const authorization = native && new URL(native.provider.authorizationEndpoint);
   return async (request: Request): Promise<Response> => {
     try {
       if (!matchesRequestOrigin(request, origin)) return refused();
-      const action = new URL(request.url).pathname.match(/^\/api\/identity\/device\/(authorize|callback|config|logout|relay|state|current)$/)?.[1];
-      if (!action || (request.method === "GET" ? !["authorize", "callback", "config"].includes(action) :
-          request.method !== "POST" || !["logout", "relay", "state", "current"].includes(action)) ||
+      const action = new URL(request.url).pathname.match(/^\/api\/identity\/device\/([a-z-]+)$/)?.[1];
+      const getActions = wallet ? ["config", "wallet-config"] : ["authorize", "callback", "config"];
+      const postActions = wallet ? ["wallet-challenge", "wallet-state", "wallet-current", "wallet-peer"] : ["logout", "relay", "state", "current"];
+      if (!action || (request.method === "GET" ? !getActions.includes(action) :
+          request.method !== "POST" || !postActions.includes(action)) ||
           request.method === "POST" && request.headers.get("origin") !== origin.origin) return refused();
       const authority = createTerminalHttpAuthority({ serviceKey, scopes: [scope] }, fetcher);
       return await withTerminalRun(request, authority, () => deviceServer(request, action, env, fetcher), response => {
@@ -41,7 +47,7 @@ export function createTerminalDeviceRoute(input: { serviceKey: string; scope: un
         if (response.status !== 302) return false;
         const location = response.headers.get("location");
         if (action === "callback") return location === "/identity/devices" && issued(response, devicePersonCookie);
-        if (action !== "authorize" || !location || !issued(response, devicePendingCookie)) return false;
+        if (action !== "authorize" || !native || !authorization || !location || !issued(response, devicePendingCookie)) return false;
         const target = new URL(location);
         return target.origin === authorization.origin && target.pathname === authorization.pathname &&
           target.searchParams.get("client_id") === native.provider.clientId &&

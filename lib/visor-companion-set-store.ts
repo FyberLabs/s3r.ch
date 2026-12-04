@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { RecordConflict, type RecordStore } from "./record-store";
+import { isSeaPubkey } from "./identity/forum-check";
+import type { VisorRosterMember } from "./visor-companion-squad";
 
 type VisorCompanionBinding = Readonly<{ session: string; generation: string; principal: string }>;
 
@@ -7,6 +9,7 @@ export type VisorCompanionSetSnapshot = Readonly<{
   setId: string;
   setGeneration: string;
   companions: ReadonlyMap<string, VisorCompanionBinding>;
+  roster?: readonly VisorRosterMember[];
   retired: ReadonlyMap<string, readonly VisorCompanionBinding[]>;
   retiredSetIds: readonly string[];
   retiredSetGenerations: readonly string[];
@@ -36,7 +39,21 @@ function retiredBindingCount(retired: ReadonlyMap<string, readonly VisorCompanio
   return count;
 }
 
-function encode(snapshot: VisorCompanionSetSnapshot): Uint8Array {
+function decodeRoster(rows: unknown, companions: ReadonlyMap<string, VisorCompanionBinding>): readonly VisorRosterMember[] {
+  if (!Array.isArray(rows) || rows.length > MAX_ACTIVE_COMPANIONS) throw new Error("Invalid Visor roster");
+  const companionPrincipals = new Set([...companions.values()].map(row => row.principal));
+  const seen = new Set<string>();
+  return rows.map(row => {
+    if (!row || sortedFieldNames(row).join() !== "principal,role" ||
+        (row.role !== "companion" && row.role !== "external") ||
+        typeof row.principal !== "string" || !isSeaPubkey(row.principal) || seen.has(row.principal) ||
+        (row.role === "companion") !== companionPrincipals.has(row.principal)) throw new Error("Invalid Visor roster");
+    seen.add(row.principal);
+    return Object.freeze({ principal: row.principal, role: row.role });
+  });
+}
+
+function encode(snapshot: VisorCompanionSetSnapshot, forum: string): Uint8Array {
   const rowList = (map: ReadonlyMap<string, VisorCompanionBinding>) =>
     [...map.entries()].map(([companion, row]) =>
       Object.freeze({ companion, session: row.session, generation: row.generation, principal: row.principal }))
@@ -49,7 +66,8 @@ function encode(snapshot: VisorCompanionSetSnapshot): Uint8Array {
   }
   const text = JSON.stringify({
     version: 3, setId: snapshot.setId, setGeneration: snapshot.setGeneration,
-    companions: rowList(snapshot.companions), retired,
+    forum, companions: rowList(snapshot.companions), retired,
+    roster: decodeRoster(snapshot.roster ?? [], snapshot.companions),
     retiredSetIds: decodeCoordinates(snapshot.retiredSetIds, snapshot.setId),
     retiredSetGenerations: decodeCoordinates(snapshot.retiredSetGenerations, snapshot.setGeneration),
   });
@@ -91,7 +109,7 @@ function decodeCoordinates(value: unknown, active: string): readonly string[] {
   return Object.freeze([...value]);
 }
 
-function decode(bytes: Uint8Array): VisorCompanionSetSnapshot {
+function decode(bytes: Uint8Array): VisorCompanionSetSnapshot & { forum?: string } {
   if (bytes.byteLength > 16384) throw new Error("Invalid visor companion set");
   const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   if (!value || ![1, 2, 3].includes(value.version) || !uuid.test(value.setId) || !uuid.test(value.setGeneration)) {
@@ -103,7 +121,14 @@ function decode(bytes: Uint8Array): VisorCompanionSetSnapshot {
   if (value.version >= 2) decodeRetired(value.retired ?? [], retired, MAX_RETIRED_COMPANIONS);
   const retiredSetIds = value.version === 3 ? decodeCoordinates(value.retiredSetIds, value.setId) : [];
   const retiredSetGenerations = value.version === 3 ? decodeCoordinates(value.retiredSetGenerations, value.setGeneration) : [];
-  return Object.freeze({ setId: value.setId, setGeneration: value.setGeneration, companions, retired, retiredSetIds, retiredSetGenerations });
+  // Older readers ignore these optional version 3 fields and keep using the fence.
+  const { forum } = value;
+  if (forum !== undefined && (typeof forum !== "string" || !/^[a-f0-9]{64}$/.test(forum))) {
+    throw new Error("Invalid Visor roster forum");
+  }
+  const roster = value.roster === undefined ? [] : decodeRoster(value.roster, companions);
+  return Object.freeze({ setId: value.setId, setGeneration: value.setGeneration, forum, companions, roster, retired,
+    retiredSetIds, retiredSetGenerations });
 }
 
 function recordName(forumId: string, tenant: string, owner: string, machineId: string) {
@@ -151,10 +176,64 @@ async function reserveCompanionRecord(records: RecordStore, tenant: string, owne
   throw new RecordConflict();
 }
 
+/** Remove only the exact cache record after its TEST authority has retired. */
+export async function retireTestVisorCompanionSet(
+  records: RecordStore, tenant: string, owner: string, forum: string, machine: string, signal: AbortSignal,
+) {
+  if (!uuid.test(tenant) || !uuid.test(machine)) throw new Error("Invalid TEST Visor record scope");
+  const name = recordName(forum, tenant, owner, machine);
+  const index = "vc-index-" + tenant;
+  const ownerKey = createHash("sha256").update(owner).digest("hex");
+  const forumKey = createHash("sha256").update(forum).digest("hex");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const record = await records.get("cache", name, signal);
+      if (record) {
+        if (decode(record.bytes).forum !== forumKey) throw new Error("TEST Visor record differs");
+        await records.delete("cache", name, record.revision, signal);
+      }
+      const saved = await records.get("cache", index, signal);
+      if (!saved) return;
+      const reservations = decodeReservations(saved.bytes);
+      const entry = reservations.find(row => row.name === name);
+      if (!entry) return;
+      if (entry.owner !== ownerKey) throw new Error("TEST Visor reservation differs");
+      const next = reservations.filter(row => row.name !== name);
+      await records.put("cache", index, new TextEncoder().encode(JSON.stringify(next)), saved.revision, signal);
+      return;
+    } catch (error) {
+      if (!(error instanceof RecordConflict)) throw error;
+    }
+  }
+  throw new RecordConflict();
+}
+
 /** Durable companion-set fencing through the tenant record store (Postgres-backed in production). */
-export function createRecordVisorCompanionSetStore(records: RecordStore, forumId: string): VisorCompanionSetStore {
+export function createRecordVisorCompanionSetStore(records: RecordStore, forumId: string):
+  VisorCompanionSetStore & { readRoster(tenant: string, owner: string): Promise<readonly VisorRosterMember[]> } {
   if (typeof forumId !== "string" || !forumId.startsWith("forum_")) throw new Error("Live forum scope required");
+  const forum = createHash("sha256").update(forumId).digest("hex");
   return Object.freeze({
+    async readRoster(tenant, owner) {
+      if (!uuid.test(tenant)) throw new Error("Invalid Visor roster scope");
+      const saved = await records.get("cache", "vc-index-" + tenant);
+      if (!saved) return [];
+      const ownerKey = createHash("sha256").update(owner).digest("hex");
+      const reservations = decodeReservations(saved.bytes).filter(entry => entry.owner === ownerKey);
+      if (reservations.length > MAX_VISOR_OWNER_RECORDS) throw new Error("Visor roster capacity");
+      const rosters = await Promise.all(reservations.map(async ({ name }) => {
+        const record = await records.get("cache", name);
+        const snapshot = record ? decode(record.bytes) : null;
+        return snapshot?.forum === forum ? snapshot.roster ?? [] : [];
+      }));
+      const members = new Map<string, VisorRosterMember>();
+      for (const roster of rosters) {
+        for (const row of roster) {
+          if (!members.has(row.principal) || row.role === "companion") members.set(row.principal, row);
+        }
+      }
+      return [...members.values()].sort((left, right) => left.principal.localeCompare(right.principal));
+    },
     async read(tenant, owner, machineId) {
       if (!uuid.test(tenant) || !uuid.test(machineId)) throw new Error("Invalid visor companion scope");
       const saved = await records.get("cache", recordName(forumId, tenant, owner, machineId));
@@ -165,7 +244,7 @@ export function createRecordVisorCompanionSetStore(records: RecordStore, forumId
     async write(tenant, owner, machineId, snapshot, expectedRevision) {
       if (!uuid.test(tenant) || !uuid.test(machineId)) throw new Error("Invalid visor companion scope");
       const name = recordName(forumId, tenant, owner, machineId);
-      const body = encode(snapshot);
+      const body = encode(snapshot, forum);
       // Claim a durable slot before creating data. Keep the slot after failures
       // so retrying the same machine reuses it and its generation fence.
       if (expectedRevision === null) await reserveCompanionRecord(records, tenant, owner, name);

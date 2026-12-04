@@ -264,7 +264,12 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
             </form>}
           {task.issue && <a href={task.issue} rel="noreferrer" className="underline">GitHub issue</a>}
           {task.sources.map(url => <p key={url}><a href={url} rel="noreferrer" className="break-all underline">{url}</a></p>)}
-          <ul>{history.map(run => <li key={run.cursor}>{shortSea(run.requestedBy)} → {shortSea(run.delegate)} · {run.status} · Revision {run.taskRevision}</li>)}</ul>
+          {history.length > 0 && <ul aria-label="Plane delegation history" className="space-y-1">
+            {history.map(run => <li key={run.cursor} className="break-words text-sm">
+              {shortSea(run.requestedBy)} → {shortSea(run.delegate)} · {run.status} · Revision {run.taskRevision}
+              {run.note && <p className="whitespace-pre-wrap">{run.note}</p>}
+            </li>)}
+          </ul>}
           <SquadWorkbookPanel key={"pricing-" + task.id} forum={forum} taskId={task.id} />
           <SquadBriefPanel key={task.id} forum={forum} taskId={task.id} />
           <SquadPreviewPanel key={"preview-" + task.id} forum={forum} taskId={task.id} />

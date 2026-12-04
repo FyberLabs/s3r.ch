@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { previewCsp, renderPartnerPreview, type PreviewCopy } from "./partner-preview-html";
-import { appendArtifactRevision, refuseArtifact, requireDeliveredArtifactTask, type ArtifactRevision } from "./squad-artifact";
+import { appendArtifactRevision, refuseArtifact, requireDeliveredArtifactTask, type ArtifactAttribution, type ArtifactRevision } from "./squad-artifact";
 import { isAssignedProjectContributor, projectUuid, type createSquadProjectStore, type SquadProject } from "./squad-project";
 import { pricingSheet, pricingTotalCell, pricingTotalCents, type PricingInputs } from "./workbook-pricing";
 
@@ -66,45 +66,52 @@ function previewArtifacts(project: SquadProject, taskId: string) {
   };
 }
 
+export function applyPreviewDraft(project: SquadProject, draft: PreviewDraft,
+  attribution: ArtifactAttribution, submissionSha256: string) {
+  const { run } = attribution;
+  const { brief, workbook } = previewArtifacts(project, draft.taskId);
+  const briefRevision = brief?.revisions.find(row => row.id === draft.briefRevisionId);
+  const workbookRevision = workbook?.revisions.find(row => row.id === draft.workbookRevisionId);
+  if (!brief || !briefRevision || !workbook || !workbookRevision)
+    return refuseArtifact(404, "preview-input");
+  const inputs: PreviewInputs = {
+    brief: { artifactId: brief.id, revisionId: briefRevision.id, author: briefRevision.author },
+    workbook: { artifactId: workbook.id, revisionId: workbookRevision.id, author: workbookRevision.author,
+      sheet: pricingSheet, cell: pricingTotalCell, assumptions: workbookRevision.inputs, cents: pricingTotalCents(workbookRevision.inputs) },
+  };
+  const previews = project.previews ??= [];
+  let preview = previews.find(row => row.taskId === draft.taskId);
+  if (!preview) {
+    if (previews.length >= 32 || previews.some(row => row.id === draft.artifactId))
+      return refuseArtifact(409, "preview-capacity-or-id");
+    preview = { id: draft.artifactId, taskId: draft.taskId, format: "partner-html-v1", revisions: [] };
+    previews.push(preview);
+  }
+  if (preview.id !== draft.artifactId || (run && preview.revisions.some(row => row.id !== draft.revisionId &&
+      (row.run?.taskId === run.taskId || row.run?.deliveryId === run.deliveryId))))
+    return refuseArtifact(409, "preview-delivery");
+  const prior = preview.revisions.find(row => row.id === draft.revisionId);
+  if (prior) {
+    if (prior.submissionSha256 !== submissionSha256) return refuseArtifact(409, "preview-retry");
+    return false;
+  }
+  const html = renderPartnerPreview(draft.copy, inputs.workbook.cents);
+  return appendArtifactRevision(preview.revisions, {
+    ...attribution, id: draft.revisionId, parent: draft.base,
+    sources: [...new Set([...briefRevision.sources, ...workbookRevision.sources])],
+    sha256: digest([html, inputs]),
+    title: draft.copy.title, nextStep: draft.copy.nextStep, html, inputs, submissionSha256,
+  }, "preview");
+}
+
 export function createSquadPreviewPublisher(store: ReturnType<typeof createSquadProjectStore>, clock: () => number) {
   return async (draft: SignedPreview, update: VerifiedForumUpdate, signal: AbortSignal, authorize: () => Promise<boolean>) => {
     const { project, etag } = await store.read(signal);
     requireDeliveredArtifactTask(project, draft.taskId, update, "preview");
-    const { brief, workbook } = previewArtifacts(project, draft.taskId);
-    const briefRevision = brief?.revisions.find(row => row.id === draft.briefRevisionId);
-    const workbookRevision = workbook?.revisions.find(row => row.id === draft.workbookRevisionId);
-    if (!brief || !briefRevision || !workbook || !workbookRevision)
-      return refuseArtifact(404, "preview-input");
-    const inputs: PreviewInputs = {
-      brief: { artifactId: brief.id, revisionId: briefRevision.id, author: briefRevision.author },
-      workbook: { artifactId: workbook.id, revisionId: workbookRevision.id, author: workbookRevision.author,
-        sheet: pricingSheet, cell: pricingTotalCell, assumptions: workbookRevision.inputs, cents: pricingTotalCents(workbookRevision.inputs) },
-    };
-    const previews = project.previews ??= [];
-    let preview = previews.find(row => row.taskId === draft.taskId);
-    if (!preview) {
-      if (previews.length >= 32 || previews.some(row => row.id === draft.artifactId))
-        return refuseArtifact(409, "preview-capacity-or-id");
-      preview = { id: draft.artifactId, taskId: draft.taskId, format: "partner-html-v1", revisions: [] };
-      previews.push(preview);
-    }
-    if (preview.id !== draft.artifactId || preview.revisions.some(row => row.id !== draft.revisionId &&
-        (row.run?.taskId === update.taskId || row.run?.deliveryId === update.deliveryId)))
-      return refuseArtifact(409, "preview-delivery");
     const submissionSha256 = createHash("sha256").update(previewDraftTranscript(update, draft)).digest("hex");
-    const prior = preview.revisions.find(row => row.id === draft.revisionId);
-    if (prior) {
-      if (prior.submissionSha256 !== submissionSha256) return refuseArtifact(409, "preview-retry");
-      if (!await authorize()) return refuseArtifact(403, "preview-access");
-      return;
-    }
-    const html = renderPartnerPreview(draft.copy, inputs.workbook.cents);
-    const changed = appendArtifactRevision(preview.revisions, {
-      id: draft.revisionId, parent: draft.base, author: update.principal, createdAt: clock(),
-      sources: [...new Set([...briefRevision.sources, ...workbookRevision.sources])],
-      run: { taskId: update.taskId, deliveryId: update.deliveryId }, sha256: digest([html, inputs]),
-      title: draft.copy.title, nextStep: draft.copy.nextStep, html, inputs, submissionSha256,
-    }, "preview");
+    const changed = applyPreviewDraft(project, draft, {
+      author: update.principal, createdAt: clock(), run: { taskId: update.taskId, deliveryId: update.deliveryId },
+    }, submissionSha256);
     if (!await authorize()) return refuseArtifact(403, "preview-access");
     if (changed) {
       project.cursor++;
@@ -115,13 +122,13 @@ export function createSquadPreviewPublisher(store: ReturnType<typeof createSquad
 
 export const previewReadAction = (action: unknown) => action === "preview-read" || action === "preview-export";
 
-export function handlePreviewAction(body: Record<string, unknown>, project: SquadProject, actor: { principal: string; agent: boolean }) {
+export function handlePreviewAction(body: Record<string, unknown>, project: SquadProject, actor: { principal: string; agent: boolean; delegationId?: string }) {
   if (!exact(body, "action,forum,revisionId,taskId") || !projectUuid(body.taskId) ||
       !(body.revisionId === null || projectUuid(body.revisionId))) return refuseArtifact(400, "preview-fields");
   const task = project.tasks.find(row => row.id === body.taskId);
   if (!task) return refuseArtifact(404, "preview-task");
   if (actor.agent) {
-    if (!isAssignedProjectContributor(project, task, actor.principal)) return refuseArtifact(404, "preview-task");
+    if (!isAssignedProjectContributor(project, task, actor.principal, actor.delegationId)) return refuseArtifact(404, "preview-task");
   }
   const preview = project.previews?.find(row => row.taskId === task.id);
   if (!preview && body.revisionId === null && body.action === "preview-read")

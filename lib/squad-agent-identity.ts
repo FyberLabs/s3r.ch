@@ -1,11 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
+import { p256 } from "@noble/curves/nist.js";
 import { privateBotDirectory, readPrivateBotFile } from "./forum-bot-local-access";
 import { signForumRecord } from "./forum-sign";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import { createSeaPair, isSeaPair } from "./identity/sea";
-import { SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "./squad-agent-enrollment";
+import { SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
+import { localSquadArtifactBytes, type LocalArtifact } from "./squad-local-artifact";
 
 export async function generateSquadAgentKey(path: string) {
   privateBotDirectory(dirname(path));
@@ -31,7 +33,14 @@ export function openSquadAgentIdentity(path: string, send: typeof fetch = fetch)
     origin,
     forum,
     principal: pair.pub,
-    async session(parent?: AbortSignal, scope: typeof SQUAD_AGENT_SCOPE | typeof VISOR_COMPANION_AGENT_SCOPE = SQUAD_AGENT_SCOPE) {
+    signLocalArtifact(artifact: LocalArtifact, taskRevision: number) {
+      const bytes = localSquadArtifactBytes({ origin, forum, delegationId, taskRevision }, artifact);
+      const scalar = Buffer.from(pair.priv, "base64url");
+      try {
+        return Buffer.from(p256.sign(bytes, scalar, { prehash: true, format: "compact" })).toString("base64url");
+      } finally { scalar.fill(0); }
+    },
+    async session(parent?: AbortSignal, scope: string | readonly string[] = SQUAD_AGENT_SCOPE) {
       const deadline = AbortSignal.timeout(12_000);
       const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
       async function post(action: "challenge" | "exchange", body: object) {
@@ -45,7 +54,8 @@ export function openSquadAgentIdentity(path: string, send: typeof fetch = fetch)
         }
         return await readBoundedIdentityJson(response, 12_288, signal);
       }
-      const challenge = await post("challenge", { delegationId, forum, scopes: [scope] });
+      const scopes = typeof scope === "string" ? [scope] : scope;
+      const challenge = await post("challenge", { delegationId, forum, scopes });
       if (!challenge || typeof challenge !== "object" || !("challenge" in challenge) ||
           typeof challenge.challenge !== "string" || !/^[A-Za-z0-9_.-]{1,8192}$/.test(challenge.challenge))
         throw Error("Invalid Squad agent challenge");

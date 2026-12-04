@@ -12,6 +12,9 @@ import { createSquadPlaneForum } from "./squad-plane-forum";
 import { createRecordVisorCompanionSetStore } from "./visor-companion-set-store";
 import { createVisorCompanionSquadService } from "./visor-companion-squad-service";
 import { VISOR_COMPANION_AGENT_SCOPE } from "./visor-companion-squad";
+import { createVisorSquadRosterHandler } from "./visor-squad-roster-server";
+import { readSeaRequestSessionResult } from "./identity/sea-request-session";
+import { SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
 
 const refuse = (status: number) => Response.json({ error: "project-unavailable" }, {
   status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Origin, Authorization" },
@@ -21,7 +24,7 @@ type ForumRuntime = Pick<SquadForumServer, "origin" | "config" | "source"> &
   { services: Pick<SquadForumServer["services"], "authenticate"> };
 type Environment = Readonly<Record<string, string | undefined>>;
 
-function recordBinding(env: Environment) {
+export function recordBinding(env: Environment) {
   const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
   const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
   const apiKey = env.S3RCH_SERVICE_CREDENTIAL;
@@ -60,6 +63,26 @@ export async function serveVisorCompanion(request: Request, forum: string, serve
   })(request);
 }
 
+export async function serveVisorSquadRoster(request: Request, forum: string, server: ForumRuntime,
+  env: Environment = process.env, transport: typeof fetch = fetch) {
+  const binding = recordBinding(env);
+  if (!binding) return refuse(503);
+  return createVisorSquadRosterHandler({
+    forum, origin: server.origin, config: server.config, readAuthority: server.source.read,
+    async authenticate(candidate) {
+      const result = await readSeaRequestSessionResult(candidate, env);
+      return result.ok ? { key: result.session.currentKey } : null;
+    },
+    readRoster(owner, signal) {
+      const recordTransport: typeof fetch = (url, init) => transport(url, {
+        ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+      });
+      return createRecordVisorCompanionSetStore(createSpanopticonRecordStore(binding, recordTransport), forum)
+        .readRoster(binding.tenant, owner);
+    },
+  })(request);
+}
+
 export async function serveSquadProject(request: Request, forum: string, server: ForumRuntime,
   env: Readonly<Record<string, string | undefined>> = process.env,
   clock = () => Math.floor(Date.now() / 1000), transport: typeof fetch = fetch) {
@@ -68,8 +91,8 @@ export async function serveSquadProject(request: Request, forum: string, server:
   const hasBrowserOrigin = request.headers.has("origin");
   if (hasBrowserOrigin ? !matchesBrowserOrigin(request, site) : !matchesRequestOrigin(request, site)) return refuse(403);
   const noncePrefix = squadAgentNoncePrefix(forum);
-  const authenticateAgent = (candidate: Request) =>
-    authenticateAgentRequest(candidate, ["forum:read"], env, transport, clock, noncePrefix);
+  const authenticateAgent = (candidate: Request, scopes: readonly string[] = [SQUAD_AGENT_SCOPE]) =>
+    authenticateAgentRequest(candidate, scopes, env, transport, clock, noncePrefix);
   if (!await server.services.authenticate(request) && !await authenticateAgent(request)) return refuse(403);
 
   const binding = recordBinding(env);

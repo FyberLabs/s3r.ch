@@ -13,7 +13,10 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | Setting | Required | Default | Secret | What it does |
 | --- | --- | --- | --- | --- |
 | `S3RCH_NIGHTLY_RUN_CONFIG` | no | unset | yes | Private TEST owner JSON with separate controller/owner keys and both declared suite scopes. Enables guarded Next entry routing when explicitly configured; absent preserves native handlers, malformed or changed configuration refuses. No credentials or reader cases are installed by source wiring. |
+| `S3RCH_WALLET_JOURNAL_KEY_VAULT_URI` | for the scheduled TEST wallet transfer case | unset | no | Versionless TEST vault URI for the Infra browser-owner verification key. The web app reads the key with its managed identity. The signed request supplies run scope and expiry. |
 | `S3RCH_DEVICE_TRANSFER_CONFIG` | for device transfer | unset | no | Exact scope, Auth/ACL routes and existing OIDC provider; see below. |
+| `S3RCH_DEVICE_WALLET_CONFIG` | for wallet-backed device transfer | unset | no | Exact site scope and HTTPS ACL device-authority URL. |
+| `S3RCH_DEVICE_WALLET_ACL_KEY` | for wallet-backed device transfer | unset | yes | ACL service credential with an explicit wallet transfer binding. |
 | `S3RCH_RECOVERY_ROTATION_ENABLED` | no | unset | no | Enable person-authenticated wallet rotation signing/publication/readback and signed recovery promotion. ACL publication must also be configured. |
 | `S3RCH_RECOVERY_STORE_ENABLED` | no | unset | no | Explicitly enable person-authenticated recovery ciphertext reads and signed puts. |
 | `S3RCH_EXPERIMENTS_ENABLED` | no | unset | no | Set to 1 to enable the optional landing experiment. Withdrawal remains available after disabling. |
@@ -316,6 +319,7 @@ remaining access can be pending until the saved epoch and statuses are ready.
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `S3RCH_CONTACT_READER_BINDINGS` | no | Server-only fixed principal/API-key bindings for the contacts service. |
+| `S3RCH_CONTACTS_RUN_API_KEY` | no | Server-only Contacts credential for the admitted TEST device-transfer run. |
 
 `S3RCH_CONTACT_READER_BINDINGS` is optional, server-only JSON using the media
 reader binding format (`origin`, `tenant`, `readers`). Each reader
