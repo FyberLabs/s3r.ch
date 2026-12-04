@@ -21,6 +21,7 @@ export type ProjectDelegation = {
   taskId: string; taskRevision: number; cursor: number; requestedBy: string; delegate: string;
   botId: string; delegationId?: string; assignmentId: string; sessionId: string; sourceTaskId: string; intentDigest: string;
   context: { task: ProjectTask; branch: ProjectNode[] };
+  note?: string;
   status: "pending" | "accepted" | "rejected"; leaseUntil: number; planeTaskId?: string;
 };
 export type ProjectTaskActivity = {
@@ -49,17 +50,28 @@ export function projectBranch(project: SquadProject, nodeId: string, moving?: st
 
 export function projectBoard(project: SquadProject) {
   return { cursor: project.cursor, nodes: project.nodes, tasks: project.tasks.map(({ creationDigest: _creationDigest, ...task }) => task), activity: project.activity ?? [],
-    ledger: project.ledger.map(({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId }) =>
-      ({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId })) };
+    ledger: project.ledger.map(({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId, note }) =>
+      ({ taskId, taskRevision, cursor, requestedBy, delegate, status, planeTaskId, note })) };
 }
 export type ProjectBoard = ReturnType<typeof projectBoard>;
 export const latestProjectDelegation = (project: SquadProject, taskId: string) =>
   project.ledger.findLast(row => row.taskId === taskId);
-export function isAssignedProjectContributor(project: SquadProject, task: ProjectTask, principal: string) {
-  if (task.status !== undefined)
-    return task.owner === principal && (task.status === "assigned" || task.status === "active");
-  const assignment = latestProjectDelegation(project, task.id);
-  return assignment?.status === "accepted" && assignment.delegate === principal;
+export function currentProjectDelivery(project: SquadProject, task: ProjectTask) {
+  const run = latestProjectDelegation(project, task.id);
+  if (run?.status !== "accepted" || task.status === "completed" || run.context.task.owner !== task.owner ||
+      project.activity?.some(entry => entry.taskId === task.id && entry.cursor > run.cursor && entry.from !== entry.to))
+    return undefined;
+  return run;
+}
+
+export function agentProjectDelivery(project: SquadProject, task: ProjectTask, principal: string, delegationId?: string) {
+  const run = currentProjectDelivery(project, task);
+  return run?.delegate === principal && run.delegationId && run.delegationId === delegationId ? run : undefined;
+}
+
+export function isAssignedProjectContributor(project: SquadProject, task: ProjectTask, principal: string, delegationId?: string) {
+  return !!agentProjectDelivery(project, task, principal, delegationId) ||
+    (task.owner === principal && (task.status === "assigned" || task.status === "active"));
 }
 
 export function validTaskDependencies(project: SquadProject, taskId: string, dependencies: readonly string[]) {

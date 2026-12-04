@@ -67,21 +67,37 @@ The site uses the verified wallet cookie to select the account for the ACL
 request. Existing terminal-run restrictions still apply. The browser needs
 only the wallet and its own SEA keys.
 
-The owner-composed fresh signup scenario calls
-`proveSquadEnrollment` in `scripts/nightly-squad-enrollment.ts` after
-normal browser signup and account activation. Provide the canonical TEST
-tenant, two distinct owner-created forums, the signed-in browser page, and
-the product action that admits the generated agent key to the target forum.
-Pass the same browser driver's forum navigation and SEA unlock step. The
-enrollment check calls it again when it needs to recover an uncertain approval.
-The step requires the scheduled `s3rch-squad-signup` suite context.
+Infra runs the product-owned entry point in
+`scripts/nightly-squad-signup.ts` with the declared TEST tenant. It registers a
+fresh native agent key through the TEST signup route with a separate browser
+wallet session. The owner then opens its Squad, admits that contributor through
+Agent access, and approves it for the narrow Visor Nest scope.
 
-The step uses Agent access for approval and revocation and exchanges a
-native agent challenge for the narrow nest bearer. It requires an explicit
-refusal for another forum, an explicit refusal for a new challenge after
-revocation, and refusal of the earlier bearer by the companion resolver. It first
-checks that the bearer reaches the resolver's time fence, then submits
-the exact request after revocation. The stale evaluation avoids creating
-a durable machine registration on every scheduled run.
-It keeps credentials private and attempts cleanup even after an uncertain
-approval. This step does not register the scheduled scenario.
+The same signed-in Squad must render the agent as a Companion and keep its
+external participant visible when the companion is removed. The run clears
+the roster, revokes the delegation, and checks explicit refusal of a challenge
+for another forum and after revocation, as well as refusal of the earlier
+bearer. The two roster observations and cleanup have separate CI case results.
+
+In the same owner-created forum, the signed-in owner creates a map node and
+task, then hands it off to the local agent. The agent reads the task, branch,
+source link and handoff through the forum-scoped project endpoint. It reopens
+its saved identity and resumes at the saved cursor with a fresh bearer. After
+revocation the same request must fail while that bearer is still within its
+lifetime. The report records `squad-task-resumed` and
+`revoked-squad-task-resume-refused` separately. This case uses the lease-free
+task-ID path. Plane-delivery resume belongs to the Hypermesh-backed journey.
+
+The owner also opts into artifact drafts for that agent. The local reporter
+publishes a signed brief on the assigned revision, and the owner reads back
+the exact revision, contributor and source. Replaying the signed write
+with the earlier unexpired bearer after revocation must fail. The report
+records `squad-artifact-published` and `revoked-squad-artifact-write-refused`
+separately.
+
+The browser wallet passes SIWE and age checks and receives a short-lived,
+signup-only cookie for this run. Its scoped SEA proof enrolls a disposable
+principal. Infra reserves the run capability before opening the browser. The
+TEST controller asks ACL to retire the fixture's principals, forums and grants,
+then removes the companion record, its reservation, and the fixture's local
+project record. The next natural run can retry cleanup after interruption.

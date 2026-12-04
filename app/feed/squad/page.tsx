@@ -4,6 +4,7 @@ import Link from "next/link";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SquadForum } from "@/components/SquadForum";
 import { SquadProjectPanel } from "@/components/SquadProjectPanel";
+import { IdentityBar } from "@/components/IdentityBar";
 import { LiveSquadForum } from "@/components/LiveSquadForum";
 import { SquadAgentEnrollmentPanel } from "@/components/SquadAgentEnrollmentPanel";
 import { SquadCreatePanel } from "@/components/SquadCreatePanel";
@@ -30,6 +31,7 @@ export default function SquadForumPage() {
           How groups work
         </Link>
       </p>
+      {session && !pair && <IdentityBar />}
       <GunPeerProvider>
         {config && session && (
           <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={selectSquad} />

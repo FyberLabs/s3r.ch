@@ -8,6 +8,7 @@ import { readSingleUnlockedIdentity, readUnlockedMeshPair, subscribeUnlockedMesh
 import { parseTestSignupScope, signTestSeaSignup, TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE } from "@/lib/identity/test-sea-signup";
 import { readBoundedIdentityJson } from "@/lib/identity/bounded-json";
 import { parseSiteSeaSessionStatus, type SiteSeaSessionStatus } from "@/lib/identity/site-sea-session-status";
+import { rememberFreshTestKeyring } from "@/lib/identity/fresh-test-keyring";
 
 export function SeaIdentitySession() {
   const [status, setStatus] = useState<SiteSeaSessionStatus | null>(null), [revision, setRevision] = useState(0);
@@ -84,6 +85,11 @@ export function SeaIdentitySession() {
       const response = await fetch(TEST_SIGNUP_ROUTE, { ...options, method: "POST",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(proof) });
       if (!response.ok) throw Error();
+      const registration = await readBoundedIdentityJson(response, 1024, signal);
+      if (registration && typeof registration === "object" && "created" in registration &&
+          registration.created === true && readSingleUnlockedIdentity()?.revision === selected.revision) {
+        rememberFreshTestKeyring(selected.pair, window.location.origin);
+      }
       setMessage("TEST identity registered. Use your saved identity to continue.");
     } catch {
       setMessage("TEST identity registration is unavailable. Try again.");

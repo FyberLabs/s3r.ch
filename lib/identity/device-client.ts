@@ -20,7 +20,7 @@ import {readSingleUnlockedIdentity,readUnlockedMeshRevision,rememberUnlockedMesh
 import {exportDeviceSource} from './device-source';
 import {createSeaSessionClient} from './sea-session-client';
 const fail=():never=>{throw Error('Device identity unavailable');};
-export type DeviceSession={linkedOidcEnabled?:boolean;recoveryStoreEnabled?:boolean;recoveryRotationEnabled?:boolean;scope:Scope;authorized:boolean;subject:string|null;context:string|null;expiresAt:number|null};
+export type DeviceSession={wallet?:boolean;linkedOidcEnabled?:boolean;recoveryStoreEnabled?:boolean;recoveryRotationEnabled?:boolean;scope:Scope;authorized:boolean;subject:string|null;context:string|null;expiresAt:number|null};
 export async function readDeviceSession(signal:AbortSignal=new AbortController().signal):Promise<DeviceSession>{
  const r=await fetch('/api/identity/device/config',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal});
  if(!r.ok)return fail();return await readBoundedIdentityJson(r,8192,signal) as DeviceSession;
@@ -182,7 +182,7 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
   },
   async resume(record:DeviceRecord){
    guard();if(!same(record.binding.scope,session.scope))return fail();const opened=await unlockDeviceRecord(record);let transport:ReturnType<typeof createRelay>|undefined;
-   try{guard();transport=relay('receiver',record.binding.session,opened.receiverCapability);return await reconcile(record.binding,storage,transport);}finally{opened.keyring.fill(0);transport?.close();}
+   try{guard();if(!opened.receiverCapability)return fail();transport=relay('receiver',record.binding.session,opened.receiverCapability);return await reconcile(record.binding,storage,transport);}finally{opened.keyring.fill(0);transport?.close();}
   },
   async signIn(record:DeviceRecord){
    guard();if(!same(record.binding.scope,session.scope))return fail();const opened=await unlockDeviceRecord(record);

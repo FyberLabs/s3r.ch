@@ -30,11 +30,8 @@ export type VisorCompanionMemberRequest = Readonly<{
   generation?: string;
 }>;
 
-export type VisorCompanionRosterRow = Readonly<{
-  principal: string;
-  role: VisorCompanionMemberRole;
-  label: string;
-}>;
+export type VisorRosterMember = Readonly<{ principal: string; role: VisorCompanionMemberRole }>;
+export type VisorCompanionRosterRow = VisorRosterMember & Readonly<{ label: string }>;
 
 export type VisorCompanionResolveResponse = Readonly<{
   version: 1;
@@ -121,7 +118,8 @@ function retireBinding(retired: Map<string, Readonly<{ session: string; generati
   retired.set(id, [...list, row]);
 }
 
-function companionSnapshot(request: VisorCompanionResolveRequest, stored: VisorCompanionSetSnapshot | null): VisorCompanionSetSnapshot {
+function companionSnapshot(request: VisorCompanionResolveRequest, stored: VisorCompanionSetSnapshot | null,
+  roster: readonly VisorRosterMember[]): VisorCompanionSetSnapshot {
   const companions = new Map<string, Readonly<{ session: string; generation: string; principal: string }>>();
   for (const member of request.members) {
     if (member.role !== "companion") continue;
@@ -143,7 +141,7 @@ function companionSnapshot(request: VisorCompanionResolveRequest, stored: VisorC
   for (const rows of retired.values()) retiredCount += rows.length;
   if (retiredCount > MAX_RETIRED_COMPANIONS || retiredSetIds.length > MAX_RETIRED_SET_COORDINATES ||
     retiredSetGenerations.length > MAX_RETIRED_SET_COORDINATES) throw new Error("Visor companion set capacity");
-  return Object.freeze({ setId: request.setId, setGeneration: request.setGeneration, companions, retired,
+  return Object.freeze({ setId: request.setId, setGeneration: request.setGeneration, companions, roster, retired,
     retiredSetIds: Object.freeze(retiredSetIds), retiredSetGenerations: Object.freeze(retiredSetGenerations) });
 }
 
@@ -218,8 +216,9 @@ export async function resolveVisorCompanionSquad(input: VisorCompanionResolveInp
   if (input.authorizeWrite && !await input.authorizeWrite()) return { ok: false, reason: "owner" };
   if (clock() !== at) return { ok: false, reason: "scope-or-time" };
   try {
-    await input.store.write(input.request.tenant, input.squad.owner, input.request.machineId,
-      companionSnapshot(input.request, stored), held.revision);
+    const members = roster.map(({ principal, role }) => ({ principal, role }));
+    const next = companionSnapshot(input.request, stored, members);
+    await input.store.write(input.request.tenant, input.squad.owner, input.request.machineId, next, held.revision);
   } catch (error) {
     if (error instanceof RecordConflict) return { ok: false, reason: "stale-generation" };
     if (error instanceof Error && error.message === "Visor companion set capacity") {

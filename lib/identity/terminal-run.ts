@@ -16,7 +16,7 @@ export interface TerminalRunAuthority {
   authorizeToken(admission: RunAdmission, token: RunToken): Promise<boolean>;
   complete(admission: RunAdmission): Promise<void>;
 }
-type Context = { authority: TerminalRunAuthority; admission: RunAdmission | null; cookies: string; closed: boolean };
+type Context = { authority: TerminalRunAuthority; admission: RunAdmission | null; cookies: string; aclProof?: string; closed: boolean };
 const admissionKey = Symbol.for("s3rch.terminal.admission.v1");
 const policyKey = Symbol.for("s3rch.terminal.policy.v1");
 const shared = globalThis as typeof globalThis & { [admissionKey]?: AsyncLocalStorage<Context>; [policyKey]?: AsyncLocalStorage<IdentityPolicy> };
@@ -55,13 +55,13 @@ async function active(value: Context) {
  * and the fixture credential bypass inventory are complete.
  */
 export async function withTerminalRun<T>(request: Request, authority: TerminalRunAuthority,
-  work: () => Promise<T>, completed: (result: T) => boolean): Promise<T> {
+  work: () => Promise<T>, completed: (result: T) => boolean, verifiedAclProof?: string): Promise<T> {
   if (context.getStore()) return fail();
   const cookies = request.headers?.get("cookie") ?? "";
   const admitted = await authority.admit(request);
   const admission = admitted === null ? null : Object.freeze({ binding: binding(admitted.binding), operation: admitted.operation });
   if (admission && (typeof admission.operation !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(admission.operation))) return fail();
-  const current = { authority, admission, cookies, closed: false };
+  const current = { authority, admission, cookies, aclProof: verifiedAclProof, closed: false };
   return context.run(current, async () => {
     try {
       await active(current);
@@ -117,6 +117,10 @@ export function terminalWorkBinding(): RunBinding | undefined {
   if (current?.closed) return fail();
   return current?.admission ? { ...current.admission.binding } : undefined;
 }
+export function terminalWalletJournalActive(): boolean {
+  const current = context.getStore();
+  return !!current?.admission && !current.closed && !!current.aclProof;
+}
 export function verifyTerminalWork(original: unknown): void {
   const current = terminalWorkBinding();
   if (original === undefined) { if (current) fail(); return; }
@@ -126,7 +130,7 @@ export function verifyTerminalWork(original: unknown): void {
 
 /** Only the original admitted grant reaches the independently admitting Auth
  * relay. No arbitrary target, caller header, or current replacement grant. */
-async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "startup" | "linkedOidc"): Promise<Record<string, string>> {
+async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "startup" | "linkedOidc" | "contacts" | "signup"): Promise<Record<string, string>> {
   const current = context.getStore();
   if (current?.closed) return fail();
   if (!current?.admission) return {};
@@ -134,8 +138,15 @@ async function terminalOwnerHeaders(target: string, owner: "auth" | "acl" | "sta
     ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/sea-device-link\/v1\/sessions\/[A-Za-z0-9_-]{43}\/(admit|create|join|offer|send|receive|complete|completed|cancel)$/
     : owner === "linkedOidc" ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/linked-oidc\/v1\/(start|exchange|result|cancel)$/
     : owner === "startup" ? /^https:\/\/api\.test\.hyperme\.sh\/auth\/startup\/identity$/
-    : /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/device-transfer\/(state|current)$/;
+    : owner === "contacts" ? /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/contacts\/(config|read|write)$/
+    : owner === "signup" ? /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/statements\/[A-Za-z0-9_-]{1,128}\/test-signup(-actor)?$/
+    : /^https:\/\/api\.test\.hyperme\.sh\/api\/v1\/acl\/sociacl\/device-transfer\/(state|current|wallet-state|wallet-current)$/;
   if (!allowed.test(target)) return fail();
+  if (current.aclProof) {
+    if (!["acl", "contacts", "signup"].includes(owner)) return fail();
+    await active(current);
+    return { "X-Infra-Wallet-Run": current.aclProof };
+  }
   if (current.cookies.length > 16384) return fail();
   const grants = current.cookies.split(";").map(value => value.trim()).filter(value => value.startsWith("__Host-nightly-run-grant="));
   const grant = grants[0]?.slice("__Host-nightly-run-grant=".length);
@@ -150,6 +161,14 @@ export function terminalRelayHeaders(target: string): Promise<Record<string, str
 }
 export function terminalAclHeaders(target: string): Promise<Record<string, string>> {
   return terminalOwnerHeaders(target, "acl");
+}
+
+export function terminalContactsHeaders(target: string): Promise<Record<string, string>> {
+  return terminalOwnerHeaders(target, "contacts");
+}
+
+export function terminalSignupHeaders(target: string): Promise<Record<string, string>> {
+  return terminalOwnerHeaders(target, "signup");
 }
 
 export function terminalStartupHeaders(target: string): Promise<Record<string, string>> {

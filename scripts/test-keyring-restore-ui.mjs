@@ -12,6 +12,7 @@ const mocks={
  '@/lib/identity/restored-keyring-storage':`export async function restoredKeyringRecords(){return window.fixture.rows;}`,
  '@/lib/identity/device-storage':`export async function deviceRecords(){return [];}`,
  '@/lib/identity/unlocked-mesh':`export function subscribeUnlockedMeshPair(){return ()=>{};}`,
+ './WalletDeviceTransfer':`export function WalletDeviceTransfer(){return null;}`,
  './useIdentitySession':`export function identitySessionChanged(){}`,
  'sea-device-link-ui':`export function ReceiverFlow(){return null;}export function SenderFlow(){return null;}`,
  'sea-device-link-ui/styles.css':''

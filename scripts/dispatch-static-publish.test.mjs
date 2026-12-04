@@ -126,7 +126,7 @@ test('TEST retains Infra static dispatch and a tag does not dispatch production'
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
   const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.equal(workflows(deploy).deploy, true);
-  assert.match(deploy, /actions\/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510/);
+  assert.match(deploy, /actions\/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc/);
   assert.match(deploy, /repositories: infra\r?\n\s+permission-actions: write/);
   assert.match(deploy, /vars\.S3RCH_STATIC_DISPATCH_APP_ID/);
   assert.match(deploy, /secrets\.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY/);

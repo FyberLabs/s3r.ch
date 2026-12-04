@@ -3,6 +3,7 @@ import {RecoveryRotation} from './RecoveryRotation';
 import {encodePassphrase,RecoveryWeakPassphraseError} from 'sociacl-ids/recovery';
 import {readBoundedIdentityJson} from '@/lib/identity/bounded-json';
 import {useEffect,useState,useRef} from 'react';
+import {WalletDeviceTransfer} from './WalletDeviceTransfer';
 import {ReceiverFlow,SenderFlow} from 'sea-device-link-ui';
 import 'sea-device-link-ui/styles.css';
 import {createDeviceClient,readDeviceSession,type DeviceSession} from '@/lib/identity/device-client';
@@ -24,6 +25,7 @@ export function DeviceTransfer(){
   return ()=>{off();window.removeEventListener('s3rch-session-changed',change);window.removeEventListener('storage',storage);};
  },[]);
  useEffect(()=>{if(!session?.expiresAt)return;const t=setTimeout(()=>setGeneration(v=>v+1),Math.max(0,session.expiresAt-Date.now()));return ()=>clearTimeout(t);},[session]);
+ if(session?.wallet)return <WalletDeviceTransfer scope={session.scope}/>;
  return <div className="space-y-4 py-4"><p>Transfer your existing identity to a device you control. Confirm the full comparison on both devices. Your source identity stays on its device.</p>
   {failed?<p role="alert">Device transfer is unavailable. The application needs its configured identity services.</p>:!session?<p role="status">Checking authorization…</p>:!session.authorized?<div><p>Authorize device transfer with your existing account on each device. This does not link or merge accounts.</p><a href="/api/identity/device/authorize">Authorize device transfer</a></div>:<Session key={generation} session={session} onCancel={()=>setGeneration(v=>v+1)}/>}
  </div>;

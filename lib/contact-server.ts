@@ -2,6 +2,8 @@ import { getSquadForumServer } from "./squad-forum-server";
 import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { parseMediaReaderConfig } from "./media-wrap-service";
 import { createContactService } from "./contact-service";
+import { isFreshDeviceRunActor } from "./identity/site-test-sea-signup";
+import { terminalWorkBinding } from "./identity/terminal-run";
 
 let cached: { raw: string; site: unknown; service: ReturnType<typeof createContactService> } | undefined;
 
@@ -23,9 +25,16 @@ export function getContactService() {
     const result = await authority.refresh(snapshot, at);
     signal.throwIfAborted();
     if (!result.ok || result.diagnostics.length || Math.floor(Date.now() / 1000) !== at) return null;
-    return authority.graph.principalForKey(session.key, at);
+    const principal = authority.graph.principalForKey(session.key, at);
+    const run = terminalWorkBinding();
+    if (run?.run.endsWith("-s3rch-device-transfer") &&
+        (!principal || !await isFreshDeviceRunActor(principal, process.env, fetch))) return null;
+    return principal;
   };
-  const service = createContactService(config, site.origin, resolveReader);
+  const runKey = process.env.S3RCH_CONTACTS_RUN_API_KEY;
+  if (runKey !== undefined && !/^[\x21-\x7e]{1,4096}$/.test(runKey)) throw Error("Invalid Contacts run credential");
+  const service = createContactService(config, site.origin, resolveReader, undefined, undefined, runKey,
+    process.env.S3RCH_SERVICE_CREDENTIAL);
   cached = { raw, site, service };
   return service;
 }

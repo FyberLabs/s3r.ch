@@ -146,3 +146,17 @@ test("linked OIDC forwards only the original admitted grant to four exact TEST c
   }, () => true);
   assert.deepEqual(await terminalLinkedOidcHeaders(root + "start"), {});
 });
+
+test("wallet journal forwards the exact ACL proof and cannot call the legacy relay", async () => {
+  const { terminalAclHeaders, terminalContactsHeaders, terminalRelayHeaders, terminalWalletJournalActive } = await import("./terminal-run");
+  const h = fixture("1-1-s3rch-device-transfer"), proof = "signed-journal-proof";
+  const root = "https://api.test.hyperme.sh/api/v1/acl/sociacl/";
+  assert.equal(terminalWalletJournalActive(), false);
+  await withTerminalRun(request, h.authority, async () => {
+    assert.equal(terminalWalletJournalActive(), true);
+    assert.deepEqual(await terminalAclHeaders(root + "device-transfer/wallet-state"), { "X-Infra-Wallet-Run": proof });
+    assert.deepEqual(await terminalContactsHeaders(root + "contacts/write"), { "X-Infra-Wallet-Run": proof });
+    await assert.rejects(terminalRelayHeaders("https://api.test.hyperme.sh/auth/sea-device-link/v1/sessions/" + "a".repeat(43) + "/offer"));
+  }, () => true, proof);
+  assert.equal(terminalWalletJournalActive(), false);
+});

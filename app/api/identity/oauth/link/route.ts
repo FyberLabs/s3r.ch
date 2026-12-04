@@ -1,3 +1,4 @@
+import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import {
   identitySecretOrThrow,
   identityUnavailableResponse,
@@ -16,7 +17,7 @@ export const runtime = "nodejs";
  * The sociacl owner is the checksummed address. An unlinked call is 401.
  * While identity storage is unavailable this route answers 503.
  */
-export async function POST(request: Request) {
+async function nativePOST(request: Request) {
   if (!identityLinksWritable()) return identityUnavailableResponse();
   let secret: string;
   try {
@@ -53,3 +54,5 @@ export async function POST(request: Request) {
     idp: backup.idp,
   });
 }
+
+export const POST = withConfiguredTerminalHandler(nativePOST);

@@ -6,6 +6,7 @@ import {useIdentitySessionState} from './useIdentitySession';
 import {readSingleUnlockedIdentity,readUnlockedMeshRevision,subscribeUnlockedMeshPair} from '@/lib/identity/unlocked-mesh';
 import {contactTarget} from '@/lib/contact-link';
 import {openContactWorkspace} from '@/lib/contact-workspace';
+import {readFreshTestKeyring} from '@/lib/identity/fresh-test-keyring';
 type Workspace=Awaited<ReturnType<typeof openContactWorkspace>>;
 export function ContactsWorkspace({origin}:{origin:string|null}){
  const identity=useIdentitySessionState(),identityRef=useRef(identity);identityRef.current=identity;
@@ -32,6 +33,8 @@ export function ContactsWorkspace({origin}:{origin:string|null}){
   if(!selected||!session||!origin)throw Error('Unlock required');
   const current=()=>generation.current===held&&identityRef.current===session&&readUnlockedMeshRevision()===selected.revision;
   const next=await openContactWorkspace({pair:selected.pair,current,subscribe:listener=>{listeners.current.add(listener);return()=>{listeners.current.delete(listener);};},origin,signal});
+  const fresh=readFreshTestKeyring(selected.pair,window.location.origin);
+  if(!next.ready&&fresh)await next.restore(fresh,signal);
   signal.throwIfAborted();if(!current())throw Error('Identity changed');setWorkspace(next);setReady(next.ready);setPeer(contactTarget(window.location.hash));
  }
  return <section className="mx-auto max-w-3xl space-y-4 px-4 py-8">

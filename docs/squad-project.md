@@ -32,15 +32,20 @@ forum grants.
 For a Plane-backed delivery the signed-in forum owner sends `action: "delegate"`
 with `forum`, `cursor`, `taskId`, `taskRevision`, the agent SEA key in
 `delegate`, the signed ACL grant ID in `delegationId`, and the staged Plane
-task `intent`. The authorization header carries the owner's Hypermesh tenant
+task `intent`. The owner can keep ownership of a task they have refined
+or claimed. An optional `note` carries decisions and next actions into the
+delegation history and the agent's resume context as `delegationNote`.
+The authorization header carries the owner's Hypermesh tenant
 session. The site forwards the grant ID to Plane, which checks the account
 link, current grant, and owner-signed bot binding before admitting the task.
 The project records the exact delivery, delegate, and grant only after
 confirming Plane's response for that forum, tenant, bot, assignment and session.
 
 Visor resumes with `planeTaskId` in place of `taskId` and the agent bearer
-for the admitted grant. The latest accepted delivery, grant and cursor
-must still match. An owner sends a new source task ID for a new delivery
+for the admitted grant. The agent's `my-tasks` results include the Plane task
+ID for each authorized delivery. Resume and source reads check the current
+assignment and admitted grant. Releasing, completing or handing off a task
+ends access through its previous delivery. An owner sends a new source task ID for a new delivery
 and confirms the previous delivery is terminal through Plane before replacing
 it. Preserve the grant used by the previous delivery until that confirmation.
 
@@ -60,3 +65,26 @@ Before draft approval, the task owner or Squad owner can designate a forum
 contributor to receive an in-Squad notice or a final approval request. The
 recipient sees it on the project board. The draft decision and any final
 decision are recorded separately on the selected revision.
+
+## Local agent artifact drafts
+
+The Squad owner can allow artifact drafts when enrolling an agent in
+**Agent access**. Assign or hand off the task to that contributor. The
+agent can resume it by task ID and use the returned `taskRevision` to
+publish under the same forum delegation.
+
+Send `action: "local-artifact"` to the forum project route with `forum`,
+`taskRevision`, `artifact`, and `signature`. The caller needs both
+`forum:read` and `squad:artifact:write`. The local reporter signs the
+normalized artifact with the agent SEA key and binds it to the site origin,
+forum, delegation and task revision. The route checks the current assignment
+and grant before saving, and checks the grant again before the conditional
+write. Managed Plane assignments use their own delivery admission.
+
+The brief is editable Markdown. The initial workbook keeps its formula and
+can be revised in the browser. The HTML preview uses the selected brief and
+workbook revisions and derives its total from Pricing B5. Each revision
+records the contributor that wrote it. An exact retry returns the original
+task, artifact and revision IDs. Reusing a revision ID with changed content,
+publishing from a superseded task revision, and publishing after handoff or
+revocation are refused.

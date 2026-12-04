@@ -9,7 +9,9 @@ import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { uniqueJson } from "./identity/forum-witness-json";
 import { matchesBrowserOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
-import { SQUAD_AGENT_GRANT_SECONDS, squadEnrollmentScopes, type SquadAgentGrant } from "./squad-agent-enrollment";
+import {
+  SQUAD_AGENT_GRANT_SECONDS, SQUAD_ARTIFACT_WRITE_SCOPE, VISOR_COMPANION_AGENT_SCOPE, squadEnrollmentScopes, type SquadAgentGrant,
+} from "./squad-agent-enrollment";
 
 const MAX_OWNER_DELEGATION_ROWS = 64;
 
@@ -21,7 +23,7 @@ const exact = (row: unknown, keys: string): row is Record<string, unknown> =>
   Object.keys(row).sort((left, right) => left.localeCompare(right, "en")).join() === keys;
 
 function validScopes(scopes: readonly string[]) {
-  const allowed = squadEnrollmentScopes(scopes.length === 2);
+  const allowed = squadEnrollmentScopes(scopes.includes(VISOR_COMPANION_AGENT_SCOPE), scopes.includes(SQUAD_ARTIFACT_WRITE_SCOPE));
   return scopes.length === allowed.length && scopes.every((scope, i) => scope === allowed[i]);
 }
 

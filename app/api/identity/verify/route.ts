@@ -1,3 +1,4 @@
+import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configured-route";
 import { requestHost, requestIsSecure } from "@/lib/request-origin";
 import { completeWalletSignIn, isSyntheticMediaWallet } from "@/lib/identity/age";
 import { SESSION_TTL_SECONDS } from "@/lib/identity/config";
@@ -16,6 +17,8 @@ import { linkLoginPaths, ownerForWallet } from "@/lib/identity/link";
 import { signSessionToken } from "@/lib/identity/session";
 import { readBackupFromRequest } from "@/lib/identity/oauth";
 import { verifySiweLogin } from "@/lib/identity/siwe";
+import { issueSquadWalletSession, readSquadSignupBinding, squadWalletCookie,
+  squadWalletSeconds } from "@/lib/identity/test-squad-wallet-session";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -26,7 +29,7 @@ type VerifyBody = {
   ageConfirmed?: unknown;
 };
 
-export async function POST(request: Request) {
+async function verifyWallet(request: Request, fixture?: NonNullable<ReturnType<typeof readSquadSignupBinding>>) {
   let secret: string;
   try {
     secret = identitySecretOrThrow();
@@ -74,6 +77,17 @@ export async function POST(request: Request) {
   if (!result.ok) {
     const status = result.error.includes("signature") ? 401 : 400;
     return Response.json({ error: result.error }, { status });
+  }
+
+  if (fixture) {
+    if (body.ageConfirmed !== true) return Response.json({ error: "age-confirmation-required" }, { status: 403 });
+    const token = await issueSquadWalletSession(request, fixture, result.address, result.chainId, secret);
+    if (!token) return Response.json({ error: "invalid-fixture" }, { status: 403 });
+    await setIdentityCookie(squadWalletCookie, token, true, squadWalletSeconds);
+    await setIdentityCookie(nonceCookieName(true), "", true, 0);
+    return Response.json({
+      address: result.address, chainId: result.chainId, linked: false, owner: result.address, fixtureSignup: true,
+    }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
   let backup: Awaited<ReturnType<typeof readBackupFromRequest>> = null;
@@ -128,4 +142,12 @@ export async function POST(request: Request) {
     linked,
     owner: prepared.owner,
   });
+}
+
+export const POST = withConfiguredTerminalHandler((request: Request) => verifyWallet(request));
+
+export async function PUT(request: Request) {
+  const fixture = readSquadSignupBinding(request);
+  if (!fixture) return Response.json({ error: "invalid-fixture" }, { status: 403 });
+  return verifyWallet(request, fixture);
 }
