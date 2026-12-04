@@ -67,7 +67,7 @@ test("the scheduled Squad write must acknowledge the exact roster and set for th
 
 test("local task resume binds the saved cursor to the handoff, source, and agent", async () => {
   const task = {
-    taskId: "task", nodeId: "node", title: "Source branch", outcome: "Review source",
+    taskId: "task", taskRevision: 1, nodeId: "node", title: "Source branch", outcome: "Review source",
     source: "https://test.s3r.ch/features/groups", note: "Check the source",
     owner: "owner", agent: "agent",
   };
@@ -76,7 +76,7 @@ test("local task resume binds the saved cursor to the handoff, source, and agent
     operation: "handoff", note: task.note, cursor: 3,
   };
   const context = {
-    taskId: task.taskId, cursor: 3, changed: true, owner: task.agent, delegate: task.agent,
+    taskId: task.taskId, taskRevision: task.taskRevision, cursor: 3, changed: true, owner: task.agent, delegate: task.agent,
     outcome: task.outcome, branch: [{ id: task.nodeId, parentId: null, title: task.title }],
     sources: [task.source], handoff,
   };
@@ -85,7 +85,7 @@ test("local task resume binds the saved cursor to the handoff, source, and agent
   assert.equal(await requireSquadTaskResume(Response.json(context), task), 3);
   await requireSquadTaskResume(Response.json(checkpoint), task, 3);
   for (const change of [
-    { taskId: "other" }, { cursor: 4 }, { changed: false }, { delegate: task.owner },
+    { taskId: "other" }, { taskRevision: 2 }, { cursor: 4 }, { changed: false }, { delegate: task.owner },
     { branch: [null] }, { sources: [] }, { handoff: { ...handoff, note: "Different action" } },
   ]) {
     await assert.rejects(requireSquadTaskResume(Response.json({ ...context, ...change }), task));

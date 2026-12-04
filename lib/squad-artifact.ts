@@ -9,13 +9,16 @@ export const refuseArtifact = (status: number, reason: string): never => { throw
 export type ArtifactRevision = {
   id: string; parent: string | null; author: string; createdAt: number;
   sha256: string; sources: string[]; run: { taskId: string; deliveryId: string } | null;
+  localSubmission?: string;
 };
+export type ArtifactAttribution = Pick<ArtifactRevision, "author" | "createdAt" | "run" | "localSubmission">;
 
 export function appendArtifactRevision<T extends ArtifactRevision>(revisions: T[], revision: T, kind: string) {
   const prior = revisions.find(row => row.id === revision.id);
   if (prior) {
     if (prior.parent !== revision.parent || prior.author !== revision.author || prior.sha256 !== revision.sha256 ||
-        prior.run?.deliveryId !== revision.run?.deliveryId || prior.run?.taskId !== revision.run?.taskId)
+        prior.run?.deliveryId !== revision.run?.deliveryId || prior.run?.taskId !== revision.run?.taskId ||
+        prior.localSubmission !== revision.localSubmission)
       return refuseArtifact(409, kind + "-retry");
     return false;
   }

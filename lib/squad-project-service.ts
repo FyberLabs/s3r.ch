@@ -7,6 +7,9 @@ import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics"
 import { RecordConflict } from "./record-store";
 import { isProjectStage } from "./squad-project-stages";
 import { ArtifactRefusal } from "./squad-artifact";
+import { LOCAL_SQUAD_ARTIFACT_SCOPES, SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
+import { squadAgentNoncePrefix } from "./squad-agent-scope";
+import { applyLocalSquadArtifact, parseLocalSquadArtifact } from "./squad-local-artifact";
 import { handlePreviewAction, previewReadAction } from "./squad-preview";
 import { handleWorkbookAction, isWorkbookAction, workbookReadAction } from "./squad-workbook";
 import { briefReadAction, handleBriefAction, isBriefAction } from "./squad-brief-editor";
@@ -21,8 +24,9 @@ import {
 type Agent = { agent: string; principal: string; delegationId: string };
 type Actor = { principal: string; graph: ForumAuthorityGraph; at: number; agent: boolean; delegationId?: string };
 const artifactReadAction = (action: unknown) => briefReadAction(action) || workbookReadAction(action) || previewReadAction(action);
-const nativeRead = (request: Request, action: string) =>
-  action === "resume" || action === "my-tasks" || (artifactReadAction(action) && request.headers.has("authorization"));
+const nativeProjectAction = (request: Request, action: string) =>
+  action === "resume" || action === "my-tasks" || action === "local-artifact" ||
+  (artifactReadAction(action) && request.headers.has("authorization"));
 class ProjectRefusal extends Error {
   constructor(readonly status: number, readonly reason: string) { super(reason); }
 }
@@ -48,21 +52,24 @@ export function createSquadProjectService(input: {
   store: ReturnType<typeof createSquadProjectStore>;
   dispatch?: ReturnType<typeof createSquadPlaneForum>;
   authenticate(request: Request): Promise<{ key: string } | null>;
-  authenticateAgent?: (request: Request) => Promise<Agent | null>;
+  authenticateAgent?: (request: Request, scopes: readonly string[]) => Promise<Agent | null>;
   read(at: number, signal: AbortSignal): Promise<ForumAuthoritySnapshot>;
   clock?: () => number;
   fixtureCleanup?: true;
 }) {
   const site = new URL(input.origin), { forumId: forum, owner } = input.squad;
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
-  const agentSession = input.authenticateAgent ?? (request => authenticateAgentRequest(request, ["forum:read"]));
+  const noncePrefix = squadAgentNoncePrefix(forum);
+  const agentSession = input.authenticateAgent ?? ((request, scopes) =>
+    authenticateAgentRequest(request, scopes, undefined, undefined, clock, noncePrefix));
   const reply = (status: number, body: object) => Response.json(body, { status, headers: {
     "Cache-Control": "private, no-store", Vary: "Cookie, Origin, Authorization", "X-Content-Type-Options": "nosniff",
   } });
 
   async function authorize(request: Request, signal: AbortSignal, action: string): Promise<Actor> {
-    const isNative = nativeRead(request, action);
-    const agent = isNative ? await agentSession(request) : null;
+    const isNative = nativeProjectAction(request, action);
+    const scopes = action === "local-artifact" ? LOCAL_SQUAD_ARTIFACT_SCOPES : [SQUAD_AGENT_SCOPE];
+    const agent = isNative ? await agentSession(request, scopes) : null;
     const session = isNative ? null : await input.authenticate(request);
     if (!agent && !session) return refuse(403, "authentication");
     const at = clock();
@@ -89,6 +96,27 @@ export function createSquadProjectService(input: {
   function eligible(actor: Actor, principal: string) {
     return actor.graph.checkForumSee(forum, principal, actor.at).allowed &&
       actor.graph.checkPost(forum, principal, actor.at).allowed;
+  }
+
+  async function publishLocalArtifact(body: Record<string, unknown>, request: Request, signal: AbortSignal,
+    actor: Actor, current: Awaited<ReturnType<typeof input.store.read>>) {
+    if (!sameFields(body, "action,artifact,forum,signature,taskRevision") || !natural(body.taskRevision) ||
+        typeof body.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(body.signature))
+      return refuse(400, "artifact-fields");
+    const artifact = parseLocalSquadArtifact(body.artifact);
+    if (!artifact) return refuse(400, "artifact-fields");
+    if (!actor.delegationId) return refuse(403, "authentication");
+    const { project, etag } = current;
+    const scope = { origin: site.origin, forum, delegationId: actor.delegationId, taskRevision: body.taskRevision };
+    const changed = applyLocalSquadArtifact(project, scope, artifact, body.signature, actor.principal, actor.at);
+    const writer = await authorize(request, signal, "local-artifact");
+    if (writer.principal !== actor.principal || writer.delegationId !== actor.delegationId) return refuse(403, "access");
+    if (changed) {
+      project.cursor++;
+      await input.store.save(project, etag, signal);
+    }
+    const { taskId, artifactId, revisionId } = artifact.draft;
+    return reply(200, { version: 1, taskId, artifactId, revisionId });
   }
 
   async function dispatch(request: Request, signal: AbortSignal, action: "tasks" | "control", body: object) {
@@ -265,11 +293,12 @@ export function createSquadProjectService(input: {
       catch { return reply(400, { error: "request" }); }
       if (!record(body) || body.forum !== forum || typeof body.action !== "string") return reply(404, { error: "project" });
       const action = body.action;
-      if (nativeRead(request, action) ? request.headers.has("origin") && !matchesBrowserOrigin(request, site) : !matchesBrowserOrigin(request, site))
+      if (nativeProjectAction(request, action) ? request.headers.has("origin") && !matchesBrowserOrigin(request, site) : !matchesBrowserOrigin(request, site))
         return reply(403, { error: "origin-or-type" });
       const actor = await authorize(request, signal, action);
       const current = await input.store.read(signal);
       const { project } = current;
+      if (action === "local-artifact") return await publishLocalArtifact(body, request, signal, actor, current);
       if (action === "board") {
         if (!sameFields(body, "action,forum")) return reply(400, { error: "fields" });
         const reader = await authorize(request, signal, action);
