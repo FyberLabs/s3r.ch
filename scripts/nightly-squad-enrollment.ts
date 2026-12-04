@@ -9,8 +9,9 @@ import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
 import { LOCAL_SQUAD_ARTIFACT_SCOPES, SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
-import { parseLocalSquadArtifact } from "../lib/squad-local-artifact";
+import { parseLocalSquadArtifact, type LocalArtifact } from "../lib/squad-local-artifact";
 import { openLocalSquadArtifactPublisher } from "../lib/squad-local-reporter";
+import { proveSquadPricing } from "./nightly-squad-pricing";
 import type {
   VisorCompanionMemberRequest, VisorCompanionResolveResponse, VisorRosterMember,
 } from "../lib/visor-companion-squad";
@@ -22,7 +23,8 @@ const HTTP_TIMEOUT = 12_000;
 
 export type SquadEnrollmentCase = "visor-roster-rendered" | "visor-companion-removed" |
   "squad-task-resumed" | "revoked-squad-task-resume-refused" |
-  "squad-artifact-published" | "revoked-squad-artifact-write-refused";
+  "squad-artifact-published" | "revoked-squad-artifact-write-refused" |
+  "squad-pricing-workbook-revised" | "squad-html-preview-revised";
 
 type Journey = Readonly<{
   page: Page;
@@ -324,11 +326,15 @@ export async function proveSquadEnrollment({
       markdown: "# Scheduled Squad brief\n10 seats for 30 days.",
     } });
     if (artifact?.kind !== "brief") throw Error("Invalid scheduled brief");
-    await openLocalSquadArtifactPublisher(identityFile)(
-      { version: 1, taskRevision: task.taskRevision, artifact }, AbortSignal.timeout(20_000),
-    );
+    const publisher = openLocalSquadArtifactPublisher(identityFile);
+    const publish = (draft: LocalArtifact) =>
+      publisher({ version: 1, taskRevision: task.taskRevision, artifact: draft }, AbortSignal.timeout(20_000));
+    await publish(artifact);
     await requireOwnerBrief(page, project, forum, task, artifact.draft);
     recordCase("squad-artifact-published");
+
+    stage = "local-pricing-and-preview";
+    await proveSquadPricing({ page, forum, brief: artifact.draft, owner, agent, publish, recordCase });
 
     const writer = openSquadAgentIdentity(identityFile);
     const writeBearer = await writer.session(undefined, LOCAL_SQUAD_ARTIFACT_SCOPES);
