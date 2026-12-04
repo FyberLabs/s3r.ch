@@ -204,7 +204,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
     </>}
     {stage === "transfer" && <>
       {sending && adapters.verifyReceiver && <label className="block">Wallet authorization from receiving device
-        <textarea disabled={busy} value={input} onChange={event => setInput(event.target.value)} maxLength={35000} />
+        <textarea disabled={busy} value={input} onChange={event => setInput(event.target.value)} maxLength={2048} />
       </label>}
       {!sending && output && <label className="block">Wallet authorization for sending device<textarea readOnly value={output} /></label>}
       {!sending && <label className="block">Encrypted transfer from sending device

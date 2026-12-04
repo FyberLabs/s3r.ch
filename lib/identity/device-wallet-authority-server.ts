@@ -40,17 +40,10 @@ export function deviceWalletConfiguration(origin: string, env: Readonly<Record<s
 }
 
 function challengeFields(value: unknown) {
-  const base = "principal role session transcript wallet";
-  return (exact(value, base) || (exact(value, base + " chainId") && [8453, 84532].includes(value.chainId))) &&
-    typeof value.principal === "string" && principalPattern.test(value.principal) &&
+  return exact(value, "principal role session transcript wallet") && typeof value.principal === "string" && principalPattern.test(value.principal) &&
     typeof value.session === "string" && tokenPattern.test(value.session) && (value.role === "sender" || value.role === "receiver") &&
     typeof value.transcript === "string" && (value.role === "sender" ? value.transcript === "" : tokenPattern.test(value.transcript)) &&
     typeof value.wallet === "string" && parseEip55(value.wallet).ok ? value : null;
-}
-
-function isChallenge(value: unknown) {
-  const fields = "expiresAt issuedAt nonce role session transcript wallet";
-  return exact(value, fields) || (exact(value, fields + " chainId") && [8453, 84532].includes(value.chainId));
 }
 
 export async function deviceWalletAuthority(
@@ -65,15 +58,14 @@ export async function deviceWalletAuthority(
       return reply(403, { error: "unavailable" });
     }
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);
-    const body = await readBoundedIdentityJson(new Response(request.body, { headers: { "Content-Type": "application/json" } }),
-      action === "wallet-challenge" ? 6144 : 40000, signal);
+    const body = await readBoundedIdentityJson(new Response(request.body, { headers: { "Content-Type": "application/json" } }), 6144, signal);
     const key = createHash("sha256").update(kind + "\0" + getIdentitySecret({ ...env, NODE_ENV: "production" })).digest();
     const now = Math.floor(Date.now() / 1000);
     if (action === "wallet-challenge") {
       const input = challengeFields(body);
       if (!input) return reply(400, { error: "unavailable" });
-      const { principal, role, session, transcript, wallet, chainId } = input;
-      const challenge = { role, session, transcript, wallet, chainId, nonce: randomToken(), issuedAt: now, expiresAt: now + ttl };
+      const { principal, role, session, transcript, wallet } = input;
+      const challenge = { role, session, transcript, wallet, nonce: randomToken(), issuedAt: now, expiresAt: now + ttl };
       const sealed = await new EncryptJWT({ principal, challenge, config: config.digest })
         .setProtectedHeader({ alg: "dir", enc: "A256GCM", typ: kind })
         .setIssuer(origin).setAudience(origin).setIssuedAt(now).setExpirationTime(now + ttl).encrypt(key);
@@ -93,7 +85,7 @@ export async function deviceWalletAuthority(
       keyManagementAlgorithms: ["dir"], contentEncryptionAlgorithms: ["A256GCM"],
     });
     const challenge = payload.challenge;
-    if (payload.config !== config.digest || !isChallenge(challenge) ||
+    if (payload.config !== config.digest || !exact(challenge, "expiresAt issuedAt nonce role session transcript wallet") ||
         challenge.nonce !== body.nonce || typeof payload.principal !== "string") return reply(401, { error: "unavailable" });
     const value = body.request;
     if (action === "wallet-state") {
@@ -110,12 +102,12 @@ export async function deviceWalletAuthority(
     if (peer) {
       proof = body.proof;
       if (challenge.role !== "sender" || !exact(value, "binding") || !exact(proof, "challenge signature") ||
-          !isChallenge(proof.challenge) || proof.challenge.role !== "receiver" ||
+          !exact(proof.challenge, "expiresAt issuedAt nonce role session transcript wallet") || proof.challenge.role !== "receiver" ||
           proof.challenge.session !== challenge.session || proof.challenge.transcript !== value.binding.transcript) {
         return reply(403, { error: "unavailable" });
       }
     }
-    if (!exact(proof, "challenge signature") || typeof proof.signature !== "string" || !/^0x(?:[0-9a-fA-F]{2}){1,16384}$/.test(proof.signature)) {
+    if (!exact(proof, "challenge signature") || typeof proof.signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(proof.signature)) {
       return reply(400, { error: "unavailable" });
     }
     const target = config.acl + (peer ? "wallet-current" : action);

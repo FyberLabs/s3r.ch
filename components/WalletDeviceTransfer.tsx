@@ -111,7 +111,7 @@ export function WalletDeviceTransfer({ scope }: { scope: Scope }) {
   } : undefined;
 
   return <div className="space-y-4 py-4">
-    <p>Use the wallet linked to your SEA identity on both devices.</p>
+    <p>Use the externally owned wallet linked to your SEA identity on both devices.</p>
     <button disabled={role === "receiver"} onClick={() => setRole("receiver")}>Receive existing identity</button>{" "}
     <button disabled={role === "sender"} onClick={() => setRole("sender")}>Send from this device</button>
     {role === "sender" && <label className="block">Load complete local keyring JSON export
