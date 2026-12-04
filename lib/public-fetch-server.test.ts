@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LookupAddress, LookupOptions } from "node:dns";
-import { Agent } from "undici";
+import { Agent, Dispatcher1Wrapper } from "undici";
 import { createPublicLookup } from "./public-fetch-server";
 
 function resolveThroughSocket(signal: AbortSignal, resolver: (host: string) => Promise<LookupAddress[]>, options: LookupOptions = {}) {
@@ -63,7 +63,7 @@ describe("public connection DNS lookup", () => {
       throw new Error("Guarded lookup reached without opening a socket");
     }) } });
     try {
-      await assert.rejects(fetch("https://guarded.example/", { dispatcher } as RequestInit & { dispatcher: Agent }), (error: unknown) => {
+      await assert.rejects(fetch("https://guarded.example/", { dispatcher: new Dispatcher1Wrapper(dispatcher) } as RequestInit & { dispatcher: Dispatcher1Wrapper }), (error: unknown) => {
         assert.equal((error as Error & { cause?: Error }).cause?.message, "Guarded lookup reached without opening a socket");
         return true;
       });
