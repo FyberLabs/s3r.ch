@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { LookupAddress, LookupOptions } from "node:dns";
-import { Agent, Dispatcher1Wrapper } from "undici";
-import { createPublicLookup } from "./public-fetch-server";
+import type { Dispatcher1Wrapper } from "undici";
+import { createPublicDispatcher, createPublicLookup } from "./public-fetch-server";
 
 function resolveThroughSocket(signal: AbortSignal, resolver: (host: string) => Promise<LookupAddress[]>, options: LookupOptions = {}) {
   const lookup = createPublicLookup(signal, resolver);
@@ -56,14 +56,14 @@ describe("public connection DNS lookup", () => {
     await assert.rejects(resolveThroughSocket(new AbortController().signal, async () => [{ address: "not-an-IP", family: 4 }]), /not allowed/);
   });
 
-  it("Node fetch reaches the guarded socket lookup with the installed dispatcher", async () => {
+  it("Node fetch reaches the guarded socket lookup through the production dispatcher", async () => {
     let resolutions = 0;
-    const dispatcher = new Agent({ connect: { lookup: createPublicLookup(new AbortController().signal, async () => {
+    const dispatcher = createPublicDispatcher(new AbortController().signal, async () => {
       resolutions += 1;
       throw new Error("Guarded lookup reached without opening a socket");
-    }) } });
+    });
     try {
-      await assert.rejects(fetch("https://guarded.example/", { dispatcher: new Dispatcher1Wrapper(dispatcher) } as RequestInit & { dispatcher: Dispatcher1Wrapper }), (error: unknown) => {
+      await assert.rejects(fetch("https://guarded.example/", { dispatcher } as RequestInit & { dispatcher: Dispatcher1Wrapper }), (error: unknown) => {
         assert.equal((error as Error & { cause?: Error }).cause?.message, "Guarded lookup reached without opening a socket");
         return true;
       });
