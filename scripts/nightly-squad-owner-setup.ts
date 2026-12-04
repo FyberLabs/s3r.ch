@@ -178,7 +178,7 @@ export async function setupFreshDeviceTransferOwner(source: Page, receiver: Page
   await source.waitForURL(origin.origin + "/identity/devices");
   await receiver.goto(origin.origin + "/identity/devices");
   for (const page of [source, receiver]) {
-    await page.getByText("Use the wallet linked to your SEA identity on both devices.", { exact: true }).waitFor();
+    await page.getByText("Use the externally owned wallet linked to your SEA identity on both devices.", { exact: true }).waitFor();
   }
   return { principal, origin: origin.origin };
 }
