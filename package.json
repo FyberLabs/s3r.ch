@@ -50,7 +50,7 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19",
     "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.7.0",
+    "autoprefixer": "^10.7.1",
     "esbuild": "^0.28.2",
     "fake-indexeddb": "6.2.8",
     "jsdom": "^31.0.1",
