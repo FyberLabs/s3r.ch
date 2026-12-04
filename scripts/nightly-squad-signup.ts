@@ -9,7 +9,8 @@ import { registerFreshSquadAgent, setupFreshSquadOwner } from "./nightly-squad-o
 
 const SUITE = "s3rch-squad-signup";
 const CASES = ["fresh-owner-squads", "visor-roster-rendered", "visor-companion-removed",
-  "squad-task-resumed", "revoked-squad-task-resume-refused", "squad-enrollment-bearer-revocation", "browser-cleanup"] as const;
+  "squad-task-resumed", "squad-artifact-published", "revoked-squad-task-resume-refused",
+  "revoked-squad-artifact-write-refused", "squad-enrollment-bearer-revocation", "browser-cleanup"] as const;
 type Case = (typeof CASES)[number];
 
 async function run() {

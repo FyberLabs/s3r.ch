@@ -88,6 +88,13 @@ lifetime. The report records `squad-task-resumed` and
 `revoked-squad-task-resume-refused` separately. This case uses the lease-free
 task-ID path. Plane-delivery resume belongs to the Hypermesh-backed journey.
 
+The owner also opts into artifact drafts for that agent. The local reporter
+publishes a signed brief on the assigned revision, and the owner reads back
+the exact revision, contributor and source. Replaying the signed write
+with the earlier unexpired bearer after revocation must fail. The report
+records `squad-artifact-published` and `revoked-squad-artifact-write-refused`
+separately.
+
 The browser wallet passes SIWE and age checks and receives a short-lived,
 signup-only cookie for this run. Its scoped SEA proof enrolls a disposable
 principal. Infra reserves the run capability before opening the browser. The

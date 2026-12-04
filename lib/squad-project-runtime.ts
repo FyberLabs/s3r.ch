@@ -14,6 +14,7 @@ import { createVisorCompanionSquadService } from "./visor-companion-squad-servic
 import { VISOR_COMPANION_AGENT_SCOPE } from "./visor-companion-squad";
 import { createVisorSquadRosterHandler } from "./visor-squad-roster-server";
 import { readSeaRequestSessionResult } from "./identity/sea-request-session";
+import { SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
 
 const refuse = (status: number) => Response.json({ error: "project-unavailable" }, {
   status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Origin, Authorization" },
@@ -90,8 +91,8 @@ export async function serveSquadProject(request: Request, forum: string, server:
   const hasBrowserOrigin = request.headers.has("origin");
   if (hasBrowserOrigin ? !matchesBrowserOrigin(request, site) : !matchesRequestOrigin(request, site)) return refuse(403);
   const noncePrefix = squadAgentNoncePrefix(forum);
-  const authenticateAgent = (candidate: Request) =>
-    authenticateAgentRequest(candidate, ["forum:read"], env, transport, clock, noncePrefix);
+  const authenticateAgent = (candidate: Request, scopes: readonly string[] = [SQUAD_AGENT_SCOPE]) =>
+    authenticateAgentRequest(candidate, scopes, env, transport, clock, noncePrefix);
   if (!await server.services.authenticate(request) && !await authenticateAgent(request)) return refuse(403);
 
   const binding = recordBinding(env);

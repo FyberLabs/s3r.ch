@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
-import { appendArtifactRevision, refuseArtifact, requireDeliveredArtifactTask, type ArtifactRevision } from "./squad-artifact";
+import { appendArtifactRevision, refuseArtifact, requireDeliveredArtifactTask, type ArtifactAttribution, type ArtifactRevision } from "./squad-artifact";
 import { isAssignedProjectContributor, projectUuid, type createSquadProjectStore, type SquadProject } from "./squad-project";
 import { parsePricingInputs, pricingAnchor, pricingFormula, pricingSheet, pricingTotalCell, pricingTotalCents, type PricingInputs } from "./workbook-pricing";
 import { exportPricingWorkbook, xlsxContentType } from "./workbook-xlsx";
@@ -40,26 +40,32 @@ export function verifyWorkbookDraft(draft: SignedWorkbook, update: VerifiedForum
   return update.status === "completed" && verifyForumKeySignature(writerKey, draft.signature, workbookDraftTranscript(update, draft));
 }
 
+export function applyInitialWorkbook(project: SquadProject, draft: Omit<SignedWorkbook, "signature">,
+  sources: string[], attribution: ArtifactAttribution) {
+  const workbooks = project.workbooks ??= [];
+  let workbook = workbooks.find(row => row.taskId === draft.taskId);
+  if (workbook) {
+    if (workbook.id !== draft.artifactId || workbook.revisions[0]?.id !== draft.revisionId)
+      return refuseArtifact(409, "workbook-initial-draft");
+  } else {
+    if (workbooks.length >= 32 || workbooks.some(row => row.id === draft.artifactId))
+      return refuseArtifact(409, "workbook-capacity-or-id");
+    workbook = { id: draft.artifactId, taskId: draft.taskId, format: "pricing-v1", revisions: [], comments: [] };
+    workbooks.push(workbook);
+  }
+  return appendArtifactRevision(workbook.revisions, {
+    ...attribution, id: draft.revisionId, parent: null, sources,
+    inputs: draft.inputs, formula: pricingFormula, sha256: digest(draft.inputs),
+  }, "workbook");
+}
+
 export function createSquadWorkbookPublisher(store: ReturnType<typeof createSquadProjectStore>, clock: () => number) {
   return async (draft: SignedWorkbook, update: VerifiedForumUpdate, signal: AbortSignal, authorize: () => Promise<boolean>) => {
     const { project, etag } = await store.read(signal);
     const task = requireDeliveredArtifactTask(project, draft.taskId, update, "workbook");
-    const workbooks = project.workbooks ??= [];
-    let workbook = workbooks.find(row => row.taskId === draft.taskId);
-    if (workbook) {
-      if (workbook.id !== draft.artifactId || workbook.revisions[0]?.id !== draft.revisionId)
-        return refuseArtifact(409, "workbook-initial-draft");
-    } else {
-      if (workbooks.length >= 32 || workbooks.some(row => row.id === draft.artifactId))
-        return refuseArtifact(409, "workbook-capacity-or-id");
-      workbook = { id: draft.artifactId, taskId: draft.taskId, format: "pricing-v1", revisions: [], comments: [] };
-      workbooks.push(workbook);
-    }
-    const changed = appendArtifactRevision(workbook.revisions, {
-      id: draft.revisionId, parent: null, author: update.principal, createdAt: clock(), sources: task.sources,
-      run: { taskId: update.taskId, deliveryId: update.deliveryId }, inputs: draft.inputs, formula: pricingFormula,
-      sha256: digest(draft.inputs),
-    }, "workbook");
+    const changed = applyInitialWorkbook(project, draft, task.sources, {
+      author: update.principal, createdAt: clock(), run: { taskId: update.taskId, deliveryId: update.deliveryId },
+    });
     if (!await authorize()) return refuseArtifact(403, "workbook-access");
     if (changed) {
       project.cursor++;

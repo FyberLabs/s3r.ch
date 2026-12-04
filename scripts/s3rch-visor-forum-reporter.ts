@@ -1,11 +1,17 @@
 import { createServer } from "node:net";
+import { join } from "node:path";
 import { listenForumReporter } from "../lib/forum-reporter-socket";
 import { openVisorForumReporter } from "../lib/forum-visor-reporter";
+import { openLocalSquadArtifactPublisher } from "../lib/squad-local-reporter";
 
 async function main() {
-  const [config, ...extra] = process.argv.slice(2);
-  if (!config || extra.length) throw Error("Visor reporter configuration required");
-  const reporter = openVisorForumReporter(config);
+  const [config, identityFile, directory, ...extra] = process.argv.slice(2);
+  const local = config === "--local";
+  if (!config || extra.length || (local ? !identityFile || !directory : !!identityFile || !!directory))
+    throw Error("Visor reporter configuration required");
+  const reporter = local && identityFile && directory
+    ? { socket: join(directory, "reporter.sock"), report: openLocalSquadArtifactPublisher(identityFile) }
+    : openVisorForumReporter(config);
   let active = false;
   const server = createServer(socket => {
     socket.on("error", () => socket.destroy());
@@ -17,7 +23,7 @@ async function main() {
     const cancelled = new AbortController();
     socket.once("close", () => cancelled.abort());
     socket.once("end", () => cancelled.abort());
-    socket.setTimeout(10000, () => socket.destroy());
+    socket.setTimeout(local ? 22_000 : 10_000, () => socket.destroy());
     const chunks: Buffer[] = [];
     let bytes = 0, dispatched = false;
     socket.on("data", (chunk: Buffer) => {
