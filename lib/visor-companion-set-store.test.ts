@@ -5,6 +5,7 @@ import { forumBotFixture } from "./forum-bot.test-fixture";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import {
   createRecordVisorCompanionSetStore, createSimulatedRecordStore, MAX_VISOR_OWNER_RECORDS, MAX_VISOR_TENANT_RECORDS,
+  retireTestVisorCompanionSet,
 } from "./visor-companion-set-store";
 import {
   parseVisorCompanionResolveRequest,
@@ -17,6 +18,29 @@ import vectors from "./identity/vectors/forum-authority.json";
 const machineId = "11111111-1111-4111-8111-111111111111";
 const setId = "22222222-2222-4222-8222-222222222222";
 const gen = (n: number) => `${n.toString(16).padStart(8, "0")}-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+
+test("TEST retirement frees only the exact forum record and its reservation", async () => {
+  const records = createSimulatedRecordStore();
+  const tenant = randomUUID(), otherMachine = randomUUID();
+  const owner = "owner";
+  const forum = "forum_one", unrelated = "forum_two";
+  const target = createRecordVisorCompanionSetStore(records, forum);
+  const other = createRecordVisorCompanionSetStore(records, unrelated);
+  const snapshot = { setId, setGeneration: gen(1), companions: new Map(), roster: [],
+    retired: new Map(), retiredSetIds: [], retiredSetGenerations: [] };
+  await target.write(tenant, owner, machineId, snapshot, null);
+  await target.write(tenant, owner, otherMachine, snapshot, null);
+  await other.write(tenant, owner, machineId, snapshot, null);
+  const signal = new AbortController().signal;
+  await retireTestVisorCompanionSet(records, tenant, owner, forum, machineId, signal);
+  await retireTestVisorCompanionSet(records, tenant, owner, forum, machineId, signal);
+  assert.equal((await target.read(tenant, owner, machineId)).revision, null);
+  assert.ok((await target.read(tenant, owner, otherMachine)).revision);
+  assert.ok((await other.read(tenant, owner, machineId)).revision);
+  const index = await records.get("cache", "vc-index-" + tenant);
+  assert.ok(index);
+  assert.equal(JSON.parse(new TextDecoder().decode(index.bytes)).length, 2);
+});
 
 test("durable store keeps generation fencing across separate instances", async t => {
   const f = await forumBotFixture(t);

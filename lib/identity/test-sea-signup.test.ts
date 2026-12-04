@@ -3,11 +3,15 @@ import test from "node:test";
 import { lengthPrefixed, linkId, verifyGenesisEpubRequest, verifyKeySignature } from "sociacl-ids";
 import { buildMeshLinkStatement } from "./mesh-link";
 import { createSeaPair } from "./sea";
-import { signTestSeaSignup } from "./test-sea-signup";
+import { signTestSeaSignup, TEST_SQUAD_FIXTURE } from "./test-sea-signup";
 import { siteTestSeaSignup } from "./site-test-sea-signup";
-import { signSessionToken } from "./session";
+import { siteTestSquadRetirement } from "./site-test-squad-retirement";
+import { issueSquadWalletSession, readSquadSignupBinding, squadWalletCookie } from "./test-squad-wallet-session";
+import { squadRunFromClaims } from "./test-squad-scheduled-run";
+import { readSessionToken, signSessionToken } from "./session";
 import { sessionCookieName } from "./cookies";
 import { buildSiweMessage } from "./siwe";
+import { mintSquadForumId } from "../squad-forum-mint";
 import { enrollFreshTestSeaUser, testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
 import { stringToHex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -76,6 +80,89 @@ test("broker uses the verified wallet cookie and keeps deployment credentials se
   assert.equal(calls[0].url, `https://acl.test.example/api/v1/acl/sociacl/statements/${scope}/test-signup`);
   assert.equal(new Headers(calls[0].init?.headers).get("x-api-key"), env.S3RCH_SERVICE_CREDENTIAL);
   assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { ...proof, wallet: wallet.toLowerCase() });
+});
+
+test("disposable signup uses a wallet proof bound to the exact fixture and role", async () => {
+  const address = privateKeyToAccount(generatePrivateKey()).address;
+  const fixture = `${Math.floor(Date.now() / 1000) + 300}.${"a".repeat(64)}`;
+  const headers = { Origin: origin, [TEST_SQUAD_FIXTURE]: fixture, "X-S3RCH-Test-Squad-Role": "owner" };
+  const request = new Request(origin + "/api/identity/verify", { method: "PUT", headers });
+  const binding = readSquadSignupBinding(request);
+  assert.ok(binding);
+  const token = await issueSquadWalletSession(request, binding, address, sepolia.id, secret);
+  assert.ok(token);
+  await assert.rejects(readSessionToken(token, secret));
+  const native = new Request(origin + "/api/identity/sea-signup", {
+    headers: { ...headers, Cookie: `${squadWalletCookie}=${token}` },
+  });
+  const context = await siteTestSeaSignup(native, env);
+  assert.deepEqual(await context.json(), { tenant, scope, wallet: address.toLowerCase(), fixture: binding });
+  const differentHeaders = new Headers(native.headers);
+  differentHeaders.set("X-S3RCH-Test-Squad-Role", "agent");
+  const differentRole = new Request(native, { headers: differentHeaders });
+  assert.equal((await siteTestSeaSignup(differentRole, env)).status, 401);
+  assert.equal(await issueSquadWalletSession(request, binding, address, 1, secret), null);
+});
+
+test("controller waits to retire the exact pending Squad fixture and recovers its predecessor", async () => {
+  const scopeEnv = { ...env, S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.test.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant };
+  const request = (site = origin, action = "recover") => new Request(site + "/api/identity/sea-signup", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }),
+  });
+  const authenticate = async () => "1234";
+  const calls: string[] = [];
+  const owner = (await createSeaPair()).pub;
+  const forum = mintSquadForumId(owner);
+  const revision = '"' + "a".repeat(64) + '"';
+  let projectRemovals = 0;
+  let retiring = false;
+  const transport: typeof fetch = async (url, init) => {
+    if (String(url).startsWith("https://storage.test.example/")) {
+      if (/\/records\/cache\/sqproj-[a-f0-9]{64}$/.test(String(url))) {
+        if (init?.method === "DELETE") {
+          assert.equal(new Headers(init.headers).get("If-Match"), revision);
+          projectRemovals++;
+          return new Response(null, { status: 204 });
+        }
+        if (!projectRemovals) return Response.json({
+          version: 1, tenant, forum, cursor: 0, nodes: [], tasks: [], ledger: [],
+        }, { headers: { ETag: revision } });
+      }
+      return new Response(null, { status: 404 });
+    }
+    const body = JSON.parse(String(init?.body));
+    calls.push(body.action);
+    if (body.action === "pending") return Response.json({ pending: { id: "a".repeat(64), until: 1890000000, run: "1234" } });
+    assert.match(body.id, /^[a-f0-9]{64}$/);
+    if (body.action === "retire" && !retiring) { retiring = true; return Response.json({ state: "settling" }); }
+    if (body.action === "retire") return Response.json({ state: "retiring", owner, forums: [forum] });
+    if (body.action === "reserve") return Response.json({ reserved: true });
+    return Response.json({ state: "closed" });
+  };
+  assert.equal((await siteTestSquadRetirement(request("https://s3r.ch"), scopeEnv, transport, authenticate)).status, 404);
+  assert.equal((await siteTestSquadRetirement(request(), scopeEnv, transport, async () => null)).status, 403);
+  assert.equal((await siteTestSquadRetirement(request(), scopeEnv, transport, authenticate)).status, 202);
+  assert.deepEqual(await (await siteTestSquadRetirement(request(), scopeEnv, transport, authenticate)).json(), { state: "closed" });
+  const prepared = await siteTestSquadRetirement(request(origin, "prepare"), scopeEnv, transport, async () => "9876");
+  const result = await prepared.json();
+  assert.equal(result.state, "reserved");
+  assert.match(result.capability, /^\d{10}\.[a-f0-9]{64}$/);
+  assert.deepEqual(calls, ["pending", "retire", "pending", "retire", "finish", "pending", "retire", "finish", "reserve"]);
+  assert.equal(projectRemovals, 1);
+});
+
+test("only the first native scheduled Infra batch is a Squad controller", () => {
+  const native = {
+    repository: "FyberLabs/infra", repository_id: "1170063982", sub: "repo:FyberLabs/infra:ref:refs/heads/main",
+    ref: "refs/heads/main", event_name: "schedule", run_attempt: "1",
+    workflow_ref: "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main",
+    job_workflow_ref: "FyberLabs/infra/.github/workflows/nightly-batch.yml@refs/heads/main", run_id: "123",
+  };
+  assert.equal(squadRunFromClaims(native), "123");
+  for (const invalid of [{ event_name: "workflow_dispatch" }, { run_attempt: "2" },
+    { repository_id: "1" }, { job_workflow_ref: native.workflow_ref }, { sub: "repo:other:ref:refs/heads/main" }]) {
+    assert.equal(squadRunFromClaims({ ...native, ...invalid }), null);
+  }
 });
 
 test("the scheduled wallet accepts TEST login and link proofs only", async () => {

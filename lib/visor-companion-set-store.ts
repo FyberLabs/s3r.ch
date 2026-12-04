@@ -176,6 +176,38 @@ async function reserveCompanionRecord(records: RecordStore, tenant: string, owne
   throw new RecordConflict();
 }
 
+/** Remove only the exact cache record after its TEST authority has retired. */
+export async function retireTestVisorCompanionSet(
+  records: RecordStore, tenant: string, owner: string, forum: string, machine: string, signal: AbortSignal,
+) {
+  if (!uuid.test(tenant) || !uuid.test(machine)) throw new Error("Invalid TEST Visor record scope");
+  const name = recordName(forum, tenant, owner, machine);
+  const index = "vc-index-" + tenant;
+  const ownerKey = createHash("sha256").update(owner).digest("hex");
+  const forumKey = createHash("sha256").update(forum).digest("hex");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const record = await records.get("cache", name, signal);
+      if (record) {
+        if (decode(record.bytes).forum !== forumKey) throw new Error("TEST Visor record differs");
+        await records.delete("cache", name, record.revision, signal);
+      }
+      const saved = await records.get("cache", index, signal);
+      if (!saved) return;
+      const reservations = decodeReservations(saved.bytes);
+      const entry = reservations.find(row => row.name === name);
+      if (!entry) return;
+      if (entry.owner !== ownerKey) throw new Error("TEST Visor reservation differs");
+      const next = reservations.filter(row => row.name !== name);
+      await records.put("cache", index, new TextEncoder().encode(JSON.stringify(next)), saved.revision, signal);
+      return;
+    } catch (error) {
+      if (!(error instanceof RecordConflict)) throw error;
+    }
+  }
+  throw new RecordConflict();
+}
+
 /** Durable companion-set fencing through the tenant record store (Postgres-backed in production). */
 export function createRecordVisorCompanionSetStore(records: RecordStore, forumId: string):
   VisorCompanionSetStore & { readRoster(tenant: string, owner: string): Promise<readonly VisorRosterMember[]> } {

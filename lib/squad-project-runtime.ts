@@ -24,7 +24,7 @@ type ForumRuntime = Pick<SquadForumServer, "origin" | "config" | "source"> &
   { services: Pick<SquadForumServer["services"], "authenticate"> };
 type Environment = Readonly<Record<string, string | undefined>>;
 
-function recordBinding(env: Environment) {
+export function recordBinding(env: Environment) {
   const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
   const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
   const apiKey = env.S3RCH_SERVICE_CREDENTIAL;

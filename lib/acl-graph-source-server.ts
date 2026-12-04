@@ -11,7 +11,7 @@ export type AclStatementConfig = Readonly<{ origin: string; tenant: string; apiK
 function validKey(value: unknown): value is string {
   return typeof value === "string" && /^[\x21-\x7e]{1,4096}$/.test(value);
 }
-type Operation = "snapshot" | "append" | "forum-update" | "test-signup" | "test-signup-actor" |
+type Operation = "snapshot" | "append" | "forum-update" | "test-signup" | "test-signup-actor" | "test-squad-retirement" | "test-squad-controller" |
   "owner-chain-floor-read" | "owner-chain-floor-advance" | "owner-chain-floors-read" | "owner-chain-floors-advance";
 
 export function createAclGraphTransport(
@@ -62,7 +62,9 @@ export function createAclGraphTransport(
       if (response.status !== 200 || response.headers.get("content-type")?.split(";")[0] !== "application/json" ||
           ![null, "identity"].includes(response.headers.get("content-encoding")) || !response.body) throw Error();
       const limit = operation === "snapshot" ? 4 * 1024 * 1024 + 4096 :
-        operation === "owner-chain-floors-read" ? 24 * 1024 : operation === "owner-chain-floor-read" ? 256 : 64;
+        operation === "owner-chain-floors-read" ? 24 * 1024 :
+          (operation === "test-squad-retirement" || operation === "test-squad-controller") ? 1024 :
+          operation === "owner-chain-floor-read" ? 256 : 64;
       const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
       const cancel = () => { void reader.cancel().catch(() => {}); };
       signal.addEventListener("abort", cancel, { once: true });

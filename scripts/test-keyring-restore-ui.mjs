@@ -13,8 +13,8 @@ const mocks={
  '@/lib/identity/device-storage':`export async function deviceRecords(){return [];}`,
  '@/lib/identity/unlocked-mesh':`export function subscribeUnlockedMeshPair(){return ()=>{};}`,
  './useIdentitySession':`export function identitySessionChanged(){}`,
- './DirectDeviceTransfer':`export function DirectDeviceTransfer(){return null;}`,
- './WalletDeviceTransfer':`export function WalletDeviceTransfer(){return null;}`
+ 'sea-device-link-ui':`export function ReceiverFlow(){return null;}export function SenderFlow(){return null;}`,
+ 'sea-device-link-ui/styles.css':''
 };
 const bundle=await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {DeviceTransfer} from './components/DeviceTransfer';window.fixture={rows:[],restores:0,recoveries:0,signins:0,disposals:0,pending:false,linked:[],linkedPending:false,linkedAborts:0};window.fetch=async(url,options)=>{window.fixture.linked.push({url,context:new Headers(options.headers).get('X-Device-Context')});if(window.fixture.linkedPending)return new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>{window.fixture.linkedAborts++;reject(Error('cancelled'));},{once:true}));return Response.json(String(url).endsWith('cancel')?{status:'local-cleared-remote-unknown'}:{ok:true});};createRoot(document.getElementById('root')).render(<DeviceTransfer/>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'isolated-ui-boundaries',setup(b){b.onResolve({filter:/.*/},args=>Object.hasOwn(mocks,args.path)?{path:args.path,namespace:'fixture'}:undefined);b.onLoad({filter:/.*/,namespace:'fixture'},args=>({contents:mocks[args.path],loader:'js'}));}}]});
 const server=createServer((req,res)=>{res.setHeader('content-type',req.url==='/app.js'?'text/javascript':'text/html');res.end(req.url==='/app.js'?bundle.outputFiles[0].text:'<div id="root"></div><script src="/app.js"></script>');});

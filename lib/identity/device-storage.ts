@@ -39,20 +39,20 @@ export async function unlockDeviceRecord(record:DeviceRecord){
   if(!value||!Object.hasOwn(value,'keyring')||typeof value.keyring!=='string')return fail();
   const fields=Object.keys(value).length;
   if(fields!==1&&(fields!==2||!Object.hasOwn(value,'receiverCapability')||typeof value.receiverCapability!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value.receiverCapability)))return fail();
-  return {keyring:base64UrlToBytes(value.keyring)};
+  return {keyring:base64UrlToBytes(value.keyring),receiverCapability:fields===2 ? value.receiverCapability as string : undefined};
  }finally{plain.fill(0);}
 }
 /** The existing identity DB owns keyring, checkpoint and completion in one row. */
 export function createDeviceStorage(input:{factory?:IDBFactory;protection:()=>{key:CryptoKey;protection:DeviceProtection}|undefined;
- current:()=>boolean;now?:()=>number}){
+ receiverCapability?:()=>string|undefined;current:()=>boolean;now?:()=>number}){
  const now=input.now??Date.now;
  const guard=(signal?:AbortSignal)=>{signal?.throwIfAborted();if(!input.current())return fail();};
  return {
   async lookup(binding:Binding):Promise<Completion|null>{guard();const rows=await deviceRecords(input.factory);guard();const row=rows.find(r=>r.principal===binding.identity.principal);
    return row&&same(row.binding,binding)?structuredClone(row.completion):null;},
   async commit(value:CommitInput){
-   guard(value.signal);const held=input.protection();if(!held)return fail();
-   const plain=new TextEncoder().encode(JSON.stringify({keyring:bytesToBase64Url(value.keyring)}));
+   guard(value.signal);const held=input.protection(),capability=input.receiverCapability?.();if(!held||(input.receiverCapability&&!capability))return fail();
+   const plain=new TextEncoder().encode(JSON.stringify({keyring:bytesToBase64Url(value.keyring),receiverCapability:capability}));
    let sealed:string;
    try {const iv=crypto.getRandomValues(new Uint8Array(12));const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(canonical(value.binding))},held.key,plain));
     const packed=new Uint8Array(iv.length+cipher.length);packed.set(iv);packed.set(cipher,iv.length);sealed=bytesToBase64Url(packed);

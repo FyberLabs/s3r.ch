@@ -17,8 +17,8 @@ type Pairing = {
 };
 type DirectAdapters = Pick<Adapters, "scope" | "authority" | "storage" | "prepareProtection"> & {
   unlock(signal: AbortSignal, request: Request): ReturnType<Adapters["unlock"]>;
-  authorizeReceiver?(binding: Binding, signal: AbortSignal): Promise<string>;
-  verifyReceiver?(binding: Binding, text: string, signal: AbortSignal): Promise<void>;
+  authorizeReceiver(binding: Binding, signal: AbortSignal): Promise<string>;
+  verifyReceiver(binding: Binding, text: string, signal: AbortSignal): Promise<void>;
   reset?(): void;
 };
 
@@ -138,7 +138,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
     if (!session) throw Error();
     if (session.state !== "confirmed") session.confirm(input.trim());
     let proof = "";
-    if (live.receiver && adapters.authorizeReceiver) {
+    if (live.receiver) {
       proof = await adapters.authorizeReceiver(live.receiver.binding, live.abort.signal);
       live.abort.signal.throwIfAborted();
     }
@@ -149,7 +149,7 @@ export function DirectDeviceTransfer({ role, adapters }: {
 
   async function transfer(live: Pairing) {
     if (live.sender) {
-      await adapters.verifyReceiver?.(live.sender.binding, input, live.abort.signal);
+      await adapters.verifyReceiver(live.sender.binding, input, live.abort.signal);
       const ciphertext = await sealDirectTransfer(live.sender);
       live.abort.signal.throwIfAborted();
       setInput("");
@@ -203,14 +203,14 @@ export function DirectDeviceTransfer({ role, adapters }: {
       <button disabled={busy || !input} onClick={() => void work(confirm)}>Confirm comparison</button>
     </>}
     {stage === "transfer" && <>
-      {sending && adapters.verifyReceiver && <label className="block">Wallet authorization from receiving device
+      {sending && <label className="block">Wallet authorization from receiving device
         <textarea disabled={busy} value={input} onChange={event => setInput(event.target.value)} maxLength={2048} />
       </label>}
       {!sending && output && <label className="block">Wallet authorization for sending device<textarea readOnly value={output} /></label>}
       {!sending && <label className="block">Encrypted transfer from sending device
         <textarea disabled={busy} value={input} onChange={event => setInput(event.target.value)} maxLength={710000} />
       </label>}
-      <button disabled={busy || ((!sending || !!adapters.verifyReceiver) && !input)} onClick={() => void work(transfer)}>
+      <button disabled={busy || !input} onClick={() => void work(transfer)}>
         {sending ? "Encrypt transfer" : "Import protected identity"}
       </button>
     </>}
