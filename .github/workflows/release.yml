@@ -18,11 +18,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-    outputs:
-      tooling_sha: ${{ steps.source.outputs.sha }}
     steps:
       - name: Verify the exact tag commit is on the default branch
-        id: source
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
@@ -35,7 +32,6 @@ jobs:
             jq -e --arg source "$GITHUB_SHA" '
               .merge_base_commit.sha == $source and (.status == "ahead" or .status == "identical")
             ' >/dev/null
-          printf 'sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
   sign:
     needs: admit
     runs-on: ubuntu-latest
@@ -48,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.admit.outputs.tooling_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -79,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.admit.outputs.tooling_sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
