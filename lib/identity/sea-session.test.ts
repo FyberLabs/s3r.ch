@@ -110,15 +110,22 @@ test("a current signing key receives a session bound to its stable principal", a
 
 test("human exchange claims once and retries authority rollover before issuance", async () => {
   const h = await setup();
-  let lookups = 0, consumed = 0;
+  let lookups = 0, consumed = 0, waits = 0;
+  const initialSecond = h.options.clock();
   const sessions = createIdentitySessions({ ...h.options,
-    async principalAuthority(key) {
+    async principalAuthority(key, at) {
       assert.equal(consumed, 1);
+      assert.equal(waits, lookups);
+      assert.equal(at, initialSecond + 1 + 2 * lookups);
       if (++lookups < 3) {
         h.advance(1);
         return { ok: false, reason: "unavailable" };
       }
       return fixtureUnrotatedPrincipal(key);
+    },
+    async waitForAuthorityRetry() {
+      waits++;
+      h.advance(1);
     },
     async consume() {
       assert.equal(lookups, 0);
@@ -132,6 +139,25 @@ test("human exchange claims once and retries authority rollover before issuance"
   assert.ok(signature && await sessions.exchange(challenge, signature));
   assert.equal(consumed, 1);
   assert.equal(lookups, 3);
+  assert.equal(waits, 2);
+});
+
+test("authority rollover delay cannot extend a claimed proof's expiry", async () => {
+  const h = await setup();
+  let lookups = 0;
+  const sessions = createIdentitySessions({ ...h.options,
+    async principalAuthority(key) {
+      lookups++;
+      h.advance(1);
+      return fixtureUnrotatedPrincipal(key);
+    },
+    async waitForAuthorityRetry() { h.advance(59); },
+  });
+  const challenge = await sessions.challenge(h.owner.pub);
+  const signature = await signForumRecord(challenge, h.owner);
+  assert.ok(signature);
+  assert.deepEqual(await sessions.exchangeResult(challenge, signature), { status: "unauthorized" });
+  assert.equal(lookups, 1);
 });
 
 test("a claimed proof cannot repeat protected reads when authority is unavailable", async () => {
