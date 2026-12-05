@@ -1,7 +1,7 @@
 # Request origin trust
 
-`lib/request-origin.ts` consumes normalized ingress metadata. It does not
-identify a trusted proxy from the presence of `X-Forwarded-*` headers.
+`lib/request-origin.ts` consumes normalized ingress metadata. The presence of
+`X-Forwarded-*` headers alone does not identify a trusted proxy.
 
 For deployed TEST and production, the owning Infra configuration authenticates
 the Cloudflare-to-App-Service path, denies direct application ingress, and
@@ -17,11 +17,15 @@ can compensate for an unauthenticated origin or an edge that preserves attacker
 forwarding metadata. Adding another proxy or origin requires the same ingress
 restriction and header replacement in its owning deployment configuration.
 
-Squad browser writes additionally require the configured canonical Origin,
-matching public Host and forwarded host, and the exact forwarded HTTPS protocol.
-A forwarding header alone cannot authorize a browser write. Direct localhost
-identity development uses its actual host/port and HTTP cookies; it does not
-turn a localhost request into an authorized production Squad request.
+Squad browser writes additionally require the configured canonical Origin.
+The TEST Cloudflare Worker sends requests to the web Container App with its
+internal Host and overwrites the forwarding headers. For `test.s3r.ch`, the
+origin check accepts this shape only when the existing TEST origin credential
+matches, the forwarded host is exactly `test.s3r.ch`, and the forwarded
+protocol is exactly `https`. The scheduled fixture controller separately
+authenticates the GitHub OIDC assertion. The original matching Host rules
+continue to apply to other origins. Localhost development uses its actual
+host, port, and HTTP cookies.
 
 Unit/contract coverage lives in `lib/request-origin.test.ts`,
 `lib/identity/request-origin-contract.test.ts`, and
