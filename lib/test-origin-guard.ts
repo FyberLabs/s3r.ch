@@ -14,3 +14,15 @@ export function testOriginAllowed(
   return typeof received === "string" && originId.test(received) &&
     timingSafeEqual(Buffer.from(expected), Buffer.from(received));
 }
+
+/** Normalize only the public Host supplied by the authenticated TEST web Worker. */
+export function testWorkerOriginHeaders(headers: Headers, expected: string | undefined): Headers | undefined {
+  const host = "test.s3r.ch";
+  if (expected === undefined || headers.get("host") === host ||
+      headers.get("x-forwarded-host") !== host || headers.get("x-forwarded-proto") !== "https" ||
+      !testOriginAllowed(expected, headers.get("x-azure-fdid"))) return undefined;
+
+  const normalized = new Headers(headers);
+  normalized.set("host", host);
+  return normalized;
+}
