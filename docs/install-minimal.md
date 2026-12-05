@@ -191,6 +191,15 @@ For a relay you run, set server-side variables. Keep the secret in a secret stor
 
 Each signed-in request mints a TURN REST credential: username `<expiry unix seconds>:<random id>`, credential `base64(HMAC-SHA1(S3RCH_TURN_SECRET, username))`. The secret stays on the server.
 
+Coturn 4.18.0 in `use-auth-secret` mode recomputes the temporary password
+with HMAC-SHA1. Substituting HMAC-SHA256 in s3r.ch changes the password
+and causes the relay to reject the allocation. The STUN attribute
+`MESSAGE-INTEGRITY-SHA256` authenticates STUN messages.
+[coturn shared-secret verifier](https://github.com/coturn/coturn/blob/23c6c1d32a3d2b21a56cee65d3203bcc4ea82d2b/src/apps/relay/userdb.c#L581-L611) · [RFC 8489 §14.6](https://www.rfc-editor.org/rfc/rfc8489.html#section-14.6)
+
+Changing the credential algorithm requires matching support on the site and
+relay. [CodeQL alert #9](https://github.com/FyberLabs/s3r.ch/security/code-scanning/9)
+
 `S3RCH_TURN_INSECURE_STATIC_CREDENTIAL` stays unset. Together with `S3RCH_TURN_USERNAME` and `S3RCH_TURN_CREDENTIAL` it would send one fixed credential to every signed-in browser. Leave it off.
 
 coturn, on a host with a public name such as `turn.example.org` (DNS only; UDP TURN does not pass an HTTP reverse proxy):
