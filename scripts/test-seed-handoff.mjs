@@ -14,7 +14,7 @@ import { writeNightlyCaseResults } from "./nightly-case-results.mjs";
 import { chromium } from "playwright-core";
 
 if (!process.argv[2]) throw Error("Infra-owned record fixture path required; run through the central nightly suite");
-const canary = process.argv[3] ? peerCanaryFixture(JSON.parse(await readFile(process.argv[3], "utf8"))) : null;
+const canary = process.argv[3] ? peerCanaryFixture(JSON.parse(await readFile(process.argv[3], "utf8"))) : null;  // NOSONAR: test/operator tooling; the path is the caller's own argument
 const results = new Map(peerCases.map(name => [name, "blocked"]));
 if (canary && (process.env.GITHUB_ACTIONS !== "true" || process.env.GITHUB_EVENT_NAME !== "schedule" ||
     process.env.GITHUB_WORKFLOW_REF !== "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main" ||

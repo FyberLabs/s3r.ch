@@ -16,7 +16,7 @@ CONTAINER = re.compile(r"[a-z0-9](?:[a-z0-9]|-(?!-)){1,61}[a-z0-9]")
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit("usage: require-identity-blob-settings.py SETTINGS.json")
-    with open(sys.argv[1], encoding="utf-8") as handle:
+    with open(sys.argv[1], encoding="utf-8") as handle:  # NOSONAR: test/operator tooling; the path is the caller's own argument
         items = json.load(handle)
     settings = {}
     if isinstance(items, list):

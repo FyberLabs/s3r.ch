@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Fetch public synthetic device-transfer vectors
         run: node scripts/fetch-pairing-vectors.mjs
       - run: npm test
