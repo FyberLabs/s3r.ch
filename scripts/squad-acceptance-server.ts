@@ -4,7 +4,7 @@
  * admitted. It is not a claim of production Gun/Panopticon completeness. */
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync, existsSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { build } from "esbuild";
@@ -19,24 +19,19 @@ import { signForumAuthorityRow } from "../lib/identity/forum-authority-sign";
 import { seaToPrincipalKey } from "../lib/identity/forum-check";
 import { signDrawerOwnerSignOff } from "../lib/forum-drawer-sign";
 import type { DrawerRecord } from "../lib/forum-drawer";
+import { loadSquadAcceptanceCredentials } from "./fixtures/squad-acceptance-credentials";
 
 async function main() {
   installTestRuntimeFloorStore();
   const directory = process.argv[2]; if (!directory) throw Error("Private state directory required");
-  mkdirSync(directory, { recursive: true, mode: 0o700 }); // NOSONAR: test fixture directory named by the operator
-  chmodSync(directory, 0o700); // NOSONAR: test fixture directory named by the operator
-  const path = resolve(directory, "credentials.json");
-  const fresh = !existsSync(path);
-  if (fresh && existsSync(resolve(directory, "squad.sqlite"))) throw Error("Missing synthetic credentials; refusing to replace identities");
-  if (fresh) {
+  const { credentials: { identities, entropy }, fresh } = loadSquadAcceptanceCredentials(directory, () => {
     const identities = Array.from({ length: 4 }, () => {
       const secret = p256.utils.randomSecretKey(), key = p256.getPublicKey(secret, false);
       return { pub: Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url"),
         secret: Buffer.from(secret).toString("hex"), token: randomBytes(32).toString("hex") };
     });
-    writeFileSync(path, JSON.stringify({ identities, entropy: randomBytes(16).toString("hex") }), { mode: 0o600, flag: "wx" });
-  }
-  const { identities, entropy } = JSON.parse(readFileSync(path, "utf8")) as { identities: { pub: string; secret: string; token: string }[]; entropy: string };  // NOSONAR: test/operator tooling; the path is the caller's own argument
+    return { identities, entropy: randomBytes(16).toString("hex") };
+  });
   const owner = identities[0].pub, agents = identities.slice(1).map(x => x.pub);
   const forum = `forum_${seaToPrincipalKey(owner)}_${entropy}`, child = `update_${seaToPrincipalKey(owner)}_${entropy}`;
   const db = new DatabaseSync(resolve(directory, "squad.sqlite"));  // NOSONAR: test/operator tooling; the path is the caller's own argument

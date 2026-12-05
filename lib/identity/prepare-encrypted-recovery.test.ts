@@ -1,12 +1,11 @@
 // Native crypto contract: CI only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {fixture} from './pairing-fixtures.test-helpers';
 import {historyState} from 'sociacl-ids';
 import {openRecoveryKeyring} from 'sociacl-ids/recovery';
 import {exportKeyring,closeKeyring} from 'sociacl-ids/keyring';
 import {prepareEncryptedRecovery} from './prepare-encrypted-recovery';
-const fixture=(name:string)=>JSON.parse(readFileSync(new URL('../.pairing-test-vectors/'+name+'.json',import.meta.url),'utf8'));
 function setup(){
  const v=fixture('browser-keyring').accept[1],records=fixture('records'),{principal,pub,epub,rotationSeq}=v.fields;
  const identity={principal,pub,epub,rotationSeq},abort=new AbortController();let active=true;
