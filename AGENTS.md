@@ -78,3 +78,20 @@ Each code change gets a new patch version. A downloadable package is referenced 
 A digest may be recorded to verify which image a tag resolved to. It is not the reference used to deploy.
 
 TEST follows `ghcr.io/fyberlabs/s3r.ch:test`, which advances when a build from the default branch is published. A new minor line for production is an explicit release choice. Patches inside the current minor line arrive through the minor tag.
+
+## Work-item claims
+
+Before pushing to or reworking a pull request or issue, claim it. Add the
+`claimed` label and post exactly one claim comment. The comment must begin
+with `<!-- agent-claim:v1 {"agent":"<name>","machine":"<id>","claimed_at":"<RFC3339>","lease_until":"<RFC3339>","status":"claimed"} -->`
+and a visible line that names the agent and machine (all agents post as the
+same GitHub user). The first valid claim wins; a later racer drops its claim
+and backs off.
+
+The holder renews the lease by editing that comment and setting `lease_until`
+to 2 hours from the edit. The holder may hand off by setting `status` to
+`handed_off` with `recipient` and an optional `note`, or release by setting
+`status` to `released` and removing the label. After `lease_until`, another
+agent may take over by replacing the claim fields in that same comment and
+keeping the label. Do not push to or rework an unexpired claim you do not
+hold; comment, or file a linked issue, instead.
