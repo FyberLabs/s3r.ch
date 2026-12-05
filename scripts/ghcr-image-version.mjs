@@ -76,7 +76,7 @@ async function fetchManifest(repo, reference, token) {
 }
 
 async function readConfig(repo, digest, token) {
-  const response = await fetch(`https://ghcr.io/v2/${repo}/blobs/${digest}`, {
+  const response = await fetch(`https://ghcr.io/v2/${repo}/blobs/${digest}`, {  // NOSONAR: registry path built from the validated repository and sha256 digest
     headers: { Authorization: `Bearer ${token}` },
     redirect: "follow",
   });
@@ -113,6 +113,7 @@ export async function fetchTagRelease(image, tag, options = {}) {
   }
   const configDigest = manifest?.config?.digest;
   if (!configDigest) throw new Error(`GHCR tag ${tag} has no config digest`);
+  if (!DIGEST.test(configDigest)) throw new Error(`GHCR tag ${tag} returned an invalid config digest`);
   const versionLabel = versionFromImageConfig(await readConfig(repo, configDigest, token));
   if (!versionLabel) {
     throw new Error(`${image}:${tag} has no X.Y.Z org.opencontainers.image.version label`);

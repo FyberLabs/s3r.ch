@@ -19,7 +19,7 @@ try {
     try {
       const headers=new Headers();
       for(let i=0;i<req.rawHeaders.length;i+=2){if(headers.has(req.rawHeaders[i]))throw Error();headers.set(req.rawHeaders[i],req.rawHeaders[i+1]);}
-      const request=new Request(`https://localhost:${config.port}${req.url}`,{method:req.method,headers,
+      const request=new Request(`https://localhost:${config.port}${req.url}`,{method:req.method,headers,  // NOSONAR: local stream proxy forwards only to its configured localhost port
         ...(req.method==="POST"?{body:Readable.toWeb(req) as ReadableStream<Uint8Array>,duplex:"half"}: {})} as RequestInit);
       const response=await handler(request);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
     } catch {res.writeHead(403,{"Cache-Control":"private, no-store"});res.end();}

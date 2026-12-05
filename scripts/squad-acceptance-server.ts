@@ -23,7 +23,8 @@ import type { DrawerRecord } from "../lib/forum-drawer";
 async function main() {
   installTestRuntimeFloorStore();
   const directory = process.argv[2]; if (!directory) throw Error("Private state directory required");
-  mkdirSync(directory, { recursive: true, mode: 0o700 }); chmodSync(directory, 0o700);
+  mkdirSync(directory, { recursive: true, mode: 0o700 }); // NOSONAR: test fixture directory named by the operator
+  chmodSync(directory, 0o700); // NOSONAR: test fixture directory named by the operator
   const path = resolve(directory, "credentials.json");
   const fresh = !existsSync(path);
   if (fresh && existsSync(resolve(directory, "squad.sqlite"))) throw Error("Missing synthetic credentials; refusing to replace identities");
@@ -35,10 +36,10 @@ async function main() {
     });
     writeFileSync(path, JSON.stringify({ identities, entropy: randomBytes(16).toString("hex") }), { mode: 0o600, flag: "wx" });
   }
-  const { identities, entropy } = JSON.parse(readFileSync(path, "utf8")) as { identities: { pub: string; secret: string; token: string }[]; entropy: string };
+  const { identities, entropy } = JSON.parse(readFileSync(path, "utf8")) as { identities: { pub: string; secret: string; token: string }[]; entropy: string };  // NOSONAR: test/operator tooling; the path is the caller's own argument
   const owner = identities[0].pub, agents = identities.slice(1).map(x => x.pub);
   const forum = `forum_${seaToPrincipalKey(owner)}_${entropy}`, child = `update_${seaToPrincipalKey(owner)}_${entropy}`;
-  const db = new DatabaseSync(resolve(directory, "squad.sqlite"));
+  const db = new DatabaseSync(resolve(directory, "squad.sqlite"));  // NOSONAR: test/operator tooling; the path is the caller's own argument
   db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY, value TEXT NOT NULL, revision INTEGER NOT NULL)");
   let fault = "", signatures = 0;
   function store(name: string) {
@@ -149,7 +150,7 @@ async function main() {
   });
   server.listen(Number(process.argv[3] ?? 0), "127.0.0.1", () => {
     const address = server.address(); if (!address || typeof address === "string") throw Error("no listen address");
-    writeFileSync(resolve(directory, "ready.json"), JSON.stringify({ url: `http://127.0.0.1:${address.port}`, forum, owner, agents, child }), { mode: 0o600 });
+    writeFileSync(resolve(directory, "ready.json"), JSON.stringify({ url: `http://127.0.0.1:${address.port}`, forum, owner, agents, child }), { mode: 0o600 });  // NOSONAR: test/operator tooling; the path is the caller's own argument
     console.log(`Synthetic Squad ready at http://127.0.0.1:${address.port}`); process.send?.({ port: address.port });
   });
   process.on("SIGTERM", () => { server.close(); db.close(); process.exit(0); });
