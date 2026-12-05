@@ -1,5 +1,6 @@
-import { linkSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { readPrivateOwnerFile } from "../../lib/private-owner-file";
 
 type Credentials = {
@@ -7,7 +8,16 @@ type Credentials = {
   entropy: string;
 };
 
-export function loadSquadAcceptanceCredentials(directory: string, create: () => Credentials) {
+export function loadSquadAcceptanceCredentials(requestedDirectory: string, create: () => Credentials) {
+  const systemTemp = resolve(tmpdir());
+  const root = realpathSync(systemTemp);
+  const requested = resolve(requestedDirectory);
+  const parent = dirname(requested);
+  const name = basename(requested);
+  if ((parent !== systemTemp && parent !== root) || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
+    throw Error("State directory must be a named child of the system temporary directory");
+  }
+  const directory = join(root, name);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stat = lstatSync(directory);
   if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o077)) {
@@ -17,7 +27,7 @@ export function loadSquadAcceptanceCredentials(directory: string, create: () => 
   const path = resolve(directory, "credentials.json");
   try {
     const credentials = JSON.parse(readPrivateOwnerFile(path).toString("utf8")) as Credentials;
-    return { credentials, fresh: false };
+    return { directory, credentials, fresh: false };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
@@ -36,5 +46,5 @@ export function loadSquadAcceptanceCredentials(directory: string, create: () => 
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
-  return { credentials, fresh: true };
+  return { directory, credentials, fresh: true };
 }

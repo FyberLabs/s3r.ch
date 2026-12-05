@@ -23,8 +23,8 @@ import { loadSquadAcceptanceCredentials } from "./fixtures/squad-acceptance-cred
 
 async function main() {
   installTestRuntimeFloorStore();
-  const directory = process.argv[2]; if (!directory) throw Error("Private state directory required");
-  const { credentials: { identities, entropy }, fresh } = loadSquadAcceptanceCredentials(directory, () => {
+  const requestedDirectory = process.argv[2]; if (!requestedDirectory) throw Error("Private state directory required");
+  const { directory, credentials: { identities, entropy }, fresh } = loadSquadAcceptanceCredentials(requestedDirectory, () => {
     const identities = Array.from({ length: 4 }, () => {
       const secret = p256.utils.randomSecretKey(), key = p256.getPublicKey(secret, false);
       return { pub: Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url"),
