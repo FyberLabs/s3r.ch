@@ -2,14 +2,13 @@ import {exportDeviceSource} from './device-source';
 import {activateDeviceKeyring} from './device-activation';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {fixture} from './pairing-fixtures.test-helpers';
 import {IDBFactory} from 'fake-indexeddb';
 import {historyState,wrapItemDekToReaders} from 'sociacl-ids';
 import {admitKeyring,exportKeyring,importKeyring,closeKeyring,validateKeyring,openKeyringContent} from 'sociacl-ids/keyring';
 import {createDeviceStorage,deviceRecords,canonical} from './device-storage';
 import {base64UrlToBytes} from './wrap';
 import {bindDirectOffer,finishDirectTransfer,openDirectTransfer,readDirectCompletion,sealDirectTransfer} from './direct-device-transfer';
-const fixture=(name:string)=>JSON.parse(readFileSync(new URL('../.pairing-test-vectors/'+name+'.json',import.meta.url),'utf8'));
 test('direct SDK transfer preserves rotated keyring and historical decryption through protected app storage',async()=>{
  const {Sender,Receiver,decodeRequest,encodeRequest}=await import('sea-device-link');
  const vectors=fixture('browser-keyring'),records=fixture('records'),v=vectors.accept[1],{principal,pub,epub,rotationSeq}=v.fields,identity={principal,pub,epub,rotationSeq};let revoked=false;

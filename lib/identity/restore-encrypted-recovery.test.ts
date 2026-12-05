@@ -4,12 +4,11 @@ import {openMeshDb,MESH_STORE_NAME} from './idb';
 // Native recovery, crypto and IndexedDB contracts run only in CI.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {fixture} from './pairing-fixtures.test-helpers';
 import {IDBFactory} from 'fake-indexeddb';
 import {historyState} from 'sociacl-ids';
 import {restoreEncryptedRecovery,replaceRotatedEncryptedRecovery} from './restore-encrypted-recovery';
 import {restoredKeyringRecords} from './restored-keyring-storage';
-const fixture=(name:string)=>JSON.parse(readFileSync(new URL('../.pairing-test-vectors/'+name+'.json',import.meta.url),'utf8'));
 async function setup(){
  const ring=fixture('account-keyring'),records=fixture('records'),legacy=fixture('recovery-legacy-strength'),g=ring.genesis;
  const factory=new IDBFactory(),abort=new AbortController();let active=true,reads=0,protects=0,refuse=false;

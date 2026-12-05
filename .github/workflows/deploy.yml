@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - name: Fetch public synthetic device-transfer vectors
-        run: node scripts/fetch-pairing-vectors.mjs
+        uses: ./.github/actions/pairing-fixtures
       - run: npm test
   qualify-test-candidate:
     if: github.ref == 'refs/heads/master'

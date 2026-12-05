@@ -44,7 +44,7 @@ jobs:
         run: node scripts/check-pairing-packages.mjs && node --check scripts/test-device-transfer.mjs && node --check scripts/device-transfer-scenario.mjs && node --test scripts/device-transfer-scenario.test.mjs
 
       - name: Fetch public synthetic owner vectors for isolated contracts
-        run: node scripts/fetch-pairing-vectors.mjs
+        uses: ./.github/actions/pairing-fixtures
 
       - name: Run tests
         run: npm test

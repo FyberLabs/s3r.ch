@@ -1,0 +1,18 @@
+name: Check out public SociACL pairing fixtures
+description: Make the five recorded synthetic test vectors available from their pinned Git commit
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: FyberLabs/SociACL
+        ref: 85d553dda2e7199a899b8807d09d21e8a0318837
+        persist-credentials: false
+        path: lib/.pairing-test-vectors
+        sparse-checkout-cone-mode: false
+        sparse-checkout: |
+          /vectors/encrypted-discovery/account-keyring.json
+          /vectors/encrypted-discovery/browser-keyring.json
+          /vectors/encrypted-discovery/recovery-copy.json
+          /vectors/encrypted-discovery/recovery-legacy-strength.json
+          /vectors/ids/records.json

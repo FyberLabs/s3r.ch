@@ -114,7 +114,8 @@ up its own directory. `KEEP_ASSIGNMENT_TEST_STATE=1` is a test-only debugging
 option to retain that private directory. Missing credentials or a missing live
 journal on restart refuses reset.
 
-For browser checks, explicitly run:
+Use a private state directory directly under the system temporary directory
+when starting the browser fixture.
 
 ```sh
 node --import tsx scripts/squad-acceptance-server.ts /tmp/my-private-test-squad 4388

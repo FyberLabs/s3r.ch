@@ -1,7 +1,7 @@
 // Native keyring, crypto and IndexedDB contracts: CI only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {fixture} from './pairing-fixtures.test-helpers';
 import {IDBFactory,IDBObjectStore} from 'fake-indexeddb';
 import {historyState} from 'sociacl-ids';
 import {importKeyring,exportKeyring,closeKeyring} from 'sociacl-ids/keyring';
@@ -11,7 +11,6 @@ import {canonical,deviceProtectionKey} from './device-storage';
 import {base64UrlToBytes} from './wrap';
 import {createIndexedDbMeshKeyStore,openMeshDb,MESH_STORE_NAME} from './idb';
 import {ensureLocalMeshKey} from './mesh';
-const fixture=(name:string)=>JSON.parse(readFileSync(new URL('../.pairing-test-vectors/'+name+'.json',import.meta.url),'utf8'));
 async function setup(){
  const vectors=fixture('browser-keyring'),records=fixture('records'),v=vectors.accept[1],{principal,pub,epub,rotationSeq}=v.fields;
  const identity={principal,pub,epub,rotationSeq},factory=new IDBFactory(),abort=new AbortController();let active=true,refuse=false,protections=0;

@@ -1,7 +1,7 @@
 // Native keyring, wallet and storage contracts execute only in CI.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {fixture} from './pairing-fixtures.test-helpers';
 import {p256} from '@noble/curves/nist.js';
 import {secp256k1} from '@noble/curves/secp256k1.js';
 import {createHash} from 'node:crypto';
@@ -13,7 +13,6 @@ import {openRecoveryKeyring,signRecoveryCommit} from 'sociacl-ids/recovery';
 import {commitRecoveryCopy} from './recovery-store-commit';
 import {recoveryFileRow,recoveryRowEnvelope} from './recovery-file';
 import {prepareRecoveryRotation} from './recovery-rotation-client';
-const fixture=(name:string)=>JSON.parse(readFileSync(new URL('../.pairing-test-vectors/'+name+'.json',import.meta.url),'utf8'));
 const b64=(v:Uint8Array)=>Buffer.from(v).toString('base64url'),hex=(v:Uint8Array)=>Buffer.from(v).toString('hex');
 function walletSignature(message:string){
  const secret=new Uint8Array(32);secret[31]=4;const sig=secp256k1.sign(hexToBytes(hashMessage(message)),secret,{prehash:false,format:'recovered'});
