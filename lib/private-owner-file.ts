@@ -4,7 +4,7 @@ export function readPrivateOwnerFile(path: string, limit = 65_536): Buffer {
   if (!process.getuid || !constants.O_NOFOLLOW || !constants.O_NONBLOCK) {
     throw new Error("Private owner file required");
   }
-  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.uid !== process.getuid() || (stat.mode & 0o077) || stat.size > limit) {
