@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { configuredLinkedOidcFlow } from "./linked-oidc-config-server";
 import { configuredLinkedAdmission } from "./linked-admission-config-server";
 import type { LinkedSessionAdmission } from "./linked-session-admission";
@@ -47,7 +48,11 @@ export async function siteSeaSession(request: Request, action: string, env: Read
         ? reply(503, { error: "identity-unavailable" }) : reply(200, siteSeaSessionStatus(true));
       return reply(200, siteSeaSessionStatus(true, resolved.session));
     }
-    const sessions = createIdentitySessions({ origin, secret, clock, consume: replay.consume, claimReplay: replay.claim, challengeDomain: replay.challengeDomain, linkedAdmission, principalAuthority: lookup });
+    const sessions = createIdentitySessions({
+      origin, secret, clock, consume: replay.consume, claimReplay: replay.claim,
+      challengeDomain: replay.challengeDomain, linkedAdmission, principalAuthority: lookup,
+      waitForAuthorityRetry: () => delay(1000 - Date.now() % 1000),
+    });
     const handlers = createSeaSessionHandlers({ origin, sessions });
     return handlers[action as "challenge" | "exchange" | "linked-challenge" | "linked-exchange" | "logout"](request);
   } catch { return reply(503, { error: "identity-unavailable" }); }

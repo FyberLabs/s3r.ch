@@ -76,6 +76,7 @@ export function createIdentitySessions(input: {
   delegationSource?: AgentDelegationSource;
   linkedAdmission?: LinkedSessionAdmission;
   principalAuthority?: typeof lookupSessionPrincipal;
+  waitForAuthorityRetry?: () => Promise<void>;
 }) {
   if (typeof input.secret !== "string" || new TextEncoder().encode(input.secret).length < 32) throw Error("Explicit identity session configuration required");
   const origin = new URL(input.origin);
@@ -96,6 +97,9 @@ export function createIdentitySessions(input: {
     revalidateClaim = checkProof): Promise<HumanExchangeResult> {
     if (!input.principalAuthority) return unavailable;
     for (let attempt = 0; attempt < 3; attempt++) {
+      // A lookup that crossed its evaluation boundary can leave very little
+      // of the current second for another full snapshot and verification.
+      if (attempt > 0) await input.waitForAuthorityRetry?.();
       await revalidateClaim();
       const at = clock();
       const owner = await input.principalAuthority(key, at).catch(() => ({ ok: false, reason: "unavailable" } as const));
