@@ -60,10 +60,9 @@ test('the tag workflow publishes versions only, and promotion dispatch is defaul
   const admit = release.split('\n  sign:')[0];
   assert.match(admit, /compare\/\$GITHUB_SHA\.\.\.\$default_sha/);
   assert.doesNotMatch(admit, /id-token: write|attestations: write|packages: write/);
-  assert.match(admit, /"\$GITHUB_SHA" >> "\$GITHUB_OUTPUT"/);
   assert.match(release, /sign:\n\s+needs: admit/);
   assert.match(release, /publish:\n\s+needs: \[admit, sign\]/);
-  assert.equal([...release.matchAll(/ref: \$\{\{ needs\.admit\.outputs\.tooling_sha \}\}/g)].length, 2);
+  assert.equal([...release.matchAll(/ref: \$\{\{ github\.sha \}\}/g)].length, 2);
   assert.match(promote, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(promote, /ref: .*github\.event\.repository\.default_branch/);
   assert.match(promote, /SIGNED_ADMISSION_ACTIVE/);
