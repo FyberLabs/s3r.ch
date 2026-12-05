@@ -34,7 +34,7 @@ async function main() {
       return { pub: Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url"),
         secret: Buffer.from(secret).toString("hex"), token: randomBytes(32).toString("hex") };
     });
-    writeFileSync(path, JSON.stringify({ identities, entropy: randomBytes(16).toString("hex") }), { mode: 0o600, flag: "wx" });  // NOSONAR: test/operator tooling; the path is the caller's own argument
+    writeFileSync(path, JSON.stringify({ identities, entropy: randomBytes(16).toString("hex") }), { mode: 0o600, flag: "wx" });
   }
   const { identities, entropy } = JSON.parse(readFileSync(path, "utf8")) as { identities: { pub: string; secret: string; token: string }[]; entropy: string };  // NOSONAR: test/operator tooling; the path is the caller's own argument
   const owner = identities[0].pub, agents = identities.slice(1).map(x => x.pub);

@@ -13,7 +13,7 @@ async function main() {
     const headers: Record<string, string | string[]> = Object.create(null);
     for (const [name, value] of Object.entries(incoming.headers)) if (value !== undefined) headers[name] = value;
     Object.assign(headers, { host: origin.host, "x-forwarded-host": origin.host, "x-forwarded-proto": "https" });
-    const upstream = request({ hostname: "127.0.0.1", port: upstreamPort, path: incoming.url, method: incoming.method, headers }, response => {
+    const upstream = request({ hostname: "127.0.0.1", port: upstreamPort, path: incoming.url, method: incoming.method, headers }, response => { // NOSONAR: fixed loopback host; the port is validated above and the path is the proxied test request
       outgoing.writeHead(response.statusCode ?? 502, response.rawHeaders); // NOSONAR: test proxy relays the loopback app's own response, including its redirects
       response.pipe(outgoing);
     });
