@@ -19,10 +19,10 @@ restriction and header replacement in its owning deployment configuration.
 
 Squad browser writes additionally require the configured canonical Origin.
 The TEST Cloudflare Worker sends requests to the web Container App with its
-internal Host and overwrites the forwarding headers. For `test.s3r.ch`, the
-origin check accepts this shape only when the existing TEST origin credential
-matches, the forwarded host is exactly `test.s3r.ch`, and the forwarded
-protocol is exactly `https`. The scheduled fixture controller separately
+internal Host and overwrites the forwarding headers. The proxy restores the
+public Host before routing only when the existing TEST origin credential
+matches and the forwarded host and protocol are exactly `test.s3r.ch` and
+`https`. The scheduled fixture controller separately
 authenticates the GitHub OIDC assertion. The original matching Host rules
 continue to apply to other origins. Localhost development uses its actual
 host, port, and HTTP cookies.
