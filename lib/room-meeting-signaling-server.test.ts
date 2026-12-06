@@ -200,6 +200,10 @@ test("cancellation wins while a second admission verifies the first participant"
   const pending = f.post("second", first, { operation: "admit", attempt });
   try {
     await entered.promise;
+    for (const byte of ["cd", "de", "ef", "fe"]) {
+      const unrelated = await f.post("second", first, { operation: "cancel", attempt: byte.repeat(16) });
+      assert.equal(unrelated.status, 200);
+    }
     const cancel = await f.post("second", first, { operation: "cancel", attempt });
     assert.deepEqual(await cancel.json(), { state: "closed" });
   } finally {
@@ -225,4 +229,18 @@ test("one participant's pending cancellations do not block another room call", a
   assert.equal((await waiting.json()).state, "waiting");
   const joined = await f.post("fourth", third, { operation: "admit", attempt: "22".repeat(16) });
   assert.equal((await joined.json()).state, "ready");
+});
+
+
+test("an admission cannot join a waiting peer when its cancellation quota is exhausted", async () => {
+  const f = fixture();
+  for (const byte of ["ab", "bc", "cd", "de"]) {
+    assert.equal((await f.post("second", first, { operation: "cancel", attempt: byte.repeat(16) })).status, 200);
+  }
+  const waiting = await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await waiting.json()).state, "waiting");
+  const join = await f.post("second", first, { operation: "admit", attempt: "22".repeat(16) });
+  assert.equal(join.status, 409);
+  const stillWaiting = await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await stillWaiting.json()).state, "waiting");
 });

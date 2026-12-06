@@ -60,6 +60,7 @@ export function createRoomMeetingSignaling(input: {
   const now = input.clock ?? Date.now;
   const rooms = new Map<string, Meeting>();
   const cancelledAttempts = new Map<string, { principal: string; expiresAt: number }>();
+  const pendingAdmissions = new Set<string>();
   const inflightByPrincipal = new Map<string, number>();
   let inflight = 0;
   let lastTime = 0;
@@ -123,6 +124,7 @@ export function createRoomMeetingSignaling(input: {
 
     inflight++;
     inflightByPrincipal.set(enrolled, principalInflight + 1);
+    let reservedAttempt: string | undefined;
     try {
       const raw = await readBoundedIdentityJson(new Response(request.body), MEETING_FRAME_BYTES + 2048, signal);
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return deny(400);
@@ -165,20 +167,29 @@ export function createRoomMeetingSignaling(input: {
           if (cancellation.expiresAt <= time) cancelledAttempts.delete(id);
           else if (cancellation.principal === principal) ownCancellations++;
         }
+        const own = principal === row?.first.principal ? row.first : row?.second;
         if (operation === "cancel") {
-          const own = principal === row?.first.principal ? row.first : row?.second;
           if (row && own && own.attempt === attempt && sameProof(own.proof, proof)) close(key, row);
           // Remember cancellations for the lease window when they arrive before
           // an in-flight admission. Each marker is scoped to the exact session.
           if (!cancelledAttempts.has(attemptId)) {
-            if (ownCancellations >= cancelledAttemptsPerPrincipal || cancelledAttempts.size >= cancelledAttemptsCapacity)
+            if (!pendingAdmissions.has(attemptId) &&
+                (ownCancellations >= cancelledAttemptsPerPrincipal || cancelledAttempts.size >= cancelledAttemptsCapacity))
               return deny(429);
             cancelledAttempts.set(attemptId, { principal, expiresAt: time + MEETING_LEASE_MS });
           }
           return Response.json({ state: "closed" }, { headers });
         }
-        if (cancelledAttempts.has(attemptId) || (!row && ownCancellations >= cancelledAttemptsPerPrincipal))
-          return deny(409);
+        if (cancelledAttempts.has(attemptId)) return deny(409);
+        if (operation === "admit" && (!own || own.attempt !== attempt || !sameProof(own.proof, proof))) {
+          // An in-flight new admission reserves space for its own cancellation.
+          // Its peer proof may yield while unrelated markers use the ordinary quota.
+          if (pendingAdmissions.has(attemptId) || ownCancellations >= cancelledAttemptsPerPrincipal)
+            return deny(409);
+          if (cancelledAttempts.size >= cancelledAttemptsCapacity) return deny(503);
+          pendingAdmissions.add(attemptId);
+          reservedAttempt = attemptId;
+        }
       }
       const member = { principal, proof, token, ...(validAttempt(attempt) ? { attempt } : {}) };
       if (!row) {
@@ -264,6 +275,7 @@ export function createRoomMeetingSignaling(input: {
     } catch {
       return deny(409);
     } finally {
+      if (reservedAttempt) pendingAdmissions.delete(reservedAttempt);
       inflight--;
       const remaining = (inflightByPrincipal.get(enrolled) ?? 1) - 1;
       if (remaining === 0) inflightByPrincipal.delete(enrolled);
