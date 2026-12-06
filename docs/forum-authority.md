@@ -73,6 +73,12 @@ a fresh read and validation before retry. Graph refreshes read the roster in a
 batch and commit its floor changes together. A conflict rejects the refresh so
 the next evaluation starts from the current floors.
 
+In TEST, the 0.1.472 SEA exchange and session lookup call ACL's
+`owner-chain-resolve` once per evaluation attempt. ACL verifies the signed
+chain and reads, advances, and reads back its floor inside one protected
+transaction. The exchange checks the original proof and the same evaluation
+second before issuing the session.
+
 After each successful refresh, `advance` uses SociACL `advanceOwnerChainFloor` so
 the stored anchor extends only when the resolved chain contains the prior head at
 the prior sequence (not a stale suffix). Edge admission passes the stored floor into
