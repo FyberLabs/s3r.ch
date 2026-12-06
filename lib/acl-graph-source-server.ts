@@ -5,13 +5,13 @@ export type ProtectedGraphSnapshot = Readonly<{ completeThrough: number; history
 export const MAX_PROTECTED_GRAPH_ROWS = 1024;
 
 export class StatementSourceConflict extends Error {}
-class StatementSourceRefused extends Error {}
+export class StatementSourceRefused extends Error {}
 export type StatementKeyReader = (signal: AbortSignal) => Promise<string>;
 export type AclStatementConfig = Readonly<{ origin: string; tenant: string; apiKey: string | StatementKeyReader; scope: string }>;
 function validKey(value: unknown): value is string {
   return typeof value === "string" && /^[\x21-\x7e]{1,4096}$/.test(value);
 }
-type Operation = "snapshot" | "append" | "forum-update" | "test-signup" | "test-signup-actor" | "test-squad-retirement" | "test-squad-controller" |
+type Operation = "snapshot" | "append" | "forum-update" | "forum-publication" | "test-signup" | "test-signup-actor" | "test-squad-retirement" | "test-squad-controller" |
   "owner-chain-floor-read" | "owner-chain-floor-advance" | "owner-chain-floors-read" | "owner-chain-floors-advance" |
   "owner-chain-resolve";
 
@@ -32,7 +32,7 @@ export function createAclGraphTransport(
       (typeof config.apiKey !== "function" && !validKey(config.apiKey))) throw Error("Invalid statement source configuration");
   const base = origin.origin + "/api/v1/acl/sociacl/" + collection + "/" + config.scope + "/";
   return async (operation: Operation, body: unknown, parent?: AbortSignal, beforeSend = () => {}) => {
-    const timeout = AbortSignal.timeout(1500);
+    const timeout = AbortSignal.timeout(operation === "forum-publication" ? 6500 : 1500);
     const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
     const bounded = <T>(work: Promise<T>) => new Promise<T>((resolve, reject) => {
       const abort = () => reject(Error("Statement source cancelled"));
@@ -58,14 +58,14 @@ export function createAclGraphTransport(
         }));
       signal.throwIfAborted();
       if (!response) throw Error("Missing statement source response");
-      if (operation === "forum-update" && response.status === 403) throw new StatementSourceRefused();
+      if ((operation === "forum-update" || operation === "forum-publication") && response.status === 403) throw new StatementSourceRefused();
       if (response.status === 409) throw new StatementSourceConflict();
       if (response.status !== 200 || response.headers.get("content-type")?.split(";")[0] !== "application/json" ||
           ![null, "identity"].includes(response.headers.get("content-encoding")) || !response.body) throw Error();
       const limit = operation === "snapshot" ? 4 * 1024 * 1024 + 4096 :
         operation === "owner-chain-floors-read" ? 24 * 1024 :
           (operation === "test-squad-retirement" || operation === "test-squad-controller") ? 1024 :
-          operation === "owner-chain-resolve" ? 1024 : operation === "owner-chain-floor-read" ? 256 : 64;
+          (operation === "owner-chain-resolve" || operation === "forum-publication") ? 1024 : operation === "owner-chain-floor-read" ? 256 : 64;
       const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
       const cancel = () => { void reader.cancel().catch(() => {}); };
       signal.addEventListener("abort", cancel, { once: true });

@@ -14,7 +14,10 @@ import { parseSignedBriefDraft, verifyBriefDraft, type SignedBriefDraft } from "
 import { parseSignedWorkbook, verifyWorkbookDraft, type SignedWorkbook } from "./squad-workbook";
 import { RecordConflict } from "./record-store";
 import { FORUM_SNAPSHOT_RESPONSE_BYTE_CAP, FORUM_SNAPSHOT_ROW_CAP, forumOwnerQuotaExceeded, forumSnapshotResponseBytes } from "./forum-statement-owner-quota";
+import type { ManagedArtifactPublication } from "./squad-managed-artifact";
 export type BotStatementSource = Readonly<{
+  authorizeManagedArtifact?(publication: ManagedArtifactPublication, signal: AbortSignal):
+    Promise<"accepted" | "refused" | "conflict">;
   resolveOwnerChain?(key: string, at: number): Promise<string | null>;
   /** A provisioned primary snapshot and its opaque concurrency fence. Never Gun. */
   read(at: number, signal: AbortSignal, now?: () => number): Promise<{ snapshot: ForumAuthoritySnapshot; fence: string }>;

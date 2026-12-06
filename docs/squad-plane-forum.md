@@ -63,16 +63,10 @@ next read. Linked URLs are references and require access at their own sources.
 
 ## Partner briefs
 
-The existing Plane reporter can send a successful signed terminal update
-to `/api/squad/pilot/plane/brief` with an extra `brief` object. Use the same
-SEA session and signed ACL rows as the status route. The brief contains
-`taskId` (the canonical Squad task), `artifactId`, `revisionId`, `base`
-(set to null), `markdown`, and `signature`. Sign
-`briefDraftTranscript` as defined in `lib/squad-brief.ts` with the current
-reporter key. The signed bytes bind the Markdown digest to the accepted
-delivery and target revision. The server admits the exact terminal update
-first, then checks current access and saves the revision conditionally.
-Each task accepts its initial draft through this route. Retry with the same revision ID and signed content after an uncertain reply.
+The managed Visor reporter publishes the initial Markdown brief for a completed
+Plane delivery. The draft contains the canonical Squad project task ID
+(`taskId`), `artifactId`, `revisionId`, `base` (set to null), and
+`markdown`. Reuse the draft and its IDs after an interrupted reply.
 
 From the Squad task, open the brief, select a revision, edit the current
 revision, or export the selected Markdown. Comments and review decisions
@@ -81,12 +75,10 @@ The task's source references remain linked on its draft and revisions.
 
 ## Partner pricing workbook
 
-A successful delivered run can supply an initial pricing workbook at
-`/api/squad/pilot/plane/workbook`. Attach `workbook` with `taskId`,
-`artifactId`, `revisionId`, `inputs`, and `signature` to the existing
-signed terminal update. The inputs are `quantity`, `unitPriceCents`,
-and `discountBps`. Sign `workbookDraftTranscript` with the current
-reporter key. Exact retries preserve later owner revisions.
+A completed delivery can publish the initial pricing workbook with
+`taskId`, `artifactId`, `revisionId`, and `inputs`. The inputs are
+`quantity`, `unitPriceCents`, and `discountBps`. Exact retries preserve
+later owner revisions.
 
 The Pricing sheet contains quantity in B2, USD unit price in B3, the
 discount in B4, and a formula-driven quote total in B5. From the Squad
@@ -97,14 +89,11 @@ spreadsheet application.
 
 ## Private partner preview
 
-Send a successful signed terminal update to
-`/api/squad/pilot/plane/preview` with a `preview` object. It includes the
-`taskId`, `artifactId`, `revisionId`, `base`, `briefRevisionId`,
-`workbookRevisionId`, `copy`, and `signature`. Set the first base to null.
-For a later preview, use its current revision as the base and a new
-delivered partner task run. The copy contains a title, summary, up to four
-highlights, and a next step. Sign `previewDraftTranscript` with the
-current reporter key.
+A preview draft includes `taskId`, `artifactId`, `revisionId`, `base`,
+`briefRevisionId`, `workbookRevisionId`, and `copy`. Set the first base
+to null. For a later preview, use its current revision as the base and a
+new completed Plane delivery. The copy contains a title, summary, up to
+four highlights, and a next step.
 
 The site renders the copy as text in a fixed HTML document and computes its
 quote from Pricing B5 in the selected workbook revision. The task shows
@@ -125,7 +114,15 @@ draft's task ID is the canonical Squad project task ID.
 
 On success the reporter returns one JSON line containing `version`, `taskId`,
 `artifactId`, and `revisionId`. A status-only request still receives `ok`.
-The reporter keeps the signing key private and reuses its terminal proof
-across artifact requests for the same delivery. On an interrupted reply, send
-the same draft for that delivery and kind. The reporter reuses the saved
-signature and Squad checks current authority before acknowledging the revision.
+The reporter signs in with the contributor's SEA key and resolves the reserved
+task revision and owner delegation through the Squad project endpoint. It signs
+the Plane publication envelope with the digest of the draft and task revision.
+s3r.ch checks the signature and current project assignment, requests the
+decision through the bound ACL statement service, then conditionally saves the
+revision in the project store. Plane orders its decision against cancellation
+and reassignment. ACL rechecks the delegation and forum grants before returning
+the decision.
+
+On an interrupted reply, send the same draft for that delivery and kind.
+The reporter reuses the saved signature. ACL and s3r.ch recheck current
+authority and assignment before acknowledging the revision.

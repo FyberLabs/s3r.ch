@@ -1,8 +1,9 @@
 import { ManagedIdentityCredential } from "@azure/identity";
 import { parseOwnerRotate } from "sociacl-ids/owner-chain";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
-import { createAclGraphSource, createAclGraphTransport, StatementSourceConflict,
+import { createAclGraphSource, createAclGraphTransport, StatementSourceConflict, StatementSourceRefused,
   type AclStatementConfig, type StatementKeyReader } from "./acl-graph-source-server";
+import type { ManagedArtifactPublication } from "./squad-managed-artifact";
 import { isSeaPubkey } from "./identity/forum-check";
 import { parseAclOwnerChainFloor } from "./identity/forum-owner-chain-floor-acl";
 export { StatementSourceConflict, type AclStatementConfig } from "./acl-graph-source-server";
@@ -14,7 +15,18 @@ export function createAclStatementSource(
 ) {
   const source = createAclGraphSource(input, "statements", fetcher, clock);
   const call = createAclGraphTransport(input, "statements", fetcher);
-  return Object.freeze({ ...source, async resolveOwnerChain(key: string, at: number) {
+  return Object.freeze({ ...source, async authorizeManagedArtifact(publication: ManagedArtifactPublication, signal: AbortSignal) {
+    try {
+      const decision = await call("forum-publication", publication, signal);
+      if (!decision || Object.keys(decision).sort().join() !== "digest,version" ||
+          decision.version !== 1 || decision.digest !== publication.digest) throw Error("Invalid ACL publication decision");
+      return "accepted" as const;
+    } catch (error) {
+      if (error instanceof StatementSourceRefused) return "refused" as const;
+      if (error instanceof StatementSourceConflict) return "conflict" as const;
+      throw error;
+    }
+  }, async resolveOwnerChain(key: string, at: number) {
     const current = () => {
       if (clock() !== at) throw new StatementSourceConflict();
     };

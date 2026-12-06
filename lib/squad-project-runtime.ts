@@ -18,7 +18,7 @@ const refuse = (status: number) => Response.json({ error: "project-unavailable" 
   status, headers: { "Cache-Control": "private, no-store", Vary: "Cookie, Origin, Authorization" },
 });
 
-type ForumRuntime = Pick<SquadForumServer, "origin" | "config" | "source"> &
+type ForumRuntime = Pick<SquadForumServer, "origin" | "config" | "source"> & Partial<Pick<SquadForumServer, "statements">> &
   { services: Pick<SquadForumServer["services"], "authenticate"> };
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -108,6 +108,7 @@ export async function serveSquadProject(request: Request, forum: string, server:
   });
   return createSquadProjectService({
     origin: server.origin, squad, config: server.config, dispatch,
+    authorizeManagedArtifact: server.statements?.authorizeManagedArtifact,
     store: createSquadProjectStore(records, binding.tenant, forum),
     authenticate: server.services.authenticate, authenticateAgent, read: server.source.read, clock,
   })(request);
