@@ -15,10 +15,10 @@ const CASES = ["fresh-owner-squads", "visor-roster-rendered", "visor-companion-r
 type Case = (typeof CASES)[number];
 
 async function run() {
-  const { GITHUB_ACTIONS, GITHUB_EVENT_NAME, GITHUB_RUN_ATTEMPT, GITHUB_WORKFLOW_REF,
+  const { GITHUB_ACTIONS, GITHUB_EVENT_NAME, GITHUB_WORKFLOW_REF,
     NIGHTLY_SUITE, TEST_EVIDENCE_DIR, NIGHTLY_SQUAD_FIXTURE_FILE } = process.env;
   const [tenant] = process.argv.slice(2);
-  if (GITHUB_ACTIONS !== "true" || GITHUB_EVENT_NAME !== "schedule" || GITHUB_RUN_ATTEMPT !== "1" ||
+  if (GITHUB_ACTIONS !== "true" || GITHUB_EVENT_NAME !== "schedule" ||
       GITHUB_WORKFLOW_REF !== "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main" ||
       NIGHTLY_SUITE !== SUITE || !TEST_EVIDENCE_DIR || !isAbsolute(TEST_EVIDENCE_DIR) ||
       !NIGHTLY_SQUAD_FIXTURE_FILE || !isAbsolute(NIGHTLY_SQUAD_FIXTURE_FILE) ||

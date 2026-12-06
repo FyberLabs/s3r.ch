@@ -58,8 +58,8 @@ fresh context, creates an unfunded wallet, signs in through the ordinary
 wallet controls, registers the browser-generated SEA key, and activates the
 SEA session. It then creates two Squads through the owner UI. The result
 includes the two forum IDs, the owner principal, and a function to close the
-browser context. This step requires the GitHub scheduled event and the
-`s3rch-squad-signup` suite context.
+browser context. The scheduled GitHub event and the `s3rch-squad-signup` suite
+context apply to the original run and its retries.
 
 Shared TEST needs ACL's protected enrollment binding, the TEST witness, and
 `acl:statements:test-signup` on the existing s3r.ch backend credential.
