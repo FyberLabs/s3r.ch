@@ -82,7 +82,7 @@ export async function finishStartupOAuth(request: Request, env: Env = process.en
   let refusal = "pending-cookie-invalid";
   const denied = (reason = refusal) => {
     const response = redirect("/feed?startup=denied", [...clearPending(), ...clearCredential()]);
-    if (new URL(request.url).origin === "https://test.s3r.ch") {
+    if (requestHost(request) === "test.s3r.ch" && requestIsSecure(request)) {
       response.headers.set("X-Startup-Callback-Refusal", reason);
     }
     return response;
