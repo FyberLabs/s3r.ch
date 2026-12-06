@@ -14,6 +14,7 @@ const second = vectors.secondPubkey;
 
 function fixture(onVerify?: (token: string) => Promise<void>, onAuthority?: (room: string) => Promise<void>) {
   const allowed = new Set([first, second]);
+  const enrolled = new Set([first, second]);
   const sessions = new Map([["first", first], ["second", second], ["replacement", second]]);
   let time = 1000;
   const route = createRoomMeetingSignaling({
@@ -26,7 +27,7 @@ function fixture(onVerify?: (token: string) => Promise<void>, onAuthority?: (roo
       return { key, id: token, expiresAt: 60_000 };
     },
     async lookupPrincipal(key) {
-      return key === first || key === second ? key : null;
+      return enrolled.has(key) ? key : null;
     },
     async authority(requestedRoom) {
       await onAuthority?.(requestedRoom);
@@ -56,7 +57,12 @@ function fixture(onVerify?: (token: string) => Promise<void>, onAuthority?: (roo
     assert.deepEqual(await (await post("first", second, { operation: "admit" })).json(), { state, lease });
     return lease;
   }
-  return { allowed, sessions, post, connect, advance: (amount: number) => { time += amount; } };
+  function register(token: string, principal: string) {
+    sessions.set(token, principal);
+    enrolled.add(principal);
+    allowed.add(principal);
+  }
+  return { allowed, sessions, post, connect, register, advance: (amount: number) => { time += amount; } };
 }
 function offer(lease: MeetingLease) {
   const sender = lease.participants[0];
@@ -152,4 +158,89 @@ test("concurrent replacement during admission retires the generation", async () 
   const result = await responses.find(response => response.status === 200)!.json();
   assert.equal(result.state, "ready");
   assert.equal((await f.post("first", second, { operation: "send", frame: offer(result.lease) })).status, 409);
+});
+
+
+test("cancelling a wait prevents the exact attempt from starting camera admission for a peer", async () => {
+  const f = fixture();
+  const attempt = "ab".repeat(16);
+  assert.equal((await f.post("first", second, { operation: "admit", attempt })).status, 200);
+  const cancel = await f.post("first", second, { operation: "cancel", attempt });
+  assert.deepEqual(await cancel.json(), { state: "closed" });
+  const peer = await f.post("second", first, { operation: "admit", attempt: "cd".repeat(16) });
+  assert.equal((await peer.json()).state, "waiting");
+  assert.equal((await f.post("first", second, { operation: "admit", attempt })).status, 409);
+  const replacement = await f.post("first", second, { operation: "admit", attempt: "ef".repeat(16) });
+  assert.equal((await replacement.json()).state, "ready");
+});
+
+test("a cancellation arriving before its in-flight admission prevents that admission", async () => {
+  const f = fixture();
+  const attempt = "11".repeat(16);
+  assert.equal((await f.post("first", second, { operation: "cancel", attempt })).status, 200);
+  assert.equal((await f.post("first", second, { operation: "admit", attempt })).status, 409);
+  const peer = await f.post("second", first, { operation: "admit", attempt: "22".repeat(16) });
+  assert.equal((await peer.json()).state, "waiting");
+});
+
+
+test("cancellation wins while a second admission verifies the first participant", { timeout: 10_000 }, async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let holdFirstProof = false;
+  const f = fixture(async token => {
+    if (token === "first" && holdFirstProof) {
+      entered.resolve();
+      await release.promise;
+    }
+  });
+  const attempt = "ab".repeat(16);
+  await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  holdFirstProof = true;
+  const pending = f.post("second", first, { operation: "admit", attempt });
+  try {
+    await entered.promise;
+    for (const byte of ["cd", "de", "ef", "fe"]) {
+      const unrelated = await f.post("second", first, { operation: "cancel", attempt: byte.repeat(16) });
+      assert.equal(unrelated.status, 200);
+    }
+    const cancel = await f.post("second", first, { operation: "cancel", attempt });
+    assert.deepEqual(await cancel.json(), { state: "closed" });
+  } finally {
+    holdFirstProof = false;
+    release.resolve();
+  }
+  assert.equal((await pending).status, 409);
+  const firstAgain = await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await firstAgain.json()).state, "waiting");
+});
+
+
+test("one participant's pending cancellations do not block another room call", async () => {
+  const f = fixture();
+  const third = forumRotationTestPub(31), fourth = forumRotationTestPub(32);
+  f.register("third", third);
+  f.register("fourth", fourth);
+  for (const byte of ["ab", "bc", "cd", "de"]) {
+    assert.equal((await f.post("first", second, { operation: "cancel", attempt: byte.repeat(16) })).status, 200);
+  }
+  assert.equal((await f.post("first", second, { operation: "cancel", attempt: "ef".repeat(16) })).status, 429);
+  const waiting = await f.post("third", fourth, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await waiting.json()).state, "waiting");
+  const joined = await f.post("fourth", third, { operation: "admit", attempt: "22".repeat(16) });
+  assert.equal((await joined.json()).state, "ready");
+});
+
+
+test("an admission cannot join a waiting peer when its cancellation quota is exhausted", async () => {
+  const f = fixture();
+  for (const byte of ["ab", "bc", "cd", "de"]) {
+    assert.equal((await f.post("second", first, { operation: "cancel", attempt: byte.repeat(16) })).status, 200);
+  }
+  const waiting = await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await waiting.json()).state, "waiting");
+  const join = await f.post("second", first, { operation: "admit", attempt: "22".repeat(16) });
+  assert.equal(join.status, 409);
+  const stillWaiting = await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await stillWaiting.json()).state, "waiting");
 });

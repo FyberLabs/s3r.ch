@@ -1,9 +1,9 @@
 # Meeting admission and signaling
 
-s3r.ch owns the signaling route inside its existing web runtime. A declared
-single-replica deployment can enable `meetingSignaling: true` in its existing
-Squad pilot document. The route uses the native SEA site session and current
-signed room and parent forum Check. The route is disabled by default.
+s3r.ch owns the signaling route inside its existing web runtime. The Squad
+forum backend provides the tenant and owns the in-memory mailbox. Both
+participants must reach the same web instance. The route uses the native SEA
+site session and current signed room and parent forum Check.
 
 ## Admission
 
@@ -34,9 +34,12 @@ a new authorized connection. It cannot mutate the existing controller's fixed
 deadline. The old controller closes before replacement; old SDP/ICE, timers,
 capture tracks and queued work cannot transfer to the new generation.
 
-Each participant posts `{operation:"admit",room,peer}` to
-`/api/squad/pilot/meeting` with the site session cookie and its canonical Origin.
+Each participant posts `{operation:"admit",room,peer,attempt}` to
+`/api/squad/meeting` with the site session cookie and its canonical Origin.
 Both independently opt in using the other participant’s canonical SEA principal.
+The browser generates one opaque attempt ID for its admission requests. Leaving
+while waiting posts `{operation:"cancel",room,peer,attempt}`. Cancellation is
+bound to the same session and prevents a delayed admission from reopening it.
 The first authenticated participant becomes the offerer. Waiting admission returns
 `{state:"waiting",expiresAt}`. Once both sessions qualify, the route returns
 `{state:"ready",lease}`. The second join establishes the fixed lease. An admitted
@@ -78,7 +81,9 @@ returns the same acknowledgement. Read with
 `{operation:"read",room,peer,generation,after}`. The response carries the generation
 and ordered incoming frames after the acknowledged cursor. A cursor cannot commit a
 frame before delivery. Each direction holds at most 32 frames and 192 KiB.
-Leave or loss of the generation returns a closed/unavailable response to the peer.
+A participant can post `{operation:"leave",room,peer,generation}` to retire its
+current generation even when an SDP write is in flight. The peer receives a
+closed/unavailable response on its next read.
 
 ## Privacy, expiry and teardown
 

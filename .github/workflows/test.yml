@@ -141,6 +141,9 @@ jobs:
 
       - name: Direct Kubo browser contract (CI only)
         run: node scripts/test-ipfs-kubo-browser.mjs
+      - name: Authenticated room WebRTC browser contract (CI only)
+        timeout-minutes: 2
+        run: node --import tsx scripts/test-room-meeting-browser.mjs
       - name: Public media browser contracts (CI only)
         run: node scripts/test-public-media-browser.mjs
       - name: Private upload browser recovery contract (CI only)

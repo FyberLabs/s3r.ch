@@ -9,7 +9,7 @@ import {
 import { matchesBrowserOrigin } from "./request-origin";
 
 type Proof = Readonly<{ key: string; id: string; expiresAt: number }>;
-type Member = Readonly<{ principal: string; proof: Proof; token: string }>;
+type Member = Readonly<{ principal: string; proof: Proof; token: string; attempt?: string }>;
 type Mailbox = {
   sequence: ReturnType<typeof createMeetingFrameSequence>;
   frames: MeetingFrame[];
@@ -42,6 +42,9 @@ const exact = (row: Record<string, unknown>, ...keys: string[]) =>
 const sameProof = (a: Proof, b: Proof) => a.id === b.id && a.key === b.key && a.expiresAt === b.expiresAt;
 const validAck = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MEETING_SEQUENCE_MAX;
+const validAttempt = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+const cancelledAttemptsPerPrincipal = 4;
+const cancelledAttemptsCapacity = 128;
 const frameSize = (value: MeetingFrame) => Buffer.byteLength(JSON.stringify(value));
 
 /** A single web instance owns bounded, transient signaling for the declared origin. */
@@ -56,6 +59,8 @@ export function createRoomMeetingSignaling(input: {
   const origin = new URL(input.origin);
   const now = input.clock ?? Date.now;
   const rooms = new Map<string, Meeting>();
+  const cancelledAttempts = new Map<string, { principal: string; expiresAt: number }>();
+  const pendingAdmissions = new Set<string>();
   const inflightByPrincipal = new Map<string, number>();
   let inflight = 0;
   let lastTime = 0;
@@ -119,17 +124,24 @@ export function createRoomMeetingSignaling(input: {
 
     inflight++;
     inflightByPrincipal.set(enrolled, principalInflight + 1);
+    let reservedAttempt: string | undefined;
     try {
       const raw = await readBoundedIdentityJson(new Response(request.body), MEETING_FRAME_BYTES + 2048, signal);
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return deny(400);
       const command = raw as Record<string, unknown>;
-      const { operation, room, peer, after } = command;
+      const { operation, room, peer, after, attempt } = command;
       if (typeof room !== "string" || !isForumObjectId(room, "room") ||
           typeof peer !== "string" || !isSeaPubkey(peer)) return deny(400);
       if (operation === "admit") {
-        if (!exact(command, "operation", "peer", "room")) return deny(400);
+        if (!exact(command, "operation", "peer", "room") &&
+            (!exact(command, "attempt", "operation", "peer", "room") || !validAttempt(attempt))) return deny(400);
+      } else if (operation === "cancel") {
+        if (!exact(command, "attempt", "operation", "peer", "room") || !validAttempt(attempt)) return deny(400);
       } else if (operation === "send") {
         if (!exact(command, "frame", "operation", "peer", "room")) return deny(400);
+      } else if (operation === "leave") {
+        if (!exact(command, "generation", "operation", "peer", "room") ||
+            typeof command.generation !== "string") return deny(400);
       } else if (operation === "read") {
         if (!exact(command, "after", "generation", "operation", "peer", "room") ||
             !validAck(after) || typeof command.generation !== "string") return deny(400);
@@ -148,7 +160,38 @@ export function createRoomMeetingSignaling(input: {
       }
       if (current && current.expiresAt <= time) close(key, current);
       const row = rooms.get(key);
-      const member = { principal, proof, token };
+      const attemptId = validAttempt(attempt) ? JSON.stringify([key, principal, proof.id, attempt]) : undefined;
+      if (attemptId) {
+        let ownCancellations = 0;
+        for (const [id, cancellation] of cancelledAttempts) {
+          if (cancellation.expiresAt <= time) cancelledAttempts.delete(id);
+          else if (cancellation.principal === principal) ownCancellations++;
+        }
+        const own = principal === row?.first.principal ? row.first : row?.second;
+        if (operation === "cancel") {
+          if (row && own && own.attempt === attempt && sameProof(own.proof, proof)) close(key, row);
+          // Remember cancellations for the lease window when they arrive before
+          // an in-flight admission. Each marker is scoped to the exact session.
+          if (!cancelledAttempts.has(attemptId)) {
+            if (!pendingAdmissions.has(attemptId) &&
+                (ownCancellations >= cancelledAttemptsPerPrincipal || cancelledAttempts.size >= cancelledAttemptsCapacity))
+              return deny(429);
+            cancelledAttempts.set(attemptId, { principal, expiresAt: time + MEETING_LEASE_MS });
+          }
+          return Response.json({ state: "closed" }, { headers });
+        }
+        if (cancelledAttempts.has(attemptId)) return deny(409);
+        if (operation === "admit" && (!own || own.attempt !== attempt || !sameProof(own.proof, proof))) {
+          // An in-flight new admission reserves space for its own cancellation.
+          // Its peer proof may yield while unrelated markers use the ordinary quota.
+          if (pendingAdmissions.has(attemptId) || ownCancellations >= cancelledAttemptsPerPrincipal)
+            return deny(409);
+          if (cancelledAttempts.size >= cancelledAttemptsCapacity) return deny(503);
+          pendingAdmissions.add(attemptId);
+          reservedAttempt = attemptId;
+        }
+      }
+      const member = { principal, proof, token, ...(validAttempt(attempt) ? { attempt } : {}) };
       if (!row) {
         if (operation !== "admit") return deny(409);
         if (rooms.size >= 16) return deny(503);
@@ -175,9 +218,12 @@ export function createRoomMeetingSignaling(input: {
           return deny(403);
         }
       }
+      // Peer proof verification can yield to a cancellation of this attempt.
+      if (attemptId && cancelledAttempts.has(attemptId)) return deny(409);
       // The second member may have been set by a concurrent successful join.
       const own = isFirst ? row.first : row.second;
-      if (own && !sameProof(own.proof, proof)) {
+      if (own && (!sameProof(own.proof, proof) ||
+          (operation === "admit" && own.attempt !== member.attempt))) {
         close(key, row);
         return deny(409);
       }
@@ -194,6 +240,11 @@ export function createRoomMeetingSignaling(input: {
 
       if (!own || !other || !row.lease || !row.mail) return deny(409);
       const lease = row.lease;
+      if (operation === "leave") {
+        if (command.generation !== lease.generation) return deny(409);
+        close(key, row);
+        return Response.json({ generation: lease.generation }, { headers });
+      }
       if (operation === "read") {
         if (!validAck(after)) return deny(400);
         const incoming = row.mail[isFirst ? 1 : 0];
@@ -224,6 +275,7 @@ export function createRoomMeetingSignaling(input: {
     } catch {
       return deny(409);
     } finally {
+      if (reservedAttempt) pendingAdmissions.delete(reservedAttempt);
       inflight--;
       const remaining = (inflightByPrincipal.get(enrolled) ?? 1) - 1;
       if (remaining === 0) inflightByPrincipal.delete(enrolled);

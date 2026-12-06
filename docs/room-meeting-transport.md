@@ -1,10 +1,11 @@
 # Room meeting transport
 
-Issue #153's `controlMeetingTransport` owns one WebRTC peer connection and its
-dedicated local capture tracks. It is not mounted in the room UI. Admission and
-authenticated signaling are tracked in
-[issue #527](https://github.com/FyberLabs/s3r.ch/issues/527). The [signaling route](meeting-signaling-contract.md) supplies authenticated
-admission and bounded delivery when enabled on the declared web instance.
+The room video call uses `controlMeetingTransport` for one WebRTC peer
+connection and its dedicated local capture tracks. Both participants enter the
+other principal and opt in to camera and microphone capture. The [signaling
+route](meeting-signaling-contract.md) supplies the authenticated two-person
+lease through the declared Squad backend. The same authenticated mailbox carries the SDP and
+ICE candidates, including candidates gathered after the initial description. Users may opt in to TURN.
 
 The eventual signaling adapter must bind both participants to the room and
 meeting, check current admission, supply a fixed expiry, and synchronously notify
@@ -27,7 +28,7 @@ the peer and stops all owned tracks. Do not share those tracks with another
 connection. Late statistics cannot restore a closed connection. Observer states
 contain no SDP, ICE addresses, TURN credentials or participant identifiers.
 
-Focused mock tests cover path selection and authority teardown. Live signaling,
-TURN allocation status UI, mesh negotiation and scheduled two-browser coverage
-remain required before #153 is complete. No browser or shared-host integration
-run is invoked locally.
+PR CI checks the client contract and the signaling handler. The current room
+UI supports a single two-person call for the fixed lease of up to 30 seconds.
+Scheduled two-browser coverage and bounded peer redistribution for broadcasts
+remain open under #153 and #569.

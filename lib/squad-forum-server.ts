@@ -42,6 +42,7 @@ export type SquadForumServer = Readonly<{
     meeting?: ReturnType<typeof createRoomMeetingSignaling>;
   }>;
   meeting?: ReturnType<typeof createRoomMeetingSignaling>;
+  meetingTenant?: string;
 }>;
 
 export function createSquadForumServer(
@@ -200,7 +201,8 @@ export function createSquadForumServer(
     statements: createBotStatementAdmission({ ...common, source: statements }),
     rooms: createBotStatementAdmission({ ...common, source: statements, objectKind: "room" }),
   });
-  return Object.freeze({ backend: "acl", origin, config, source, statements, services, ...(meeting ? { meeting } : {}) });
+  return Object.freeze({ backend: "acl", origin, config, source, statements, services,
+    ...(meeting && tenant ? { meeting, meetingTenant: tenant } : {}) });
 }
 
 /** Shared across Next standalone bundles (lazy runtime wiring). */
