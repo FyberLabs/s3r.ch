@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { StatementSourceConflict } from "./acl-graph-source-server";
 import { forumBotFixture } from "./forum-bot.test-fixture";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { createRecordVisorCompanionSetStore, createSimulatedRecordStore } from "./visor-companion-set-store";
@@ -38,8 +39,17 @@ test("signed-in Squad reads the registered participants and drops a removed comp
   }));
   let viewer: string = f.owner.pub;
   let tickOnRead = false;
+  let rolloverConflict = false;
   const read = createVisorSquadRosterHandler({
-    forum: f.forum, origin, config: FORUM_AUTHORITY_CONFIG, clock: f.now, readAuthority: snapshot,
+    forum: f.forum, origin, config: FORUM_AUTHORITY_CONFIG, clock: f.now,
+    async readAuthority() {
+      if (rolloverConflict) {
+        rolloverConflict = false;
+        f.tick();
+        throw new StatementSourceConflict();
+      }
+      return snapshot();
+    },
     authenticate: async request => request.headers.get("cookie") === "session=browser" ? { key: viewer } : null,
     async readRoster(owner) {
       if (tickOnRead) f.tick();
@@ -69,6 +79,7 @@ test("signed-in Squad reads the registered participants and drops a removed comp
   const first = await write([companion, external]);
   assert.equal(first.status, 200);
   assert.equal((await first.json()).destination, `${origin}/feed/squad?forum=${f.forum}`);
+  rolloverConflict = true;
   assert.deepEqual(new Map((await navigate()).map(row => [row.principal, row.role])),
     new Map([[f.b.pub, "companion"], [f.a.pub, "external"]]));
 
@@ -90,6 +101,7 @@ test("signed-in Squad reads the registered participants and drops a removed comp
   authorityRows = f.rows;
 
   assert.equal((await write([external])).status, 200);
+  rolloverConflict = true;
   assert.deepEqual(await navigate(), [external]);
   assert.equal((await write([companion, external])).status, 409);
   assert.deepEqual(await navigate(), [external]);

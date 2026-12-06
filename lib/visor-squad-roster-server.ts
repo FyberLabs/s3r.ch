@@ -1,3 +1,4 @@
+import { StatementSourceConflict } from "./acl-graph-source-server";
 import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { isForumObjectId } from "./identity/forum-check";
 import { matchesRequestOrigin } from "./request-origin";
@@ -23,8 +24,15 @@ export function createVisorSquadRosterHandler(input: {
 
   async function authorize(key: string, signal: AbortSignal) {
     for (let attempt = 0; attempt < 3; attempt++) {
+      signal.throwIfAborted();
       const at = clock();
-      const snapshot = await readAuthority(at, signal);
+      let snapshot;
+      try {
+        snapshot = await readAuthority(at, signal);
+      } catch (error) {
+        if (error instanceof StatementSourceConflict && clock() > at) continue;
+        throw error;
+      }
       const authority = getProductionForumAuthority(config, clock);
       const verified = await authority.refresh(snapshot, at);
       signal.throwIfAborted();
