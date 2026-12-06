@@ -10,6 +10,12 @@ const caseNames = [
   "sea-sign-in-post-mine",
   "sea-sign-out-clears-mine",
 ];
+const callbackRefusals = new Set([
+  "pending-cookie-invalid", "pending-cookie-missing", "binding-unavailable",
+  "provider-access-denied", "provider-login-required", "provider-error", "callback-state-or-code",
+  "token-exchange", "token-verification", "identity-resolution", "binding-changed",
+  "callback-expired", "credential-issuance",
+]);
 const cases = [];
 function passCase() {
   cases.push({ name: caseNames[cases.length], status: "passed" });
@@ -29,6 +35,13 @@ if (!scheduledStartupBrowser(process.env)) {
       browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
       const context = await browser.newContext();
       const page = await context.newPage(); page.setDefaultTimeout(30000);
+      let callbackRefusal;
+      page.on("response", response => {
+        const url = new URL(response.url());
+        if (url.origin !== fixture.site_origin || url.pathname !== "/api/identity/oauth/callback") return;
+        const reason = response.headers()["x-startup-callback-refusal"];
+        if (callbackRefusals.has(reason)) callbackRefusal = reason;
+      });
       async function openFeed() {
         stage = "feed-navigation";
         const response = await page.goto(fixture.site_origin + "/feed");
@@ -107,7 +120,12 @@ if (!scheduledStartupBrowser(process.env)) {
           else await target.click();
         }
         stage = "linked-callback";
-        await page.waitForURL(url => url.origin === fixture.site_origin && url.searchParams.get("startup") === "linked");
+        await page.waitForURL(url => url.origin === fixture.site_origin &&
+          ["linked", "denied"].includes(url.searchParams.get("startup")));
+        if (new URL(page.url()).searchParams.get("startup") === "denied") {
+          stage = "linked-callback:" + (callbackRefusal ?? "denied-without-reason");
+          throw Error("Linked callback denied");
+        }
         stage = "linked-identity-panel";
         await openFeedAccount();
         await panel.getByText("Connected existing identity", { exact: false }).waitFor();

@@ -79,22 +79,38 @@ export async function beginStartupOAuth(request: Request, env: Env = process.env
 }
 
 export async function finishStartupOAuth(request: Request, env: Env = process.env, deps: Dependencies = {}) {
-  const denied = () => redirect("/feed?startup=denied", [...clearPending(), ...clearCredential()]);
+  let refusal = "pending-cookie-invalid";
+  const denied = (reason = refusal) => {
+    const response = redirect("/feed?startup=denied", [...clearPending(), ...clearCredential()]);
+    if (requestHost(request) === "test.s3r.ch" && requestIsSecure(request)) {
+      response.headers.set("X-Startup-Callback-Refusal", reason);
+    }
+    return response;
+  };
   try {
     const secret = getIdentitySecret(env), now = Math.floor((deps.clock?.() ?? deps.now ?? Date.now()) / 1000);
     const cookie = readCookie(request.headers.get("cookie"), [startupPendingName(true), startupPendingName(false)]);
-    if (!cookie) return denied();
+    if (!cookie) return denied("pending-cookie-missing");
     const pending = await verify(cookie, pendingKind, request, secret, now), params = new URL(request.url).searchParams;
     const nightly = pending.nightly === true;
+    refusal = "binding-unavailable";
     const config = await (deps.config?.() ?? readStartupLoginConfig(env, nightly));
     if (!config || nightly !== Boolean(config.binding.oidc) ||
         ((config.binding.github || config.binding.oidc) && origin(request).origin !== "https://test.s3r.ch")) return denied();
     const code = params.get("code");
-    if (params.has("error") || !code || code.length > 2048 || !same(params.get("state"), pending.state) ||
+    if (params.has("error")) {
+      const providerError = params.get("error");
+      return denied(providerError === "access_denied" ? "provider-access-denied" :
+        providerError === "login_required" ? "provider-login-required" : "provider-error");
+    }
+    refusal = "callback-state-or-code";
+    if (!code || code.length > 2048 || !same(params.get("state"), pending.state) ||
         pending.mapping !== config.binding.mapping_sha256 || pending.callback !== origin(request).callback ||
         typeof pending.verifier !== "string" || typeof pending.nonce !== "string") return denied();
+    refusal = "token-exchange";
     const exchanged = await exchangeCode({ issuer: config.provider.issuer, clientId: config.provider.clientId,
       tokenEndpoint: config.provider.tokenEndpoint, code, verifier: pending.verifier, redirectUri: pending.callback }, deps.fetch);
+    refusal = "token-verification";
     let key = deps.key;
     if (!key) {
       if (!jwks.has(config.provider.jwksUri)) jwks.set(config.provider.jwksUri, createRemoteJWKSet(new URL(config.provider.jwksUri)));
@@ -106,16 +122,20 @@ export async function finishStartupOAuth(request: Request, env: Env = process.en
     if (!Number.isSafeInteger(payload.iat) || payload.iat! > verifiedAt || !Number.isSafeInteger(payload.exp) || !same(payload.nonce, pending.nonce) || typeof payload.sub !== "string" || !exchanged.accessToken ||
         (payload.azp !== undefined && payload.azp !== config.provider.clientId)) return denied();
     await verifyTerminalToken(payload, { kind: "provider-id-token", subject: payload.sub });
+    refusal = "identity-resolution";
     const identity = await createStartupIdentityClient({ endpoint: config.endpoint, expected: config.binding, fetch: deps.fetch })
       .resolve(exchanged.accessToken, payload.sub, { sea_public_key: config.binding.sea_public_key });
     if (!identity) return denied();
+    refusal = "binding-changed";
     const latest = await (deps.config?.() ?? readStartupLoginConfig(env, nightly));
     if (!latest || latest.binding.mapping_sha256 !== config.binding.mapping_sha256 ||
         latest.provider.id !== config.provider.id || latest.endpoint !== config.endpoint) return denied();
+    refusal = "callback-expired";
     const finishedAt = Math.floor((deps.clock?.() ?? deps.now ?? Date.now()) / 1000);
     await verify(cookie, pendingKind, request, secret, finishedAt);
     if (payload.exp! <= finishedAt) return denied();
     // The cookie confirms linked credentials only. It grants no mesh or owner action.
+    refusal = "credential-issuance";
     const token = await sign(credentialKind, { identity }, request, secret, finishedAt);
     if (token.length > 3800) return denied();
     const secure = requestIsSecure(request);

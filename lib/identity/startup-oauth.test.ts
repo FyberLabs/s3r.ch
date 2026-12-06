@@ -176,3 +176,13 @@ test("provider exchange crossing a second accepts fresh tokens but never extends
     assert.equal(result.headers.get("location"), delay < 300000 ? "/feed?startup=linked" : "/feed?startup=denied");
   }
 });
+
+test("callback refusal code follows the normalized TEST origin only", async () => {
+  const url = "https://internal.example/api/identity/oauth/callback";
+  for (const [host, reason] of [["test.s3r.ch", "pending-cookie-missing"], ["s3r.ch", null]] as const) {
+    const request = new Request(url, { headers: { host, "x-forwarded-proto": "https" } });
+    const response = await finishStartupOAuth(request, env);
+    assert.equal(response.headers.get("location"), "/feed?startup=denied");
+    assert.equal(response.headers.get("x-startup-callback-refusal"), reason);
+  }
+});
