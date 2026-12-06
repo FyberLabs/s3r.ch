@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { StatementSourceConflict } from "./acl-graph-source-server";
 import { forumBotFixture } from "./forum-bot.test-fixture";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { createSquadPlaneForum, squadPlaneTaskId } from "./squad-plane-forum";
@@ -19,12 +20,19 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
     session_id: randomUUID(), kind: "remote-agent", request_sha256: "b".repeat(64),
   };
   const delivery = squadPlaneTaskId(f.tenant, f.forum, intent.source_task_id);
-  const read = async () => ({
-    completeThrough: f.now(), rows: f.rows,
-    history: { completeThrough: f.now(), links: [], accounts: [f.owner, f.a, f.b].map(pair => ({
-      principal: pair.pub, rotations: [], revocations: [], genesisEpubBindings: [],
-    })) },
-  });
+  let rollover: "response" | "conflict" | undefined;
+  const read = async (at: number) => {
+    const nextRollover = rollover;
+    rollover = undefined;
+    if (nextRollover) f.tick();
+    if (nextRollover === "conflict") throw new StatementSourceConflict();
+    return {
+      completeThrough: at, rows: f.rows,
+      history: { completeThrough: at, links: [], accounts: [f.owner, f.a, f.b].map(pair => ({
+        principal: pair.pub, rotations: [], revocations: [], genesisEpubBindings: [],
+      })) },
+    };
+  };
   let planeCalls = 0;
   let planePrincipal = f.b.pub;
   let planeRefused = false;
@@ -128,8 +136,12 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
   assert.equal(brief.brief.selected.id, briefRevision);
   assert.equal(context.branch[0].id, nodeId);
   assert.deepEqual(context.sources, ["https://sources.example/prices"]);
-  assert.deepEqual(await (await invoke({ ...resume, since: context.cursor })).json(),
-    { taskId, cursor: context.cursor, changed: false });
+  for (const boundary of ["response", "conflict"] as const) {
+    rollover = boundary;
+    const resumed = await invoke({ ...resume, since: context.cursor });
+    assert.equal(resumed.status, 200);
+    assert.deepEqual(await resumed.json(), { taskId, cursor: context.cursor, changed: false });
+  }
   assert.equal((await invoke({ ...resume, forum: `${f.forum}other` })).status, 404);
   assert.equal((await invoke({ ...resume, planeTaskId: randomUUID() })).status, 404);
   principal = f.b.pub;
@@ -141,7 +153,11 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
   assert.equal((await invoke(artifact)).status, 404);
   assert.deepEqual((await (await invoke(list)).json()).tasks, []);
   currentGrant = "";
-  assert.equal((await invoke(resume)).status, 403);
+  rollover = "response";
+  const revoked = await invoke({ ...resume, since: context.cursor });
+  assert.equal(revoked.status, 403);
+  assert.equal(rollover, "response", "revoked agents never reach the authority read");
+  rollover = undefined;
 
   currentGrant = delegationId;
   const nextAction = "Review the assumptions in the brief.";
