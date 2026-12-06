@@ -29,19 +29,27 @@ function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
 
 /** Runtime-only public projection; the static feed never embeds deployment config. */
 export async function readRoomAuthorityConfig(signal: AbortSignal, fetcher: typeof fetch = fetch, forum?: string): Promise<RoomAuthorityConfig | null> {
-  signal.throwIfAborted();
   const endpoint = forum === undefined ? "/api/squad/client-config" : `/api/squad/client-config?forum=${encodeURIComponent(forum)}`;
-  const response = await fetcher(endpoint, { method: "GET", mode: "same-origin", credentials: "same-origin",
-    redirect: "error", cache: "no-store", signal });
-  if (!response.ok || response.redirected ||
-      response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-    await response.body?.cancel();
-    return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    signal.throwIfAborted();
+    const response = await fetcher(endpoint, { method: "GET", mode: "same-origin", credentials: "same-origin",
+      redirect: "error", cache: "no-store", signal });
+    if (!response.ok || response.redirected ||
+        response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+      await response.body?.cancel();
+      signal.throwIfAborted();
+      if (response.status !== 503 || response.redirected || attempt > 0) return null;
+      // The server retries authority reads within the current session. Give a
+      // temporary 503 one new clock second without requiring page navigation.
+      await new Promise<void>(resolve => setTimeout(resolve, 1_000));
+      continue;
+    }
+    const body = await readBoundedIdentityJson(response, 32768, signal);
+    signal.throwIfAborted();
+    return body && typeof body === "object" && "config" in body
+      ? parseRoomAuthorityConfig(body.config) : null;
   }
-  const body = await readBoundedIdentityJson(response, 32768, signal);
-  signal.throwIfAborted();
-  const config = body && typeof body === "object" && "config" in body ? parseRoomAuthorityConfig((body as { config: unknown }).config) : null;
-  return config;
+  return null;
 }
 
 export async function loadRoomAuthorityConfig(fetcher: typeof fetch, signal?: AbortSignal) {

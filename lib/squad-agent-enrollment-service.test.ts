@@ -29,13 +29,20 @@ test("Squad enrollment reserves revocation space within owner and tenant capacit
     const rows: unknown[] = Array.from({ length: limit - 2 }, () => historical);
     const fence = () => String(rows.length);
     let writes = 0;
+    let rollover = false;
     const call = createSquadAgentEnrollmentService({
       origin, forum: f.forum, config: FORUM_AUTHORITY_CONFIG, clock: f.now,
       authenticate: async () => ({ key: f.owner.pub }),
-      read: async () => ({ completeThrough: at, history, rows: f.rows }),
+      read: async at => ({ completeThrough: at, history: { ...history, completeThrough: at }, rows: f.rows }),
       journal: {
-        read: async () => {
-          const snapshot: ProtectedGraphSnapshot = { audience: origin, completeThrough: at, history, rows: [...rows] };
+        read: async at => {
+          const snapshot: ProtectedGraphSnapshot = {
+            audience: origin, completeThrough: at, history: { ...history, completeThrough: at }, rows: [...rows],
+          };
+          if (rollover) {
+            rollover = false;
+            f.tick();
+          }
           return { fence: fence(), snapshot };
         },
         append: async (expected, next, guard) => {
@@ -61,6 +68,7 @@ test("Squad enrollment reserves revocation space within owner and tenant capacit
     const revocation = revokeSquadAgent(f.owner, {
       ...state, grants: [{ id, agent: f.a.pub, expiresAt: grant.expiresAt, status: "active" }],
     }, id);
+    rollover = true;
     assert.equal((await request("revoke", revocation)).status, 200);
     assert.equal((await request("revoke", revocation)).status, 200);
     assert.equal((await request("approve", second)).status, 429);

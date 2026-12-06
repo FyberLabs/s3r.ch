@@ -48,3 +48,34 @@ test("room authority starts from squad forum client config", async () => {
   assert.equal(loaded?.squad?.forumId, squad.forumId);
   assert.equal(loaded?.origin, "https://s3r.ch");
 });
+test("a fresh Squad page recovers from a temporarily unavailable authority", async () => {
+  const { readRoomAuthorityConfig } = await import("./room-authority-config");
+  const requests: string[] = [];
+  const loaded = await readRoomAuthorityConfig(new AbortController().signal, async url => {
+    requests.push(String(url));
+    return requests.length === 1 ? new Response(null, { status: 503 }) : Response.json({ config });
+  }, "forum_fixture");
+
+  assert.equal(loaded?.squad?.forumId, "forum_fixture");
+  assert.deepEqual(requests, [
+    "/api/squad/client-config?forum=forum_fixture",
+    "/api/squad/client-config?forum=forum_fixture",
+  ]);
+});
+
+test("a denied or cancelled Squad config read never retries", async () => {
+  const { readRoomAuthorityConfig } = await import("./room-authority-config");
+  let calls = 0;
+  const controller = new AbortController();
+  assert.equal(await readRoomAuthorityConfig(controller.signal, async () => {
+    calls++;
+    return new Response(null, { status: 403 });
+  }), null);
+
+  await assert.rejects(readRoomAuthorityConfig(controller.signal, async () => {
+    calls++;
+    controller.abort();
+    return new Response(null, { status: 503 });
+  }), { name: "AbortError" });
+  assert.equal(calls, 2);
+});
