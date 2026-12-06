@@ -16,6 +16,7 @@ import { squadView } from "../lib/squad-view";
 
 const origin = new URL(TEST_SIGNUP_ORIGIN);
 const timeout = 20_000;
+type ReportStage = (stage: string) => void;
 
 function fixtureHeaders(token: string, role: TestSquadRole) {
   return { [TEST_SQUAD_FIXTURE]: token, "X-S3RCH-Test-Squad-Role": role };
@@ -127,18 +128,30 @@ async function installWallet(page: Page, wallet: ReturnType<typeof privateKeyToA
   }, { site: origin.origin, address: wallet.address, chain: "0x" + sepolia.id.toString(16) });
 }
 
-async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(generatePrivateKey()), transfer = false) {
+async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(generatePrivateKey()),
+  transfer = false, reportStage: ReportStage = () => {}) {
+  reportStage("wallet-install");
   await installWallet(page, wallet, transfer);
-  await page.goto(origin.origin + "/", { waitUntil: "domcontentloaded" });
+  reportStage("landing-page");
+  const landing = await page.goto(origin.origin + "/", { waitUntil: "domcontentloaded" });
+  if (landing && !landing.ok()) {
+    reportStage("landing-page-http-" + landing.status());
+    throw Error("TEST landing page unavailable");
+  }
   const signIn = page.locator("#sign-in");
+  reportStage("wallet-connect");
   await signIn.getByRole("button", { name: /Browser wallet/ }).click();
+  reportStage("wallet-sign");
   await signIn.getByRole("button", { name: "Sign in with wallet" }).click();
+  reportStage("wallet-age-confirmation");
   await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
+  reportStage("wallet-verify");
   const [verified] = await Promise.all([
     page.waitForResponse(response => response.url() === origin.origin + "/api/identity/verify" &&
       response.request().method() === "POST", { timeout }),
     signIn.getByRole("button", { name: "Continue", exact: true }).click(),
   ]);
+  if (!verified.ok()) reportStage("wallet-verify-http-" + verified.status());
   if (!verified.ok() || page.url() !== origin.origin + "/") throw Error("Fresh TEST wallet sign-in failed");
   return wallet.address.toLowerCase();
 }
@@ -146,19 +159,23 @@ async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(g
 /** Register an ordinary user in the caller's fresh browser without creating a Squad. */
 export async function enrollFreshTestSeaUser(
   page: Page, suite: "s3rch-squad-signup" | "s3rch-device-transfer", receivingPage?: Page,
+  reportStage: ReportStage = () => {},
 ) {
   requireScheduledSignup(suite);
   const transfer = suite === "s3rch-device-transfer";
   if (receivingPage && (!transfer || page.context() === receivingPage.context())) throw Error("Separate receiving browser required");
   const wallet = privateKeyToAccount(generatePrivateKey());
   if (receivingPage) await installWallet(receivingPage, wallet, transfer);
-  await openFreshWalletSession(page, wallet, transfer);
+  await openFreshWalletSession(page, wallet, transfer, reportStage);
   const identity = page.locator("#sign-in").getByTestId("sea-identity-session");
+  reportStage("sea-register");
   await identity.getByRole("button", { name: "Register TEST identity" }).click();
   await identity.getByText("TEST identity registered. Use your saved identity to continue.").waitFor();
+  reportStage("sea-activate");
   await identity.getByRole("button", { name: "Use saved identity" }).click();
   await identity.getByText("Identity session ready.").waitFor();
 
+  reportStage("sea-session");
   const session = await page.evaluate(async () => {
     const response = await fetch("/api/identity/sea/session", {
       cache: "no-store", credentials: "same-origin", redirect: "error",
@@ -215,6 +232,7 @@ export async function setupFreshDeviceTransferOwner(source: Page, receiver: Page
 export async function setupFreshSquadOwner(browser: Browser, tenant: string, fixture: string) {
   requireScheduledSignup("s3rch-squad-signup");
   const context = await browser.newContext({ serviceWorkers: "block" });
+  let stage = "browser-owner-setup";
   try {
     const page = await context.newPage();
     await routeFixtureWallet(page, fixture, "owner");
@@ -231,16 +249,18 @@ export async function setupFreshSquadOwner(browser: Browser, tenant: string, fix
       }
       return route.fulfill({ response });
     });
-    const principal = await enrollFreshTestSeaUser(page, "s3rch-squad-signup");
+    const principal = await enrollFreshTestSeaUser(page, "s3rch-squad-signup", undefined, value => { stage = value; });
+    stage = "squad-navigation";
     await page.getByRole("banner").getByRole("link", { name: "Feed", exact: true }).click();
     await page.getByRole("link", { name: "View squads", exact: true }).click();
     await page.waitForURL(origin.origin + "/feed/squad");
+    stage = "squad-create";
     const first = await createSquad(page, "TEST Squad");
     const second = await createSquad(page, "Other TEST Squad");
     if (first.forumId === second.forumId || first.owner !== principal || second.owner !== principal) throw Error("Expected two owner-created Squads");
     return { page, forum: first.forumId, otherForum: second.forumId, owner: first.owner, close: () => context.close() };
-  } catch (error) {
+  } catch {
     await context.close();
-    throw error;
+    throw Error("Squad TEST signup check failed at " + stage);
   }
 }
