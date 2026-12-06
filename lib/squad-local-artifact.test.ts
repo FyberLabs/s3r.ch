@@ -12,6 +12,7 @@ import { openLocalSquadArtifactPublisher } from "./squad-local-reporter";
 import { createSquadProjectService } from "./squad-project-service";
 import { createSquadProjectStore } from "./squad-project";
 import { createSimulatedRecordStore } from "./visor-companion-set-store";
+import { requireSquadTaskResume } from "../scripts/nightly-squad-enrollment";
 
 test("local Squad artifacts follow signed task assignment and retain exact pricing sources across handoff", async t => {
   const f = await forumBotFixture(t);
@@ -126,8 +127,31 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
   const editedWorkbook = randomUUID();
   assert.equal((await browser({ action: "workbook-revise", taskId, base: workbookRevision,
     revisionId: editedWorkbook, inputs: { ...inputs, discountBps: 1000 } })).status, 200);
-  assert.equal((await browser({ action: "task-transition", operation: "handoff", taskId, taskRevision: 1,
-    target: f.b.pub, note: "Use the revised quote" }, f.a.pub)).status, 200);
+  const assigned = await browser({ action: "task-transition", operation: "assign", taskId, taskRevision: 1,
+    target: f.b.pub, note: "Use the revised quote" });
+  assert.equal(assigned.status, 200);
+  const { activity } = await assigned.json();
+  assert.deepEqual(activity.slice(-2).map(({ actor, from, to, operation }: {
+    actor: string; from: string; to: string; operation: string;
+  }) => ({ actor, from, to, operation })), [
+    { actor: f.owner.pub, from: f.owner.pub, to: f.a.pub, operation: "handoff" },
+    { actor: f.owner.pub, from: f.a.pub, to: f.b.pub, operation: "assign" },
+  ]);
+  const resume = (token: string, since: number) => service(new Request(endpoint, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: JSON.stringify({ action: "resume", forum: f.forum, taskId, since }),
+  }));
+  const previousAgent = await resume("fixture.a", cursor);
+  assert.equal(previousAgent.status, 404);
+  assert.deepEqual(await previousAgent.json(), { error: "task" });
+  const handoff = {
+    taskId, taskRevision: 2, nodeId, title: "Briefing", outcome: "Prepare the partner briefing",
+    source: "https://example.test/pricing", note: "Use the revised quote",
+    owner: f.owner.pub, from: f.a.pub, agent: f.b.pub, operation: "assign",
+  } as const;
+  const successorCursor = await requireSquadTaskResume(await resume("fixture.b", cursor), handoff);
+  assert.ok(successorCursor > cursor);
+  await requireSquadTaskResume(await resume("fixture.b", successorCursor), handoff, successorCursor);
   const editedPreview = randomUUID();
   const successorDraft = { kind: "preview", draft: {
     ...preview.draft, revisionId: editedPreview, base: previewRevision, workbookRevisionId: editedWorkbook,

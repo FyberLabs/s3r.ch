@@ -42,7 +42,8 @@ async function run() {
         const panel = page.getByRole("region", { name: "Squad agent enrollment" });
         const result = await proveSquadEnrollment({
           ...owner, tenant, machineId,
-          registerAgent: (pairFile, principal) => registerFreshSquadAgent(browser, tenant, fixture, pairFile, principal),
+          registerAgent: (role, pairFile, principal) =>
+            registerFreshSquadAgent(browser, tenant, fixture, role, pairFile, principal),
           recordCase: name => { passed.add(name); },
           async openOwnerForum(target) {
             if (target !== `${TEST_SIGNUP_ORIGIN}/feed/squad?forum=${owner.forum}`) throw Error("Wrong owner forum");

@@ -5,7 +5,14 @@ export const TEST_SIGNUP_ORIGIN = "https://test.s3r.ch";
 export const TEST_SIGNUP_ROUTE = "/api/identity/sea-signup";
 
 export const TEST_SQUAD_FIXTURE = "X-S3RCH-Test-Squad-Fixture";
-export type TestSquadRole = "owner" | "agent";
+export const TEST_SQUAD_ROLE = "X-S3RCH-Test-Squad-Role";
+export type TestSquadAgentRole = "agent" | "successor-agent";
+export type TestSquadRole = "owner" | TestSquadAgentRole;
+
+export function isTestSquadRole(value: unknown): value is TestSquadRole {
+  return value === "owner" || value === "agent" || value === "successor-agent";
+}
+
 type Fixture = { id: string; until: number; role: TestSquadRole };
 type Scope = { tenant: string; scope: string; wallet: string; fixture?: Fixture };
 
@@ -24,7 +31,7 @@ export function parseTestSignupScope(value: unknown): Scope | null {
     if (!fixture || typeof fixture !== "object" || sortedFields(fixture) !== "id,role,until" ||
         typeof fixture.id !== "string" || !/^[a-f0-9]{64}$/.test(fixture.id) ||
         !Number.isSafeInteger(fixture.until) || fixture.until < 1 ||
-        !["owner", "agent"].includes(fixture.role)) return null;
+        !isTestSquadRole(fixture.role)) return null;
     return { tenant, scope, wallet, fixture };
   }
   return { tenant, scope, wallet };

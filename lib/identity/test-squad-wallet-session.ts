@@ -2,7 +2,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { sepolia } from "viem/chains";
 import { matchesBrowserOrigin } from "../request-origin";
 import { secretKey } from "./secret";
-import { TEST_SIGNUP_ORIGIN, TEST_SQUAD_FIXTURE } from "./test-sea-signup";
+import { isTestSquadRole, TEST_SIGNUP_ORIGIN, TEST_SQUAD_FIXTURE, TEST_SQUAD_ROLE } from "./test-sea-signup";
 import { testSquadFixtureToken } from "./test-squad-fixture-token";
 
 export const squadWalletCookie = "__Host-s3rch-test-squad-wallet";
@@ -11,11 +11,11 @@ const audience = "s3rch-test-squad-signup";
 
 export function readSquadSignupBinding(request: Request) {
   const value = request.headers.get(TEST_SQUAD_FIXTURE);
-  const role = request.headers.get("X-S3RCH-Test-Squad-Role");
+  const role = request.headers.get(TEST_SQUAD_ROLE);
   if (value === null && role === null) return undefined;
   const binding = testSquadFixtureToken(value ?? "");
   const now = Math.floor(Date.now() / 1000);
-  if (!binding || (role !== "owner" && role !== "agent") || binding.until <= now || binding.until > now + 1800) return null;
+  if (!binding || !isTestSquadRole(role) || binding.until <= now || binding.until > now + 1800) return null;
   return { ...binding, role };
 }
 
