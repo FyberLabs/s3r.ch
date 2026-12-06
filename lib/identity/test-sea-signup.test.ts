@@ -28,6 +28,7 @@ const env = {
   S3RCH_STATEMENT_SOURCE_TENANT_ID: tenant,
   S3RCH_STATEMENT_SOURCE_SCOPE: scope,
   S3RCH_SERVICE_CREDENTIAL: "fixture-server-only",
+  S3RCH_SQUAD_ROSTER_CREDENTIAL: "different-roster-key",
 };
 
 test("signs native genesis and the ACL proof over the exact TEST tenant, scope and wallet", async () => {

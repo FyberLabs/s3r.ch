@@ -8,11 +8,12 @@ const DELEGATION_TRUST: DelegationTrust = Object.freeze({
   pinnedIss: new Set<string>(),
 });
 
-/** The site uses the existing tenant ACL source for both statements and delegations. */
+/** Delegations use the Squad credential on the same tenant ACL source. */
 export function agentSessionConfig(env: Readonly<Record<string, string | undefined>>, fetcher?: typeof fetch) {
   const source = aclStatementConfig(env, fetcher);
   if (!source) return undefined;
   if (source.tenant !== env.S3RCH_IDENTITY_REPLAY_TENANT_ID)
     throw Error("Agent authority and replay use different tenants");
-  return { source, trust: structuredClone(DELEGATION_TRUST) };
+  const apiKey = env.S3RCH_SQUAD_ROSTER_CREDENTIAL ?? source.apiKey;
+  return { source: { ...source, apiKey }, trust: structuredClone(DELEGATION_TRUST) };
 }

@@ -98,6 +98,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_SESSION_SIGNING_KEY` | yes in production | development fallback when unset and not production | yes | HMAC key for session and nonce cookies until asymmetric session tokens land. Minimum 32 characters. |
 | `S3RCH_MEDIA_SIGNING_KEY` | yes in production | development fallback when unset and not production | yes | Separate HMAC key for public feed media and conversation ticket signing. Minimum 32 characters. |
 | `S3RCH_SERVICE_CREDENTIAL` | for ACL backend | unset | yes | Single infrastructure credential for ACL statement reads/writes and identity replay consume. Replaces the retired per-hop API keys. |
+| `S3RCH_SQUAD_ROSTER_CREDENTIAL` | after the Squad roster cutover | falls back when unset | yes | Server credential for Squad record and delegation operations. The deploy workflow supplies it through a dedicated Key Vault reference. Signup, its ACL witness, and identity replay use the service credential. |
 | `S3RCH_SITE_ORIGIN` | optional | unset | no | Canonical HTTPS site origin for session CORS and browser clients. When unset, the app infers it from `S3RCH_GUN_HEALTH_URL` (peer health URL host) or `S3RCH_RELEASE_COLOR` (`test` → `https://test.s3r.ch`, production aliases → `https://s3r.ch`). This does not enable a site-wide forum witness policy. |
 
 ### Outbound publisher ownership
@@ -279,7 +280,9 @@ owner-signed delegation nonce against the requested forum before issuing a
 challenge or bearer. The exchange returns a bearer without browser cookies.
 
 The issuer reads the delegations collection through the existing ACL
-origin, tenant, scope and `S3RCH_SERVICE_CREDENTIAL` configured for the site.
+origin, tenant and scope using `S3RCH_SQUAD_ROSTER_CREDENTIAL`. Sites awaiting
+the cutover use their existing delegation credential until that setting is
+present.
 The same tenant supplies Spanopticon identity replay. Every protected consumer
 checks the required scopes and the current ACL for the returned agent principal.
 Forum consumers also check the delegation's forum binding. The delegating owner's
