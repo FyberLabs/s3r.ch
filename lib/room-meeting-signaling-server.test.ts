@@ -176,3 +176,31 @@ test("a cancellation arriving before its in-flight admission prevents that admis
   const peer = await f.post("second", first, { operation: "admit", attempt: "22".repeat(16) });
   assert.equal((await peer.json()).state, "waiting");
 });
+
+
+test("cancellation wins while a second admission verifies the first participant", { timeout: 10_000 }, async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let holdFirstProof = false;
+  const f = fixture(async token => {
+    if (token === "first" && holdFirstProof) {
+      entered.resolve();
+      await release.promise;
+    }
+  });
+  const attempt = "ab".repeat(16);
+  await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  holdFirstProof = true;
+  const pending = f.post("second", first, { operation: "admit", attempt });
+  try {
+    await entered.promise;
+    const cancel = await f.post("second", first, { operation: "cancel", attempt });
+    assert.deepEqual(await cancel.json(), { state: "closed" });
+  } finally {
+    holdFirstProof = false;
+    release.resolve();
+  }
+  assert.equal((await pending).status, 409);
+  const firstAgain = await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await firstAgain.json()).state, "waiting");
+});

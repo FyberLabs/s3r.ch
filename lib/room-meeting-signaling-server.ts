@@ -197,6 +197,8 @@ export function createRoomMeetingSignaling(input: {
           return deny(403);
         }
       }
+      // Peer proof verification can yield to a cancellation of this attempt.
+      if (attemptId && cancelledAttempts.has(attemptId)) return deny(409);
       // The second member may have been set by a concurrent successful join.
       const own = isFirst ? row.first : row.second;
       if (own && (!sameProof(own.proof, proof) ||
