@@ -97,6 +97,18 @@ try {
     await page.getByRole("button", { name: "Join with camera and microphone" }).click();
     return page;
   }
+  async function leaveWaiting(page) {
+    await page.getByText("Waiting for the other participant to join.").waitFor();
+    await Promise.all([
+      page.waitForResponse(response => response.url() === origin + "/api/squad/meeting" &&
+        response.request().postDataJSON()?.operation === "cancel" && response.ok()),
+      page.getByRole("button", { name: "Leave call" }).click(),
+    ]);
+    assert.equal(await page.locator("video").count(), 0);
+    await page.context().close();
+  }
+  await leaveWaiting(await open("first", "second"));
+  await leaveWaiting(await open("second", "first"));
   const first = await open("first", "second");
   await first.getByText("Waiting for the other participant to join.").waitFor();
   const second = await open("second", "first");
