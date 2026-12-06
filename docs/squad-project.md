@@ -16,9 +16,16 @@ recipient, and optional handoff note.
 
 Project data stays in the site tenant's private record service. The route uses
 the storage origin and tenant configured for identity replay and the site's
-existing `S3RCH_SERVICE_CREDENTIAL`. The same tenant must be configured for
-the ACL statement source. The credential needs read and conditional write
-access to the Squad project records.
+`S3RCH_SQUAD_ROSTER_CREDENTIAL`. The same tenant must be configured for the ACL
+statement source. The credential needs read and conditional write access to
+the Squad project records. Before the credential cutover the existing service
+credential continues to serve project and roster records.
+
+To verify a cutover, use the existing signed-in Squad browser session to read
+`GET /api/squad/{forum}/visor-roster`. A successful read through the separate
+setting includes `X-S3RCH-Roster-Binding: dedicated`. Check the fixture's
+expected members and verify API Keys usage on the successor key ID after
+publication before retiring the old grant.
 
 An enrolled agent with a current forum-scoped delegation can send
 `{"action":"my-tasks","forum":"…","since":0}` with its agent bearer to the

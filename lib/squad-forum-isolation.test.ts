@@ -108,12 +108,15 @@ test("project records and task ownership stay inside the requested Squad", async
   const origin = "https://s3r.ch";
   const tenant = "11111111-1111-4111-8111-111111111111";
   const env = { S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant,
-    S3RCH_STATEMENT_SOURCE_TENANT_ID: tenant, S3RCH_SERVICE_CREDENTIAL: "fixture" };
+    S3RCH_STATEMENT_SOURCE_TENANT_ID: tenant, S3RCH_SERVICE_CREDENTIAL: "signup-fixture",
+    S3RCH_SQUAD_ROSTER_CREDENTIAL: "squad-fixture" };
   const rows = new Map<string, { bytes: Uint8Array; etag: string }>();
   let writes = 0;
   let reads = 0;
   const transport: typeof fetch = async (input, init) => {
     const url = String(input);
+    assert.equal(new Headers(init?.headers).get("x-api-key"), env.S3RCH_SQUAD_ROSTER_CREDENTIAL);
+    assert.equal(new Headers(init?.headers).get("x-tenant-id"), tenant);
     if (url.endsWith("/access")) return new Response(null, { status: 404 });
     if (init?.method === "GET") {
       const row = rows.get(url);

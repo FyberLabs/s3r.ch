@@ -20,7 +20,8 @@ async function harness(signedForum = (owner: string) => mintSquadForumId(owner, 
   const otherForum = mintSquadForumId(fixture.ownerPair.pub, "2".repeat(32));
   const used = new Set<string>();
   let reads = 0;
-  const env:Record<string,string|undefined>={S3RCH_SESSION_SIGNING_KEY:"s".repeat(32),S3RCH_SERVICE_CREDENTIAL:fixture.sourceConfig.apiKey,
+  const env:Record<string,string|undefined>={S3RCH_SESSION_SIGNING_KEY:"s".repeat(32),S3RCH_SERVICE_CREDENTIAL:"signup-fixture",
+    S3RCH_SQUAD_ROSTER_CREDENTIAL:fixture.sourceConfig.apiKey,
     S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: fixture.sourceConfig.origin,
     S3RCH_STATEMENT_SOURCE_TENANT_ID: fixture.sourceConfig.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: "s3rch-forum-agent",
     S3RCH_IDENTITY_REPLAY_BACKEND:"spanopticon",S3RCH_IDENTITY_REPLAY_ORIGIN:"https://gateway.example",
@@ -33,6 +34,7 @@ async function harness(signedForum = (owner: string) => mintSquadForumId(owner, 
       reads++; return Response.json(fixture.document);
     }
     assert.ok(path.startsWith("https://gateway.example/api/v1/storage/replays/"));
+    assert.equal(new Headers(options?.headers).get("X-Api-Key"), env.S3RCH_SERVICE_CREDENTIAL);
     if(used.has(path)) return new Response(null,{status:409});
     used.add(path);return new Response(null,{status:204});
   };

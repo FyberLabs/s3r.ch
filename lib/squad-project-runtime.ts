@@ -27,7 +27,7 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export function recordBinding(env: Environment) {
   const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
   const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
-  const apiKey = env.S3RCH_SERVICE_CREDENTIAL;
+  const apiKey = env.S3RCH_SQUAD_ROSTER_CREDENTIAL ?? env.S3RCH_SERVICE_CREDENTIAL;
   return origin && tenant && apiKey && tenant === env.S3RCH_STATEMENT_SOURCE_TENANT_ID
     ? { origin, tenant, apiKey } : null;
 }
@@ -67,7 +67,7 @@ export async function serveVisorSquadRoster(request: Request, forum: string, ser
   env: Environment = process.env, transport: typeof fetch = fetch) {
   const binding = recordBinding(env);
   if (!binding) return refuse(503);
-  return createVisorSquadRosterHandler({
+  const response = await createVisorSquadRosterHandler({
     forum, origin: server.origin, config: server.config, readAuthority: server.source.read,
     async authenticate(candidate) {
       const result = await readSeaRequestSessionResult(candidate, env);
@@ -81,6 +81,10 @@ export async function serveVisorSquadRoster(request: Request, forum: string, ser
         .readRoster(binding.tenant, owner);
     },
   })(request);
+  if (response.ok && env.S3RCH_SQUAD_ROSTER_CREDENTIAL !== undefined) {
+    response.headers.set("X-S3RCH-Roster-Binding", "dedicated");
+  }
+  return response;
 }
 
 export async function serveSquadProject(request: Request, forum: string, server: ForumRuntime,
