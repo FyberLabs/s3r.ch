@@ -251,7 +251,10 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
   assert.equal(visit.mock.callCount(), 0);
   process.env.GITHUB_WORKFLOW_REF = caller;
 
-  assert.equal(await enrollFreshTestSeaUser(page, "s3rch-device-transfer"), principal);
+  const stages: string[] = [];
+  assert.equal(await enrollFreshTestSeaUser(page, "s3rch-device-transfer", undefined, stage => stages.push(stage)), principal);
+  assert.deepEqual(stages, ["wallet-install", "landing-page", "wallet-connect", "wallet-sign", "wallet-age-confirmation",
+    "wallet-verify", "sea-register", "sea-activate", "sea-session"]);
   assert.deepEqual(visit.mock.calls[0].arguments, [origin + "/", { waitUntil: "domcontentloaded" }]);
   reply.currentKey = (await createSeaPair()).pub;
   await assert.rejects(enrollFreshTestSeaUser(page, "s3rch-device-transfer"), /Fresh TEST identity required/);
