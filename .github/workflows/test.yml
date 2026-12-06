@@ -144,6 +144,18 @@ jobs:
       - name: Authenticated room WebRTC browser contract (CI only)
         timeout-minutes: 2
         run: node --import tsx scripts/test-room-meeting-browser.mjs
+      - name: Encrypted recording round trip against real Kubo (CI only)
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          curl --fail --silent --show-error --location --max-time 90 \
+            --output "$fixture/kubo.tar.gz" \
+            https://github.com/ipfs/kubo/releases/download/v0.43.1/kubo_v0.43.1_linux-amd64.tar.gz
+          printf '%s  %s\n' 3f2bf974ab2a3ec6d997fac7d8cb46f59983a7cddd0b55ef998e6ce379155fb2 "$fixture/kubo.tar.gz" | sha256sum --check --strict
+          tar -xzf "$fixture/kubo.tar.gz" -C "$fixture" kubo/ipfs
+          FIXTURE_KUBO="$fixture/kubo/ipfs" node scripts/test-ipfs-real-kubo-browser.mjs
       - name: Public media browser contracts (CI only)
         run: node scripts/test-public-media-browser.mjs
       - name: Private upload browser recovery contract (CI only)
