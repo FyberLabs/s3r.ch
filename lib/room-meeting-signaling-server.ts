@@ -43,6 +43,8 @@ const sameProof = (a: Proof, b: Proof) => a.id === b.id && a.key === b.key && a.
 const validAck = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MEETING_SEQUENCE_MAX;
 const validAttempt = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+const cancelledAttemptsPerPrincipal = 4;
+const cancelledAttemptsCapacity = 128;
 const frameSize = (value: MeetingFrame) => Buffer.byteLength(JSON.stringify(value));
 
 /** A single web instance owns bounded, transient signaling for the declared origin. */
@@ -57,7 +59,7 @@ export function createRoomMeetingSignaling(input: {
   const origin = new URL(input.origin);
   const now = input.clock ?? Date.now;
   const rooms = new Map<string, Meeting>();
-  const cancelledAttempts = new Map<string, number>();
+  const cancelledAttempts = new Map<string, { principal: string; expiresAt: number }>();
   const inflightByPrincipal = new Map<string, number>();
   let inflight = 0;
   let lastTime = 0;
@@ -158,17 +160,25 @@ export function createRoomMeetingSignaling(input: {
       const row = rooms.get(key);
       const attemptId = validAttempt(attempt) ? JSON.stringify([key, principal, proof.id, attempt]) : undefined;
       if (attemptId) {
-        for (const [id, deadline] of cancelledAttempts) if (deadline <= time) cancelledAttempts.delete(id);
+        let ownCancellations = 0;
+        for (const [id, cancellation] of cancelledAttempts) {
+          if (cancellation.expiresAt <= time) cancelledAttempts.delete(id);
+          else if (cancellation.principal === principal) ownCancellations++;
+        }
         if (operation === "cancel") {
           const own = principal === row?.first.principal ? row.first : row?.second;
           if (row && own && own.attempt === attempt && sameProof(own.proof, proof)) close(key, row);
           // Remember cancellations for the lease window when they arrive before
           // an in-flight admission. Each marker is scoped to the exact session.
-          if (!cancelledAttempts.has(attemptId) && cancelledAttempts.size >= 64) return deny(503);
-          cancelledAttempts.set(attemptId, time + MEETING_LEASE_MS);
+          if (!cancelledAttempts.has(attemptId)) {
+            if (ownCancellations >= cancelledAttemptsPerPrincipal || cancelledAttempts.size >= cancelledAttemptsCapacity)
+              return deny(429);
+            cancelledAttempts.set(attemptId, { principal, expiresAt: time + MEETING_LEASE_MS });
+          }
           return Response.json({ state: "closed" }, { headers });
         }
-        if (cancelledAttempts.has(attemptId) || cancelledAttempts.size >= 64) return deny(409);
+        if (cancelledAttempts.has(attemptId) || (!row && ownCancellations >= cancelledAttemptsPerPrincipal))
+          return deny(409);
       }
       const member = { principal, proof, token, ...(validAttempt(attempt) ? { attempt } : {}) };
       if (!row) {

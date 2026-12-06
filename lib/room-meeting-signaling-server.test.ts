@@ -14,6 +14,7 @@ const second = vectors.secondPubkey;
 
 function fixture(onVerify?: (token: string) => Promise<void>, onAuthority?: (room: string) => Promise<void>) {
   const allowed = new Set([first, second]);
+  const enrolled = new Set([first, second]);
   const sessions = new Map([["first", first], ["second", second], ["replacement", second]]);
   let time = 1000;
   const route = createRoomMeetingSignaling({
@@ -26,7 +27,7 @@ function fixture(onVerify?: (token: string) => Promise<void>, onAuthority?: (roo
       return { key, id: token, expiresAt: 60_000 };
     },
     async lookupPrincipal(key) {
-      return key === first || key === second ? key : null;
+      return enrolled.has(key) ? key : null;
     },
     async authority(requestedRoom) {
       await onAuthority?.(requestedRoom);
@@ -56,7 +57,12 @@ function fixture(onVerify?: (token: string) => Promise<void>, onAuthority?: (roo
     assert.deepEqual(await (await post("first", second, { operation: "admit" })).json(), { state, lease });
     return lease;
   }
-  return { allowed, sessions, post, connect, advance: (amount: number) => { time += amount; } };
+  function register(token: string, principal: string) {
+    sessions.set(token, principal);
+    enrolled.add(principal);
+    allowed.add(principal);
+  }
+  return { allowed, sessions, post, connect, register, advance: (amount: number) => { time += amount; } };
 }
 function offer(lease: MeetingLease) {
   const sender = lease.participants[0];
@@ -203,4 +209,20 @@ test("cancellation wins while a second admission verifies the first participant"
   assert.equal((await pending).status, 409);
   const firstAgain = await f.post("first", second, { operation: "admit", attempt: "11".repeat(16) });
   assert.equal((await firstAgain.json()).state, "waiting");
+});
+
+
+test("one participant's pending cancellations do not block another room call", async () => {
+  const f = fixture();
+  const third = forumRotationTestPub(31), fourth = forumRotationTestPub(32);
+  f.register("third", third);
+  f.register("fourth", fourth);
+  for (const byte of ["ab", "bc", "cd", "de"]) {
+    assert.equal((await f.post("first", second, { operation: "cancel", attempt: byte.repeat(16) })).status, 200);
+  }
+  assert.equal((await f.post("first", second, { operation: "cancel", attempt: "ef".repeat(16) })).status, 429);
+  const waiting = await f.post("third", fourth, { operation: "admit", attempt: "11".repeat(16) });
+  assert.equal((await waiting.json()).state, "waiting");
+  const joined = await f.post("fourth", third, { operation: "admit", attempt: "22".repeat(16) });
+  assert.equal((await joined.json()).state, "ready");
 });
