@@ -153,3 +153,26 @@ test("concurrent replacement during admission retires the generation", async () 
   assert.equal(result.state, "ready");
   assert.equal((await f.post("first", second, { operation: "send", frame: offer(result.lease) })).status, 409);
 });
+
+
+test("cancelling a wait prevents the exact attempt from starting camera admission for a peer", async () => {
+  const f = fixture();
+  const attempt = "ab".repeat(16);
+  assert.equal((await f.post("first", second, { operation: "admit", attempt })).status, 200);
+  const cancel = await f.post("first", second, { operation: "cancel", attempt });
+  assert.deepEqual(await cancel.json(), { state: "closed" });
+  const peer = await f.post("second", first, { operation: "admit", attempt: "cd".repeat(16) });
+  assert.equal((await peer.json()).state, "waiting");
+  assert.equal((await f.post("first", second, { operation: "admit", attempt })).status, 409);
+  const replacement = await f.post("first", second, { operation: "admit", attempt: "ef".repeat(16) });
+  assert.equal((await replacement.json()).state, "ready");
+});
+
+test("a cancellation arriving before its in-flight admission prevents that admission", async () => {
+  const f = fixture();
+  const attempt = "11".repeat(16);
+  assert.equal((await f.post("first", second, { operation: "cancel", attempt })).status, 200);
+  assert.equal((await f.post("first", second, { operation: "admit", attempt })).status, 409);
+  const peer = await f.post("second", first, { operation: "admit", attempt: "22".repeat(16) });
+  assert.equal((await peer.json()).state, "waiting");
+});

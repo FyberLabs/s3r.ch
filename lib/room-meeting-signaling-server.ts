@@ -9,7 +9,7 @@ import {
 import { matchesBrowserOrigin } from "./request-origin";
 
 type Proof = Readonly<{ key: string; id: string; expiresAt: number }>;
-type Member = Readonly<{ principal: string; proof: Proof; token: string }>;
+type Member = Readonly<{ principal: string; proof: Proof; token: string; attempt?: string }>;
 type Mailbox = {
   sequence: ReturnType<typeof createMeetingFrameSequence>;
   frames: MeetingFrame[];
@@ -42,6 +42,7 @@ const exact = (row: Record<string, unknown>, ...keys: string[]) =>
 const sameProof = (a: Proof, b: Proof) => a.id === b.id && a.key === b.key && a.expiresAt === b.expiresAt;
 const validAck = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MEETING_SEQUENCE_MAX;
+const validAttempt = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
 const frameSize = (value: MeetingFrame) => Buffer.byteLength(JSON.stringify(value));
 
 /** A single web instance owns bounded, transient signaling for the declared origin. */
@@ -56,6 +57,7 @@ export function createRoomMeetingSignaling(input: {
   const origin = new URL(input.origin);
   const now = input.clock ?? Date.now;
   const rooms = new Map<string, Meeting>();
+  const cancelledAttempts = new Map<string, number>();
   const inflightByPrincipal = new Map<string, number>();
   let inflight = 0;
   let lastTime = 0;
@@ -123,11 +125,14 @@ export function createRoomMeetingSignaling(input: {
       const raw = await readBoundedIdentityJson(new Response(request.body), MEETING_FRAME_BYTES + 2048, signal);
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return deny(400);
       const command = raw as Record<string, unknown>;
-      const { operation, room, peer, after } = command;
+      const { operation, room, peer, after, attempt } = command;
       if (typeof room !== "string" || !isForumObjectId(room, "room") ||
           typeof peer !== "string" || !isSeaPubkey(peer)) return deny(400);
       if (operation === "admit") {
-        if (!exact(command, "operation", "peer", "room")) return deny(400);
+        if (!exact(command, "operation", "peer", "room") &&
+            (!exact(command, "attempt", "operation", "peer", "room") || !validAttempt(attempt))) return deny(400);
+      } else if (operation === "cancel") {
+        if (!exact(command, "attempt", "operation", "peer", "room") || !validAttempt(attempt)) return deny(400);
       } else if (operation === "send") {
         if (!exact(command, "frame", "operation", "peer", "room")) return deny(400);
       } else if (operation === "leave") {
@@ -151,7 +156,21 @@ export function createRoomMeetingSignaling(input: {
       }
       if (current && current.expiresAt <= time) close(key, current);
       const row = rooms.get(key);
-      const member = { principal, proof, token };
+      const attemptId = validAttempt(attempt) ? JSON.stringify([key, principal, proof.id, attempt]) : undefined;
+      if (attemptId) {
+        for (const [id, deadline] of cancelledAttempts) if (deadline <= time) cancelledAttempts.delete(id);
+        if (operation === "cancel") {
+          const own = principal === row?.first.principal ? row.first : row?.second;
+          if (row && own && own.attempt === attempt && sameProof(own.proof, proof)) close(key, row);
+          // Remember cancellations for the lease window when they arrive before
+          // an in-flight admission. Each marker is scoped to the exact session.
+          if (!cancelledAttempts.has(attemptId) && cancelledAttempts.size >= 64) return deny(503);
+          cancelledAttempts.set(attemptId, time + MEETING_LEASE_MS);
+          return Response.json({ state: "closed" }, { headers });
+        }
+        if (cancelledAttempts.has(attemptId) || cancelledAttempts.size >= 64) return deny(409);
+      }
+      const member = { principal, proof, token, ...(validAttempt(attempt) ? { attempt } : {}) };
       if (!row) {
         if (operation !== "admit") return deny(409);
         if (rooms.size >= 16) return deny(503);
@@ -180,7 +199,8 @@ export function createRoomMeetingSignaling(input: {
       }
       // The second member may have been set by a concurrent successful join.
       const own = isFirst ? row.first : row.second;
-      if (own && !sameProof(own.proof, proof)) {
+      if (own && (!sameProof(own.proof, proof) ||
+          (operation === "admit" && own.attempt !== member.attempt))) {
         close(key, row);
         return deny(409);
       }

@@ -23,7 +23,8 @@ export type MeetingStatus =
 
 type MeetingScope = { tenant: string; room: string; principal: string; currentKey: string; peer: string };
 type SignalCommand =
-  | { operation: "admit" }
+  | { operation: "admit"; attempt: string }
+  | { operation: "cancel"; attempt: string }
   | { operation: "read"; generation: string; after: number }
   | { operation: "leave"; generation: string }
   | { operation: "send"; frame: MeetingFrame };
@@ -60,6 +61,7 @@ export function startRoomMeeting(input: MeetingScope & {
   const { signal } = pending;
   const { room, principal, currentKey, tenant } = input;
   const peerPrincipal = input.peer;
+  const attempt = crypto.randomUUID().replaceAll("-", "");
   const createPeer = input.createPeer ?? (options => new RTCPeerConnection(options));
   let closed = false;
   let lease: MeetingLease | undefined;
@@ -73,12 +75,11 @@ export function startRoomMeeting(input: MeetingScope & {
     if (closed) return;
     closed = true;
     const accepted = lease;
-    if (accepted && Date.now() < accepted.expiresAt) {
-      // Leave is independently validated for this exact generation. It may race
-      // an in-flight send. Local capture ends without waiting for the response.
-      void request({ operation: "leave", generation: accepted.generation },
-        AbortSignal.timeout(requestDeadline)).catch(() => {});
-    }
+    // Cleanup may race an in-flight admission or send. The server binds it
+    // to the exact attempt or lease, and local capture ends immediately.
+    const cleanup = !accepted ? { operation: "cancel" as const, attempt }
+      : Date.now() < accepted.expiresAt ? { operation: "leave" as const, generation: accepted.generation } : null;
+    if (cleanup) void request(cleanup, AbortSignal.timeout(requestDeadline)).catch(() => {});
     pending.abort();
     if (closeTransport) closeTransport();
     else {
@@ -95,6 +96,7 @@ export function startRoomMeeting(input: MeetingScope & {
       mode: "same-origin",
       credentials: "same-origin",
       cache: "no-store",
+      keepalive: command.operation === "cancel" || command.operation === "leave",
       redirect: "error",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ ...command, room, peer: peerPrincipal }),
@@ -113,7 +115,7 @@ export function startRoomMeeting(input: MeetingScope & {
   async function admit() {
     const stopAt = Date.now() + MEETING_LEASE_MS;
     while (Date.now() < stopAt) {
-      const response = await request({ operation: "admit" });
+      const response = await request({ operation: "admit", attempt });
       const at = Date.now();
       if (response.state === "ready") {
         const accepted = parseMeetingLease(response.lease, at);

@@ -23,7 +23,7 @@ const directory = await mkdtemp(join(tmpdir(), "s3rch-room-meeting-"));
 let server, browser, signal, origin;
 try {
   const key = join(directory, "key"), cert = join(directory, "cert");
-  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
+  execFileSync("/usr/bin/openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", cert,
     "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1"], { stdio: "ignore" });
   const substitutions = {
     "./RoomAuthorityProvider": "export const useRoomAuthority = () => ({current:{meetingTenant:" + JSON.stringify(tenant) + "}});",

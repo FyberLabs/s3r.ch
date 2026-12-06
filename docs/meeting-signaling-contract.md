@@ -34,9 +34,12 @@ a new authorized connection. It cannot mutate the existing controller's fixed
 deadline. The old controller closes before replacement; old SDP/ICE, timers,
 capture tracks and queued work cannot transfer to the new generation.
 
-Each participant posts `{operation:"admit",room,peer}` to
+Each participant posts `{operation:"admit",room,peer,attempt}` to
 `/api/squad/meeting` with the site session cookie and its canonical Origin.
 Both independently opt in using the other participant’s canonical SEA principal.
+The browser generates one opaque attempt ID for its admission requests. Leaving
+while waiting posts `{operation:"cancel",room,peer,attempt}`. Cancellation is
+bound to the same session and prevents a delayed admission from reopening it.
 The first authenticated participant becomes the offerer. Waiting admission returns
 `{state:"waiting",expiresAt}`. Once both sessions qualify, the route returns
 `{state:"ready",lease}`. The second join establishes the fixed lease. An admitted
