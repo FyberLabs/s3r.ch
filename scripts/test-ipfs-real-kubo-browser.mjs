@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { request } from "node:http";
 import { createServer } from "node:https";
+import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -41,20 +42,26 @@ async function stopKubo() {
 async function startKubo() {
   const api = join(repo, "api");
   await rm(api, { force: true });
+  const reservation = createTcpServer();
+  reservation.listen(0, "127.0.0.1");
+  await once(reservation, "listening");
+  const port = reservation.address().port;
+  const expectedAddress = "/ip4/127.0.0.1/tcp/" + port;
+  try { runKubo(["config", "Addresses.API", expectedAddress]); }
+  finally { await new Promise(resolve => reservation.close(resolve)); }
   daemon = spawn(kubo, ["daemon", "--offline"], { env: ipfsEnv, stdio: "ignore" });
   exiting = once(daemon, "exit");
   for (let attempt = 0; attempt < 80; attempt++) {
     if (daemon.exitCode !== null) break;
     try {
-      const address = (await readFile(api, "utf8")).trim().match(/^\/ip4\/127\.0\.0\.1\/tcp\/(\d+)$/);
-      if (address) {
-        const check = await fetch("http://127.0.0.1:" + address[1] + "/api/v0/version", {
-          method: "POST", signal: AbortSignal.timeout(500),
+      if ((await readFile(api, "utf8")).trim() === expectedAddress) {
+        const check = await fetch("http://127.0.0.1:" + port + "/api/v0/version", {
+          method: "POST", redirect: "error", signal: AbortSignal.timeout(500),
         });
         if (check.ok) {
           const { Version } = await check.json();
           assert.equal(Version, "0.43.1");
-          rpcPort = Number(address[1]);
+          rpcPort = port;
           return;
         }
       }
@@ -89,7 +96,6 @@ const bundle = async () => (await build({
 
 try {
   runKubo(["init", "--empty-repo", "--profile=test"]);
-  runKubo(["config", "Addresses.API", "/ip4/127.0.0.1/tcp/0"]);
   runKubo(["config", "--json", "Addresses.Gateway", "[]"]);
   runKubo(["config", "--json", "Bootstrap", "[]"]);
   runKubo(["config", "--json", "AutoConf.Enabled", "false"]);
