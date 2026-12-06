@@ -60,11 +60,16 @@ async function main() {
   applySessionPrincipalAclEnv();
   const restoreFetch = installAclSnapshotFetch(rotationSnapshot(principal, rotation, at));
   let snapshotReads = 0;
+  let ownerResolutions = 0;
   let sourceDown = false;
   const readFixture = globalThis.fetch;
   globalThis.fetch = (input, init) => {
     if (String(input).endsWith("/api/v1/acl/sociacl/statements/forum/snapshot")) {
       snapshotReads++;
+      if (sourceDown) return Promise.resolve(new Response(null, { status: 503 }));
+    }
+    if (String(input).endsWith("/api/v1/acl/sociacl/statements/forum/owner-chain-resolve")) {
+      ownerResolutions++;
       if (sourceDown) return Promise.resolve(new Response(null, { status: 503 }));
     }
     return readFixture(input, init);
@@ -94,6 +99,7 @@ async function main() {
     assert.equal((await config.json()).config.squad, null);
     assert.equal(denied.status, 401);
     assert.equal(snapshotReads, 1);
+    assert.ok(ownerResolutions > 0);
     const sessionText = await sessionRes.text();
     assert.equal(sessionRes.status, 200, sessionText);
     const sessionBody = JSON.parse(sessionText);
@@ -147,7 +153,7 @@ async function main() {
     sourceDown = true;
     assert.equal((await readClientConfig(cookie)).status, 503);
     assert.equal((await readClientConfig(outsiderCookie)).status, 503);
-    assert.equal(snapshotReads, 2);
+    assert.equal(snapshotReads, 1);
   } finally {
     mock.timers.reset();
     restoreFetch();

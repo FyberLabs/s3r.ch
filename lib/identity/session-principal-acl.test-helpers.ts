@@ -1,6 +1,7 @@
 /** Test-only ACL fetch wiring for session principal resolution (not imported by production routes). */
 import type { TestContext } from "node:test";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
+import { resolveForumOwnerAccount } from "./forum-owner-chain";
 import { installTestRuntimeFloorStore } from "./forum-authority.test-helpers";
 const ACL_ORIGIN = "https://api.test.hyperme.sh";
 const ACL_TENANT = "01234567-89ab-cdef-0123-456789abcdef";
@@ -40,6 +41,16 @@ export function installAclSnapshotFetch(
   const previous = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
     const target = String(url);
+    if (target.endsWith("/api/v1/acl/sociacl/statements/forum/owner-chain-resolve")) {
+      const { evaluatedAt, key } = JSON.parse(String(init?.body));
+      const matches = snapshot.history.accounts.filter(({ principal, rotations }) => {
+        const account = resolveForumOwnerAccount(principal, rotations, evaluatedAt);
+        return account.ok && account.currentKey === key;
+      });
+      return Response.json(matches.length === 1
+        ? { evaluatedAt, principal: matches[0].principal, fence: "a".repeat(64), before: null, floor: null }
+        : { evaluatedAt, principal: null });
+    }
     if (target.endsWith("/api/v1/acl/sociacl/statements/forum/snapshot")) {
       let evaluatedAt = snapshot.completeThrough;
       if (init?.body) {

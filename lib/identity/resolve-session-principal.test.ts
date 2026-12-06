@@ -13,7 +13,7 @@ import {
 } from "./session-principal-acl.test-helpers";
 import { runTsxHarness } from "../test-spawn-harness.test-helpers";
 
-test("session principal lookups share one refresh per second and reject retired keys", async (t) => {
+test("TEST principal lookups use one atomic ACL request each and reject retired keys", async (t) => {
   const principal = forumRotationTestPub(1);
   const currentKey = forumRotationTestPub(2);
   const time = 1_700_000_200;
@@ -37,12 +37,13 @@ test("session principal lookups share one refresh per second and reject retired 
       assert.deepEqual(current, { ok: true, principal });
       assert.deepEqual(retired, { ok: false, reason: "unauthorized" });
       assert.deepEqual(await lookupSessionPrincipal(currentKey, time), current);
-      assert.equal(transport.mock.callCount(), 1);
+      assert.equal(transport.mock.callCount(), 3);
+      assert.ok(transport.mock.calls.every(call => String(call.arguments[0]).endsWith("/owner-chain-resolve")));
 
       t.mock.timers.tick(1000);
       assert.deepEqual(await lookupSessionPrincipal(currentKey, time), { ok: false, reason: "unavailable" });
       assert.deepEqual(await lookupSessionPrincipal(currentKey, time + 1), current);
-      assert.equal(transport.mock.callCount(), 2);
+      assert.equal(transport.mock.callCount(), 4);
     } finally {
       transport.mock.restore();
       restore();

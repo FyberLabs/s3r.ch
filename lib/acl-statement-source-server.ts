@@ -1,7 +1,10 @@
 import { ManagedIdentityCredential } from "@azure/identity";
 import { parseOwnerRotate } from "sociacl-ids/owner-chain";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
-import { createAclGraphSource, type AclStatementConfig, type StatementKeyReader } from "./acl-graph-source-server";
+import { createAclGraphSource, createAclGraphTransport, StatementSourceConflict,
+  type AclStatementConfig, type StatementKeyReader } from "./acl-graph-source-server";
+import { isSeaPubkey } from "./identity/forum-check";
+import { parseAclOwnerChainFloor } from "./identity/forum-owner-chain-floor-acl";
 export { StatementSourceConflict, type AclStatementConfig } from "./acl-graph-source-server";
 
 export function createAclStatementSource(
@@ -10,7 +13,32 @@ export function createAclStatementSource(
   clock = () => Math.floor(Date.now() / 1000),
 ) {
   const source = createAclGraphSource(input, "statements", fetcher, clock);
-  return Object.freeze({ ...source, async read(at: number, signal: AbortSignal, now?: () => number) {
+  const call = createAclGraphTransport(input, "statements", fetcher);
+  return Object.freeze({ ...source, async resolveOwnerChain(key: string, at: number) {
+    const current = () => {
+      if (clock() !== at) throw new StatementSourceConflict();
+    };
+    current();
+    const result = await call("owner-chain-resolve", { key, evaluatedAt: at }, undefined, current);
+    current();
+    if (!result || !Object.hasOwn(result, "evaluatedAt") || result.evaluatedAt !== at) {
+      throw Error("Invalid ACL owner-chain evaluation");
+    }
+    const fieldCount = Object.keys(result).length;
+    if (!Object.hasOwn(result, "principal")) throw Error("Invalid ACL owner-chain principal");
+    if (result.principal === null && fieldCount === 2) return null;
+    if (fieldCount !== 5 || !Object.hasOwn(result, "before") || !Object.hasOwn(result, "floor") ||
+        typeof result.principal !== "string" || !isSeaPubkey(result.principal) ||
+        !Object.hasOwn(result, "fence") || typeof result.fence !== "string" || !/^[a-f0-9]{64}$/.test(result.fence)) {
+      throw Error("Invalid ACL owner-chain resolution");
+    }
+    const before = parseAclOwnerChainFloor(result.before), floor = parseAclOwnerChainFloor(result.floor);
+    if (before && (!floor || floor.minSeq < before.minSeq || floor.headSeq < before.headSeq ||
+        (floor.headSeq === before.headSeq && floor.headId !== before.headId))) {
+      throw Error("Invalid ACL owner-chain readback");
+    }
+    return result.principal;
+  }, async read(at: number, signal: AbortSignal, now?: () => number) {
     const result = await source.read(at, signal, now);
     for (const account of result.snapshot.history.accounts) {
       if (!account || typeof account.principal !== "string" || !Array.isArray(account.rotations) ||

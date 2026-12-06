@@ -7,7 +7,7 @@ export function isAclForumOwnerChainFloorStore(store: ForumOwnerChainFloorStore)
   return aclStores.has(store);
 }
 
-function parseFloor(value: unknown): ForumOwnerChainFloor | null {
+export function parseAclOwnerChainFloor(value: unknown): ForumOwnerChainFloor | null {
   if (value === null) return null;
   if (!value || typeof value !== "object" || Object.keys(value).length !== 3 ||
       !Object.hasOwn(value, "minSeq") || !Object.hasOwn(value, "headSeq") || !Object.hasOwn(value, "headId")) {
@@ -46,7 +46,7 @@ export function createAclForumOwnerChainFloorStore(config: AclStatementConfig, f
       if (!result || Object.keys(result).length !== 2 || result.initialized !== true || !Object.hasOwn(result, "floor")) {
         throw Error("Invalid or uninitialized owner-chain floor response");
       }
-      return parseFloor(result.floor);
+      return parseAclOwnerChainFloor(result.floor);
     },
     async readFreshBatch(principals: readonly string[]) {
       const result = await call("owner-chain-floors-read", { principals });
@@ -54,7 +54,7 @@ export function createAclForumOwnerChainFloorStore(config: AclStatementConfig, f
           !Array.isArray(result.floors) || result.floors.length !== principals.length) {
         throw Error("Invalid or uninitialized owner-chain floors response");
       }
-      return result.floors.map(parseFloor);
+      return result.floors.map(parseAclOwnerChainFloor);
     },
     advance(principal: string, expectedPrev: ForumOwnerChainFloor | null, next: ForumOwnerChainFloor) {
       return advance("owner-chain-floor-advance", { principal, expectedPrev, next });

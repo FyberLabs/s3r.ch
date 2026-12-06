@@ -15,6 +15,7 @@ import { parseSignedWorkbook, verifyWorkbookDraft, type SignedWorkbook } from ".
 import { RecordConflict } from "./record-store";
 import { FORUM_SNAPSHOT_RESPONSE_BYTE_CAP, FORUM_SNAPSHOT_ROW_CAP, forumOwnerQuotaExceeded, forumSnapshotResponseBytes } from "./forum-statement-owner-quota";
 export type BotStatementSource = Readonly<{
+  resolveOwnerChain?(key: string, at: number): Promise<string | null>;
   /** A provisioned primary snapshot and its opaque concurrency fence. Never Gun. */
   read(at: number, signal: AbortSignal, now?: () => number): Promise<{ snapshot: ForumAuthoritySnapshot; fence: string }>;
   /** Atomically retain the rows only if ALL history/ACL inputs still match fence.

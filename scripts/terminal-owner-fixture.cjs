@@ -23,10 +23,30 @@ globalThis.fetch = async (url, init = {}) => {
     if (command.action === "complete") return Response.json({ ...base, operation: command.operation, completed: true });
     return Response.json({ ...base, active: true });
   }
-  const floorPath = "https://api.test.hyperme.sh/api/v1/acl/sociacl/statements/forum/owner-chain-floor";
+  const statementPath = "https://api.test.hyperme.sh/api/v1/acl/sociacl/statements/forum/";
+  const hasStatementCredential = () => request.method === "POST" &&
+    request.headers.get("X-Api-Key") === "dedicated-replay" &&
+    request.headers.get("X-Tenant-ID") === "55555555-5555-5555-5555-555555555555";
+  if (target === statementPath + "owner-chain-resolve") {
+    if (!hasStatementCredential()) return new Response(null, { status: 403 });
+    const { evaluatedAt, key } = await request.json();
+    if (evaluatedAt !== Math.floor(Date.now() / 1000)) return new Response(null, { status: 409 });
+    const pubs = String(process.env.S3RCH_TERMINAL_SEA_PUBS || "").split(",").filter(Boolean);
+    const rotated = key === process.env.TERMINAL_FLOOR_SIGNER;
+    if (!rotated && !pubs.includes(key)) return Response.json({ evaluatedAt, principal: null });
+    const principal = rotated ? process.env.TERMINAL_FLOOR_PRINCIPAL : key;
+    const before = floors.get(principal) ?? null;
+    if (rotated && before === null) {
+      floors.set(principal, { minSeq: 0, headSeq: 1, headId: process.env.TERMINAL_FLOOR_HEAD });
+      console.log("CI ACL floor advanced");
+    } else if (rotated) {
+      console.log("CI ACL floor read back");
+    }
+    return Response.json({ evaluatedAt, principal, fence: "a".repeat(64), before, floor: floors.get(principal) ?? null });
+  }
+  const floorPath = statementPath + "owner-chain-floor";
   if (target.startsWith(floorPath)) {
-    if (request.method !== "POST" || request.headers.get("X-Api-Key") !== "dedicated-replay" ||
-        request.headers.get("X-Tenant-ID") !== "55555555-5555-5555-5555-555555555555") {
+    if (!hasStatementCredential()) {
       return new Response(null, { status: 403 });
     }
     const body = await request.json();
@@ -45,9 +65,6 @@ globalThis.fetch = async (url, init = {}) => {
     }
     for (const { principal, next } of changes) {
       if (next) floors.set(principal, next);
-      if (principal === process.env.TERMINAL_FLOOR_PRINCIPAL && next?.headSeq === 1) {
-        console.log("CI ACL floor advanced");
-      }
     }
     return Response.json({ ok: true });
   }

@@ -34,9 +34,12 @@ config.scopes["s3rch-device-transfer"].identities = { sea: [other.pub] };
 const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret: env.S3RCH_SESSION_SIGNING_KEY, consume: async () => true });
 async function legacy(key: SeaPair) { const challenge = await sessions.challenge(key.pub); return (await sessions.exchange(challenge, (await signForumRecord(challenge, key))!))!; }
 const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
-const { forumRotationTestPub, mintOwnerForumRotation } = await import("../lib/identity/forum-rotation-test-helpers");
+const { forumRotationTestPub, mintOwnerForumRotation, ownerRotateChainTip } = await import("../lib/identity/forum-rotation-test-helpers");
 const floorCasAt = Math.floor(Date.now() / 1000);
 const floorCasOwner = forumRotationTestPub(42);
+const floorCasSecret = Buffer.alloc(32);
+floorCasSecret[31] = 43;
+const floorCasSigner = { ...pair, pub: forumRotationTestPub(43), priv: floorCasSecret.toString("base64url") };
 const floorCasRotation = mintOwnerForumRotation({
   principal: floorCasOwner,
   owner: 42,
@@ -78,6 +81,8 @@ async function boot(raw?: string) {
     S3RCH_TERMINAL_SEA_PUBS: [pair.pub, other.pub, unrelated.pub].join(","),
     S3RCH_TERMINAL_ACL_SNAPSHOT: terminalAclSnapshot,
     TERMINAL_FLOOR_PRINCIPAL: floorCasOwner,
+    TERMINAL_FLOOR_SIGNER: floorCasSigner.pub,
+    TERMINAL_FLOOR_HEAD: ownerRotateChainTip([floorCasRotation]),
   };
   const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: port, ...env, ...acl,
     ...(raw === undefined ? {} : { S3RCH_NIGHTLY_RUN_CONFIG: raw }) };
@@ -142,8 +147,14 @@ try {
   const bareSession = await (await b.request("/api/identity/session")).json();
   assert.equal(bareSession.principal, pair.pub);
   assert.equal(bareSession.currentKey, pair.pub);
-  for (let i = 0; i < 50 && !stop.output().includes("CI ACL floor advanced"); i++) await delay(20);
+  const client = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) =>
+    b.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
+  assert.equal(await client.signIn(floorCasSigner), true);
+  const rotatedSession = await (await b.request("/api/identity/session")).json();
+  assert.equal(rotatedSession.principal, floorCasOwner);
+  assert.equal(rotatedSession.currentKey, floorCasSigner.pub);
   assert.match(stop.output(), /CI ACL floor advanced/);
+  assert.match(stop.output(), /CI ACL floor read back/);
 } finally { await stop(); }
 stop = await boot("invalid");
 try {
