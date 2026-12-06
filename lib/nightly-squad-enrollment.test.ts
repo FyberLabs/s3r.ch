@@ -69,11 +69,11 @@ test("local task resume binds the saved cursor to the handoff, source, and agent
   const task = {
     taskId: "task", taskRevision: 1, nodeId: "node", title: "Source branch", outcome: "Review source",
     source: "https://test.s3r.ch/features/groups", note: "Check the source",
-    owner: "owner", agent: "agent",
-  };
+    owner: "owner", from: "owner", agent: "agent", operation: "handoff",
+  } as const;
   const handoff = {
-    taskId: task.taskId, actor: task.owner, from: task.owner, to: task.agent,
-    operation: "handoff", note: task.note, cursor: 3,
+    taskId: task.taskId, actor: task.owner, from: task.from, to: task.agent,
+    operation: task.operation, note: task.note, cursor: 3,
   };
   const context = {
     taskId: task.taskId, taskRevision: task.taskRevision, cursor: 3, changed: true, owner: task.agent, delegate: task.agent,
@@ -93,4 +93,22 @@ test("local task resume binds the saved cursor to the handoff, source, and agent
   await assert.rejects(requireSquadTaskResume(Response.json({ ...checkpoint, cursor: 4 }), task, 3));
   await assert.rejects(requireSquadTaskResume(Response.json({ ...checkpoint, sources: [task.source] }), task, 3));
   await assert.rejects(requireSquadTaskResume(Response.json(checkpoint, { status: 403 }), task, 3));
+
+  const nextTask = {
+    ...task, agent: "successor", from: task.agent, operation: "assign", taskRevision: 2,
+    note: "Use the revised workbook.",
+  } as const;
+  const nextHandoff = {
+    ...handoff, from: task.agent, to: nextTask.agent, operation: nextTask.operation, note: nextTask.note, cursor: 7,
+  };
+  const next = {
+    ...context, owner: nextTask.agent, delegate: nextTask.agent, taskRevision: nextTask.taskRevision,
+    handoff: nextHandoff, cursor: nextHandoff.cursor,
+  };
+  assert.equal(await requireSquadTaskResume(Response.json(next), nextTask), 7);
+  for (const change of [{ from: task.owner }, { actor: task.agent }, { to: task.agent }, { operation: task.operation }]) {
+    await assert.rejects(requireSquadTaskResume(Response.json({
+      ...next, handoff: { ...nextHandoff, ...change },
+    }), nextTask));
+  }
 });

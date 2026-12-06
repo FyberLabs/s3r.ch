@@ -8,14 +8,16 @@ import type { WorkbookView } from "../lib/squad-workbook";
 
 type Brief = Extract<LocalArtifact, { kind: "brief" }>["draft"];
 type PricingCase = "squad-pricing-workbook-revised" | "squad-html-preview-revised";
+type PublishArtifact = (artifact: LocalArtifact) => Promise<unknown>;
 
-export async function proveSquadPricing({ page, forum, brief, owner, agent, publish, recordCase }: {
+export async function proveSquadPricing({ page, forum, brief, owner, agent, publish, handoff, recordCase }: {
   page: Page;
   forum: string;
   brief: Brief;
   owner: string;
   agent: string;
-  publish: (artifact: LocalArtifact) => Promise<unknown>;
+  publish: PublishArtifact;
+  handoff: () => Promise<{ agent: string; publish: PublishArtifact }>;
   recordCase: (name: PricingCase) => void;
 }) {
   const endpoint = TEST_SIGNUP_ORIGIN + "/api/squad/" + forum + "/project";
@@ -72,21 +74,18 @@ export async function proveSquadPricing({ page, forum, brief, owner, agent, publ
   recordCase("squad-pricing-workbook-revised");
 
   const originalQuote = {
-    revision: initialPreview, parent: null, workbookRevision: initialWorkbook,
+    revision: initialPreview, parent: null, author: agent, workbookRevision: initialWorkbook,
     workbookAuthor: agent, assumptions: initial, cents: 120_000, price: "$1,200.00",
   };
-  const revisedQuote = {
-    revision: editedPreview, parent: initialPreview, workbookRevision: editedWorkbook,
-    workbookAuthor: owner, assumptions: revised, cents: 108_000, price: "$1,080.00",
-  };
-  async function checkPreview(quote: typeof originalQuote | typeof revisedQuote, current: string, newerWorkbook: boolean) {
+  async function checkPreview(quote: Omit<typeof originalQuote, "parent"> & { parent: string | null },
+    current: string, newerWorkbook: boolean) {
     const { preview } = await project<{ preview: PreviewView }>({ action: "preview-read", revisionId: quote.revision });
     assert.equal(preview.id, previewId);
     assert.equal(preview.taskId, taskId);
     assert.equal(preview.current, current);
     assert.equal(preview.selected.id, quote.revision);
     assert.equal(preview.selected.parent, quote.parent);
-    assert.equal(preview.selected.author, agent);
+    assert.equal(preview.selected.author, quote.author);
     assert.equal(preview.newerWorkbook, newerWorkbook);
     assert.equal(preview.newerBrief, false);
     assert.deepEqual(preview.selected.inputs, {
@@ -97,13 +96,20 @@ export async function proveSquadPricing({ page, forum, brief, owner, agent, publ
     assert.ok(preview.selected.html.includes('<output id="quote">' + quote.price + '</output>'));
     assert.deepEqual(preview.history.map(row => row.id),
       current === initialPreview ? [initialPreview] : [initialPreview, editedPreview]);
+    return preview.selected;
   }
 
-  await checkPreview(originalQuote, initialPreview, true);
-  await publish({ kind: "preview", draft: { taskId, artifactId: previewId,
+  const originalRevision = await checkPreview(originalQuote, initialPreview, true);
+  const successor = await handoff();
+  const successorPreview: LocalArtifact = { kind: "preview", draft: { taskId, artifactId: previewId,
     revisionId: editedPreview, base: initialPreview, briefRevisionId: brief.revisionId,
-    workbookRevisionId: editedWorkbook, copy } });
-  await checkPreview(revisedQuote, editedPreview, false);
-  await checkPreview(originalQuote, editedPreview, true);
+    workbookRevisionId: editedWorkbook, copy } };
+  await successor.publish(successorPreview);
+  await checkPreview({
+    revision: editedPreview, parent: initialPreview, author: successor.agent, workbookRevision: editedWorkbook,
+    workbookAuthor: owner, assumptions: revised, cents: 108_000, price: "$1,080.00",
+  }, editedPreview, false);
+  assert.deepEqual(await checkPreview(originalQuote, editedPreview, true), originalRevision);
   recordCase("squad-html-preview-revised");
+  return successorPreview;
 }

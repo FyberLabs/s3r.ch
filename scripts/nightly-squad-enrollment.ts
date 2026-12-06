@@ -7,6 +7,7 @@ import type { Page } from "playwright-core";
 import { decodeJwt } from "jose";
 import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
+import type { TestSquadAgentRole } from "../lib/identity/test-sea-signup";
 import { LOCAL_SQUAD_ARTIFACT_SCOPES, SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
 import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
 import { parseLocalSquadArtifact, type LocalArtifact } from "../lib/squad-local-artifact";
@@ -32,7 +33,7 @@ type Journey = Readonly<{
   otherForum: string;
   tenant: string;
   machineId: string;
-  registerAgent: (pairFile: string, principal: string) => Promise<void>;
+  registerAgent: (role: TestSquadAgentRole, pairFile: string, principal: string) => Promise<void>;
   recordCase: (name: SquadEnrollmentCase) => void;
   // The owner journey must admit the fresh public key through the product.
   admitContributor: (principal: string) => Promise<void>;
@@ -115,7 +116,9 @@ type TaskHandoff = Readonly<{
   source: string;
   note: string;
   owner: string;
+  from: string;
   agent: string;
+  operation: "handoff" | "assign";
 }>;
 
 export async function requireSquadTaskResume(response: Response, task: TaskHandoff, savedCursor?: number) {
@@ -143,17 +146,17 @@ export async function requireSquadTaskResume(response: Response, task: TaskHando
       body.owner !== task.agent || body.delegate !== task.agent || body.outcome !== task.outcome ||
       !Array.isArray(branch) || branch.length !== 1 || branch[0]?.id !== task.nodeId || branch[0].parentId !== null ||
       branch[0].title !== task.title || !Array.isArray(sources) || sources.length !== 1 || sources[0] !== task.source ||
-      handoff?.taskId !== task.taskId || handoff.actor !== task.owner || handoff.from !== task.owner ||
-      handoff.to !== task.agent || handoff.operation !== "handoff" || handoff.note !== task.note ||
+      handoff?.taskId !== task.taskId || handoff.actor !== task.owner || handoff.from !== task.from ||
+      handoff.to !== task.agent || handoff.operation !== task.operation || handoff.note !== task.note ||
       handoff.cursor !== cursor) {
     throw Error("Unexpected Squad resume handoff");
   }
   return cursor;
 }
 
-async function handOffLocalTask(page: Page, forum: string, project: string, task: TaskHandoff) {
-  async function write(body: object) {
-    const response = await page.request.post(ORIGIN + project, {
+function ownerProjectWriter(page: Page, forum: string) {
+  return async (body: object) => {
+    const response = await page.request.post(ORIGIN + "/api/squad/" + forum + "/project", {
       data: { ...body, forum }, headers: { Origin: ORIGIN }, maxRedirects: 0, timeout: HTTP_TIMEOUT,
     });
     try {
@@ -161,12 +164,13 @@ async function handOffLocalTask(page: Page, forum: string, project: string, task
     } finally {
       await response.dispose();
     }
-  }
-  await write({ action: "node", id: task.nodeId, parentId: null, title: task.title, cursor: 0 });
-  await write({ action: "create-task", id: task.taskId, nodeId: task.nodeId, outcome: task.outcome,
-    issue: null, label: "pricing", sources: [task.source] });
-  await write({ action: "task-transition", operation: "handoff", target: task.agent,
-    taskId: task.taskId, taskRevision: 0, note: task.note });
+  };
+}
+
+function publishLocalArtifact(identityFile: string, taskRevision: number) {
+  const publisher = openLocalSquadArtifactPublisher(identityFile);
+  return (artifact: LocalArtifact) =>
+    publisher({ version: 1, taskRevision, artifact }, AbortSignal.timeout(20_000));
 }
 
 async function requireOwnerBrief(page: Page, endpoint: string, forum: string, task: TaskHandoff,
@@ -191,7 +195,7 @@ async function requireOwnerBrief(page: Page, endpoint: string, forum: string, ta
 /**
  * Product-owned step for the canonical scheduled fresh signup journey.
  * The caller supplies its live browser with the fresh owner signed in and
- * provides the product action that adds this run's fresh agent as a member.
+ * provides the product action that adds this run's fresh agents as members.
  * This step never prints keys, requests, or bearer claims.
  */
 export async function proveSquadEnrollment({
@@ -208,38 +212,54 @@ export async function proveSquadEnrollment({
   const target = ORIGIN + "/feed/squad?forum=" + forum;
   const panel = page.getByRole("region", { name: "Squad agent enrollment" });
   let stage = "agent-key";
-  let approvalAttempted = false;
-  let revokeConfirmed = false;
-  let principal: string | undefined;
+  const approvals = new Set<string>();
+  const grantRow = (principal: string) => panel.getByRole("listitem").filter({ hasText: principal });
+  const revokedRow = (principal: string) => grantRow(principal).getByText(principal + " · revoked", { exact: true });
   let failure: string | undefined;
   let clearRoster: (() => Promise<void>) | undefined;
-  try {
-    const pairFile = join(directory, "agent.json");
-    const agent = await generateSquadAgentKey(pairFile);
-    principal = agent;
-    const row = panel.getByRole("listitem").filter({ hasText: agent });
-    stage = "contributor-registration";
-    await registerAgent(pairFile, agent);
-    stage = "owner-navigation";
-    await openOwnerForum(target);
-    if (page.url() !== target) throw Error("Squad page moved");
-    stage = "contributor-admission";
-    await admitContributor(agent);
-    stage = "owner-approval";
-    await panel.getByLabel("Agent public key", { exact: false }).fill(agent, { timeout: BROWSER_TIMEOUT });
-    await panel.getByLabel("Allow this agent to resolve the Visor nest forum").check({ timeout: BROWSER_TIMEOUT });
+
+  async function enrollAgent(role: TestSquadAgentRole) {
+    const pairFile = join(directory, role + ".json");
+    stage = role + "-key";
+    const principal = await generateSquadAgentKey(pairFile);
+    stage = role + "-registration";
+    await registerAgent(role, pairFile, principal);
+    stage = role + "-admission";
+    await admitContributor(principal);
+    stage = role + "-approval";
+    await panel.getByLabel("Agent public key", { exact: false }).fill(principal, { timeout: BROWSER_TIMEOUT });
+    await panel.getByLabel("Allow this agent to resolve the Visor nest forum")
+      .setChecked(role === "agent", { timeout: BROWSER_TIMEOUT });
     await panel.getByLabel("Allow artifact drafts on tasks assigned to this agent").check({ timeout: BROWSER_TIMEOUT });
-    approvalAttempted = true;
+    approvals.add(principal);
     await panel.getByRole("button", { name: "Approve for 24 hours" }).click({ timeout: BROWSER_TIMEOUT });
+    const row = grantRow(principal);
     await row.getByRole("button", { name: "Revoke" }).waitFor({ timeout: BROWSER_TIMEOUT });
     const delegationId = (await row.locator("code").innerText({ timeout: BROWSER_TIMEOUT })).trim();
     if (!/^[a-f0-9]{64}$/.test(delegationId)) throw Error("Invalid delegation ID");
-
-    stage = "agent-bearer";
-    const identityFile = join(directory, "identity.json");
+    const identityFile = join(directory, role + "-identity.json");
     await writeFile(identityFile, JSON.stringify({ version: 1, origin: ORIGIN, forum, pairFile, delegationId }),
       { mode: 0o600, flag: "wx" });
-    const bearer = await openSquadAgentIdentity(identityFile).session(undefined, VISOR_COMPANION_AGENT_SCOPE);
+    return { principal, delegationId, identityFile };
+  }
+
+  async function revokeAgent(principal: string) {
+    await grantRow(principal).getByRole("button", { name: "Revoke" }).click({ timeout: BROWSER_TIMEOUT });
+    await revokedRow(principal).waitFor({ timeout: BROWSER_TIMEOUT });
+    approvals.delete(principal);
+  }
+
+  try {
+    stage = "owner-navigation";
+    await openOwnerForum(target);
+    if (page.url() !== target) throw Error("Squad page moved");
+    const { principal: agent, delegationId, identityFile } = await enrollAgent("agent");
+    const successor = await enrollAgent("successor-agent");
+    if (successor.principal === agent || successor.delegationId === delegationId) throw Error("Expected distinct Squad agents");
+
+    stage = "agent-bearer";
+    const visorScopes = VISOR_COMPANION_AGENT_SCOPE;
+    const bearer = await openSquadAgentIdentity(identityFile).session(undefined, visorScopes);
     const owner = requireSquadNestClaims(bearer, agent, delegationId);
 
     const resolver = "/api/squad/" + forum + "/visor-companion";
@@ -262,18 +282,19 @@ export async function proveSquadEnrollment({
     };
 
     stage = "visor-roster-write";
-    const companion = { principal: agent, role: "companion" as const, companion: randomUUID(),
-      session: randomUUID(), generation: randomUUID() };
+    const companions = [agent, successor.principal].map(principal => ({
+      principal, role: "companion" as const, companion: randomUUID(), session: randomUUID(), generation: randomUUID(),
+    }));
     const external = { principal: owner, role: "external" as const };
     clearRoster = () => writeRoster([]);
-    await writeRoster([companion, external]);
+    await writeRoster([...companions, external]);
 
     stage = "visor-roster-render";
     const roster = page.getByRole("region", { name: "Visor participants", exact: true });
-    const companionRow = page.getByTitle(agent, { exact: true });
     const visible = { state: "visible", timeout: ROSTER_TIMEOUT } as const;
     await Promise.all([
-      roster.getByTitle(agent, { exact: true }).getByText("Companion", { exact: true }).waitFor(visible),
+      ...companions.map(({ principal }) =>
+        roster.getByTitle(principal, { exact: true }).getByText("Companion", { exact: true }).waitFor(visible)),
       roster.getByTitle(owner, { exact: true }).getByText("External participant", { exact: true }).waitFor(visible),
     ]);
 
@@ -282,8 +303,9 @@ export async function proveSquadEnrollment({
     stage = "visor-companion-removal";
     await writeRoster([external]);
     // Keep the same page open. A failed roster read would hide both rows.
-    await roster.filter({ hasNot: companionRow }).getByTitle(owner, { exact: true })
-      .getByText("External participant", { exact: true }).waitFor(visible);
+    await roster.filter({ hasNot: page.getByTitle(agent, { exact: true }) })
+      .filter({ hasNot: page.getByTitle(successor.principal, { exact: true }) })
+      .getByTitle(owner, { exact: true }).getByText("External participant", { exact: true }).waitFor(visible);
     if (page.url() !== target) throw Error("Squad page moved");
     recordCase("visor-companion-removed");
 
@@ -297,12 +319,17 @@ export async function proveSquadEnrollment({
 
     stage = "local-task-handoff";
     const project = "/api/squad/" + forum + "/project";
-    const task = {
+    const write = ownerProjectWriter(page, forum);
+    const task: TaskHandoff = {
       taskId: randomUUID(), taskRevision: 1, nodeId: randomUUID(), title: "Scheduled Squad source branch",
       outcome: "Review the scheduled Squad handoff", source: ORIGIN + "/features/groups",
-      note: "Review the source before drafting the next update.", owner, agent,
+      note: "Review the source before drafting the next update.", owner, from: owner, agent, operation: "handoff",
     };
-    await handOffLocalTask(page, forum, project, task);
+    await write({ action: "node", id: task.nodeId, parentId: null, title: task.title, cursor: 0 });
+    await write({ action: "create-task", id: task.taskId, nodeId: task.nodeId, outcome: task.outcome,
+      issue: null, label: "pricing", sources: [task.source] });
+    await write({ action: "task-transition", operation: task.operation, target: agent,
+      taskId: task.taskId, taskRevision: 0, note: task.note });
 
     stage = "local-task-context";
     const readBearer = await openSquadAgentIdentity(identityFile).session();
@@ -318,7 +345,6 @@ export async function proveSquadEnrollment({
       throw Error("Squad task bearer changed owner");
     const checkpoint = { ...resume, since: cursor };
     await requireSquadTaskResume(await post(project, checkpoint, resumedBearer), task, cursor);
-    recordCase("squad-task-resumed");
 
     stage = "local-artifact-publication";
     const artifact = parseLocalSquadArtifact({ kind: "brief", draft: {
@@ -326,44 +352,70 @@ export async function proveSquadEnrollment({
       markdown: "# Scheduled Squad brief\n10 seats for 30 days.",
     } });
     if (artifact?.kind !== "brief") throw Error("Invalid scheduled brief");
-    const publisher = openLocalSquadArtifactPublisher(identityFile);
-    const publish = (draft: LocalArtifact) =>
-      publisher({ version: 1, taskRevision: task.taskRevision, artifact: draft }, AbortSignal.timeout(20_000));
+    const publish = publishLocalArtifact(identityFile, task.taskRevision);
     await publish(artifact);
     await requireOwnerBrief(page, project, forum, task, artifact.draft);
     recordCase("squad-artifact-published");
 
+    const nextTask: TaskHandoff = {
+      ...task, taskRevision: task.taskRevision + 1, from: agent, agent: successor.principal, operation: "assign",
+      note: "Use the saved brief and revised workbook to publish the successor preview.",
+    };
+    const successorIdentity = openSquadAgentIdentity(successor.identityFile);
     stage = "local-pricing-and-preview";
-    await proveSquadPricing({ page, forum, brief: artifact.draft, owner, agent, publish, recordCase });
+    const successorPreview = await proveSquadPricing({
+      page, forum, brief: artifact.draft, owner, agent, publish, recordCase,
+      async handoff() {
+        stage = "successor-task-assignment";
+        await write({ action: "task-transition", taskId: task.taskId, taskRevision: task.taskRevision,
+          operation: nextTask.operation, target: nextTask.agent, note: nextTask.note });
+        await requireSquadResponse(await post(project, checkpoint, resumedBearer), 404, "task");
 
-    const writer = openSquadAgentIdentity(identityFile);
-    const writeBearer = await writer.session(undefined, LOCAL_SQUAD_ARTIFACT_SCOPES);
-    if (requireSquadAgentClaims(writeBearer, agent, delegationId, LOCAL_SQUAD_ARTIFACT_SCOPES) !== owner)
-      throw Error("Squad artifact bearer changed owner");
-    const publication = { action: "local-artifact", forum, taskRevision: task.taskRevision, artifact,
-      signature: writer.signLocalArtifact(artifact, task.taskRevision) };
+        stage = "successor-task-resume";
+        const token = await successorIdentity.session();
+        if (requireSquadAgentClaims(token, nextTask.agent, successor.delegationId, [SQUAD_AGENT_SCOPE]) !== owner)
+          throw Error("Squad successor bearer changed owner");
+        const nextCursor = await requireSquadTaskResume(await post(project, checkpoint, token), nextTask);
+        if (nextCursor <= cursor) throw Error("Squad successor did not advance the saved cursor");
+        await requireSquadTaskResume(await post(project, { ...resume, since: nextCursor }, token), nextTask, nextCursor);
+        recordCase("squad-task-resumed");
+
+        stage = "successor-preview-publication";
+        return { agent: nextTask.agent, publish: publishLocalArtifact(successor.identityFile, nextTask.taskRevision) };
+      },
+    });
 
     stage = "owner-revocation";
-    await row.getByRole("button", { name: "Revoke" }).click({ timeout: BROWSER_TIMEOUT });
-    await row.getByText(agent + " · revoked", { exact: true }).waitFor({ timeout: BROWSER_TIMEOUT });
-    revokeConfirmed = true;
-
+    const revocableRosterBearer = await openSquadAgentIdentity(identityFile).session(undefined, visorScopes);
+    if (requireSquadNestClaims(revocableRosterBearer, agent, delegationId) !== owner)
+      throw Error("Squad roster bearer changed owner");
+    await revokeAgent(agent);
     stage = "revoked-agent-refusal";
     await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum }), 403, "delegation");
-    await requireSquadResponse(await post(resolver, request([]), bearer), 403, "authentication");
+    await requireSquadResponse(await post(resolver, request([]), revocableRosterBearer), 403, "authentication");
+
+    stage = "successor-revocation";
+    const successorReadBearer = await successorIdentity.session();
+    const successorWriteBearer = await successorIdentity.session(undefined, LOCAL_SQUAD_ARTIFACT_SCOPES);
+    if (requireSquadAgentClaims(successorReadBearer, nextTask.agent, successor.delegationId, [SQUAD_AGENT_SCOPE]) !== owner ||
+        requireSquadAgentClaims(successorWriteBearer, nextTask.agent, successor.delegationId, LOCAL_SQUAD_ARTIFACT_SCOPES) !== owner)
+      throw Error("Squad successor bearer changed owner");
+    const publication = { action: "local-artifact", forum, taskRevision: nextTask.taskRevision, artifact: successorPreview,
+      signature: successorIdentity.signLocalArtifact(successorPreview, nextTask.taskRevision) };
+    await revokeAgent(nextTask.agent);
 
     stage = "revoked-task-resume";
-    const expiry = decodeJwt(resumedBearer).exp;
+    const expiry = decodeJwt(successorReadBearer).exp;
     if (typeof expiry !== "number" || expiry <= Date.now() / 1000 + HTTP_TIMEOUT / 1000)
       throw Error("Squad task bearer expired before revocation could be verified");
-    await requireSquadResponse(await post(project, checkpoint, resumedBearer), 403, "project-unavailable");
+    await requireSquadResponse(await post(project, checkpoint, successorReadBearer), 403, "project-unavailable");
     recordCase("revoked-squad-task-resume-refused");
 
     stage = "revoked-artifact-publication";
-    const writeExpiry = decodeJwt(writeBearer).exp;
+    const writeExpiry = decodeJwt(successorWriteBearer).exp;
     if (typeof writeExpiry !== "number" || writeExpiry <= Date.now() / 1000 + HTTP_TIMEOUT / 1000)
       throw Error("Squad artifact bearer expired before revocation could be verified");
-    await requireSquadResponse(await post(project, publication, writeBearer), 403, "project-unavailable");
+    await requireSquadResponse(await post(project, publication, successorWriteBearer), 403, "project-unavailable");
     recordCase("revoked-squad-artifact-write-refused");
   } catch {
     failure = "Squad TEST enrollment check failed at " + stage;
@@ -377,11 +429,10 @@ export async function proveSquadEnrollment({
         .filter(Boolean).join(". ");
     }
   }
-  if (approvalAttempted && !revokeConfirmed && principal) {
+  for (const principal of approvals) {
     try {
-      const row = panel.getByRole("listitem").filter({ hasText: principal });
+      const row = grantRow(principal);
       const revoke = row.getByRole("button", { name: "Revoke" });
-      const revoked = row.getByText(principal + " · revoked", { exact: true });
       // Re-read after an uncertain approval. A first read can precede commit.
       for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt) await delay(2_000);
@@ -390,12 +441,12 @@ export async function proveSquadEnrollment({
         await panel.waitFor({ timeout: BROWSER_TIMEOUT });
         if (await revoke.count()) await revoke.click({ timeout: BROWSER_TIMEOUT });
         if (await row.count()) {
-          await revoked.waitFor({ timeout: BROWSER_TIMEOUT });
-          revokeConfirmed = true;
+          await revokedRow(principal).waitFor({ timeout: BROWSER_TIMEOUT });
+          approvals.delete(principal);
           break;
         }
       }
-      if (!revokeConfirmed) throw Error("Approval outcome uncertain");
+      if (approvals.has(principal)) throw Error("Approval outcome uncertain");
     } catch {
       failure = [failure, "Squad TEST enrollment cleanup could not confirm revocation"].filter(Boolean).join(". ");
     }

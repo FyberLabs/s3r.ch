@@ -3,7 +3,7 @@ import test from "node:test";
 import { lengthPrefixed, linkId, verifyGenesisEpubRequest, verifyKeySignature } from "sociacl-ids";
 import { buildMeshLinkStatement } from "./mesh-link";
 import { createSeaPair } from "./sea";
-import { signTestSeaSignup, TEST_SQUAD_FIXTURE } from "./test-sea-signup";
+import { parseTestSignupScope, signTestSeaSignup, TEST_SQUAD_FIXTURE, TEST_SQUAD_ROLE } from "./test-sea-signup";
 import { siteTestSeaSignup } from "./site-test-sea-signup";
 import { siteTestSquadRetirement } from "./site-test-squad-retirement";
 import { issueSquadWalletSession, readSquadSignupBinding, squadWalletCookie } from "./test-squad-wallet-session";
@@ -86,7 +86,7 @@ test("broker uses the verified wallet cookie and keeps deployment credentials se
 test("disposable signup uses a wallet proof bound to the exact fixture and role", async () => {
   const address = privateKeyToAccount(generatePrivateKey()).address;
   const fixture = `${Math.floor(Date.now() / 1000) + 300}.${"a".repeat(64)}`;
-  const headers = { Origin: origin, [TEST_SQUAD_FIXTURE]: fixture, "X-S3RCH-Test-Squad-Role": "owner" };
+  const headers = { Origin: origin, [TEST_SQUAD_FIXTURE]: fixture, [TEST_SQUAD_ROLE]: "owner" };
   const request = new Request(origin + "/api/identity/verify", { method: "PUT", headers });
   const binding = readSquadSignupBinding(request);
   assert.ok(binding);
@@ -99,10 +99,60 @@ test("disposable signup uses a wallet proof bound to the exact fixture and role"
   const context = await siteTestSeaSignup(native, env);
   assert.deepEqual(await context.json(), { tenant, scope, wallet: address.toLowerCase(), fixture: binding });
   const differentHeaders = new Headers(native.headers);
-  differentHeaders.set("X-S3RCH-Test-Squad-Role", "agent");
+  differentHeaders.set(TEST_SQUAD_ROLE, "agent");
   const differentRole = new Request(native, { headers: differentHeaders });
   assert.equal((await siteTestSeaSignup(differentRole, env)).status, 401);
   assert.equal(await issueSquadWalletSession(request, binding, address, 1, secret), null);
+});
+
+test("successor signup forwards the signed role bound to the reservation and wallet session", async () => {
+  const wallet = privateKeyToAccount(generatePrivateKey()).address.toLowerCase();
+  const at = Math.floor(Date.now() / 1000);
+  const capability = (at + 300) + "." + "b".repeat(64);
+  const headers = { Origin: origin, [TEST_SQUAD_FIXTURE]: capability, [TEST_SQUAD_ROLE]: "successor-agent" };
+  const request = new Request(origin + "/api/identity/verify", { method: "PUT", headers });
+  const binding = readSquadSignupBinding(request);
+  assert.equal(binding?.role, "successor-agent");
+  assert.ok(binding);
+  const cookie = await issueSquadWalletSession(request, binding, wallet, sepolia.id, secret);
+  assert.ok(cookie);
+  const signup = (method: "GET" | "POST", role: string, body?: object) => new Request(origin + "/api/identity/sea-signup", {
+    method, headers: { ...headers, [TEST_SQUAD_ROLE]: role, Cookie: squadWalletCookie + "=" + cookie,
+      "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
+  });
+
+  const response = await siteTestSeaSignup(signup("GET", "successor-agent"), env);
+  assert.equal(response.status, 200);
+  const context = parseTestSignupScope(await response.json());
+  assert.deepEqual(context, { tenant, scope, wallet, fixture: binding });
+  assert.ok(context);
+  const proof = signTestSeaSignup(await createSeaPair(), context, at);
+  const id = linkId(proof.genesis);
+  assert.ok(id.ok);
+  const validRole = (role: string) => {
+    const authority = `s3rch-test-signup-v1:${origin}:${tenant}:${scope}:${wallet}:squad:${binding.id}:${role}:${binding.until}`;
+    const bytes = lengthPrefixed(["acl-service-history-enrollment-v1", authority, proof.principal, proof.nonce,
+      String(proof.expiresAt), id.value]);
+    assert.ok(bytes.ok);
+    return verifyKeySignature(proof.principal, proof.signature, bytes.value).ok;
+  };
+  assert.equal(validRole("successor-agent"), true);
+  assert.equal(validRole("agent"), false);
+
+  const calls: object[] = [];
+  const fetcher: typeof fetch = async (url, init) => {
+    assert.equal(String(url), `https://acl.test.example/api/v1/acl/sociacl/statements/${scope}/test-signup`);
+    calls.push(JSON.parse(String(init?.body)));
+    return Response.json({ created: true });
+  };
+  assert.equal((await siteTestSeaSignup(signup("POST", "agent", proof), env, fetcher)).status, 401);
+  assert.equal((await siteTestSeaSignup(signup("POST", "extra-agent", proof), env, fetcher)).status, 403);
+  assert.equal(parseTestSignupScope({ ...context, fixture: { ...binding, role: "extra-agent" } }), null);
+  assert.equal(calls.length, 0);
+  const created = await siteTestSeaSignup(signup("POST", "successor-agent", proof), env, fetcher);
+  assert.deepEqual(await created.json(), { created: true });
+  assert.deepEqual(calls, [{ ...proof, wallet, fixture: binding }]);
 });
 
 test("controller waits to retire the exact pending Squad fixture and recovers its predecessor", async () => {

@@ -6,8 +6,8 @@ import { MESH_LINK_STATEMENT, SIWE_STATEMENT } from "../lib/identity/config";
 import { isSeaPubkey } from "../lib/identity/forum-check";
 import { buildMeshLinkStatement } from "../lib/identity/mesh-link";
 import { parseSiweMessage } from "../lib/identity/siwe";
-import { TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE, TEST_SQUAD_FIXTURE, parseTestSignupScope,
-  signTestSeaSignup, type TestSquadRole } from "../lib/identity/test-sea-signup";
+import { TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE, TEST_SQUAD_FIXTURE, TEST_SQUAD_ROLE, parseTestSignupScope,
+  signTestSeaSignup, type TestSquadAgentRole, type TestSquadRole } from "../lib/identity/test-sea-signup";
 import { testSquadFixtureToken } from "../lib/identity/test-squad-fixture-token";
 import { isSeaPair } from "../lib/identity/sea";
 import { readPrivateBotFile } from "../lib/forum-bot-local-access";
@@ -19,7 +19,7 @@ const timeout = 20_000;
 type ReportStage = (stage: string) => void;
 
 function fixtureHeaders(token: string, role: TestSquadRole) {
-  return { [TEST_SQUAD_FIXTURE]: token, "X-S3RCH-Test-Squad-Role": role };
+  return { [TEST_SQUAD_FIXTURE]: token, [TEST_SQUAD_ROLE]: role };
 }
 
 function expectedFixture(scope: ReturnType<typeof parseTestSignupScope>, token: string, role: TestSquadRole) {
@@ -190,22 +190,22 @@ export async function enrollFreshTestSeaUser(
 
 /** Register the agent's native SEA key under a separate, fresh TEST wallet session. */
 export async function registerFreshSquadAgent(browser: Browser, tenant: string, fixture: string,
-  pairFile: string, principal: string) {
+  role: TestSquadAgentRole, pairFile: string, principal: string) {
   requireScheduledSignup("s3rch-squad-signup");
   const pair: unknown = JSON.parse(readPrivateBotFile(pairFile, 4096).toString("utf8"));
   if (!isSeaPair(pair) || pair.pub !== principal) throw Error("Unexpected Squad agent key");
   const context = await browser.newContext({ serviceWorkers: "block" });
   try {
     const page = await context.newPage();
-    await routeFixtureWallet(page, fixture, "agent");
+    await routeFixtureWallet(page, fixture, role);
     const wallet = await openFreshWalletSession(page);
     const url = origin.origin + TEST_SIGNUP_ROUTE;
-    const headers = fixtureHeaders(fixture, "agent");
+    const headers = fixtureHeaders(fixture, role);
     const options = { timeout, maxRedirects: 0, headers };
     const contextResponse = await page.request.get(url, options);
     if (!contextResponse.ok()) throw Error("Squad agent signup context unavailable");
     const scope = parseTestSignupScope(await contextResponse.json());
-    if (!scope || scope.tenant !== tenant || scope.wallet !== wallet || !expectedFixture(scope, fixture, "agent")) {
+    if (!scope || scope.tenant !== tenant || scope.wallet !== wallet || !expectedFixture(scope, fixture, role)) {
       throw Error("Unexpected Squad agent signup scope");
     }
     const proof = signTestSeaSignup(pair, scope, Math.floor(Date.now() / 1000));
