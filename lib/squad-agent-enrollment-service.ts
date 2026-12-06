@@ -86,6 +86,34 @@ export function createSquadAgentEnrollmentService(input: {
   const reply = (status: number, body: object) => Response.json(body, { status, headers: {
     "Cache-Control": "private, no-store", Vary: "Cookie, Origin", "X-Content-Type-Options": "nosniff",
   } });
+  async function readEnrollment(key: string, signal: AbortSignal) {
+    const authority = getProductionForumAuthority(config, clock);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      signal.throwIfAborted();
+      const at = clock();
+      try {
+        const snapshot = await read(at, signal);
+        const verified = await authority.refresh(snapshot, at);
+        signal.throwIfAborted();
+        if (clock() > at) continue;
+        if (clock() !== at || !verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot))
+          return reply(503, { error: "authority-unavailable" });
+        const owner = authority.graph.ownerOf(forumId, at);
+        if (!owner || authority.graph.principalForKey(key, at) !== owner)
+          return reply(403, { error: "owner-required" });
+        const current = await journal.read(at, signal);
+        signal.throwIfAborted();
+        if (clock() > at) continue;
+        if (clock() !== at) break;
+        return { at, authority, owner, current };
+      } catch (error) {
+        if (error instanceof StatementSourceConflict && clock() > at) continue;
+        throw error;
+      }
+    }
+    return reply(503, { error: "authority-unavailable" });
+  }
+
   return async (request: Request): Promise<Response> => {
     if (!isForumObjectId(forumId, "forum")) return reply(404, { error: "squad" });
     if (request.method !== "POST" || request.headers.has("authorization") || !matchesBrowserOrigin(request, origin) ||
@@ -104,16 +132,9 @@ export function createSquadAgentEnrollmentService(input: {
     try {
       const session = await authenticate(request);
       if (!session) return reply(403, { error: "owner-required" });
-      const at = clock();
-      const snapshot = await read(at, signal);
-      const authority = getProductionForumAuthority(config, clock);
-      const verified = await authority.refresh(snapshot, at);
-      if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot))
-        return reply(503, { error: "authority-unavailable" });
-      const owner = authority.graph.ownerOf(forumId, at);
-      if (!owner || authority.graph.principalForKey(session.key, at) !== owner)
-        return reply(403, { error: "owner-required" });
-      const current = await journal.read(at, signal);
+      const enrollment = await readEnrollment(session.key, signal);
+      if (enrollment instanceof Response) return enrollment;
+      const { at, authority, owner, current } = enrollment;
       const { grants, canApprove, canRevoke } = enrollmentSnapshot(current.snapshot, owner, origin.origin, noncePrefix, at);
       const guard = () => { signal.throwIfAborted(); if (clock() !== at) throw new StatementSourceConflict(); };
       guard();
