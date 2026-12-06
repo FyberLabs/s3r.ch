@@ -21,11 +21,15 @@ export function createAclStatementSource(
     current();
     const result = await call("owner-chain-resolve", { key, evaluatedAt: at }, undefined, current);
     current();
-    if (!result || result.evaluatedAt !== at) throw Error("Invalid ACL owner-chain evaluation");
-    if (result.principal === null && Object.keys(result).sort().join() === "evaluatedAt,principal") return null;
-    if (Object.keys(result).sort().join() !== "before,evaluatedAt,fence,floor,principal" ||
+    if (!result || !Object.hasOwn(result, "evaluatedAt") || result.evaluatedAt !== at) {
+      throw Error("Invalid ACL owner-chain evaluation");
+    }
+    const fieldCount = Object.keys(result).length;
+    if (!Object.hasOwn(result, "principal")) throw Error("Invalid ACL owner-chain principal");
+    if (result.principal === null && fieldCount === 2) return null;
+    if (fieldCount !== 5 || !Object.hasOwn(result, "before") || !Object.hasOwn(result, "floor") ||
         typeof result.principal !== "string" || !isSeaPubkey(result.principal) ||
-        typeof result.fence !== "string" || !/^[a-f0-9]{64}$/.test(result.fence)) {
+        !Object.hasOwn(result, "fence") || typeof result.fence !== "string" || !/^[a-f0-9]{64}$/.test(result.fence)) {
       throw Error("Invalid ACL owner-chain resolution");
     }
     const before = parseAclOwnerChainFloor(result.before), floor = parseAclOwnerChainFloor(result.floor);
@@ -33,7 +37,7 @@ export function createAclStatementSource(
         (floor.headSeq === before.headSeq && floor.headId !== before.headId))) {
       throw Error("Invalid ACL owner-chain readback");
     }
-    return result.principal as string;
+    return result.principal;
   }, async read(at: number, signal: AbortSignal, now?: () => number) {
     const result = await source.read(at, signal, now);
     for (const account of result.snapshot.history.accounts) {
