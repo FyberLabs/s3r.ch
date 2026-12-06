@@ -43,7 +43,7 @@ function controller(
     if (snapshot) void authority.refresh(snapshot, at); else authority.invalidate();
   });
   browser.activate();
-  return { authority, admission, pair: signer.current,
+  return { authority, admission, pair: signer.current, meetingTenant: config.meetingTenant,
     async admit(room: Room, share: boolean) {
       const pair = signer.current(), epoch = generation;
       if (!active || !pair) return false;

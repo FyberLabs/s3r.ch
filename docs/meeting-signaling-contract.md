@@ -1,9 +1,9 @@
 # Meeting admission and signaling
 
-s3r.ch owns the signaling route inside its existing web runtime. A declared
-single-replica deployment can enable `meetingSignaling: true` in its existing
-Squad pilot document. The route uses the native SEA site session and current
-signed room and parent forum Check. The route is disabled by default.
+s3r.ch owns the signaling route inside its existing web runtime. The Squad
+forum backend provides the tenant and owns the in-memory mailbox. Both
+participants must reach the same web instance. The route uses the native SEA
+site session and current signed room and parent forum Check.
 
 ## Admission
 
@@ -35,7 +35,7 @@ deadline. The old controller closes before replacement; old SDP/ICE, timers,
 capture tracks and queued work cannot transfer to the new generation.
 
 Each participant posts `{operation:"admit",room,peer}` to
-`/api/squad/pilot/meeting` with the site session cookie and its canonical Origin.
+`/api/squad/meeting` with the site session cookie and its canonical Origin.
 Both independently opt in using the other participant’s canonical SEA principal.
 The first authenticated participant becomes the offerer. Waiting admission returns
 `{state:"waiting",expiresAt}`. Once both sessions qualify, the route returns

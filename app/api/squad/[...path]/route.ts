@@ -29,7 +29,10 @@ async function nativeGET(request: Request, context: { params: Promise<{ path: st
         return deny(resolution.status === "unauthorized" ? 403 : 503);
       }
       return Response.json({
-        config: squadForumClientConfig(server.origin, resolution.squad, server.config),
+        config: {
+          ...squadForumClientConfig(server.origin, resolution.squad, server.config),
+          ...(server.meetingTenant ? { meetingTenant: server.meetingTenant } : {}),
+        },
       }, { status: 200, headers: { "Cache-Control": "no-store" } });
     }
     if (path.length === 2 && path[1] === "visor-roster") {

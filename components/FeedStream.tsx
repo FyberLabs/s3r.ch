@@ -72,6 +72,7 @@ import { GrantedMediaFeed } from "@/components/GrantedMediaFeed";
 import { RoomSeeGrantControls } from "@/components/RoomSeeGrantControls";
 import { RoomChat } from "@/components/RoomChat";
 import { RoomPresence } from "@/components/RoomPresence";
+import { RoomMeeting } from "@/components/RoomMeeting";
 import { RoomsList } from "@/components/RoomsList";
 import { TagChips } from "@/components/TagChips";
 import { useBrand } from "@/components/brand";
@@ -922,6 +923,8 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
           onAnnounced={announcePresence}
         />
       ) : null}
+
+      {openRoom && <RoomMeeting roomId={openRoom.id} />}
 
       {openRoom ? (
         <RoomChat
