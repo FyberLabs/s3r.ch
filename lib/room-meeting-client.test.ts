@@ -49,8 +49,9 @@ function fixture() {
   return { admitted, allowed, fetcher, sent };
 }
 
-function participant(principal: string, peer: string, fetcher: typeof fetch, expectedTenant = tenant) {
+function participant(principal: string, peer: string, fetcher: typeof fetch, expectedTenant = tenant, failRemote = false) {
   const readDescription = Promise.withResolvers<string>();
+  const readCandidate = Promise.withResolvers<RTCIceCandidateInit>();
   const stopped = Promise.withResolvers<string>();
   const descriptions: { local?: RTCSessionDescriptionInit; remote?: RTCSessionDescriptionInit } = {};
   let captures = 0;
@@ -59,17 +60,17 @@ function participant(principal: string, peer: string, fetcher: typeof fetch, exp
   const connection = Object.assign(new EventTarget(), {
     iceGatheringState: "complete",
     connectionState: "new",
-    get localDescription() { return descriptions.local; },
     async createOffer() { return { type: "offer", sdp: "v=0\r\n" }; },
     async createAnswer() { return { type: "answer", sdp: "v=0\r\n" }; },
     async setLocalDescription(value: RTCSessionDescriptionInit) {
       descriptions.local = value;
-      Object.defineProperty(connection, "localDescription", { value, configurable: true });
     },
     async setRemoteDescription(value: RTCSessionDescriptionInit) {
+      if (failRemote) throw Error("RTC description refused");
       descriptions.remote = value;
       readDescription.resolve(value.type);
     },
+    async addIceCandidate(value: RTCIceCandidateInit) { readCandidate.resolve(value); },
     addTrack() {},
     close() { peerCloses++; },
   });
@@ -87,7 +88,10 @@ function participant(principal: string, peer: string, fetcher: typeof fetch, exp
     },
     received() {},
   });
-  return { call, readDescription, stopped, stats: () => ({ captures, peerCloses, trackStops }) };
+  function gatherCandidate(candidate: RTCIceCandidateInit) {
+    connection.dispatchEvent(Object.assign(new Event("icecandidate"), { candidate }));
+  }
+  return { call, readDescription, readCandidate, gatherCandidate, stopped, stats: () => ({ captures, peerCloses, trackStops }) };
 }
 
 test("two opted-in participants exchange authenticated SDP and revocation closes both", { timeout: 8_000 }, async t => {
@@ -101,6 +105,10 @@ test("two opted-in participants exchange authenticated SDP and revocation closes
   assert.equal(await b.readDescription.promise, "offer");
   assert.equal(await a.readDescription.promise, "answer");
   assert.deepEqual(owner.sent, ["offer", "answer"]);
+  const late = { candidate: "candidate:1 1 udp 100 127.0.0.1 12345 typ host",
+    sdpMid: "0", sdpMLineIndex: 0, usernameFragment: null };
+  a.gatherCandidate(late);
+  assert.deepEqual(await b.readCandidate.promise, late);
   owner.allowed.delete(second);
   assert.deepEqual(await Promise.all([a.stopped.promise, b.stopped.promise]), ["failed", "failed"]);
   assert.deepEqual(a.stats(), { captures: 1, peerCloses: 1, trackStops: 1 });
@@ -117,4 +125,18 @@ test("a lease issued for a different tenant never starts capture", { timeout: 8_
   assert.equal(await a.stopped.promise, "failed");
   assert.equal(a.stats().captures, 0);
   assert.deepEqual(owner.sent, []);
+});
+
+
+test("an RTC failure closes the current signaling generation for the other participant", { timeout: 8_000 }, async t => {
+  const owner = fixture();
+  const a = participant(first, second, owner.fetcher("first"), tenant, true);
+  t.after(() => a.call.close());
+  await owner.admitted.promise;
+  const b = participant(second, first, owner.fetcher("second"));
+  t.after(() => b.call.close());
+  assert.equal(await b.readDescription.promise, "offer");
+  assert.deepEqual(await Promise.all([a.stopped.promise, b.stopped.promise]), ["failed", "failed"]);
+  assert.deepEqual(a.stats(), { captures: 1, peerCloses: 1, trackStops: 1 });
+  assert.deepEqual(b.stats(), { captures: 1, peerCloses: 1, trackStops: 1 });
 });

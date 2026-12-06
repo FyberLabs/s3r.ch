@@ -78,7 +78,9 @@ returns the same acknowledgement. Read with
 `{operation:"read",room,peer,generation,after}`. The response carries the generation
 and ordered incoming frames after the acknowledged cursor. A cursor cannot commit a
 frame before delivery. Each direction holds at most 32 frames and 192 KiB.
-Leave or loss of the generation returns a closed/unavailable response to the peer.
+A participant can post `{operation:"leave",room,peer,generation}` to retire its
+current generation even when an SDP write is in flight. The peer receives a
+closed/unavailable response on its next read.
 
 ## Privacy, expiry and teardown
 

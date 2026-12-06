@@ -4,8 +4,8 @@ The room video call uses `controlMeetingTransport` for one WebRTC peer
 connection and its dedicated local capture tracks. Both participants enter the
 other principal and opt in to camera and microphone capture. The [signaling
 route](meeting-signaling-contract.md) supplies the authenticated two-person
-lease through the declared Squad backend. ICE candidates gathered into the
-SDP are sent through the same authenticated mailbox. Users may opt in to TURN.
+lease through the declared Squad backend. The same authenticated mailbox carries the SDP and
+ICE candidates, including candidates gathered after the initial description. Users may opt in to TURN.
 
 The eventual signaling adapter must bind both participants to the room and
 meeting, check current admission, supply a fixed expiry, and synchronously notify

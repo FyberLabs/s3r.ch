@@ -130,6 +130,9 @@ export function createRoomMeetingSignaling(input: {
         if (!exact(command, "operation", "peer", "room")) return deny(400);
       } else if (operation === "send") {
         if (!exact(command, "frame", "operation", "peer", "room")) return deny(400);
+      } else if (operation === "leave") {
+        if (!exact(command, "generation", "operation", "peer", "room") ||
+            typeof command.generation !== "string") return deny(400);
       } else if (operation === "read") {
         if (!exact(command, "after", "generation", "operation", "peer", "room") ||
             !validAck(after) || typeof command.generation !== "string") return deny(400);
@@ -194,6 +197,11 @@ export function createRoomMeetingSignaling(input: {
 
       if (!own || !other || !row.lease || !row.mail) return deny(409);
       const lease = row.lease;
+      if (operation === "leave") {
+        if (command.generation !== lease.generation) return deny(409);
+        close(key, row);
+        return Response.json({ generation: lease.generation }, { headers });
+      }
       if (operation === "read") {
         if (!validAck(after)) return deny(400);
         const incoming = row.mail[isFirst ? 1 : 0];

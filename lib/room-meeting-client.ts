@@ -15,7 +15,6 @@ import { fetchTurnAllocate, iceHasTurn, rtcOptionsFromAllocation } from "./turn-
 const signalingPath = "/api/squad/meeting";
 const pollInterval = 700;
 const requestDeadline = 2_500;
-const gatherDeadline = 4_000;
 const mailboxBytes = 2 * MEETING_FRAME_BYTES + 1_024;
 
 export type MeetingStatus =
@@ -26,6 +25,7 @@ type MeetingScope = { tenant: string; room: string; principal: string; currentKe
 type SignalCommand =
   | { operation: "admit" }
   | { operation: "read"; generation: string; after: number }
+  | { operation: "leave"; generation: string }
   | { operation: "send"; frame: MeetingFrame };
 
 function abortableDelay(milliseconds: number, signal: AbortSignal) {
@@ -40,26 +40,6 @@ function abortableDelay(milliseconds: number, signal: AbortSignal) {
       resolve();
     }, milliseconds);
     signal.addEventListener("abort", cancel, { once: true });
-  });
-}
-
-function waitForIce(peer: RTCPeerConnection, signal: AbortSignal) {
-  signal.throwIfAborted();
-  if (peer.iceGatheringState === "complete") return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const deadline = setTimeout(() => finish(), gatherDeadline);
-    const complete = () => { if (peer.iceGatheringState === "complete") finish(); };
-    const cancel = () => finish(signal.reason);
-    function finish(error?: unknown) {
-      clearTimeout(deadline);
-      signal.removeEventListener("abort", cancel);
-      peer.removeEventListener("icegatheringstatechange", complete);
-      if (error) reject(error);
-      else resolve();
-    }
-    peer.addEventListener("icegatheringstatechange", complete);
-    signal.addEventListener("abort", cancel, { once: true });
-    complete();
   });
 }
 
@@ -87,10 +67,18 @@ export function startRoomMeeting(input: MeetingScope & {
   let capture: MediaStream | undefined;
   let closeTransport: (() => void) | undefined;
   let outgoing = 0;
-  let sending = false;
+  type IceFrame = { kind: "candidate" | "end"; body: RTCIceCandidateInit | null };
+  const outgoingIce: IceFrame[] = [];
   const ended = (state: "ended" | "failed") => {
     if (closed) return;
     closed = true;
+    const accepted = lease;
+    if (accepted && Date.now() < accepted.expiresAt) {
+      // Leave is independently validated for this exact generation. It may race
+      // an in-flight send. Local capture ends without waiting for the response.
+      void request({ operation: "leave", generation: accepted.generation },
+        AbortSignal.timeout(requestDeadline)).catch(() => {});
+    }
     pending.abort();
     if (closeTransport) closeTransport();
     else {
@@ -144,14 +132,21 @@ export function startRoomMeeting(input: MeetingScope & {
     return undefined;
   }
 
-  function frameFor(accepted: MeetingLease, kind: "offer" | "answer" | "leave", description: string | null) {
+  function frameFor(accepted: MeetingLease, kind: MeetingFrame["kind"], body: string | RTCIceCandidateInit | null) {
     const sender = accepted.participants.find(row => row.principal === principal);
     if (!sender) throw Error("Meeting sender unavailable");
     return parseMeetingFrame({
       v: 1, tenant, room, meeting: accepted.meeting, generation: accepted.generation,
       from: principal, to: peerPrincipal, key: currentKey, session: sender.session,
-      seq: outgoing + 1, kind, body: description,
+      seq: outgoing + 1, kind, body,
     }, accepted, Date.now());
+  }
+
+  async function send(accepted: MeetingLease, kind: MeetingFrame["kind"], body: string | RTCIceCandidateInit | null) {
+    const frame = frameFor(accepted, kind, body);
+    const ack = await request({ operation: "send", frame });
+    if (ack.generation !== accepted.generation || ack.sequence !== frame.seq) throw Error("Wrong signaling acknowledgement");
+    outgoing = frame.seq;
   }
 
   async function sendDescription(
@@ -160,17 +155,9 @@ export function startRoomMeeting(input: MeetingScope & {
     const description = kind === "offer" ? await connection.createOffer() : await connection.createAnswer();
     signal.throwIfAborted();
     await connection.setLocalDescription(description);
-    await waitForIce(connection, signal);
     signal.throwIfAborted();
-    const sdp = connection.localDescription?.sdp;
-    if (!sdp) throw Error("Missing local description");
-    const frame = frameFor(accepted, kind, sdp);
-    sending = true;
-    try {
-      const ack = await request({ operation: "send", frame });
-      if (ack.generation !== accepted.generation || ack.sequence !== frame.seq) throw Error("Wrong signaling acknowledgement");
-      outgoing = frame.seq;
-    } finally { sending = false; }
+    if (!description.sdp) throw Error("Missing local description");
+    await send(accepted, kind, description.sdp);
   }
 
   async function exchange(connection: RTCPeerConnection, accepted: MeetingLease) {
@@ -179,6 +166,10 @@ export function startRoomMeeting(input: MeetingScope & {
     try {
       if (accepted.offerer === principal) await sendDescription(connection, accepted, "offer");
       while (!signal.aborted && Date.now() < accepted.expiresAt) {
+        // Only send local ICE after the corresponding description was accepted.
+        if (outgoing > 0) {
+          for (const frame of outgoingIce.splice(0)) await send(accepted, frame.kind, frame.body);
+        }
         const response = await request({ operation: "read", generation: accepted.generation, after });
         if (response.generation !== accepted.generation || !Array.isArray(response.frames) || response.frames.length > 32)
           throw Error("Wrong meeting generation");
@@ -231,6 +222,18 @@ export function startRoomMeeting(input: MeetingScope & {
       const onTrack = (event: RTCTrackEvent) => {
         if (!closed) input.received([event.track]);
       };
+      const onIce = (event: RTCPeerConnectionIceEvent) => {
+        if (closed || event.candidate?.candidate === "") return;
+        if (outgoingIce.length >= 31) { ended("failed"); return; }
+        const candidate = event.candidate;
+        outgoingIce.push(candidate ? { kind: "candidate", body: {
+          candidate: candidate.candidate,
+          sdpMid: candidate.sdpMid,
+          sdpMLineIndex: candidate.sdpMLineIndex,
+          usernameFragment: candidate.usernameFragment,
+        } } : { kind: "end", body: null });
+      };
+      connection.addEventListener("icecandidate", onIce);
       connection.addEventListener("track", onTrack);
       for (const track of stream.getTracks()) connection.addTrack(track, stream);
       const controller = controlMeetingTransport({
@@ -252,6 +255,7 @@ export function startRoomMeeting(input: MeetingScope & {
       });
       closeTransport = () => {
         connection.removeEventListener("track", onTrack);
+        connection.removeEventListener("icecandidate", onIce);
         controller.close();
       };
       signal.throwIfAborted();
@@ -262,17 +266,5 @@ export function startRoomMeeting(input: MeetingScope & {
 
   void run().catch(() => ended("failed"));
 
-  return {
-    close() {
-      const accepted = lease;
-      if (!closed && accepted && !sending && Date.now() < accepted.expiresAt) {
-        try {
-          const frame = frameFor(accepted, "leave", null);
-          // Local cleanup never waits for the server. This request has its own short deadline.
-          void request({ operation: "send", frame }, AbortSignal.timeout(requestDeadline)).catch(() => {});
-        } catch { /* Local closure still takes effect. */ }
-      }
-      ended("ended");
-    },
-  };
+  return { close: () => ended("ended") };
 }
