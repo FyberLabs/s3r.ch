@@ -7,6 +7,8 @@ import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { RecordConflict } from "./record-store";
 import { isProjectStage } from "./squad-project-stages";
+import type { BotStatementSource } from "./forum-bot-statement-admission";
+import { applyManagedArtifact, isPublicationDigest, parseManagedArtifactPublication } from "./squad-managed-artifact";
 import { ArtifactRefusal } from "./squad-artifact";
 import { LOCAL_SQUAD_ARTIFACT_SCOPES, SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
 import { squadAgentNoncePrefix } from "./squad-agent-scope";
@@ -79,6 +81,7 @@ export function createSquadProjectService(input: {
   origin: string; squad: LiveSquadSpec; config: ForumAuthorityConfig;
   store: ReturnType<typeof createSquadProjectStore>;
   dispatch?: ReturnType<typeof createSquadPlaneForum>;
+  authorizeManagedArtifact?: BotStatementSource["authorizeManagedArtifact"];
   authenticate(request: Request): Promise<{ key: string } | null>;
   authenticateAgent?: (request: Request, scopes: readonly string[]) => Promise<Agent | null>;
   read(at: number, signal: AbortSignal): Promise<ForumAuthoritySnapshot>;
@@ -139,6 +142,57 @@ export function createSquadProjectService(input: {
       await input.store.save(project, etag, signal);
     }
     const { taskId, artifactId, revisionId } = artifact.draft;
+    return reply(200, { version: 1, taskId, artifactId, revisionId });
+  }
+
+  function managedAssignment(project: SquadProject, taskId: string, planeTaskId: string, actor: Actor) {
+    const task = project.tasks.find(row => row.id === taskId);
+    const run = task && currentProjectDelivery(project, task);
+    if (!task || !run || run.delegate !== actor.principal || run.planeTaskId !== planeTaskId ||
+        !isPublicationDigest(run.delegationId)) return refuse(409, "assignment");
+    // Reserving the assignment advances the task revision once. Any later
+    // task change invalidates output produced from the reserved revision.
+    if (task.revision !== run.taskRevision + 1) return refuse(409, "revision");
+    return { task, run, delegationId: run.delegationId };
+  }
+
+  async function publishManagedArtifact(body: Record<string, unknown>, signal: AbortSignal, actor: Actor,
+    current: Awaited<ReturnType<typeof input.store.read>>) {
+    if (!input.authorizeManagedArtifact) return refuse(503, "artifact-authority");
+    const { project, etag } = current;
+    if (body.action === "managed-artifact-context") {
+      if (!sameFields(body, "action,forum,planeTaskId,taskId") || !projectUuid(body.taskId) || !projectUuid(body.planeTaskId))
+        return refuse(400, "artifact-fields");
+      const { run, delegationId } = managedAssignment(project, body.taskId, body.planeTaskId, actor);
+      return reply(200, { delegationId, taskRevision: run.taskRevision });
+    }
+    const artifact = parseLocalSquadArtifact(body.artifact);
+    const publication = parseManagedArtifactPublication(body.publication);
+    if (!sameFields(body, "action,artifact,forum,publication,taskRevision") || !natural(body.taskRevision) ||
+        !artifact || !publication) return refuse(400, "artifact-fields");
+    const { taskId, artifactId, revisionId } = artifact.draft;
+    if (publication.forum_id !== forum || publication.principal !== actor.principal)
+      return refuse(403, "artifact-access");
+    const { task, run, delegationId } = managedAssignment(project, taskId, publication.task_id, actor);
+    if (run.taskRevision !== body.taskRevision) return refuse(409, "revision");
+    if (publication.bot_id !== run.botId || publication.assignment_id !== run.assignmentId ||
+        publication.session_id !== run.sessionId || publication.delegation_id !== delegationId)
+      return refuse(409, "assignment");
+
+    const changed = applyManagedArtifact(project, task, body.taskRevision, artifact, publication, actor.at);
+    const decision = await input.authorizeManagedArtifact(publication, signal);
+    if (decision === "refused") return refuse(403, "artifact-authority");
+    if (decision === "conflict") return refuse(409, "artifact-authority");
+    if (decision !== "accepted") return refuse(503, "artifact-authority");
+    signal.throwIfAborted();
+    if (changed) {
+      project.cursor++;
+      await input.store.save(project, etag, signal);
+    } else {
+      // A retry also needs to survive local reassignment during the ACL call.
+      const latest = await input.store.read(signal);
+      if (latest.etag !== etag) return refuse(409, "revision");
+    }
     return reply(200, { version: 1, taskId, artifactId, revisionId });
   }
 
@@ -322,6 +376,8 @@ export function createSquadProjectService(input: {
       const current = await input.store.read(signal);
       const { project } = current;
       if (action === "local-artifact") return await publishLocalArtifact(body, request, signal, actor, current);
+      if (action === "managed-artifact-context" || action === "managed-artifact")
+        return await publishManagedArtifact(body, signal, actor, current);
       if (action === "board") {
         if (!sameFields(body, "action,forum")) return reply(400, { error: "fields" });
         const reader = await authorize(request, signal, action);

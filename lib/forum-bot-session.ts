@@ -29,6 +29,6 @@ export function createBotSession(input: { origin: string; pair: SeaPair; fetch?:
     return response;
   };
   const client = createSeaSessionClient({ origin: origin.origin, base: "/api/identity/sea", fetch: scopedFetch });
-  return Object.freeze({ fetch: scopedFetch, async signIn() { cookies.clear(); return client.signIn(pair); },
+  return Object.freeze({ fetch: scopedFetch, async signIn(signal?: AbortSignal) { cookies.clear(); return client.signIn(pair, signal); },
     async close() { try { await client.logout(); } finally { cookies.clear(); } } });
 }
