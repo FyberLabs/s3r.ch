@@ -1,12 +1,10 @@
 import { squadAgentNoncePrefix } from "./squad-agent-scope";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
-import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { isForumObjectId } from "./identity/forum-check";
 import { matchesBrowserOrigin, matchesRequestOrigin } from "./request-origin";
-import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { createSpanopticonRecordStore } from "./spanopticon-record-store-server";
 import type { SquadForumServer } from "./squad-forum-server";
-import { createSquadProjectService } from "./squad-project-service";
+import { createSquadProjectService, readSquadProjectAuthority } from "./squad-project-service";
 import { createSquadProjectStore } from "./squad-project";
 import { createSquadPlaneForum } from "./squad-plane-forum";
 import { createRecordVisorCompanionSetStore } from "./visor-companion-set-store";
@@ -34,12 +32,9 @@ export function recordBinding(env: Environment) {
 
 async function verifiedSquad(request: Request, forum: string, server: ForumRuntime, clock: () => number) {
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
-  const at = clock();
-  const snapshot = await server.source.read(at, signal);
-  const authority = getProductionForumAuthority(server.config, clock);
-  const verified = await authority.refresh(snapshot, at);
-  if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return undefined;
-  const owner = authority.graph.ownerOf(forum, at);
+  const authority = await readSquadProjectAuthority(server.config, server.source.read, clock, signal);
+  if (!authority || clock() !== authority.at) return undefined;
+  const owner = authority.graph.ownerOf(forum, authority.at);
   return owner ? { forumId: forum, owner, label: "Squad" } : null;
 }
 

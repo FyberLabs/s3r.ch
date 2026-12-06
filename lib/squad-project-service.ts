@@ -1,3 +1,4 @@
+import { StatementSourceConflict } from "./acl-graph-source-server";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
 import { getProductionForumAuthority, type ForumAuthorityGraph, type ForumAuthoritySnapshot, type ForumAuthorityConfig } from "./identity/forum-authority-runtime";
@@ -47,6 +48,33 @@ function sourceLink(value: unknown): value is string {
   } catch { return false; }
 }
 
+export async function readSquadProjectAuthority(
+  config: ForumAuthorityConfig,
+  read: (at: number, signal: AbortSignal) => Promise<ForumAuthoritySnapshot>,
+  clock: () => number,
+  signal: AbortSignal,
+) {
+  const authority = getProductionForumAuthority(config, clock);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    signal.throwIfAborted();
+    const at = clock();
+    let snapshot;
+    try {
+      snapshot = await read(at, signal);
+    } catch (error) {
+      if (error instanceof StatementSourceConflict && clock() > at) continue;
+      throw error;
+    }
+    if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024) return null;
+    const verified = await authority.refresh(snapshot, at);
+    signal.throwIfAborted();
+    if (clock() > at) continue;
+    if (clock() !== at || !verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return null;
+    return { graph: authority.graph, at };
+  }
+  return null;
+}
+
 export function createSquadProjectService(input: {
   origin: string; squad: LiveSquadSpec; config: ForumAuthorityConfig;
   store: ReturnType<typeof createSquadProjectStore>;
@@ -72,15 +100,10 @@ export function createSquadProjectService(input: {
     const agent = isNative ? await agentSession(request, scopes) : null;
     const session = isNative ? null : await input.authenticate(request);
     if (!agent && !session) return refuse(403, "authentication");
-    const at = clock();
-    const snapshot = await input.read(at, signal);
-    if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024) return refuse(503, "authority");
-    const authority = getProductionForumAuthority(input.config, clock);
-    const result = await authority.refresh(snapshot, at);
-    signal.throwIfAborted();
-    const graph = authority.graph;
-    if (!result.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(result.diagnostics, snapshot) ||
-        graph.ownerOf(forum, at) !== owner) return refuse(503, "authority");
+    const authority = await readSquadProjectAuthority(input.config, input.read, clock, signal);
+    if (!authority || clock() !== authority.at || authority.graph.ownerOf(forum, authority.at) !== owner)
+      return refuse(503, "authority");
+    const { graph, at } = authority;
     const principal = agent?.agent ?? (session && graph.principalForKey(session.key, at));
     if (!principal || !graph.checkForumSee(forum, principal, at).allowed)
       return refuse(403, "access");
