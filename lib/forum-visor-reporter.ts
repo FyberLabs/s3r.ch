@@ -128,7 +128,7 @@ async function publishVisorArtifact(report: Report, artifact: LocalArtifact, sen
 
   const context = await post({ action: "managed-artifact-context", taskId, planeTaskId: report.taskId });
   const { delegationId, taskRevision } = context;
-  if (Object.keys(context).sort().join() !== "delegationId,taskRevision" || !isPublicationDigest(delegationId) ||
+  if (Object.keys(context).sort((left, right) => left.localeCompare(right, "en")).join() !== "delegationId,taskRevision" || !isPublicationDigest(delegationId) ||
       typeof taskRevision !== "number" || !Number.isSafeInteger(taskRevision) || taskRevision < 0)
     throw Error("Invalid managed Squad assignment");
   const unsigned: Omit<ManagedArtifactPublication, "signature"> = {
@@ -138,7 +138,7 @@ async function publishVisorArtifact(report: Report, artifact: LocalArtifact, sen
   };
   const publication = { ...unsigned, signature: sign(report.deliveryId, artifact.kind, managedArtifactPublicationBytes(report.tenant, unsigned)) };
   const outcome = await post({ action: "managed-artifact", artifact, taskRevision, publication });
-  if (Object.keys(outcome).sort().join() !== "artifactId,revisionId,taskId,version" || outcome.version !== 1 ||
+  if (Object.keys(outcome).sort((left, right) => left.localeCompare(right, "en")).join() !== "artifactId,revisionId,taskId,version" || outcome.version !== 1 ||
       outcome.taskId !== taskId || outcome.artifactId !== artifactId || outcome.revisionId !== revisionId)
     throw Error("Managed Squad publication reply differs");
   return { version: 1, taskId, artifactId, revisionId };

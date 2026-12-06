@@ -18,7 +18,7 @@ export function createAclStatementSource(
   return Object.freeze({ ...source, async authorizeManagedArtifact(publication: ManagedArtifactPublication, signal: AbortSignal) {
     try {
       const decision = await call("forum-publication", publication, signal);
-      if (!decision || Object.keys(decision).sort().join() !== "digest,version" ||
+      if (!decision || Object.keys(decision).sort((left, right) => left.localeCompare(right, "en")).join() !== "digest,version" ||
           decision.version !== 1 || decision.digest !== publication.digest) throw Error("Invalid ACL publication decision");
       return "accepted" as const;
     } catch (error) {

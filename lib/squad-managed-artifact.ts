@@ -24,7 +24,7 @@ export const isPublicationDigest = (value: unknown): value is string =>
 
 export function parseManagedArtifactPublication(value: unknown): ManagedArtifactPublication | null {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).sort().join() !==
+      Object.keys(value).sort((left, right) => left.localeCompare(right, "en")).join() !==
         "artifact_kind,assignment_id,bot_id,delegation_id,delivery_id,digest,forum_id,principal,session_id,signature,task_id,version")
     return null;
   const fields = value as Partial<ManagedArtifactPublication>;
