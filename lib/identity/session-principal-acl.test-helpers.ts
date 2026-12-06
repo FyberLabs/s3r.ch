@@ -43,8 +43,7 @@ export function installAclSnapshotFetch(
     const target = String(url);
     if (target.endsWith("/api/v1/acl/sociacl/statements/forum/owner-chain-resolve")) {
       const { evaluatedAt, key } = JSON.parse(String(init?.body));
-      const accounts = snapshot.history.accounts as { principal: string; rotations: unknown[] }[];
-      const matches = accounts.filter(({ principal, rotations }) => {
+      const matches = snapshot.history.accounts.filter(({ principal, rotations }) => {
         const account = resolveForumOwnerAccount(principal, rotations, evaluatedAt);
         return account.ok && account.currentKey === key;
       });
