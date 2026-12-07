@@ -77,3 +77,19 @@ test("configuration and prior-account mutation cannot retarget an in-flight requ
   release(Response.json({ ...h.response, person_id: id(99) }));
   assert.equal(await result, null);
 });
+
+test("distinguishes an interrupted body from invalid JSON", async () => {
+  const h = setup();
+  const headers = { "content-type": "application/json" };
+  const broken = new ReadableStream({ start(controller) { controller.error(new Error("private stream error")); } });
+  for (const [response, expected] of [
+    [new Response(broken, { headers }), "identity-transport"],
+    [new Response("not-json", { headers }), "identity-response-invalid"],
+  ] as const) {
+    const reasons: string[] = [];
+    const client = createStartupIdentityClient({ ...h, fetch: async () => response,
+      onRefusal: reason => reasons.push(reason) });
+    assert.equal(await client.resolve("short-lived-token", "opaque-person", h.account), null);
+    assert.deepEqual(reasons, [expected]);
+  }
+});
