@@ -9,6 +9,8 @@ import { resolveStartupLinkedIdentity, snapshotStartupLoginBinding,
  */
 export function createStartupIdentityClient(input: {
   endpoint: string; expected: StartupLoginBinding; fetch?: typeof fetch;
+  onRefusal?: (reason: "identity-http-refused" | "identity-response-invalid" |
+    "identity-binding-mismatch" | "identity-transport") => void;
 }) {
   const endpoint = new URL(input.endpoint), expected = snapshotStartupLoginBinding(input.expected);
   const directEndpoint = expected?.github ? TEST_GITHUB_MEMBER_ENDPOINT
@@ -26,17 +28,30 @@ export function createStartupIdentityClient(input: {
       // Capture the existing account before any network operation.
       const account = { sea_public_key: existing.sea_public_key, person_id: existing.person_id };
       const signal = AbortSignal.any([AbortSignal.timeout(5000), ...(abort ? [abort] : [])]);
+      let phase: "identity-transport" | "identity-response-invalid" = "identity-transport";
       try {
         signal.throwIfAborted();
         const response = await fetcher(target, { method: "GET", redirect: "error", cache: "no-store",
           credentials: "omit", signal, headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json", ...await terminalStartupHeaders(target) } });
-        if (signal.aborted || response.status !== 200 || response.redirected || !response.body ||
+        phase = "identity-response-invalid";
+        if (response.status !== 200) {
+          input.onRefusal?.("identity-http-refused");
+          await response.body?.cancel().catch(() => {});
+          return null;
+        }
+        if (signal.aborted || response.redirected || !response.body ||
             response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+          input.onRefusal?.(phase);
           await response.body?.cancel(); return null;
         }
         const value = await readBoundedIdentityJson(response, 16384, signal);
-        return resolveStartupLinkedIdentity(value, expected, verifiedSubject, account);
-      } catch { return null; }
+        const result = resolveStartupLinkedIdentity(value, expected, verifiedSubject, account);
+        if (!result) input.onRefusal?.("identity-binding-mismatch");
+        return result;
+      } catch {
+        input.onRefusal?.(phase);
+        return null;
+      }
     },
   });
 }
