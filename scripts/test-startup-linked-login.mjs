@@ -14,7 +14,8 @@ const callbackRefusals = new Set([
   "pending-cookie-invalid", "pending-cookie-missing", "binding-unavailable",
   "provider-access-denied", "provider-login-required", "provider-error", "callback-state-or-code",
   "token-exchange", "token-verification", "identity-resolution", "binding-changed",
-  "callback-expired", "credential-issuance",
+  "callback-expired", "credential-issuance", "identity-http-refused",
+  "identity-response-invalid", "identity-binding-mismatch", "identity-transport",
 ]);
 const cases = [];
 function passCase() {

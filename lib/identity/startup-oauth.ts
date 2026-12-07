@@ -123,7 +123,8 @@ export async function finishStartupOAuth(request: Request, env: Env = process.en
         (payload.azp !== undefined && payload.azp !== config.provider.clientId)) return denied();
     await verifyTerminalToken(payload, { kind: "provider-id-token", subject: payload.sub });
     refusal = "identity-resolution";
-    const identity = await createStartupIdentityClient({ endpoint: config.endpoint, expected: config.binding, fetch: deps.fetch })
+    const identity = await createStartupIdentityClient({ endpoint: config.endpoint, expected: config.binding, fetch: deps.fetch,
+      onRefusal: reason => { refusal = reason; } })
       .resolve(exchanged.accessToken, payload.sub, { sea_public_key: config.binding.sea_public_key });
     if (!identity) return denied();
     refusal = "binding-changed";

@@ -1,6 +1,6 @@
 import { TEST_GITHUB_MEMBER_ENDPOINT, TEST_NIGHTLY_MEMBER_ENDPOINT } from "./startup-login-config";
 import { terminalStartupHeaders } from "./terminal-run";
-import { readBoundedIdentityJson } from "./bounded-json";
+import { IdentityResponseInvalid, readBoundedIdentityJson } from "./bounded-json";
 import { resolveStartupLinkedIdentity, snapshotStartupLoginBinding,
   type StartupLinkedIdentity, type StartupLoginBinding } from "./startup-linked-login";
 
@@ -9,6 +9,8 @@ import { resolveStartupLinkedIdentity, snapshotStartupLoginBinding,
  */
 export function createStartupIdentityClient(input: {
   endpoint: string; expected: StartupLoginBinding; fetch?: typeof fetch;
+  onRefusal?: (reason: "identity-http-refused" | "identity-response-invalid" |
+    "identity-binding-mismatch" | "identity-transport") => void;
 }) {
   const endpoint = new URL(input.endpoint), expected = snapshotStartupLoginBinding(input.expected);
   const directEndpoint = expected?.github ? TEST_GITHUB_MEMBER_ENDPOINT
@@ -30,13 +32,25 @@ export function createStartupIdentityClient(input: {
         signal.throwIfAborted();
         const response = await fetcher(target, { method: "GET", redirect: "error", cache: "no-store",
           credentials: "omit", signal, headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json", ...await terminalStartupHeaders(target) } });
-        if (signal.aborted || response.status !== 200 || response.redirected || !response.body ||
+        if (response.status !== 200) {
+          input.onRefusal?.("identity-http-refused");
+          await response.body?.cancel().catch(() => {});
+          return null;
+        }
+        if (signal.aborted || response.redirected || !response.body ||
             response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
-          await response.body?.cancel(); return null;
+          input.onRefusal?.(signal.aborted ? "identity-transport" : "identity-response-invalid");
+          await response.body?.cancel().catch(() => {});
+          return null;
         }
         const value = await readBoundedIdentityJson(response, 16384, signal);
-        return resolveStartupLinkedIdentity(value, expected, verifiedSubject, account);
-      } catch { return null; }
+        const result = resolveStartupLinkedIdentity(value, expected, verifiedSubject, account);
+        if (!result) input.onRefusal?.("identity-binding-mismatch");
+        return result;
+      } catch (error) {
+        input.onRefusal?.(error instanceof IdentityResponseInvalid ? "identity-response-invalid" : "identity-transport");
+        return null;
+      }
     },
   });
 }
