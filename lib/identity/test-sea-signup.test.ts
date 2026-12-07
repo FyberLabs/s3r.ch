@@ -202,7 +202,7 @@ test("controller waits to retire the exact pending Squad fixture and recovers it
   assert.equal(projectRemovals, 1);
 });
 
-test("only the first native scheduled Infra batch is a Squad controller", () => {
+test("only the first scheduled Infra batch is a Squad controller", () => {
   const native = {
     repository: "FyberLabs/infra", repository_id: "1170063982", sub: "repo:FyberLabs/infra:ref:refs/heads/main",
     ref: "refs/heads/main", event_name: "schedule", run_attempt: "1",
@@ -215,6 +215,13 @@ test("only the first native scheduled Infra batch is a Squad controller", () => 
   const relative = { ...native, sha: revision, workflow_sha: revision, job_workflow_sha: revision,
     job_workflow_ref: batch + "@" + revision };
   assert.equal(squadRunFromClaims(relative), "123");
+  const dispatched = { ...relative, event_name: "workflow_dispatch", actor_id: "358567353" };
+  assert.equal(squadRunFromClaims(dispatched), "123");
+  for (const invalid of [
+    { actor_id: "1" }, { actor_id: undefined }, { actor_id: 358567353 }, { event_name: "push" },
+    { run_attempt: "2" }, { ref: "refs/heads/other" }, { repository_id: "1" },
+    { workflow_ref: native.job_workflow_ref }, { job_workflow_sha: "b".repeat(40) },
+  ]) assert.equal(squadRunFromClaims({ ...dispatched, ...invalid }), null);
   for (const invalid of [
     { workflow_sha: "b".repeat(40) }, { job_workflow_sha: "b".repeat(40) }, { job_workflow_sha: undefined },
     { job_workflow_ref: batch + "@" + "b".repeat(40) },
