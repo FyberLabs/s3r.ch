@@ -300,6 +300,30 @@ export async function proveSquadEnrollment({
 
     recordCase("visor-roster-rendered");
 
+    stage = "signed-in-roster-response";
+    const readStarted = new Date().toISOString();
+    const binding = await page.evaluate(async ({ forum, expected, timeout }) => {
+      const response = await fetch("/api/squad/" + encodeURIComponent(forum) + "/visor-roster", {
+        mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
+        signal: AbortSignal.timeout(timeout),
+      });
+      if (!response.ok) throw Error("Signed-in roster read failed");
+      const body = await response.json();
+      if (body?.forum !== forum || !Array.isArray(body.members) || body.members.length !== expected.length ||
+          !expected.every(member => body.members.some((row: VisorRosterMember) =>
+            row?.principal === member.principal && row.role === member.role))) {
+        throw Error("Signed-in roster members differ");
+      }
+      return response.headers.get("X-S3RCH-Roster-Binding");
+    }, { forum, expected: [...companions.map(({ principal, role }) => ({ principal, role })), external],
+      timeout: HTTP_TIMEOUT });
+    if (binding === "dedicated") {
+      console.log("Signed-in TEST Squad roster returned the exact fixture members via the dedicated binding",
+        readStarted, new Date().toISOString());
+    } else if (binding !== null) {
+      throw Error("Unexpected signed-in roster binding");
+    }
+
     stage = "visor-companion-removal";
     await writeRoster([external]);
     // Keep the same page open. A failed roster read would hide both rows.
