@@ -128,7 +128,7 @@ async function installWallet(page: Page, wallet: ReturnType<typeof privateKeyToA
   }, { site: origin.origin, address: wallet.address, chain: "0x" + sepolia.id.toString(16) });
 }
 
-async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(generatePrivateKey()),
+export async function openFreshWalletAgePrompt(page: Page, wallet = privateKeyToAccount(generatePrivateKey()),
   transfer = false, reportStage: ReportStage = () => {}) {
   reportStage("wallet-install");
   await installWallet(page, wallet, transfer);
@@ -147,7 +147,16 @@ async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(g
   reportStage("wallet-sign");
   await sign.click();
   reportStage("wallet-age-confirmation");
-  await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
+  const ageCheckbox = signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" });
+  await ageCheckbox.waitFor({ state: "visible" });
+  return ageCheckbox;
+}
+
+async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(generatePrivateKey()),
+  transfer = false, reportStage: ReportStage = () => {}) {
+  const ageCheckbox = await openFreshWalletAgePrompt(page, wallet, transfer, reportStage);
+  await ageCheckbox.check();
+  const signIn = page.locator("#sign-in");
   reportStage("wallet-verify");
   const [verified] = await Promise.all([
     page.waitForResponse(response => response.url() === origin.origin + "/api/identity/verify" &&

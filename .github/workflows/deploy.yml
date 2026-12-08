@@ -3,14 +3,36 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      wallet_sign_probe:
+        description: Check the deployed TEST wallet signature prompt
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: merge-to-test
+  group: ${{ inputs.wallet_sign_probe && 'test-wallet-sign-probe' || 'merge-to-test' }}
   cancel-in-progress: false
   queue: max
 jobs:
+  wallet-sign-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.wallet_sign_probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install playwright-core install --with-deps chromium
+      - run: node --import tsx scripts/test-wallet-sign-probe.ts
+
   test:
+    if: '!inputs.wallet_sign_probe'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -23,7 +45,7 @@ jobs:
         uses: ./.github/actions/pairing-fixtures
       - run: npm test
   qualify-test-candidate:
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && !inputs.wallet_sign_probe
     needs: test
     runs-on: [self-hosted, linux, x64]
     environment: test
