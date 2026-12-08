@@ -23,7 +23,7 @@ async function servingRevision() {
 async function main() {
   const before = await servingRevision();
   console.log("TEST revision at start:", before);
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
     const wallet = privateKeyToAccount(generatePrivateKey());

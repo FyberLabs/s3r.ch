@@ -28,7 +28,6 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npx --no-install playwright-core install --with-deps chromium
       - run: node --import tsx scripts/test-wallet-sign-probe.ts
 
   test:
