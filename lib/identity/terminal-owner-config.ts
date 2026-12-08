@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { uniqueJson } from "./forum-witness-json";
 import { parseTerminalScope } from "./terminal-run-client";
 
@@ -6,7 +7,7 @@ export const terminalOwnerConfigName = "S3RCH_NIGHTLY_RUN_CONFIG";
 const refused = (): never => { throw Error("Terminal owner configuration unavailable"); };
 const suites = ["flags-s3rch-browser", "s3rch-device-transfer"] as const;
 function exact(value: unknown, keys: readonly string[]): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).sort().join() !== [...keys].sort().join()) return refused();
+  if (!hasExactFields(value, keys)) return refused();
   return value as Record<string, unknown>;
 }
 /** Decode the private per-owner JSON prepared by Infra's deployment lease owner.

@@ -1,6 +1,7 @@
+import { hasExactFields } from "./exact-fields";
 /** BFF allowlist: public protocol metadata and ciphertext only. Owner packages
  * remain responsible for cryptography, history and authorization validation. */
-export const exact=(v:unknown,keys:string):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join()===keys.split(' ').filter(Boolean).sort().join();
+export const exact=(v:unknown,keys:string):v is Record<string,any>=>hasExactFields(v, keys.split(' ').filter(Boolean));
 const text=(v:unknown,max=512)=>typeof v==='string'&&v.length>0&&v.length<=max;
 export const publicScope=(v:unknown):v is Record<string,string>=>exact(v,'sourceOrigin destinationOrigin application tenant audience')&&Object.values(v).every(s=>text(s));
 export const sameScope=(a:unknown,b:unknown)=>publicScope(a)&&publicScope(b)&&Object.keys(a).every(k=>a[k]===b[k]);
