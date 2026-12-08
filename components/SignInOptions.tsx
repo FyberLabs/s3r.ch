@@ -71,6 +71,10 @@ function useAccountOptions(initial?: PublicProvider[]): AccountOption[] {
 /** Presentation only: wallet signing and account linking stay in IdentityBar. */
 export function SignInOptions(props: Props) {
   const accounts = useAccountOptions(props.providers);
+  const [hydrated, setHydrated] = useState(false);
+  // A browser can click server-rendered buttons before React attaches handlers.
+  useEffect(() => setHydrated(true), []);
+  const walletDisabled = !hydrated || props.pending;
   return (
     <div className="w-full">
       <p className="max-w-xl text-sm leading-relaxed text-ink-muted">
@@ -85,31 +89,31 @@ export function SignInOptions(props: Props) {
           {props.walletPrompt ? <p role="status" className="mb-4 text-sm text-ink-muted">{props.walletPrompt}</p> : null}
           {props.useExistingWallet ? (
             <div className="grid gap-2">
-              <button type="button" className={`${option} login-option-primary`} disabled={props.pending} onClick={props.onUseExisting}>
+              <button type="button" className={`${option} login-option-primary`} disabled={walletDisabled} onClick={props.onUseExisting}>
                 <ProviderMark provider="hypermesh" /> Connect Hypermesh wallet
               </button>
-              <button type="button" className={option} disabled={props.pending} onClick={props.onDeclineExisting}>Continue without this wallet</button>
+              <button type="button" className={option} disabled={walletDisabled} onClick={props.onDeclineExisting}>Continue without this wallet</button>
             </div>
           ) : props.connected ? (
             <div className="grid gap-3">
               <p role="status" className="text-sm text-ink-muted">Connected <span className="font-data text-ink">{props.address}</span></p>
-              <button type="button" className={`${option} login-option-primary`} disabled={props.pending} onClick={props.onSignIn}>
+              <button type="button" className={`${option} login-option-primary`} disabled={walletDisabled} onClick={props.onSignIn}>
                 <ProviderMark provider="wallet" /> {props.pending ? "Check your wallet…" : "Sign in with wallet"}
               </button>
               <p className="text-xs text-ink-muted">Confirm the sign-in message in your wallet.</p>
             </div>
           ) : (
             <div className="grid gap-2">
-              <button type="button" className={`${option} login-option-primary`} disabled={props.pending} onClick={props.onConnect}>
+              <button type="button" className={`${option} login-option-primary`} disabled={walletDisabled} onClick={props.onConnect}>
                 <ProviderMark provider="wallet" /><span>Browser wallet<span className="login-option-detail">Connect your wallet extension</span></span>
               </button>
               {props.walletConnectAvailable ? (
-                <button type="button" className={option} disabled={props.pending} onClick={props.onWalletConnect}>
+                <button type="button" className={option} disabled={walletDisabled} onClick={props.onWalletConnect}>
                   <ProviderMark provider="walletconnect" /><span>WalletConnect<span className="login-option-detail">Connect a mobile wallet</span></span>
                 </button>
               ) : null}
               {props.smartWalletAvailable ? (
-                <button type="button" className={option} disabled={props.pending} onClick={props.onPasskeyWallet}>
+                <button type="button" className={option} disabled={walletDisabled} onClick={props.onPasskeyWallet}>
                   <ProviderMark provider="coinbase" /><span>Coinbase Smart Wallet<span className="login-option-detail">Continue with a passkey</span></span>
                 </button>
               ) : null}

@@ -538,7 +538,7 @@ describe("OAuth stays off Gun and off the SIWE owner", () => {
         { id: "partner", kind: "oidc", label: "Partner org" },
       ],
     }));
-    assert.match(bar, /Browser wallet/);
+    assert.match(bar, /<button[^>]* disabled=""[^>]*>(?:(?!<\/button>).)*Browser wallet/);
     assert.match(bar, /Continue with Microsoft/);
     for (const idp of ["microsoft", "github", "google"]) {
       assert.ok(bar.includes(`href="/api/identity/oauth/start?provider=panopticon&amp;idp=${idp}"`));
