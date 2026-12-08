@@ -14,7 +14,9 @@ test("ACL production runtime boots the scoped ACL floor store", async () => {
 });
 
 test("bootstrapForumOwnerChainFloorStore starts in ACL mode without a database URL", () => {
-  runTsxHarness("identity/forum-authority-runtime-isolated.test.harness.ts", "bootstrap-without-database");
+  assert.doesNotThrow(() =>
+    runTsxHarness("identity/forum-authority-runtime-isolated.test.harness.ts", "bootstrap-without-database"),
+  );
 });
 
 test("acl getRuntimeForumOwnerChainFloorStore never auto-provisions memory floor", () => {
@@ -29,5 +31,7 @@ test("acl getRuntimeForumOwnerChainFloorStore never auto-provisions memory floor
 });
 
 test("getRuntimeForumOwnerChainFloorStore fails closed under acl without ACL bootstrap", () => {
-  runTsxHarness("identity/forum-authority-runtime-isolated.test.harness.ts", "runtime-floor-fails-closed");
+  assert.doesNotThrow(() =>
+    runTsxHarness("identity/forum-authority-runtime-isolated.test.harness.ts", "runtime-floor-fails-closed"),
+  );
 });
