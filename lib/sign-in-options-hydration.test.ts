@@ -29,7 +29,7 @@ test("browser wallet accepts the first click after the landing page hydrates", (
     assert.equal(ui.getByRole("button", { name: /Browser wallet/ }), connect);
     assert.equal(connect.disabled, false);
     fireEvent.click(connect);
-    fireEvent.click(ui.getByRole("button", { name: "Sign in with wallet", exact: true }));
+    fireEvent.click(ui.getByRole("button", { name: /^Sign in with wallet$/ }));
     assert.equal(signed.mock.callCount(), 1);
   } finally {
     ui.unmount();
