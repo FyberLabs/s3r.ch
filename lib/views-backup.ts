@@ -81,7 +81,7 @@ const dec = new TextDecoder();
 function b64u(bytes: Uint8Array): string {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "");
 }
 
 function fromB64u(text: string): Uint8Array<ArrayBuffer> {

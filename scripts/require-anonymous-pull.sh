@@ -8,7 +8,7 @@ set -euo pipefail
 : "${DIGEST:?}"
 
 expected="ghcr.io/$(printf '%s' "${GITHUB_REPOSITORY:-}" | tr '[:upper:]' '[:lower:]')"
-if [ "$IMAGE" != "$expected" ]; then
+if [[ "$IMAGE" != "$expected" ]]; then
   echo "unexpected image name" >&2
   exit 1
 fi
@@ -30,11 +30,11 @@ for attempt in 1 2 3 4 5; do
     ok=1
     break
   fi
-  if [ "$attempt" -lt 5 ]; then
+  if [[ "$attempt" -lt 5 ]]; then
     sleep 5
   fi
 done
-if [ "$ok" -ne 1 ]; then
+if [[ "$ok" -ne 1 ]]; then
   echo "Anonymous pull of ${reference} failed." >&2
   echo "Set the GHCR package to Public in package settings, then rerun this workflow." >&2
   echo "The workflow does not change visibility and does not publish the GitHub Release until this pull works." >&2

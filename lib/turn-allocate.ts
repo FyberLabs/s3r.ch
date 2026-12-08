@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./url-path";
 /**
  * Server hop: s3r.ch SEA proof session → Panopticon TURN allocate.
  *
@@ -98,7 +99,7 @@ export function normalizeTurnBase(raw: string): string | null {
   try {
     const url = new URL(raw);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.toString().replace(/\/+$/, "");
+    return withoutTrailingSlashes(url.toString());
   } catch {
     return null;
   }
@@ -106,7 +107,7 @@ export function normalizeTurnBase(raw: string): string | null {
 
 /** Join operator base to the fixed allocate path. */
 export function panopticonAllocateUrl(base: string): string {
-  const trimmed = base.replace(/\/+$/, "");
+  const trimmed = withoutTrailingSlashes(base);
   if (trimmed.endsWith(PANOPTICON_ALLOCATE_PATH)) return trimmed;
   if (trimmed.endsWith("/api/v1/turn")) return `${trimmed}/allocate`;
   if (trimmed.endsWith("/api/v1")) return `${trimmed}/turn/allocate`;

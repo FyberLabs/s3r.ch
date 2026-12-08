@@ -1,3 +1,4 @@
+import { stripTags } from "./feed-text";
 import { mediaFields } from "./feed-media-adapters";
 import { mediaKindForUrl, parseFeedMedia } from "./feed-media";
 import { collectSourceWindows } from "./source-windows";
@@ -140,9 +141,6 @@ function parseDate(value: string): number {
   return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
 }
 
-function stripTags(value: string): string {
-  return value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-}
 
 const NAMED_ENTITIES: Record<string, string> = {
   "&lt;": "<",

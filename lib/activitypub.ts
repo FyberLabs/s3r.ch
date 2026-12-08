@@ -1,3 +1,5 @@
+import { stripTags } from "./feed-text";
+import { withoutTrailingSlashes } from "./url-path";
 import { activityPubReply } from "./feed-reply";
 import { mediaFields, activityPubMedia } from "./feed-media-adapters";
 import { collectSourceWindows } from "./source-windows";
@@ -206,7 +208,7 @@ function nameFromAttributed(value: unknown): string {
   }
   if (!href) return "";
   try {
-    const path = new URL(href).pathname.replace(/\/+$/, "");
+    const path = withoutTrailingSlashes(new URL(href).pathname);
     const leaf = path.split("/").pop() ?? "";
     return leaf.startsWith("@") ? leaf.slice(1) : leaf;
   } catch {
@@ -222,9 +224,6 @@ function hostnameOf(url: string): string {
   }
 }
 
-function stripTags(value: string): string {
-  return value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-}
 
 function clip(value: string, max: number): string {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;

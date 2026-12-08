@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./url-path";
 /**
  * ATProto / Bluesky outbound via createSession + createRecord.
  * Inbound AppView pull is lib/atproto.ts — this writes to a PDS.
@@ -49,10 +50,7 @@ export function readAtprotoOutboundConfig(
   const identifier = env.ATPROTO_IDENTIFIER?.trim() ?? "";
   const appPassword = env.ATPROTO_APP_PASSWORD?.trim() ?? "";
   if (!identifier || !appPassword) return null;
-  const pdsBase = (env.ATPROTO_PDS_BASE ?? ATPROTO_PDS_DEFAULT).replace(
-    /\/+$/,
-    "",
-  );
+  const pdsBase = withoutTrailingSlashes(env.ATPROTO_PDS_BASE ?? ATPROTO_PDS_DEFAULT);
   if (!pdsBase) return null;
   return { pdsBase, identifier, appPassword };
 }

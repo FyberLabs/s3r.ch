@@ -8,7 +8,7 @@ set -euo pipefail
 
 tenant_id="$(printf '%s' "${S3RCH_PANOPTICON_TENANT_ID:-}" | tr -d '[:space:]')"
 
-if [ -z "$tenant_id" ]; then
+if [[ -z "$tenant_id" ]]; then
   echo "GitHub variable S3RCH_PANOPTICON_TENANT_ID is unset." >&2
   echo "Create it as a repository variable or a prod environment variable." >&2
   echo "Refusing to update App Service so PANOPTICON_TENANT_ID is not cleared." >&2
@@ -21,11 +21,11 @@ if ! printf '%s' "$tenant_id" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-f
   exit 1
 fi
 
-if [ -n "${GITHUB_ACTIONS:-}" ]; then
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
   echo "::add-mask::${tenant_id}"
 fi
 
-if [ "${1:-}" != "" ]; then
+if [[ "${1:-}" != "" ]]; then
   umask 077
   printf '%s' "$tenant_id" >"$1"
 fi

@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./url-path";
 /**
  * Server hop: s3r.ch SIWE session → Panopticon oracles attest v0.
  *
@@ -97,7 +98,7 @@ export function normalizeOraclesBase(raw: string): string | null {
     const url = new URL(raw);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     if (url.href.includes("?") || url.href.includes("#")) return null;
-    return url.toString().replace(/\/+$/, "");
+    return withoutTrailingSlashes(url.toString());
   } catch {
     return null;
   }
@@ -105,7 +106,7 @@ export function normalizeOraclesBase(raw: string): string | null {
 
 /** Join operator base to the fixed attest path. */
 export function panopticonAttestUrl(base: string): string {
-  const trimmed = base.replace(/\/+$/, "");
+  const trimmed = withoutTrailingSlashes(base);
   if (trimmed.endsWith(PANOPTICON_ATTEST_PATH)) return trimmed;
   if (trimmed.endsWith("/api/v1/oracles/v0")) return `${trimmed}/attest`;
   if (trimmed.endsWith("/api/v1/oracles")) return `${trimmed}/v0/attest`;

@@ -35,5 +35,5 @@ export async function signOperatorSeaStatement(pair: SeaPair, row: Parameters<ty
     if (!current()) throw Error();
     const raw = new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,
       new TextEncoder().encode(operatorBindingStatement(row, 'sea-to-wallet'))));
-    return btoa(String.fromCharCode(...raw)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    return btoa(String.fromCharCode(...raw)).replace(/\+/g,'-').replace(/\//g,'_').replaceAll('=', '');
 }

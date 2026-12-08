@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { mergeItems } from "./merge";
+import { mergeItems, normalizePermalink } from "./merge";
 import { normalizeRss3Activities } from "./normalize";
 import { parseRssAtom } from "./rss-atom";
 import type { RawActivity } from "./rss3";
@@ -103,7 +103,19 @@ describe("mergeItems", () => {
   });
 });
 
+describe("normalizePermalink", () => {
+  it("trims trailing path slashes while preserving the root, interior slashes and query", () => {
+    assert.equal(normalizePermalink("https://example.org////"), "https://example.org/");
+    assert.equal(normalizePermalink("https://example.org/a//b///?q=/#note"), "https://example.org/a//b?q=/");
+  });
+});
+
 describe("parseRssAtom", () => {
+  it("cleans marked-up titles while preserving empty and unfinished delimiters", () => {
+    const xml = "<rss><channel><item><guid>note</guid>" +
+      "<title><![CDATA[  A <b>bold</b> <> title <unfinished  ]]></title></item></channel></rss>";
+    assert.equal(parseRssAtom(xml, "https://example.org/feed").items[0]?.body, "A bold <> title <unfinished");
+  });
   it("reads RSS items", () => {
     const xml = `<?xml version="1.0"?>
       <rss version="2.0"><channel>

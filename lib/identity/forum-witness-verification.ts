@@ -15,7 +15,7 @@ function object(value: unknown): value is Record<string, unknown> {
 function decode(part: string): unknown {
   if (!/^[A-Za-z0-9_-]+$/.test(part)) throw Error("base64url");
   const raw = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
-  if (btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") !== part) throw Error("noncanonical");
+  if (btoa(raw).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "") !== part) throw Error("noncanonical");
   return uniqueJson(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
 }
 function freeze(value: unknown): void {

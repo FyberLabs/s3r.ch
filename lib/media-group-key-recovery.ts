@@ -16,7 +16,7 @@ async function hash(values:string[]){const result=lengthPrefixed(values);if(!res
 function signed(key:string,signature:string,domain:string,id:string){
   const bytes=lengthPrefixed([domain,id]);
   const raw=Uint8Array.from(signature.match(/../g)!,value=>parseInt(value,16));
-  const encoded=btoa(String.fromCharCode(...raw)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const encoded=btoa(String.fromCharCode(...raw)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "");
   if(!bytes.ok||!verifyForumKeySignature(key,encoded,bytes.value))return fail();
 }
 async function parse(value:unknown,entry:Pick<ShareEntry,"object">,input:Pick<Input,"tenant"|"principal"|"pair">):Promise<Draft>{

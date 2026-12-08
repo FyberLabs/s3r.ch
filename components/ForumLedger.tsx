@@ -32,7 +32,7 @@ export function ForumLedger({rows,send,writable}:{rows:readonly FeedItem[];writa
       <label className="block">Entry type<select className={field} disabled={busy||!writable} value={kind} onChange={event=>setKind(event.target.value as LedgerEntry['kind'])}><option value="decision">Decision</option><option value="work">Open work</option></select></label>
       <label className="block">Entry<textarea className={`${field} w-full`} disabled={busy||!writable} value={text} maxLength={LEDGER_TEXT_MAX} onChange={event=>setText(event.target.value)}/></label>
       <label className="block">Owner SEA account (optional)<input className={`${field} w-full`} disabled={busy||!writable} value={owner} maxLength={87} autoComplete="off" spellCheck={false} onChange={event=>setOwner(event.target.value)}/></label>
-      <button className={btnPrimary} disabled={busy||!writable||!text.trim()}>{busy?'Sending…':'Add signed entry'}</button>
+      <button type="submit" className={btnPrimary} disabled={busy||!writable||!text.trim()}>{busy?'Sending…':'Add signed entry'}</button>
     </form>
     {notice&&<p role="status">{notice}</p>}
   </section>;

@@ -44,7 +44,7 @@ export async function applyGroupConsent(input:Input&{target?:{object:string;scop
     if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid consent signing key");
     const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
     try {
-      if(scalar.length!==32||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")!==pair.priv)throw Error("Invalid consent signing key");
+      if(scalar.length!==32||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid consent signing key");
       const scope=parseMediaGroupScope(target.scope);
       const row=await client.prepare(target.object,scope,target.member,target.stated,scalar,signal);
       const draft:Draft={version:1,tenant,object:target.object,scope,member:target.member,memberPub:pair.pub,epub:pair.epub,row};

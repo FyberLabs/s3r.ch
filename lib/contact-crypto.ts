@@ -12,7 +12,7 @@ const raw=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')
 const buffer=(v:Uint8Array)=>new Uint8Array(v).buffer;
 function fields(values:string[]){const result=lengthPrefixed(values);if(!result.ok)return fail();return result.value;}
 function point(epub:string){const parsed=parsePrincipalId(epub);if(!parsed.ok)return fail();const [x,y]=epub.split('.');return {kty:'EC',crv:'P-256',x,y};}
-function publicPoint(bytes:Uint8Array){if(bytes.length!==65||bytes[0]!==4)return fail();const b64=(v:Uint8Array)=>contactBase64(v).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return b64(bytes.subarray(1,33))+'.'+b64(bytes.subarray(33));}
+function publicPoint(bytes:Uint8Array){if(bytes.length!==65||bytes[0]!==4)return fail();const b64=(v:Uint8Array)=>contactBase64(v).replace(/\+/g,'-').replace(/\//g,'_').replaceAll('=', '');return b64(bytes.subarray(1,33))+'.'+b64(bytes.subarray(33));}
 function content(value:unknown,now:number):ContactContent{
   const v=value as ContactContent;
   if(!v||typeof v!=='object'||Array.isArray(v)||!hasExactFields(v, ["body", "expiresAt", "id", "issuedAt", "kind", "v"])||v.v!==1||!hex.test(v.id)||

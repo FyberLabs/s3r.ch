@@ -16,20 +16,20 @@ cleanup() {
 trap cleanup EXIT
 
 user="$(docker image inspect --format '{{.Config.User}}' "$image")"
-if [ "$user" != "nextjs" ]; then
+if [[ "$user" != "nextjs" ]]; then
   echo "image user is ${user}, expected nextjs" >&2
   exit 1
 fi
 
 uid="$(docker run --rm --entrypoint id "$image" -u | tr -d '\r')"
 printf '%s\n' "$uid"
-if [ "$uid" != "1001" ]; then
+if [[ "$uid" != "1001" ]]; then
   echo "expected uid 1001, got ${uid}" >&2
   exit 1
 fi
 
 mapfile -t packages < <(node "$root/scripts/startup-packages.mjs")
-if [ "${#packages[@]}" -eq 0 ]; then
+if [[ "${#packages[@]}" -eq 0 ]]; then
   echo "startup package list is empty" >&2
   exit 1
 fi
@@ -78,7 +78,7 @@ docker exec "$name" node -e 'const keys=Object.keys(process.env).filter((key)=>k
 
 web_ready=false
 for _ in $(seq 1 40); do
-  if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || true)" != "true" ]; then
+  if [[ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null || true)" != "true" ]]; then
     echo "container exited before health" >&2
     docker logs "$name" || true
     exit 1

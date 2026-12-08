@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./url-path";
 /**
  * Farcaster outbound via hub submitMessage (signed CastAdd).
  * Inbound hub pull is lib/farcaster.ts — this does not seed or ingest.
@@ -65,10 +66,7 @@ export function readFarcasterOutboundConfig(
   if (!Number.isInteger(fid) || fid <= 0) return null;
   const signerKey = parseSignerKey(env.FARCASTER_SIGNER_KEY);
   if (!signerKey) return null;
-  const hubBase = (env.FARCASTER_HUB_BASE ?? FARCASTER_HUB_BASE).replace(
-    /\/+$/,
-    "",
-  );
+  const hubBase = withoutTrailingSlashes(env.FARCASTER_HUB_BASE ?? FARCASTER_HUB_BASE);
   if (!hubBase) return null;
   const hubAuth = env.FARCASTER_HUB_AUTH?.trim() || null;
   return { hubBase, fid, signerKey, hubAuth };

@@ -112,7 +112,7 @@ export function resolveRpId(host: string): SeaWrapRpId {
 
 export function bytesToBase64Url(bytes: Uint8Array): string {
   const bin = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
-  return globalThis.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return globalThis.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "");
 }
 
 export function base64UrlToBytes(value: string): Uint8Array {

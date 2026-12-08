@@ -22,7 +22,7 @@ function parse(value:unknown,entry:Pick<ShareEntry,"object">,input:Pick<Input,"t
     const c=command.body.config as Record<string,string|number>;
     const bytes=lengthPrefixed(["s3rch-group-epoch-config-v1",String(c.owner),String(c.setId),String(c.predicate),String(c.settleWindowMs),String(c.configRevision)]);
     const raw=Uint8Array.from(String(c.signature).match(/../g)!,value=>parseInt(value,16));
-    const signature=btoa(String.fromCharCode(...raw)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    const signature=btoa(String.fromCharCode(...raw)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "");
     if(!bytes.ok||!verifyForumKeySignature(pair.pub,signature,bytes.value))return fail();
   }
   return {...d,command};
