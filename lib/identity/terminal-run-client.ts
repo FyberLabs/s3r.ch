@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { matchesRequestOrigin } from "../request-origin";
 import { createHmac } from "node:crypto";
 import { uniqueJson } from "./forum-witness-json";
@@ -9,7 +10,7 @@ const hex = /^[a-f0-9]{64}$/;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const suites = ["flags-s3rch-browser", "s3rch-device-transfer"];
 function row(value: unknown, keys: string): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).sort().join() !== keys.split(" ").sort().join()) return refused();
+  if (!hasExactFields(value, keys.split(" "))) return refused();
   return value as Record<string, unknown>;
 }
 function list(value: unknown, accept: (value: string) => boolean, empty = false): readonly string[] {
