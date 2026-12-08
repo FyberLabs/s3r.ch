@@ -28,7 +28,7 @@ const T0 = 1_762_000_000;
 function b64url(bytes: Uint8Array): string {
   let bin = "";
   for (const byte of bytes) bin += String.fromCharCode(byte);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "");
 }
 
 function seaFrom(n: number): string {

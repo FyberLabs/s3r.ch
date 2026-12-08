@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./url-path";
 /**
  * Server hop: s3r.ch SIWE session → Panopticon payments access v0.
  *
@@ -124,7 +125,7 @@ export function normalizePaymentsBase(raw: string): string | null {
   try {
     const url = new URL(raw);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return url.toString().replace(/\/+$/, "");
+    return withoutTrailingSlashes(url.toString());
   } catch {
     return null;
   }
@@ -135,7 +136,7 @@ export function panopticonPaymentsUrl(
   base: string,
   verb: "receipt" | "intent",
 ): string {
-  const trimmed = base.replace(/\/+$/, "");
+  const trimmed = withoutTrailingSlashes(base);
   const path = verb === "receipt" ? PANOPTICON_RECEIPT_PATH : PANOPTICON_INTENT_PATH;
   if (trimmed.endsWith(path)) return trimmed;
   if (trimmed.endsWith(PANOPTICON_PAYMENTS_PREFIX)) return `${trimmed}/${verb}`;

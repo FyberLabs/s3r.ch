@@ -254,7 +254,7 @@ export function useViewLiveData(view: View | null, owner: string, enabled: boole
     let offRooms: (() => void) | undefined;
 
     const connection = acquireBrowserGun(window.location.origin);
-    (async () => {
+    void (async () => {
       try {
         const gun = await connection.ready;
         if (cancelled) return;

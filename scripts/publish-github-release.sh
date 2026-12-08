@@ -26,7 +26,7 @@ esac
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 template="${TEMPLATE:-${root}/.github/RELEASE_TEMPLATE.md}"
-if [ ! -f "$template" ]; then
+if [[ ! -f "$template" ]]; then
   echo "Release notes template is missing." >&2
   exit 1
 fi
@@ -41,18 +41,18 @@ trap 'rm -f "$notes"' EXIT
   echo "Image: \`${IMAGE}@${DIGEST}\`"
   echo
   tags="\`${VERSION}\`"
-  if [ "$MINOR_MOVED" = "yes" ]; then
+  if [[ "$MINOR_MOVED" == "yes" ]]; then
     tags="${tags}, \`${MINOR}\`"
   fi
-  if [ "$LATEST_MOVED" = "yes" ]; then
+  if [[ "$LATEST_MOVED" == "yes" ]]; then
     tags="${tags}, \`latest\`"
   fi
   echo "Tags: ${tags} (linux/amd64)."
-  if [ "$MINOR_MOVED" != "yes" ]; then
+  if [[ "$MINOR_MOVED" != "yes" ]]; then
     echo
     echo "\`${MINOR}\` was left unchanged because this version is older than that alias."
   fi
-  if [ "$LATEST_MOVED" != "yes" ]; then
+  if [[ "$LATEST_MOVED" != "yes" ]]; then
     echo
     echo "\`latest\` was left unchanged because this version is older than that alias."
   fi

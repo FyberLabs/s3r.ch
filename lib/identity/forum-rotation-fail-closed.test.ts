@@ -21,10 +21,11 @@ import { ownerSignRow, ownerSignOffBytes, signWithKeyring } from "./forum-owner-
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = forumRotationTestPub;
 const owner = pub(1), attacker = pub(9), helper = pub(2), time = 1700000060;
-const ownerId = parsePrincipalId(owner);
-assert.ok(ownerId.ok);
-const attackerId = parsePrincipalId(attacker);
-assert.ok(attackerId.ok);
+function fixturePrincipal(key: string) {
+  const id = parsePrincipalId(key);
+  assert.ok(id.ok);
+  return id.value;
+}
 const object = `forum_${seaToPrincipalKey(owner)}_${"c".repeat(32)}`;
 
 function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: number) {
@@ -39,14 +40,16 @@ function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: n
 }
 
 test("key9 takeover without next-key PoP is rejected", () => {
-  const body = { v: 1 as const, kind: "owner-rotate" as const, principal: ownerId.value, seq: 1, prevKey: ownerId.value, nextKey: attackerId.value!, prevId: OWNER_CHAIN_GENESIS_PREV_ID, issuedAt: time - 30 };
+  const ownerId = fixturePrincipal(owner);
+  const attackerId = fixturePrincipal(attacker);
+  const body = { v: 1 as const, kind: "owner-rotate" as const, principal: ownerId, seq: 1, prevKey: ownerId, nextKey: attackerId, prevId: OWNER_CHAIN_GENESIS_PREV_ID, issuedAt: time - 30 };
   const msg = ownerRotateBytes(body);
   const forged = {
     ...body,
     prevSig: Buffer.from(p256.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
     nextSig: Buffer.from(p256.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
   };
-  assert.equal(resolveOwnerChain(ownerId.value, [forged], ownerChainContext(time)).ok, false);
+  assert.equal(resolveOwnerChain(ownerId, [forged], ownerChainContext(time)).ok, false);
 });
 
 test("forged owner sign-off on a grant is rejected", async () => {
@@ -67,11 +70,12 @@ test("forged owner sign-off on a grant is rejected", async () => {
 });
 
 test("truncated rotation below stored headId floor fails closed", async () => {
+  const ownerId = fixturePrincipal(owner);
   const rotation = mintOwnerForumRotation({ at: time - 30 });
   const tip = ownerRotateId(rotation);
   const floor = { minSeq: 1, headSeq: 1, headId: tip };
-  assert.equal(resolveOwnerChain(ownerId.value, [rotation], ownerChainContext(time, floor)).ok, true);
-  assert.equal(resolveOwnerChain(ownerId.value, [], ownerChainContext(time, floor)).ok, false);
+  assert.equal(resolveOwnerChain(ownerId, [rotation], ownerChainContext(time, floor)).ok, true);
+  assert.equal(resolveOwnerChain(ownerId, [], ownerChainContext(time, floor)).ok, false);
   const { createMemoryForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor");
   const floorStore = createMemoryForumOwnerChainFloorStore();
   const liveObject = signRow("object", { object, owner }, 2);
@@ -87,20 +91,22 @@ test("truncated rotation below stored headId floor fails closed", async () => {
 });
 
 test("retired key cannot owner-sign after rotation", () => {
+  const ownerId = fixturePrincipal(owner);
   const rotation = mintOwnerForumRotation({ at: time - 30 });
   const payload = new TextEncoder().encode("payload");
-  const built = ownerSignOffBytes(ownerId.value, "app-purpose", payload);
+  const built = ownerSignOffBytes(ownerId, "app-purpose", payload);
   assert.ok(built.ok);
-  const signed = signWithKeyring(secret(1), built.value, ownerId.value);
+  const signed = signWithKeyring(secret(1), built.value, ownerId);
   assert.ok(signed.ok);
-  assert.equal(verifyOwnerSignOff(ownerId.value, [rotation], ownerChainContext(time), "app-purpose", payload, signed.value).ok, false);
+  assert.equal(verifyOwnerSignOff(ownerId, [rotation], ownerChainContext(time), "app-purpose", payload, signed.value).ok, false);
 });
 
 test("high-S grant signatures fail closed and low-S verify accepts", async () => {
+  const ownerId = fixturePrincipal(owner);
   const rotation = mintOwnerForumRotation({ at: time - 20 });
   const parsed = parseForumAuthority("see", { owner, object, accessor: helper, stated: 1, hamState: 1,
     from: time - 1, until: time + 100, issuedAt: time - 10, sig: "pending" })!;
-  const msg = ownerSignOffBytes(ownerId.value, forumAuthorityRowPurpose("see", parsed.bytes), parsed.bytes);
+  const msg = ownerSignOffBytes(ownerId, forumAuthorityRowPurpose("see", parsed.bytes), parsed.bytes);
   assert.ok(msg.ok);
   const high = Buffer.from(p256.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
   const low = normalizeLowS(high);

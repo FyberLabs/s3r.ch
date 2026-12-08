@@ -567,11 +567,7 @@ function IdentityBarInner() {
       return;
     }
     if (!wrapWithPaper && !isConnected) {
-      setMessage(
-        wcConfigured
-          ? "Connect a wallet to save."
-          : "Connect a wallet to save.",
-      );
+      setMessage("Connect a wallet to save.");
       return;
     }
     setBusy(true);

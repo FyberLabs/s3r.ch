@@ -51,7 +51,7 @@ export function ForumMemoryMap(props:{currentKey:string;principal:string;current
           <label className="block">Collection<select value={choice} disabled={state.busy||sending} onChange={event=>setChoice(event.target.value)}><option value="">Choose from this Granted page</option>
             {[...scopes].map(([key,scope],index)=><option key={key} value={key}>Group {index+1} · {scope.set}</option>)}</select></label>
           <label className="block">Label<input value={label} maxLength={40} disabled={state.busy||sending} onChange={event=>setLabel(event.target.value)}/></label>
-          <button disabled={state.busy||sending||!scopes.has(choice)||!label.trim()}>Link collection</button>
+          <button type="submit" disabled={state.busy||sending||!scopes.has(choice)||!label.trim()}>Link collection</button>
         </form>}
       </>}
       {state?.preview&&<PrivateMediaPreview preview={state.preview}/>}

@@ -88,7 +88,7 @@ function SessionInbox({ session, preferredPeer }: { session: ContactInboxSession
         <ol>{messages.map(message=><li key={message.id}><span className="break-all">{message.sender}</span><p className="whitespace-pre-wrap">{message.body}</p></li>)}</ol>
         <form onSubmit={event=>{event.preventDefault();void send();}}>
           <label>Message<textarea value={draft} disabled={busy||!!pending.current} onChange={event=>setDraft(event.target.value)} maxLength={1024}/></label>
-          <button disabled={busy||(!draft.trim()&&!pending.current)}>{pending.current?"Retry message":"Send message"}</button>
+          <button type="submit" disabled={busy||(!draft.trim()&&!pending.current)}>{pending.current?"Retry message":"Send message"}</button>
         </form>
       </section>}
     </>}

@@ -449,7 +449,7 @@ function ChatColumn({
         className="border-t border-rule p-2"
         onSubmit={(event) => {
           event.preventDefault();
-          onSend();
+          void onSend();
         }}
       >
         <label className="text-xs text-ink-muted" htmlFor="squad-composer">

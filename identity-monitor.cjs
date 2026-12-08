@@ -145,7 +145,7 @@ function startIdentityMonitor(options = {}) {
     timer = schedule(attempt, delay);
   }
 
-  attempt();
+  void attempt();
   return {
     stop() {
       stopped = true;

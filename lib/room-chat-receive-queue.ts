@@ -29,7 +29,7 @@ export function createRoomChatReceiveQueue(admission: RoomChatAdmission, room: s
   function start(): Promise<void> {
     worker ??= Promise.resolve().then(drain).finally(() => {
       worker = null;
-      if (active && pending.size && ready()) start();
+      if (active && pending.size && ready()) return start();
     });
     return worker;
   }
@@ -60,7 +60,7 @@ export function createRoomChatReceiveQueue(admission: RoomChatAdmission, room: s
   function startIngress(): Promise<void> {
     ingressWorker ??= drainIngress().finally(() => {
       ingressWorker = null;
-      if (active && ingress.size) startIngress();
+      if (active && ingress.size) return startIngress();
     });
     return ingressWorker;
   }

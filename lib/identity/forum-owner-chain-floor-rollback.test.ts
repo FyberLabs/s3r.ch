@@ -22,8 +22,6 @@ const time = 1700000060;
 const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
 const pub = forumRotationTestPub;
 const owner = pub(1);
-const ownerId = parsePrincipalId(owner);
-assert.ok(ownerId.ok);
 
 function signRow(kind: "object" | "see", fields: Record<string, unknown>, key: number) {
   const record = { issuedAt: time - 10, ...fields, sig: "pending" };
@@ -48,6 +46,7 @@ async function refreshWithSharedStore(floorStore: ReturnType<typeof createMemory
 }
 
 test("memory store: truncated rotation below floor fails after authority recreate", async () => {
+  assert.ok(parsePrincipalId(owner).ok);
   const rotation = mintOwnerForumRotation({ at: time - 30 });
   const object = `forum_${seaToPrincipalKey(owner)}_${"c".repeat(32)}`;
   const snap = {

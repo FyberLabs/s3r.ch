@@ -80,7 +80,10 @@ export function rss3ClaimId(name: string): string {
 export function normalizeEmailTarget(value: string): string | null {
   const trimmed = value.trim().toLowerCase();
   if (trimmed.length > 254) return null;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return null;
+  const at = trimmed.indexOf("@");
+  if (at < 1 || trimmed.lastIndexOf("@") !== at || /\s/.test(trimmed)) return null;
+  const dot = trimmed.indexOf(".", at + 2);
+  if (dot === -1 || dot === trimmed.length - 1) return null;
   return trimmed;
 }
 

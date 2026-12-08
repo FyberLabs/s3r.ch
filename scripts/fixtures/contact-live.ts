@@ -7,7 +7,7 @@ import {contactBase64,contactBytes,contactDigest} from '../../lib/contact-docume
 import fixture from '../../lib/identity/vectors/contact-acceptance.json';
 const take=<T>(r:Result<T>):T=>{if(!r.ok)throw Error('Synthetic identity invalid');return r.value;};
 const scalar=(n:number)=>{const b=new Uint8Array(32);b[31]=n;return b;};
-const url64=(bytes:Uint8Array)=>contactBase64(bytes).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const url64=(bytes:Uint8Array)=>contactBase64(bytes).replace(/\+/g,'-').replace(/\//g,'_').replaceAll('=', '');
 const pub=(n:number)=>{const b=p256.getPublicKey(scalar(n),false);return take(parsePrincipalId(url64(b.slice(1,33))+'.'+url64(b.slice(33))));};
 export async function contactLive(){
  const now=1700000060,tenant='12345678-1234-1234-1234-123456789abc',source='23456789-1234-1234-1234-123456789abc';

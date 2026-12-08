@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./url-path";
 import type { FeedItem } from "./feed-types";
 
 export function canonicalKey(item: Pick<FeedItem, "id" | "permalink">): string {
@@ -12,7 +13,7 @@ export function normalizePermalink(url: string): string {
   try {
     const parsed = new URL(trimmed);
     parsed.hash = "";
-    const path = parsed.pathname.replace(/\/+$/, "") || "/";
+    const path = withoutTrailingSlashes(parsed.pathname) || "/";
     return `${parsed.protocol}//${parsed.host.toLowerCase()}${path}${parsed.search}`;
   } catch {
     return trimmed;

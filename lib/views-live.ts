@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "./url-path";
 import { compareStrings } from "./compare-strings";
 /**
  * Live data for the View route: subscriptions that follow the open View, the first time
@@ -372,7 +373,7 @@ function activityFeed(outboxUrl: string): { ref: SourceRef; label: string } | nu
     return null;
   }
   if (url.protocol !== "https:" || url.username || url.password || url.hash) return null;
-  const path = url.pathname.replace(/\/+$/, "");
+  const path = withoutTrailingSlashes(url.pathname);
   if (!path.endsWith("/outbox")) return null;
   const actorPath = path.slice(0, -"/outbox".length) || "/";
   const actorUrl = new URL(url.origin);

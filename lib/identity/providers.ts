@@ -1,3 +1,4 @@
+import { withoutTrailingSlashes } from "../url-path";
 /**
  * Login providers. SIWE is the wallet sign-in and is always available, since
  * the wallet address owns s3r.ch data. OIDC providers are backup sign-ins
@@ -67,7 +68,7 @@ function isLoopback(hostname: string): boolean {
 /** https, or http on loopback. No credentials, query or fragment. Trailing slashes removed. */
 export function normalizeProviderUrl(raw: unknown): string | null {
   const exact = exactProviderUrl(raw);
-  return exact === null ? null : exact.replace(/\/+$/, "");
+  return exact === null ? null : withoutTrailingSlashes(exact);
 }
 
 /** Same checks, but the value is kept as written (OIDC issuers compare exactly). */
@@ -100,7 +101,7 @@ function oidcFrom(
   if (id === SIWE_PROVIDER.id) return `provider "${id}": the id "siwe" is reserved for wallet sign-in`;
   const issuer = options.trimIssuer ? normalizeProviderUrl(row.issuer) : exactProviderUrl(row.issuer);
   if (!issuer) return `provider "${id}": issuer must be an https URL`;
-  const base = issuer.replace(/\/+$/, "");
+  const base = withoutTrailingSlashes(issuer);
   const clientId = row.clientId === undefined ? OAUTH_CLIENT_ID : row.clientId;
   if (typeof clientId !== "string" || !CLIENT_ID.test(clientId)) return `provider "${id}": invalid clientId`;
   let walletLookupUrl: string | null = null;

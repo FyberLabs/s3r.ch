@@ -1,6 +1,6 @@
 {
   "name": "s3rch-website",
-  "version": "0.1.490",
+  "version": "0.1.491",
   "private": true,
   "scripts": {
     "dev": "next dev",

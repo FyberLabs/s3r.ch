@@ -38,7 +38,7 @@ export function ToolRegistry() {
       </div>
       <form className="border border-rule p-4" onSubmit={event => { event.preventDefault(); void findName(); }}>
         <h2 className="font-semibold">Official MCP Registry</h2><label className="mt-2 block text-sm">Registry name<input value={name} maxLength={200} onChange={event => setName(event.target.value)} placeholder="com.example/tool" required className="my-2 w-full border border-rule bg-ground p-2" /></label>
-        <button disabled={busy} className="border border-rule px-3 py-1 disabled:opacity-50">Look up name</button>
+        <button type="submit" disabled={busy} className="border border-rule px-3 py-1 disabled:opacity-50">Look up name</button>
         <p className="mt-2 text-sm text-ink-muted">Checks a public catalog name. It does not verify an installed tool or approve its behavior.</p>
       </form>
     </div>

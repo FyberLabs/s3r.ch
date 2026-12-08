@@ -10,7 +10,7 @@ matches="$(git grep -nE "$pattern" -- \
   ':!docs/s3rch-check.d.ts' \
   ':!**/node_modules/**' \
   || true)"
-if [ -n "$matches" ]; then
+if [[ -n "$matches" ]]; then
   printf '%s\n' "$matches"
   echo "Public voice check failed. Use descriptive English; do not name internal agents or lab SSH." >&2
   exit 1

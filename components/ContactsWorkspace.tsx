@@ -52,7 +52,7 @@ export function ContactsWorkspace({origin}:{origin:string|null}){
     <form className="space-y-2" onSubmit={event=>{event.preventDefault();void run(async signal=>{await workspace.request(peer,message,signal);signal.throwIfAborted();setMessage('');setStatus('Contact request sent.');});}}>
      <label className="block">Contact account<input className="block w-full border rounded p-2" value={peer} onChange={event=>setPeer(event.target.value)} disabled={busy} autoComplete="off" spellCheck={false}/></label>
      <label className="block">Introduction<textarea className="block w-full border rounded p-2" value={message} onChange={event=>setMessage(event.target.value)} maxLength={1024} disabled={busy}/></label>
-     <button disabled={busy||!peer||!message.trim()}>Send contact request</button>
+     <button type="submit" disabled={busy||!peer||!message.trim()}>Send contact request</button>
     </form>
     <ContactInbox session={workspace.session} preferredPeer={contactTarget(typeof window==='undefined'?'':window.location.hash)}/>
    </>}

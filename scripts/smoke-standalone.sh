@@ -27,7 +27,7 @@ check() {
   local path="$1" want="$2"
   local got
   got="$(curl --max-time 10 -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port$path")"
-  if [ "$got" != "$want" ]; then
+  if [[ "$got" != "$want" ]]; then
     echo "$path: expected $want, got $got" >&2
     fail=1
   else
@@ -63,7 +63,7 @@ echo "$health" | grep -Fq '"identity":{"status":"unavailable"' || { echo "identi
 seed_status="$(curl --max-time 10 -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/api/seed")"
 [[ "$seed_status" == 503 ]] || { echo "web seed endpoint accepted a write" >&2; exit 1; }
 [[ ! -e "$data/radata" && ! -e "$data/snapshot.json" ]] || { echo "web created Gun storage" >&2; exit 1; }
-if [ "$fail" -ne 0 ]; then cat "$log"; exit 1; fi
+if [[ "$fail" -ne 0 ]]; then cat "$log"; exit 1; fi
 
 # Run the independent peer with its own data and a real Gun websocket.
 peer_port=$((port + 1))
