@@ -141,8 +141,11 @@ async function openFreshWalletSession(page: Page, wallet = privateKeyToAccount(g
   const signIn = page.locator("#sign-in");
   reportStage("wallet-connect");
   await signIn.getByRole("button", { name: /Browser wallet/ }).click();
+  const sign = signIn.getByRole("button", { name: "Sign in with wallet", exact: true });
+  reportStage("wallet-connect-ready");
+  await sign.waitFor({ state: "visible" });
   reportStage("wallet-sign");
-  await signIn.getByRole("button", { name: "Sign in with wallet" }).click();
+  await sign.click();
   reportStage("wallet-age-confirmation");
   await signIn.getByRole("checkbox", { name: "I confirm that I am at least 18 years old" }).check();
   reportStage("wallet-verify");
