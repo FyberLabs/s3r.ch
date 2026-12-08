@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { matchesRequestOrigin } from "../request-origin";
 import { uniqueJson } from "./forum-witness-json";
@@ -6,7 +7,7 @@ import { parseTerminalOwnerConfig } from "./terminal-owner-config";
 const hex = /^[a-f0-9]{64}$/;
 const fail = (): never => { throw Error("nightly-run-refused"); };
 function fields(value: unknown, names: string): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).sort().join() !== names.split(" ").sort().join()) return fail();
+  if (!hasExactFields(value, names.split(" "))) return fail();
   return value as Record<string, unknown>;
 }
 async function bytes(message: Request | Response, signal: AbortSignal) {

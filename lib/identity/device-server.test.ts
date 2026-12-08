@@ -28,6 +28,11 @@ test('public allowlist rejects nested private material; scope order is irrelevan
  assert.equal(publicBinding({session:'s',transcript:'t',expiresAt:100,scope,identity:{principal:'p',pub:'p',epub:'e',rotationSeq:0,priv:'secret'}},scope),false);
 });
 
+test('an empty relay payload must have zero fields', () => {
+ assert.equal(publicRelayPayload('offer', {}, scope, 's'), true);
+ assert.equal(publicRelayPayload('offer', {'': 'unexpected'}, scope, 's'), false);
+});
+
 test('wallet transfer forwards only the original proof bound to the browser challenge', async () => {
  const walletEnv = {
   S3RCH_DEVICE_WALLET_CONFIG: JSON.stringify({scope,acl:configured.acl}),

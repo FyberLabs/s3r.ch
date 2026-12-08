@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import {createHash} from 'node:crypto';
 import {findOidcProvider,type OidcProvider} from './providers';
 import type {Scope} from 'sea-device-link';
@@ -7,7 +8,8 @@ export function deviceConfig(origin:string,env:Record<string,string|undefined>=p
  try{
   if(env.S3RCH_DEVICE_TRANSFER_CONFIG.length>8192)throw Error();
   const v=JSON.parse(env.S3RCH_DEVICE_TRANSFER_CONFIG);
-  if(!v||Object.keys(v).sort().join()!=='acl,auth,provider,scope,v'||v.v!==1||Object.keys(v.scope).sort().join()!=='application,audience,destinationOrigin,sourceOrigin,tenant')throw Error();
+  if (!hasExactFields(v, ['acl', 'auth', 'provider', 'scope', 'v']) || v.v !== 1 ||
+      !hasExactFields(v.scope, ['application', 'audience', 'destinationOrigin', 'sourceOrigin', 'tenant'])) throw Error();
   if(!Object.values(v.scope).every(s=>typeof s==='string'&&/^[\x21-\x7e]{1,512}$/.test(s)))throw Error();
   if(new URL(origin).origin!==origin||!origin.startsWith('https://')||v.scope.sourceOrigin!==origin||v.scope.destinationOrigin!==origin||v.scope.application!=='s3r.ch')throw Error();
   if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v.scope.tenant))throw Error();

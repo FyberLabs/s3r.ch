@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { requireConfiguredAdmission } from "./terminal-runtime-config";
 import { AsyncLocalStorage } from "node:async_hooks";
 
@@ -38,9 +39,9 @@ function checkIdentityPolicy(token: RunToken, admitted: boolean) {
 
 const fail = (): never => { throw Error("Terminal run authority unavailable"); };
 function binding(value: unknown): RunBinding {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return fail();
+  if (!hasExactFields(value, ["generation", "run"])) return fail();
   const row = value as Record<string, unknown>;
-  if (Object.keys(row).sort().join() !== "generation,run" || typeof row.run !== "string" ||
+  if (typeof row.run !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(row.run) || typeof row.generation !== "string" || !/^[a-f0-9]{64}$/.test(row.generation)) return fail();
   return Object.freeze({ run: row.run, generation: row.generation });
 }
