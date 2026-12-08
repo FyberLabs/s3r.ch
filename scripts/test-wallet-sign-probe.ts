@@ -1,4 +1,6 @@
 import { chromium } from "playwright-core";
+import { recoverMessageAddress, type Hex } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { TEST_SIGNUP_ORIGIN } from "../lib/identity/test-sea-signup";
 import { openFreshWalletAgePrompt } from "./nightly-squad-owner-setup";
 
@@ -24,25 +26,36 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext({ serviceWorkers: "block" });
-    await context.route("**/*", route => {
+    const wallet = privateKeyToAccount(generatePrivateKey());
+    await context.route("**/*", async route => {
       const request = route.request();
       const url = new URL(request.url());
       if (url.origin === TEST_SIGNUP_ORIGIN && (request.method() === "GET" || request.method() === "HEAD")) {
         return route.continue();
+      }
+      if (url.href === TEST_SIGNUP_ORIGIN + "/api/identity/verify" && request.method() === "POST") {
+        const proof = request.postDataJSON();
+        if (proof?.ageConfirmed === false && typeof proof.message === "string" &&
+            typeof proof.signature === "string" && /^0x[0-9a-fA-F]{130}$/.test(proof.signature)) {
+          const signer = await recoverMessageAddress({ message: proof.message, signature: proof.signature as Hex });
+          if (signer.toLowerCase() === wallet.address.toLowerCase()) {
+            return route.fulfill({ status: 403, json: { error: "age-confirmation-required" } });
+          }
+        }
       }
       return route.abort();
     });
     const page = await context.newPage();
     let stage = "wallet-install";
     try {
-      await openFreshWalletAgePrompt(page, undefined, false, next => { stage = next; });
+      await openFreshWalletAgePrompt(page, wallet, false, next => { stage = next; });
     } catch {
       throw Error("TEST wallet signature stalled at " + stage);
     }
     const after = await servingRevision();
     console.log("TEST revision at end:", after);
     if (before !== after) throw Error("TEST moved during the wallet probe");
-    console.log("Browser wallet connected, signed the TEST challenge, and reached age confirmation.");
+    console.log("Browser wallet connected, signed the live TEST challenge, and reached age confirmation using a local verification response.");
   } finally {
     await browser.close();
   }
