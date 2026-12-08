@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { createSeaSessionClient } from "./sea-session-client";
 import { createIdentitySessions } from "./sea-session";
 import type { SeaPair } from "./sea";
+import { signForumRecord } from "../forum-sign";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://s3r.ch";
 
@@ -77,5 +78,33 @@ test("malformed terminal hints cannot broaden the browser signing intent", async
     const value = [parts[0], Buffer.from(JSON.stringify({ ...claims, nightly_run })).toString("base64url"), parts[2]].join(".");
     const client = createSeaSessionClient({ base: "/session", origin, fetch: async () => { calls++; return Response.json({ challenge: value }); } });
     assert.equal(await client.signIn(pair), false); assert.equal(calls, 1);
+  }
+});
+
+test("a key holder signs only a validated challenge and uses the existing exchange", async () => {
+  const pair = await sea.pair(), other = await sea.pair();
+  const sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal, origin,
+    secret:"s".repeat(32), consume:async()=>true});
+  for (const issuedFor of [other.pub, pair.pub]) {
+    let signs = 0, exchanges = 0;
+    const controller = new AbortController(), signal = controller.signal;
+    const client = createSeaSessionClient({base:"/session",origin,fetch:async (url,init) => {
+      const body = JSON.parse(String(init?.body));
+      if (String(url).endsWith("challenge")) {
+        assert.deepEqual(body, {key: pair.pub});
+        return Response.json({challenge:await sessions.challenge(issuedFor)});
+      }
+      exchanges++;
+      const result = await sessions.exchangeResult(body.challenge, body.signature);
+      return Response.json({ok: result.status === "issued"});
+    }});
+    const ok = await client.signInWithSigner({publicKey: pair.pub, async signChallenge(challenge, receivedSignal) {
+      signs++;
+      assert.equal(receivedSignal, signal);
+      return signForumRecord(challenge, pair);
+    }}, signal);
+    assert.equal(ok, issuedFor === pair.pub);
+    assert.equal(signs, issuedFor === pair.pub ? 1 : 0);
+    assert.equal(exchanges, signs);
   }
 });

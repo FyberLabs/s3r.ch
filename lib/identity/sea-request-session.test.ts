@@ -5,7 +5,9 @@ import { createRequire } from "node:module";
 import { SignJWT } from "jose";
 import { createIdentitySessions } from "./sea-session";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
-import { readSeaRequestSession } from "./sea-request-session";
+import { readSeaRequestSession, readSeaRequestSessionResult } from "./sea-request-session";
+import type { lookupSessionPrincipal } from "./resolve-session-principal";
+import { principalFromPubkey } from "./session-keys";
 import { signSessionToken } from "./session";
 import { signForumRecord } from "../forum-sign";
 import { sessionGatedAllocate } from "../turn-allocate";
@@ -29,6 +31,62 @@ test("TURN reads the existing issuer's SEA session without minting another token
   assert.ok(!("challenge" in reader) && !("exchange" in reader));
   assert.equal(await reader.authenticate(h.challenge), null);
   assert.equal(await readSeaRequestSession(request(h.token), env, () => now + 300), null);
+});
+test("issued sessions track current key authority without replacing their stable principal", async () => {
+  const [owner, otherOwner, candidate, secondDevice] = await Promise.all([
+    sea.pair(), sea.pair(), sea.pair(), sea.pair(),
+  ]);
+  const principal = principalFromPubkey(owner.pub), otherPrincipal = principalFromPubkey(otherOwner.pub);
+  assert.ok(principal && otherPrincipal);
+  // A test authority boundary, not a device-record implementation. Device records
+  // and snapshot verification belong to the upstream authority.
+  const approved = new Map([[secondDevice.pub, principal]]);
+  let at = now;
+  let available = true;
+  const lookup: typeof lookupSessionPrincipal = async key => {
+    if (!available) return { ok: false, reason: "unavailable" };
+    const current = approved.get(key);
+    return current ? { ok: true, principal: current } : { ok: false, reason: "unauthorized" };
+  };
+  const used = new Set<string>();
+  const sessions = createIdentitySessions({ origin, secret, clock: () => at, principalAuthority: lookup,
+    consume: async id => {
+      if (used.has(id)) return false;
+      used.add(id);
+      return true;
+    } });
+  async function exchange(pair: SeaPair) {
+    const challenge = await sessions.challenge(pair.pub);
+    const signature = await signForumRecord(challenge, pair);
+    assert.ok(signature);
+    return sessions.exchangeResult(challenge, signature);
+  }
+  const read = (token: string) => readSeaRequestSessionResult(request(token), env, () => at, lookup);
+
+  assert.deepEqual(await exchange(candidate), { status: "unauthorized" });
+  approved.set(candidate.pub, principal);
+  const [first, second] = await Promise.all([exchange(candidate), exchange(secondDevice)]);
+  assert.equal(first.status, "issued");
+  assert.equal(second.status, "issued");
+  assert.deepEqual(await read(first.token), { ok: true, session: {
+    principal, currentKey: candidate.pub, expiresAt: (now + 300) * 1000,
+  } });
+
+  // Revocation is effective on the very next authority read, even while the
+  // cookie itself is valid. Other granted signing keys remain usable.
+  at++;
+  approved.delete(candidate.pub);
+  assert.deepEqual(await read(first.token), { ok: false, reason: "unauthorized" });
+  assert.deepEqual(await exchange(candidate), { status: "unauthorized" });
+  assert.deepEqual(await read(second.token), { ok: true, session: {
+    principal, currentKey: secondDevice.pub, expiresAt: (now + 300) * 1000,
+  } });
+
+  // A cookie minted for one principal may not follow the same signer to another.
+  approved.set(candidate.pub, otherPrincipal);
+  assert.deepEqual(await read(first.token), { ok: false, reason: "unauthorized" });
+  available = false;
+  assert.deepEqual(await read(second.token), { ok: false, reason: "unavailable" });
 });
 test("wallet, linked metadata, duplicate cookie, wrong origin and invalid secrets cannot grant TURN", async () => {
   const h = await setup(), wallet = await signSessionToken({ address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266", chainId: 1 }, secret);
