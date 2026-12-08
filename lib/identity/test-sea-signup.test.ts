@@ -311,7 +311,8 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
 
   const stages: string[] = [];
   assert.equal(await enrollFreshTestSeaUser(page, "s3rch-device-transfer", undefined, stage => stages.push(stage)), principal);
-  assert.deepEqual(stages, ["wallet-install", "landing-page", "wallet-connect", "wallet-sign", "wallet-age-confirmation",
+  assert.deepEqual(stages, ["wallet-install", "landing-page", "wallet-connect", "wallet-connect-result",
+    "wallet-sign", "wallet-age-confirmation",
     "wallet-verify", "sea-register", "sea-activate", "sea-session"]);
   assert.deepEqual(visit.mock.calls[0].arguments, [origin + "/", { waitUntil: "domcontentloaded" }]);
   reply.currentKey = (await createSeaPair()).pub;
