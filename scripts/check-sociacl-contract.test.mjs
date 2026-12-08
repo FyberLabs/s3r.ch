@@ -14,7 +14,9 @@ const files = [
 const lock = { repository: "FyberLabs/SociACL", revision: "a".repeat(40), files };
 
 for (const file of files) {
-  test(`${file.source}: accepts exact upstream bytes`, () => verifyContract(bytes, file, Buffer.from(bytes)));
+  test(`${file.source}: accepts exact upstream bytes`, () => {
+    assert.doesNotThrow(() => verifyContract(bytes, file, Buffer.from(bytes)));
+  });
   test(`${file.source}: rejects local edits including line endings`, () => {
     for (const changed of [Buffer.from("changed"), Buffer.from(bytes.toString().replace(/\n/g, "\r\n"))]) {
       assert.throws(() => verifyContract(changed, file), /recorded SHA-256/);

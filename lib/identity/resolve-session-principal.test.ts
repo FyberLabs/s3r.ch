@@ -65,7 +65,9 @@ test("ACL unavailable when squad forum runtime is not configured", async () => {
 });
 
 test("Object.prototype pollution cannot resolve a retired signing key", () => {
-  runTsxHarness("identity/resolve-session-principal-pollution.harness.ts");
+  assert.doesNotThrow(() =>
+    runTsxHarness("identity/resolve-session-principal-pollution.harness.ts"),
+  );
 });
 
 test("session lookup rolls over to a fresh evaluation second once", async (t) => {
