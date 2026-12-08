@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { open, constants } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
@@ -78,7 +79,7 @@ export function createMeasurementPublisher(input: {
     publish(rows: readonly MeasurementRow[]): boolean {
       if (stopped || queue.length >= 64 || rows.length !== 3) return false;
       const now = Math.floor(Date.now() / 1000), label = /^[a-z][a-z0-9_-]{0,63}$/;
-      if (rows.some(row => Object.keys(row).sort().join() !== "ActionId,Experiment,Metric,ObservedAt,Value,Variant" ||
+      if (rows.some(row => !hasExactFields(row, ["ActionId", "Experiment", "Metric", "ObservedAt", "Value", "Variant"]) ||
           !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(row.ActionId) ||
           !label.test(row.Experiment) || !label.test(row.Variant) || !["error_rate", "latency_ms", "dependency_failure_rate", "session_failure_rate"].includes(row.Metric) ||
           !Number.isSafeInteger(row.ObservedAt) || row.ObservedAt < now - 60 || row.ObservedAt > now || !Number.isFinite(row.Value) || row.Value < 0 ||

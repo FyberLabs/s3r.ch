@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { verify, type KeyObject } from "node:crypto";
 import { GrowthbookProvider } from "@openfeature/growthbook-provider";
 import { NOOP_PROVIDER, OpenFeature } from "@openfeature/server-sdk";
@@ -8,7 +9,7 @@ type Configuration = { version: 1; audience: "s3r.ch"; sequence: number; issuedA
   experiments: Array<ExperimentDefinition & { weights: number[]; disabled: boolean }> };
 const slug = /^[a-z][a-z0-9_-]{0,63}$/;
 function exact(row: unknown, keys: string): row is Record<string, unknown> {
-  return !!row && typeof row === "object" && !Array.isArray(row) && Object.keys(row).sort().join() === keys;
+  return hasExactFields(row, keys.split(","));
 }
 function configuration(raw: string, now: number): Configuration {
   const value = JSON.parse(raw);

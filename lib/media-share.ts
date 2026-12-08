@@ -1,7 +1,8 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { isSeaPubkey } from "./identity/forum-check";
 import { isCanonicalObjectId } from "./identity/object-id";
 
-const exact=(v:unknown,keys:string[]):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join()===keys.sort().join();
+const exact=(v:unknown,keys:string[]):v is Record<string,unknown>=>hasExactFields(v, keys);
 const integer=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>=0;
 const digest=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 const pub=(v:unknown):v is string=>typeof v==="string"&&isSeaPubkey(v);

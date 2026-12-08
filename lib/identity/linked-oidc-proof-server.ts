@@ -1,12 +1,14 @@
+import { hasExactFields } from "./exact-fields";
 import {terminalLinkedOidcHeaders} from './terminal-run';
 import {readBoundedIdentityJson} from './bounded-json';
 import type {createIdentitySessions} from './sea-session';
 
+const authorizationFields = ["client_id", "code_challenge", "code_challenge_method", "max_age", "nonce", "prompt", "redirect_uri", "response_mode", "response_type", "scope", "state"];
 type Sessions=ReturnType<typeof createIdentitySessions>;
 export type LinkedOidcBrokerConfig=Readonly<{origin:string;authOrigin:string;serviceToken:string;
  issuer:string;tenant:string;clientId:string;authorizationEndpoint:string;redirectUri:string}>;
 const fail=():never=>{throw Error('Linked provider proof unavailable');};
-const exact=(v:unknown,keys:string):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join()===keys;
+const exact=(v:unknown,keys:string):v is Record<string,unknown>=>hasExactFields(v, keys.split(","));
 const https=(value:string)=>{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.hash)return fail();return u;};
 /** Backend-only Auth69 consumer. It verifies the original issuer challenge before
  * every command. Provider proof stays behind this boundary; only the existing
@@ -43,8 +45,8 @@ export function createLinkedOidcProofClient(input:{config:LinkedOidcBrokerConfig
    const {value,challenge}=await command('start',token,signal);
    if(!exact(value,'authorizationUrl,version')||value.version!==1||typeof value.authorizationUrl!=='string'||value.authorizationUrl.length>8192)return fail();
    const u=https(value.authorizationUrl),endpoint=new URL(c.authorizationEndpoint),q=u.searchParams;
-   if(u.origin!==endpoint.origin||u.pathname!==endpoint.pathname||u.searchParams.size!==new Set(u.searchParams.keys()).size||
-      [...q.keys()].sort().join()!=='client_id,code_challenge,code_challenge_method,max_age,nonce,prompt,redirect_uri,response_mode,response_type,scope,state'||
+   if(u.origin!==endpoint.origin||u.pathname!==endpoint.pathname||q.size !== authorizationFields.length ||
+      !authorizationFields.every(field => q.has(field))||
       q.get('client_id')!==c.clientId||q.get('redirect_uri')!==c.redirectUri||q.get('nonce')!==challenge.id||
       q.get('response_type')!=='code'||q.get('response_mode')!=='form_post'||q.get('scope')!=='openid'||
       q.get('prompt')!=='login'||q.get('max_age')!=='0'||q.get('code_challenge_method')!=='S256'||

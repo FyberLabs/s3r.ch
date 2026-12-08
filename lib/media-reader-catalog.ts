@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { isMediaCatalogPageNumber, parseMediaGrantedPage } from "./media-catalog";
 import { isSeaPubkey } from "./identity/forum-check";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
@@ -13,7 +14,7 @@ export async function readGrantedMedia(page:number,fetcher:typeof fetch=fetch,si
   }
   const value=await readBoundedIdentityJson(response,4096,deadline) as Record<string,unknown>;
   deadline.throwIfAborted();
-  if(!value || typeof value!=="object" || Object.keys(value).sort().join()!=="at,nextPage,objects,principal" ||
+  if(!value || typeof value!=="object" || !hasExactFields(value, ["at", "nextPage", "objects", "principal"]) ||
       typeof value.principal!=="string" || !isSeaPubkey(value.principal))throw Error("Invalid granted media catalog");
   const {principal,...catalog}=value;
   return {...parseMediaGrantedPage(catalog,page,principal),principal};

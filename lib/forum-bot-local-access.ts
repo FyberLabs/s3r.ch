@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Local owner approvals are separate from untrusted forum task references. */
 import { lstatSync } from "node:fs";
 import { readPrivateOwnerFile as readPrivateBotFile } from "./private-owner-file";
@@ -29,7 +30,7 @@ export function openLocalBotApprovals(directory: string, scope: BotInboxScope, c
         privateBotDirectory(directory);
         const row = JSON.parse(readPrivateBotFile(join(directory, handle + ".json")).toString("utf8"));
         const at = clock();
-        if (!row || Object.keys(row).sort().join() !== "artifactReaders,bot,expires,forum,handle,principal,revoked,session,task,tenant,version" ||
+        if (!row || !hasExactFields(row, ["artifactReaders", "bot", "expires", "forum", "handle", "principal", "revoked", "session", "task", "tenant", "version"]) ||
             row.version !== 1 || row.tenant !== binding.tenant || row.forum !== binding.forum || row.bot !== binding.bot ||
             row.principal !== binding.principal || row.handle !== handle || !uuid(row.session) || row.revoked !== false ||
             !Number.isSafeInteger(at) || at < 0 || !Number.isSafeInteger(row.expires) || row.expires <= at ||
@@ -37,7 +38,7 @@ export function openLocalBotApprovals(directory: string, scope: BotInboxScope, c
             new Set(row.artifactReaders).size !== row.artifactReaders.length || !row.artifactReaders.every(isSeaPubkey) ||
             !row.task || Object.keys(row.task).join() !== "steps" || !Array.isArray(row.task.steps) ||
             row.task.steps.length < 1 || row.task.steps.length > 16 || row.task.steps.some((step: any) =>
-              !step || Object.keys(step).sort().join() !== "arguments,tool" ||
+              !step || !hasExactFields(step, ["arguments", "tool"]) ||
               !["view", "mouse_move", "mouse_click", "mouse_drag", "mouse_scroll", "type_text", "key_chord"].includes(step.tool) ||
               !step.arguments || typeof step.arguments !== "object" || Array.isArray(step.arguments))) return null;
         // Visor's own closed verb schema validates arguments again before enqueue.

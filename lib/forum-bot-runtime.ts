@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -68,7 +69,7 @@ async function responseOK(response: Response) {
  */
 export async function openForumBotRuntime(configPath: string, artifactOnly = false) {
   const c = JSON.parse(readPrivateBotFile(configPath).toString("utf8")) as Config;
-  if (!c || Object.keys(c).sort().join() !== "approvalsDirectory,authority,authorityEndpoint,bots,maxDelegationDepth,origin,owner,pairFile,peer,rootSenders,scope,stateDirectory,statementEndpoint,version,visorOrigin,visorTokenFile" || c.version !== 1)
+  if (!c || !hasExactFields(c, ["approvalsDirectory", "authority", "authorityEndpoint", "bots", "maxDelegationDepth", "origin", "owner", "pairFile", "peer", "rootSenders", "scope", "stateDirectory", "statementEndpoint", "version", "visorOrigin", "visorTokenFile"]) || c.version !== 1)
     throw Error("Invalid forum worker configuration");
   privateBotDirectory(c.stateDirectory); privateBotDirectory(c.approvalsDirectory);
   const peer = new URL(c.peer);

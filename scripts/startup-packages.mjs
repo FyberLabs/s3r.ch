@@ -47,7 +47,7 @@ export function startupPackages() {
   const packages = new Set();
   const seen = new Set();
   for (const file of seeds()) walk(file, seen, packages);
-  return [...packages].sort();
+  return [...packages].sort((a, b) => a.localeCompare(b));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

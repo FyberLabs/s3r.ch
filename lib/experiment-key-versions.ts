@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { createHmac } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 
@@ -21,7 +22,7 @@ export async function readExperimentKeyVersions(token: string | null, anonymous:
       if (payload.anonymous !== anonymous || !Number.isSafeInteger(payload.iat) || !Number.isSafeInteger(payload.exp) ||
           payload.iat! > now || payload.exp! - payload.iat! !== ttl || !Array.isArray(payload.versions) || payload.versions.length > 8) return [];
       const versions = payload.versions as AssignmentKeyVersion[];
-      if (!versions.every(row => row && typeof row === "object" && Object.keys(row).sort().join() === "hash,key,version" &&
+      if (!versions.every(row => row && typeof row === "object" && hasExactFields(row, ["hash", "key", "version"]) &&
           typeof row.key === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(row.key) &&
           typeof row.hash === "string" && /^[a-f0-9]{64}$/.test(row.hash) &&
           typeof row.version === "string" && /^[a-f0-9]{16}$/.test(row.version)) ||

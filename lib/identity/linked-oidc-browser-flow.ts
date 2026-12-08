@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import {createHash} from 'node:crypto';
 import {matchesRequestOrigin} from '../request-origin';
 import {EncryptJWT,jwtDecrypt} from 'jose';
@@ -11,7 +12,7 @@ const pendingName='__Host-s3rch-linked-oidc-attempt',kind='s3rch-linked-oidc-att
 const cookie=(value:string,age:number)=>`${pendingName}=${value}; Path=/; Secure; HttpOnly; SameSite=None; Max-Age=${age}`;
 const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',Vary:'Cookie, Origin'};
 const fail=():never=>{throw Error('Linked account attempt unavailable');};
-const exact=(v:unknown,names:string):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join()===names;
+const exact=(v:unknown,names:string):v is Record<string,unknown>=>hasExactFields(v, names ? names.split(",") : []);
 export type LinkedOidcPerson=Readonly<{credential:Extract<LinkedCredential,{kind:'oidc'}>;context:string;expiresAt:number}>;
 /** One encrypted browser attempt binds the original challenge and provider state.
  * SameSite=None is used only for the provider's form_post callback. Completion

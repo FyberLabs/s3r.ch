@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { IPFS_RECORDING_TYPE } from "./ipfs-recording";
 import { privateMediaTags } from "./media-tags";
 /** Private file metadata is encrypted with its bytes, never public post metadata.
@@ -42,7 +43,7 @@ function decode(packed: Uint8Array): Readonly<{ description: MediaFileDescriptio
   if (!length || length > (packed[3]===1?1024:descriptorMax) || 8 + length >= packed.length) throw Error("Invalid media file");
   const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(packed.subarray(8, 8 + length)));
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).sort().join() !== (packed[3]===1?"length,mediaType,name,version":"length,mediaType,name,tags,version") || value.version !== packed[3] ||
+      !hasExactFields(value, packed[3]===1?["length", "mediaType", "name", "version"]:["length", "mediaType", "name", "tags", "version"]) || value.version !== packed[3] ||
       !Number.isSafeInteger(value.length) || value.length !== packed.length - 8 - length) throw Error("Invalid media file");
   const metadata = mediaFileDescription({ name: value.name, mediaType: value.mediaType, ...(packed[3]===2?{tags:value.tags}:{}) });
   if(packed[3]===2&&(!metadata.tags?.length||JSON.stringify(metadata.tags)!==JSON.stringify(value.tags)))throw Error("Invalid media tags");

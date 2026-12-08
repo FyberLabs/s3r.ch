@@ -8,7 +8,8 @@ const SHA = /^[0-9a-f]{40}$(?![\s\S])/;
 const DIGEST = /^sha256:[0-9a-f]{64}$(?![\s\S])/;
 const STABLE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$(?![\s\S])/;
 export function validateManifest(m, repository, channel, revision, tag) {
-  if (!m || Object.keys(m).sort().join() !== 'channel,digest,image,repository,revision,schema,tag,test_run_id' ||
+  if (!m || Object.keys(m).length !== 8 ||
+      !["channel", "digest", "image", "repository", "revision", "schema", "tag", "test_run_id"].every(key => Object.prototype.propertyIsEnumerable.call(m, key)) ||
       m.schema !== 1 || m.repository !== repository || m.channel !== channel || !SHA.test(m.revision) ||
       (revision && m.revision !== revision) || m.tag !== tag || !DIGEST.test(m.digest) ||
       m.image !== `ghcr.io/${repository.toLowerCase()}` || (typeof m.test_run_id !== 'string' || !/^[1-9]\d*$(?![\s\S])/.test(m.test_run_id)) ||

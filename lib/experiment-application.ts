@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { createS3rchMeasurements } from "./experiment-measurements";
 import { terminalWorkBinding, verifyTerminalWork } from "./identity/terminal-run";
 import { createHmac, createPublicKey, randomUUID } from "node:crypto";
@@ -108,7 +109,7 @@ export async function createExperimentApplication(env: Record<string, string | u
         const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         if (!body || typeof body !== "object" || Array.isArray(body)) return result({ error: "Invalid request" }, 400);
         const cookies = request.headers.get("cookie") ?? "";
-        if (body.action === "consent" && Object.keys(body).sort().join() === "action,allowed" && typeof body.allowed === "boolean") {
+        if (body.action === "consent" && hasExactFields(body, ["action", "allowed"]) && typeof body.allowed === "boolean") {
           // Replacing consent first revokes the old record, including pending
           // delivery. Expired but correctly signed consent can still be erased.
           if (body.allowed && !enabled) return result({ error: "Experiments disabled" }, 503);
@@ -117,8 +118,7 @@ export async function createExperimentApplication(env: Record<string, string | u
           return result({ consented: body.allowed, ...(!body.allowed ? { withdrawalVerified: old !== null || !cookies.split(";").some(part => part.trim().startsWith(experimentConsentCookie + "=")) } : {}) }, 200, [...clearExperimentCookies(), ...(body.allowed ? [await sessions.consent(), `${anonymousExperimentCookie}=${randomUUID()}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400`] : [])]);
         }
         if (!enabled) return result({ error: "Experiments disabled" }, 503);
-        const fields = Object.keys(body).sort().join();
-        if (body.action === "evaluate" ? fields !== "action" : body.action === "exposure" || body.action === "conversion" ? fields !== "action,display,eventId" : true) return result({ error: "Invalid request" }, 400);
+        if (body.action === "evaluate" ? !hasExactFields(body, ["action"]) : body.action === "exposure" || body.action === "conversion" ? !hasExactFields(body, ["action", "display", "eventId"]) : true) return result({ error: "Invalid request" }, 400);
         let principal;
         try { principal = await identity(request); } catch { return result({ error: "Verified SEA session unavailable" }, 401); }
         const privacy = await sessions.privacy(cookies);

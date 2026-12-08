@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { parseMediaGroupWriteState, parseMediaGroupAuthority, parseMediaGroupPolicyView, parseMediaGroupPolicy, parseMediaGroupScope, parseMediaGroupView, parseMediaGroupAppend } from "./media-group";
 import { parseMediaSharePlan } from "./media-share";
 import { parseMediaDeletionDraft } from "./media-deletion";
@@ -11,7 +12,7 @@ import { parseMediaReaderConfig, type MediaReaderConfig } from "./media-wrap-ser
 
 const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", Vary: "Cookie, Origin" };
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).sort().join() === keys.sort().join();
+  hasExactFields(value, keys);
 const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
 /** Fixed subject credentials only. The ACL source verifies every owner signature. */

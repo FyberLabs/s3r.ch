@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { getAddress, verifyMessage, type Hex } from "viem";
 import { seaToPrincipalKey } from "./forum-check";
 import { verifyForumKeySignature } from "./forum-key-signature";
@@ -8,7 +9,7 @@ export type OperatorBinding = Readonly<{
   wallet_signature: string; sea_signature: string;
 }>;
 export type DeclaredOperator = Readonly<{domain: string; wallet: string; sea_public_key: string}>;
-const fields = ["version", "domain", "purpose", "wallet", "sea_public_key", "timestamp", "wallet_signature", "sea_signature"].sort();
+const fields = ["version", "domain", "purpose", "wallet", "sea_public_key", "timestamp", "wallet_signature", "sea_signature"];
 const purpose = "s3rch-operator-binding/v1";
 function validDeclaration(row: DeclaredOperator): boolean {
   const url = new URL(`https://${row.domain}`);
@@ -36,7 +37,7 @@ export async function verifyOperatorBinding(input: unknown, declared: DeclaredOp
     if (!validDeclaration(expected) || !Array.isArray(input) || input.length < 1 || input.length > 64) return null;
     const rows = structuredClone(input) as Record<string, unknown>[];
     if (rows.some(row => !row || typeof row !== "object" || Array.isArray(row) ||
-        Object.keys(row).sort().join(",") !== fields.join(",") || typeof row.wallet !== "string")) return null;
+        !hasExactFields(row, fields) || typeof row.wallet !== "string")) return null;
     // Normalize addresses only to detect conflicting declarations; the selected
     // record itself must carry the canonical checksummed address.
     const candidates = rows.filter(row => getAddress(row.wallet as string) === expected.wallet);

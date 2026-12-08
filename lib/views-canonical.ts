@@ -1,3 +1,4 @@
+import { compareStrings } from "./compare-strings";
 /** Canonical JSON shared by Views modules. */
 /** Canonical JSON: sorted object keys, no whitespace. Only plain JSON values are accepted. */
 export function canonicalJson(value: unknown): string {
@@ -9,7 +10,7 @@ export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (typeof value === "object") {
     const obj = value as Record<string, unknown>;
-    const keys = Object.keys(obj).filter((k) => obj[k] !== undefined).sort();
+    const keys = Object.keys(obj).filter((k) => obj[k] !== undefined).sort(compareStrings);
     return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
   }
   throw new Error("unsupported value");

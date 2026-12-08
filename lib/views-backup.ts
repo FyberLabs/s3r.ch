@@ -1,3 +1,4 @@
+import { compareStrings } from "./compare-strings";
 /**
  * Encrypted backup of the Views store (docs/views.md §5).
  *
@@ -428,7 +429,7 @@ export async function restoreBackup(
   }
   const prefsState = mergePrefs(base, prefsInputs);
   const dropped: ViewsState["dropped"] = { ...prefsState.dropped };
-  const ids = [...incoming.keys()].sort();
+  const ids = [...incoming.keys()].sort(compareStrings);
   for (const id of ids) {
     const list = incoming.get(id)!;
     list.sort((a, b) => (canonicalJson(a.version) < canonicalJson(b.version) ? -1 : canonicalJson(a.version) > canonicalJson(b.version) ? 1 : 0));
@@ -462,7 +463,7 @@ function enforceLimits(before: ViewsState["views"], after: ViewsState["views"], 
   // within both limits, so this always terminates within the limits.
   const changed = Object.keys(after)
     .filter((id) => !Object.hasOwn(before, id) || before[id] !== after[id])
-    .sort()
+    .sort(compareStrings)
     .reverse();
   // Counted once, then updated as entries are reverted.
   const c = countEntries({ views: after } as ViewsState);

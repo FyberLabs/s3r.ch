@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Client custody only. WebCrypto imports the locally unlocked SEA pair; neither
  * the pair nor a signing key is passed to the authority reader or HTTP client. */
 import type { SeaPair } from "./identity/sea";
@@ -22,7 +23,7 @@ export async function signBrowserAssignment(input: {
   const plan = structuredClone(input.plan) as Plan, requested = structuredClone(input.requested), pair = { ...input.pair }, config = structuredClone(input.config);
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   input.signal.throwIfAborted();
-  if (!plan || Object.keys(plan).sort().join() !== "cancellations,forum,grants,issuedAt,operationId,owner,previous,replacement,revision,version" ||
+  if (!plan || !hasExactFields(plan, ["cancellations", "forum", "grants", "issuedAt", "operationId", "owner", "previous", "replacement", "revision", "version"]) ||
       plan.version !== 1 || plan.forum !== requested.forum || plan.owner !== requested.owner || plan.operationId !== requested.operationId ||
       plan.replacement !== requested.replacement || plan.revision !== requested.revision || !isForumObjectId(plan.forum, "forum") ||
       !isSeaPubkey(plan.owner) || !isSeaPubkey(plan.previous) || !isSeaPubkey(plan.replacement) || !isSeaPubkey(pair.pub) ||

@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { decodeJwt, decodeProtectedHeader } from "jose";
 import { parseEip55 } from "sociacl-ids";
 import { readBoundedIdentityJson } from "./bounded-json";
@@ -7,7 +8,7 @@ import { readBoundedIdentityJson } from "./bounded-json";
 export type LinkedWalletSelection = Readonly<{
   address: string; chainId: string; walletRevision: number; sessionRevision: number;
 }>;
-const exact = (v: unknown, keys: string): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).sort().join() === keys;
+const exact = (v: unknown, keys: string): v is Record<string, unknown> => hasExactFields(v, keys.split(","));
 const revision = (v: number) => Number.isSafeInteger(v) && v >= 0;
 
 /** Browser controller only: no enrollment, bearer storage, or capability flag.

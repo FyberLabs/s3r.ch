@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import type { ForumAuthorityReader } from "./forum-authority-source";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { squadView, type LiveSquadSpec } from "./squad-view";
@@ -58,7 +59,7 @@ export function createHttpForumAuthorityReader(input: {
       const bytes = new Uint8Array(size); let offset = 0;
       for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
       const envelope = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as ForumAuthorityResponse;
-      if (!envelope || Object.keys(envelope).sort().join() !== "evaluatedAt,forumId,owner,snapshot,version" ||
+      if (!envelope || !hasExactFields(envelope, ["evaluatedAt", "forumId", "owner", "snapshot", "version"]) ||
           envelope.version !== 1 || envelope.forumId !== view.forumId || envelope.owner !== view.owner || envelope.evaluatedAt !== at) return null;
       const snapshot = envelope.snapshot;
       if (!snapshot || !Number.isSafeInteger(snapshot.completeThrough) || snapshot.completeThrough < at ||

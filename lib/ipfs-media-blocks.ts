@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Unmounted client integrity boundary. This neither authorizes nor transports bytes. */
 import { MEDIA_STORED_MAX } from "./media-crypto";
 export const IPFS_MEDIA_BLOCK_BYTES = 1024 * 1024;
@@ -48,7 +49,7 @@ export function parseMediaBlockManifest(json: string): MediaBlockManifest {
   if (typeof json !== "string" || json.length > IPFS_MEDIA_MANIFEST_BYTES || new TextEncoder().encode(json).length > IPFS_MEDIA_MANIFEST_BYTES) throw invalid();
   let value;
   try { value = JSON.parse(json); } catch { throw invalid(); }
-  if (!value || Array.isArray(value) || Object.keys(value).sort().join(",") !== "blocks,bytes,sha256,version" ||
+  if (!value || Array.isArray(value) || !hasExactFields(value, ["blocks", "bytes", "sha256", "version"]) ||
       value.version !== 1 || !Number.isSafeInteger(value.bytes) || value.bytes < 33 || value.bytes > MEDIA_STORED_MAX ||
       typeof value.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.sha256) || !Array.isArray(value.blocks) ||
       value.blocks.length !== Math.ceil(value.bytes / IPFS_MEDIA_BLOCK_BYTES) || !value.blocks.every(isRawMediaBlockCid)) throw invalid();

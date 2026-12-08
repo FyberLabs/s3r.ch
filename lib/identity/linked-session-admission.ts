@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { verifyTerminalToken } from "./terminal-run";
 import { jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { KeyObject } from "node:crypto";
@@ -11,9 +12,9 @@ export type LinkedCredential = Readonly<{ kind: "wallet"; address: string }> |
 export function parseLinkedCredential(value: unknown): LinkedCredential | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
-  if (row.kind === "wallet" && Object.keys(row).sort().join() === "address,kind" && parseEip55(row.address).ok)
+  if (row.kind === "wallet" && hasExactFields(row, ["address", "kind"]) && parseEip55(row.address).ok)
     return { kind: "wallet", address: row.address as string };
-  if (row.kind === "oidc" && Object.keys(row).sort().join() === "iss,kind,sub,tenant") {
+  if (row.kind === "oidc" && hasExactFields(row, ["iss", "kind", "sub", "tenant"])) {
     const parsed = parseOidcCredential({ iss: row.iss, tenant: row.tenant, sub: row.sub });
     if (parsed.ok) return { kind: "oidc", ...parsed.value };
   }
@@ -86,7 +87,7 @@ export function createLinkedSessionAdmission(input: { source: LinkedSessionSourc
         if (!proof || typeof proof !== "object" || Array.isArray(proof) || now < challenge.issuedAt || now >= challenge.expiresAt) return false;
         const row = proof as Record<string, unknown>;
         if (credential.kind === "wallet") {
-          if (Object.keys(row).sort().join() !== "message,signature" || typeof row.message !== "string" || typeof row.signature !== "string") return false;
+          if (!hasExactFields(row, ["message", "signature"]) || typeof row.message !== "string" || typeof row.signature !== "string") return false;
           return verifyForumSiwe(credential.address, row.message, row.signature, new TextEncoder().encode(challenge.token),
             challenge.issuedAt, now, walletPolicy, challenge.id);
         }

@@ -1,3 +1,4 @@
+import { compareStrings } from "../lib/compare-strings";
 // Built Next HTTP/native signing contracts: CI only. Remote owners are explicit substitutes.
 import { fixtureUnrotatedPrincipal } from "../lib/identity/sea-session.test-helpers";
 import { request as httpRequest } from "node:http";
@@ -209,7 +210,7 @@ const directory = await mkdtemp(path.join(tmpdir(), "s3rch-terminal-startup-"));
 try {
   function canonical(value: unknown): string {
     if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
-    if (value && typeof value === "object") return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonical((value as Record<string, unknown>)[key])).join(",") + "}";
+    if (value && typeof value === "object") return "{" + Object.keys(value).sort(compareStrings).map(key => JSON.stringify(key) + ":" + canonical((value as Record<string, unknown>)[key])).join(",") + "}";
     return JSON.stringify(value);
   }
   const doc = JSON.parse(await readFile("lib/identity/vectors/startup-deployment.json", "utf8"));

@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import type { AllocatedMediaStore } from "./allocated-media-store-server";
 import { objectPrincipal } from "./identity/forum-authority-records";
 import { createHash } from "node:crypto";
@@ -15,11 +16,11 @@ const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options"
 function index(bytes: Uint8Array): Entry[] {
   if (bytes.length > 128 * 1024) throw Error("Invalid media index");
   const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  if (!value || Object.keys(value).sort().join() !== "entries,version" || value.version !== 1 ||
+  if (!value || !hasExactFields(value, ["entries", "version"]) || value.version !== 1 ||
       !Array.isArray(value.entries) || value.entries.length > COUNT_MAX) throw Error("Invalid media index");
   const seen = new Set<string>(); let total = 0;
   for (const row of value.entries) {
-    if (!row || Object.keys(row).sort().join() !== "digest,length,object" || !objectOK(row.object) || !digestOK(row.digest) ||
+    if (!row || !hasExactFields(row, ["digest", "length", "object"]) || !objectOK(row.object) || !digestOK(row.digest) ||
         !Number.isSafeInteger(row.length) || row.length < 33 || row.length > OBJECT_BYTES_MAX || seen.has(row.object)) throw Error("Invalid media index");
     seen.add(row.object); total += row.length;
   }

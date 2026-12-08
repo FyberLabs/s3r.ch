@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { createHash } from "node:crypto";
 import { objectPrincipal } from "./identity/forum-authority-records";
 import { isCanonicalObjectId } from "./identity/object-id";
@@ -41,7 +42,7 @@ export function createAllocatedMediaStore(config:Readonly<{origin:string;tenant:
         if(response.status!==200 || response.headers.get("content-type")?.split(";")[0]!=="application/json" ||
           ![null,"identity"].includes(response.headers.get("content-encoding")))throw Error();
         const value=await readBoundedIdentityJson(response,2048,deadline);
-        if(!value || typeof value!=="object" || Array.isArray(value) || Object.keys(value).sort().join()!=="length,sha256")throw Error();
+        if(!value || typeof value!=="object" || Array.isArray(value) || !hasExactFields(value, ["length", "sha256"]))throw Error();
         const row=value as Record<string,unknown>;
         if(!digestOK(row.sha256) || !Number.isSafeInteger(row.length) || (row.length as number)<33 || (row.length as number)>OBJECT_BYTES_MAX)throw Error();
         return {digest:row.sha256,length:row.length as number};

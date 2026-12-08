@@ -1,3 +1,5 @@
+import { hasExactFields } from "./exact-fields";
+import { compareStrings } from "../compare-strings";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { isAbsolute } from "node:path";
@@ -11,14 +13,14 @@ const object = (v: unknown): Record<string, unknown> => {
   return v as Record<string, unknown>;
 };
 const fields = (v: Record<string, unknown>, names: string) => {
-  if (Object.keys(v).sort().join() !== names) throw Error("Invalid linked identity configuration");
+  if (!hasExactFields(v, names.split(","))) throw Error("Invalid linked identity configuration");
 };
 const strings = (v: unknown, max: number): string[] => {
   if (!Array.isArray(v) || v.length > max || v.some(x => typeof x !== "string" || !x || x.length > 4096)) throw Error("Invalid linked identity configuration");
   return [...v];
 };
 const canonical = (v: unknown): string => Array.isArray(v) ? `[${v.map(canonical).join(",")}]` :
-  v !== null && typeof v === "object" ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical((v as Record<string,unknown>)[k])}`).join(",")}}` : JSON.stringify(v);
+  v !== null && typeof v === "object" ? `{${Object.keys(v).sort(compareStrings).map(k => `${JSON.stringify(k)}:${canonical((v as Record<string,unknown>)[k])}`).join(",")}}` : JSON.stringify(v);
 
 /** Protected operator configuration supplies trust and the complete source.
  * An absent file setting performs no IO and leaves linked login unavailable. */

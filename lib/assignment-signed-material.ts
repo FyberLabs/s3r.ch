@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { readForumOwnerChainFloor, type ForumOwnerChainFloor, type ForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor";
 import { parseForumAuthority } from "./identity/forum-authority-records";
@@ -9,14 +10,14 @@ export type AssignmentSignedMaterial = Readonly<{ issuedAt: number; cancellation
 /** Structural bound for durable material. Signature admission belongs to
  * verifyAssignmentSignedMaterial before the journal claim. */
 export function parseAssignmentSignedMaterial(value: unknown): AssignmentSignedMaterial {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).sort().join() !== "cancellations,grants,issuedAt") throw Error("Invalid signed assignment material");
+  if (!value || typeof value !== "object" || Array.isArray(value) || !hasExactFields(value, ["cancellations", "grants", "issuedAt"])) throw Error("Invalid signed assignment material");
   const material = value as AssignmentSignedMaterial;
   if (!Number.isSafeInteger(material.issuedAt) || material.issuedAt < 0 ||
       !Array.isArray(material.cancellations) || !Array.isArray(material.grants) ||
       material.cancellations.length < 2 || material.cancellations.length > 192 || material.grants.length < 2 || material.grants.length > 128)
     throw Error("Invalid signed assignment bounds");
   const rows = (values: readonly Row[]) => Object.freeze(values.map(row => {
-    if (!row || typeof row !== "object" || Object.keys(row).sort().join() !== "kind,record,soul") throw Error("Invalid signed assignment row");
+    if (!row || typeof row !== "object" || !hasExactFields(row, ["kind", "record", "soul"])) throw Error("Invalid signed assignment row");
     const parsed = parseForumAuthority(row.kind, row.record);
     if (!parsed || parsed.soul !== row.soul || parsed.row.issuedAt !== material.issuedAt || "attest" in parsed.row ||
         !["post", "see", "cancel"].includes(parsed.kind)) throw Error("Invalid signed assignment record");

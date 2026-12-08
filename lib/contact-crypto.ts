@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Browser-only authenticated envelopes over the opaque contact transport. */
 import {lengthPrefixed,signWithKeyring,verifyKeySignature,parsePrincipalId} from 'sociacl-ids';
 import type {SeaPair} from './identity/sea';
@@ -14,7 +15,7 @@ function point(epub:string){const parsed=parsePrincipalId(epub);if(!parsed.ok)re
 function publicPoint(bytes:Uint8Array){if(bytes.length!==65||bytes[0]!==4)return fail();const b64=(v:Uint8Array)=>contactBase64(v).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');return b64(bytes.subarray(1,33))+'.'+b64(bytes.subarray(33));}
 function content(value:unknown,now:number):ContactContent{
   const v=value as ContactContent;
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).sort().join()!=='body,expiresAt,id,issuedAt,kind,v'||v.v!==1||!hex.test(v.id)||
+  if(!v||typeof v!=='object'||Array.isArray(v)||!hasExactFields(v, ["body", "expiresAt", "id", "issuedAt", "kind", "v"])||v.v!==1||!hex.test(v.id)||
     !['text','grant'].includes(v.kind)||typeof v.body!=='string'||!Number.isSafeInteger(v.issuedAt)||!Number.isSafeInteger(v.expiresAt)||
     v.issuedAt<0||v.issuedAt>now||v.expiresAt<=now||v.expiresAt-v.issuedAt>604800)return fail();
   if(v.kind==='text'){if(contactText(v.body)!==v.body)return fail();}
@@ -66,7 +67,7 @@ export async function openContactMessage(lane:string,pair:SeaPair,senderState:()
   const plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(66,78),additionalData:buffer(context)},aesKey,buffer(bytes.subarray(78))));
   let value:{content:unknown;sig:string};
   try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain));}finally{plain.fill(0);}
-  if(!value||Object.keys(value).sort().join()!=='content,sig'||typeof value.sig!=='string')return fail();
+  if(!value||!hasExactFields(value, ["content", "sig"])||typeof value.sig!=='string')return fail();
   const c=content(value.content,clock()),signer=parsePrincipalId(sender.pub);if(!signer.ok||!verifyKeySignature(signer.value,value.sig,signedBytes(context,c)).ok)return fail();
   authority(sender,senderState);authority(recipient,recipientState);return c;
 }

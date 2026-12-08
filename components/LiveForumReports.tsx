@@ -1,4 +1,5 @@
 "use client";
+import { compareStrings } from "../lib/compare-strings";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FeedGun } from "./GunPeerProvider";
 import type { ForumAuthorityGraph } from "@/lib/identity/forum-authority";
@@ -60,7 +61,7 @@ export function LiveForumReports(props: Props) {
       if (wire && key) proofs.add(proofId(key, wire.sig));
     }
   }
-  const decoded = useSignatures(JSON.stringify([...proofs].sort()));
+  const decoded = useSignatures(JSON.stringify([...proofs].sort(compareStrings)));
   function payload(wire: Fields["fleet"], at: number) {
     const key = wire && graph.writerKey(wire.signer, at, at);
     return wire && key ? decoded.get(proofId(key, wire.sig)) : undefined;

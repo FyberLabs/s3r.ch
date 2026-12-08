@@ -1,3 +1,5 @@
+import { hasExactFields } from "./identity/exact-fields";
+import { compareStrings } from "./compare-strings";
 import { isForumObjectId } from "./identity/forum-check";
 import { recoveryObject, recoveryList } from "./identity/forum-recovery-records";
 
@@ -11,12 +13,12 @@ function destinations(input: unknown): readonly string[] {
   const rows = recoveryList(input);
   if (!rows || rows.length > 256 || rows.some(x => typeof x !== "string" || !isForumObjectId(x))) throw Error("invalid destination inventory");
   if (new Set(rows).size !== rows.length) throw Error("duplicate destination");
-  return Object.freeze((rows as string[]).slice().sort());
+  return Object.freeze((rows as string[]).slice().sort(compareStrings));
 }
 function parse(text: string): InventoryState {
   if (typeof text !== "string" || text.length > 131072) throw Error("invalid inventory size");
   const r = recoveryObject(JSON.parse(text));
-  if (!r || Object.keys(r).sort().join() !== "destinations,operation,version" || r.version !== 1 ||
+  if (!r || !hasExactFields(r, ["destinations", "operation", "version"]) || r.version !== 1 ||
       (r.operation !== null && (typeof r.operation !== "string" || !/^[0-9a-f]{32}$/.test(r.operation)))) throw Error("invalid inventory state");
   return Object.freeze({ version: 1, operation: r.operation as string | null, destinations: destinations(r.destinations) });
 }

@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { createHash } from "node:crypto";
 import { objectPrincipal } from "./identity/forum-authority-records";
 import { parseForumObjectRecord, type UnverifiedObjectRecord } from "./identity/forum-object-record";
@@ -13,14 +14,14 @@ export class MediaRegistrationCapacity extends Error {}
 /** Parsing is not admission: callers verify current signing authority before
  * each write and again on every use. No reader grants or secret keys live here. */
 export function mediaRegistration(input: unknown): UnverifiedObjectRecord | null {
-  if (!input || typeof input !== "object" || Object.keys(input).sort().join() !== "issuedAt,object,owner,sig") return null;
+  if (!input || typeof input !== "object" || !hasExactFields(input, ["issuedAt", "object", "owner", "sig"])) return null;
   const parsed = parseForumObjectRecord(input);
   return parsed?.record.object.startsWith("media_") ? parsed.record : null;
 }
 function decode(bytes: Uint8Array, owner: string): UnverifiedObjectRecord[] {
   if (bytes.length > 128 * 1024) throw Error("Invalid media registrations");
   const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-  if (!value || Object.keys(value).sort().join() !== "entries,version" || value.version !== 1 ||
+  if (!value || !hasExactFields(value, ["entries", "version"]) || value.version !== 1 ||
       !Array.isArray(value.entries) || value.entries.length > MAX) throw Error("Invalid media registrations");
   const entries = value.entries.map(mediaRegistration) as (UnverifiedObjectRecord | null)[];
   if (entries.some(row => !row || row.owner !== owner) || new Set(entries.map(row => row!.object)).size !== entries.length) throw Error("Invalid media registrations");

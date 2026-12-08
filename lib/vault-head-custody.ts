@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { GeneralEncrypt, generalDecrypt } from 'jose';
 import { verifyVaultSyncHead, type VaultSyncHead, type VaultHeadIdentityState, type openVaultSyncHeadStore } from 'sociacl-ids/vault-sync';
 import type { PrincipalId } from 'sociacl-ids';
@@ -35,13 +36,13 @@ export function createVaultHeadCustody(input:{owner:PrincipalId;vaultId:string;k
    try{
     if(!(inputBytes instanceof Uint8Array)||!inputBytes.length||inputBytes.length>LIMIT)throw Error();
     const bytes=new Uint8Array(inputBytes),envelope=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-    if(!envelope||Object.keys(envelope).sort().join()!=='ciphertext,iv,protected,recipients,tag'||
+    if(!envelope||!hasExactFields(envelope, ["ciphertext", "iv", "protected", "recipients", "tag"])||
       !Array.isArray(envelope.recipients)||envelope.recipients.length!==1||
       !envelope.recipients[0]||Object.keys(envelope.recipients[0]).join()!=='encrypted_key')throw Error();
     const result=await generalDecrypt(envelope,held,{keyManagementAlgorithms:['A256KW'],contentEncryptionAlgorithms:['A256GCM']});
     plaintext=result.plaintext;guard();
     const header=result.protectedHeader;
-    if(!header||Object.keys(header).sort().join()!=='alg,enc,kid,typ'||header.alg!=='A256KW'||header.enc!=='A256GCM'||header.typ!==TYPE||header.kid!==vaultId)throw Error();
+    if(!header||!hasExactFields(header, ["alg", "enc", "kid", "typ"])||header.alg!=='A256KW'||header.enc!=='A256GCM'||header.typ!==TYPE||header.kid!==vaultId)throw Error();
     return verify(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plaintext)));
    }catch{throw Error('Private vault head unavailable');}finally{plaintext?.fill(0);}
   },

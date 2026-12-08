@@ -1,3 +1,4 @@
+import { compareStrings } from "./compare-strings";
 import { parseAssignmentSignedMaterial, type AssignmentSignedMaterial } from "./assignment-signed-material";
 import { parseDrawerRecord, type DrawerRecord } from "./forum-drawer";
 import type { InventoryStore } from "./delegation-inventory";
@@ -123,7 +124,7 @@ export function createAssignmentJournal(store: InventoryStore, clock = () => Mat
       const { state: s, etag } = await read(); owner(s, actor); idle(s);
       if (s.revision !== expectedRevision || !isForumObjectId(destination)) throw Error("assignment conflict");
       const known = new Set(s.rows.map(canonical)), additions = structuredClone(rows).filter(r => !known.has(canonical(r)));
-      const next = { ...s, revision: s.revision + 1, destinations: [...new Set([...s.destinations, destination])].sort(), rows: [...s.rows, ...additions] };
+      const next = { ...s, revision: s.revision + 1, destinations: [...new Set([...s.destinations, destination])].sort(compareStrings), rows: [...s.rows, ...additions] };
       await write(etag, next); return next;
     },
     /** Called only after authenticated current child-write and signature checks.

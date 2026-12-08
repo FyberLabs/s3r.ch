@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { recoveryObject, recoveryList } from "./identity/forum-recovery-records";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
@@ -22,7 +23,7 @@ const bytes = (v: string) => new TextEncoder().encode(v).length;
 export function snapshotCancellationOperation(input: unknown): CancellationOperation {
   const r = recoveryObject(input), list = r && recoveryList(r.cancellations);
   const hasReplacement = !!r && Object.hasOwn(r, "replacement");
-  if (!r || Object.keys(r).sort().join() !== (hasReplacement ? "agent,cancellations,fence,forum,operationId,replacement" : "agent,cancellations,fence,forum,operationId") ||
+  if (!r || !hasExactFields(r, hasReplacement ? ["agent", "cancellations", "fence", "forum", "operationId", "replacement"] : ["agent", "cancellations", "fence", "forum", "operationId"]) ||
       !operationId(r.operationId) || typeof r.forum !== "string" || !isForumObjectId(r.forum, "forum") ||
       typeof r.agent !== "string" || !isSeaPubkey(r.agent) || typeof r.fence !== "string" ||
       !r.fence.length || r.fence.length > 256 || !list?.length || list.length > MAX_RECORDS) throw Error("invalid cancellation operation");
@@ -30,7 +31,7 @@ export function snapshotCancellationOperation(input: unknown): CancellationOpera
   const seen = new Set<string>();
   const cancellations = list.map(raw => {
     const row = recoveryObject(raw);
-    if (!row || Object.keys(row).sort().join() !== "kind,recordJson,soul" ||
+    if (!row || !hasExactFields(row, ["kind", "recordJson", "soul"]) ||
         typeof row.kind !== "string" || !["see", "post", "membership", "object-set", "cancel"].includes(row.kind) ||
         typeof row.recordJson !== "string" || bytes(row.recordJson) > 32768 || typeof row.soul !== "string") throw Error("invalid cancellation envelope");
     const parsed = parseForumAuthority(row.kind as AuthorityKind, JSON.parse(row.recordJson));

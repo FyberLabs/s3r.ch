@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import type { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import type { createDelegationInventory } from "./delegation-inventory";
 import type { CancellationEnvelope, CancellationOutboxStore } from "./delegation-outbox";
@@ -15,7 +16,7 @@ function snapshotGrants(input: unknown): readonly CancellationEnvelope[] {
   if (!list?.length || list.length > 512) throw Error("invalid replacement grant batch");
   return Object.freeze(list.map(raw => {
     const r = recoveryObject(raw);
-    if (!r || Object.keys(r).sort().join() !== "kind,recordJson,soul" ||
+    if (!r || !hasExactFields(r, ["kind", "recordJson", "soul"]) ||
         (r.kind !== "see" && r.kind !== "post") || typeof r.soul !== "string" ||
         typeof r.recordJson !== "string" || bytes(r.recordJson) > 32768) throw Error("invalid replacement grant");
     const p = parseForumAuthority(r.kind, JSON.parse(r.recordJson));
@@ -56,7 +57,7 @@ export function createReplacementGrantOutbox(input: {
     if (text !== null) {
       if (typeof text !== "string" || bytes(text) > cap) throw Error("invalid replacement document");
       const r = recoveryObject(JSON.parse(text));
-      if (!r || Object.keys(r).sort().join() !== "grants,operationDigest,operationId,version" ||
+      if (!r || !hasExactFields(r, ["grants", "operationDigest", "operationId", "version"]) ||
           r.version !== 1 || r.operationId !== operationId || r.operationDigest !== before.digest) throw Error("replacement binding mismatch");
       const grants = snapshotGrants(r.grants);
       checkGrants(grants, replacement, before.destinations);
