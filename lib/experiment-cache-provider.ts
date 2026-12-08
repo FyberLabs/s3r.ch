@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import type { KeyObject } from "node:crypto";
 import { createExperimentProvider } from "./experiment-provider";
 type CacheReader = { get(namespace: "cache", name: string, signal?: AbortSignal): Promise<{ bytes: Uint8Array } | null> };
@@ -30,7 +31,7 @@ export async function createCachedExperimentProvider(input: {
         if (closed || active.signal.aborted || !stored || stored.bytes.byteLength > 65536) return false;
         const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(stored.bytes));
         if (!value || typeof value !== "object" || Array.isArray(value)
-            || Object.keys(value).sort().join() !== "payload,signature"
+            || !hasExactFields(value, ["payload", "signature"])
             || typeof value.payload !== "string" || typeof value.signature !== "string") return false;
         return await provider.refresh(value.payload, value.signature);
       } catch { return false; }

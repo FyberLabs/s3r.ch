@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { matchesBrowserOrigin } from "./request-origin";
 import {
@@ -59,7 +60,7 @@ export function createForumAuthorityService(input: {
       try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
       catch { return reply(400, { error: "request" }); }
       if (clock() !== at) return reply(409, { error: "scope-or-time" });
-      if (!body || Object.keys(body).sort().join() !== "evaluatedAt,forumId,owner,version" || body.version !== 1 ||
+      if (!body || !hasExactFields(body, ["evaluatedAt", "forumId", "owner", "version"]) || body.version !== 1 ||
           typeof body.forumId !== "string" || typeof body.owner !== "string" || !Number.isSafeInteger(body.evaluatedAt) ||
           body.evaluatedAt < 0 || Object.is(body.evaluatedAt, -0) || body.evaluatedAt !== at) return reply(409, { error: "scope-or-time" });
       request.signal.throwIfAborted();

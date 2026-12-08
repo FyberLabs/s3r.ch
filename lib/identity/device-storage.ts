@@ -1,3 +1,4 @@
+import { compareStrings } from "../compare-strings";
 import type {Binding, Checkpoint, Completion, CommitInput} from 'sea-device-link';
 import {openMeshDb,MESH_STORE_NAME,isMeshKeyRecord} from './idb';
 import {bytesToBase64Url,base64UrlToBytes,type SeaWrapRpId} from './wrap';
@@ -7,7 +8,7 @@ export type DeviceRecord={kind:'sea-keyring-v1';address:string;seaPub:string;pri
  completion:Completion;payloadHash:string;protection:DeviceProtection;sealed:string};
 const fail=():never=>{throw Error('Protected identity unavailable');};
 export const deviceRecordKey=(principal:string)=>'sea:'+principal;
-export const canonical=(value:unknown):string=>JSON.stringify(value,function(_,v){return v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v;});
+export const canonical=(value:unknown):string=>JSON.stringify(value,function(_,v){return v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort(compareStrings).map(k=>[k,v[k]])):v;});
 export const same=(a:unknown,b:unknown)=>canonical(a)===canonical(b);
 export function isDeviceRecord(v:unknown):v is DeviceRecord {
  const r=v as DeviceRecord;

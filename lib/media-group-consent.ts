@@ -1,10 +1,11 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { parseMediaGroupScope, type MediaGroupScope } from "./media-group";
 import { objectPrincipal } from "./identity/forum-authority-records";
 import { isSeaPubkey } from "./identity/forum-check";
 import { isCanonicalObjectId } from "./identity/object-id";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 
-const exact=(v:unknown,fields:string[]):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join()===fields.sort().join();
+const exact=(v:unknown,fields:string[]):v is Record<string,unknown>=>hasExactFields(v, fields);
 const integer=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>=0;
 const fail=():never=>{throw Error("Group consent unavailable");};
 function cancellations(input:unknown,limit=64):string[] {

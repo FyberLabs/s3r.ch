@@ -1,3 +1,4 @@
+import { compareStrings } from "./compare-strings";
 import { parseAssignmentSignedMaterial, verifyAssignmentSignedMaterial } from "./assignment-signed-material";
 import { assignmentCancellationIntents, assignmentReplacementIntents } from "./assignment-signing-plan";
 import { isSeaPubkey } from "./identity/forum-check";
@@ -70,7 +71,7 @@ export function createDelegationRuntime(input: {
       await inventory.initialize(state.destinations);
     }
     const held = await inventory.load();
-    if (JSON.stringify(held.destinations) !== JSON.stringify([...state.destinations].sort())) throw Error("inventory changed");
+    if (JSON.stringify(held.destinations) !== JSON.stringify([...state.destinations].sort(compareStrings))) throw Error("inventory changed");
     await inventory.freeze(id);
     const outbox = createInventoryBoundOutbox(inventory, createCancellationOutbox(stores.cancellations), { forum: state.forum, agent: op.previous });
     const plans = createReplacementGrantOutbox({ inventory, outbox, store: stores.grants });

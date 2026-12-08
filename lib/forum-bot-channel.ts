@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Signed forum admission for the private bot inbox. No legacy owner token is
  * accepted here; each bot is provisioned with its own independently granted key.
  */
@@ -78,7 +79,7 @@ export function openForumBotChannel(input: {
       throw Error("Invalid forum bot delivery");
     // Pin all transport fields before asynchronous cryptographic verification.
     const statements = chainInput.map(row => Object.freeze({ ...row }));
-    if (statements.some(row => Object.keys(row).sort().join() !== "author,id,issuedAt,signature" ||
+    if (statements.some(row => !hasExactFields(row, ["author", "id", "issuedAt", "signature"]) ||
         !isSeaPubkey(row.author) || !isForumObjectId(row.id, "stmt") || !sameEmbeddedPrincipal(row.author, row.id) ||
         !Number.isSafeInteger(row.issuedAt) || row.issuedAt < 0 || typeof row.signature !== "string" || row.signature.length > 32768))
       throw Error("Invalid signed bot statement");
@@ -122,7 +123,7 @@ export function openForumBotChannel(input: {
     async event(statement: SignedBotStatement) {
       if (stopped || receiving) throw Error("Invalid or busy forum bot delivery");
       const row = Object.freeze({ ...statement });
-      if (Object.keys(row).sort().join() !== "author,id,issuedAt,signature" ||
+      if (!hasExactFields(row, ["author", "id", "issuedAt", "signature"]) ||
           !isSeaPubkey(row.author) || !isForumObjectId(row.id, "stmt") || !sameEmbeddedPrincipal(row.author, row.id) ||
           !Number.isSafeInteger(row.issuedAt) || row.issuedAt < 0 || typeof row.signature !== "string" || row.signature.length > 32768)
         throw Error("Invalid signed bot event");

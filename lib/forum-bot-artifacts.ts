@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Private artifact bytes never enter forum posts. Access requires a fresh SEA
  * proof, current thread membership, and the owner's still-current local grant.
  */
@@ -45,7 +46,7 @@ export function openForumBotArtifacts(input: { directory: string; scope: BotInbo
       const key = authority.writerKey(row.principal, row.issuedAt, at);
       if (!key) throw Error("Artifact access denied");
       const proof = await readForumSignature(row.signature, key) as any;
-      if (!proof || Object.keys(proof).sort().join() !== "artifact,bot,forum,issuedAt,nonce,operation,tenant,version" ||
+      if (!proof || !hasExactFields(proof, ["artifact", "bot", "forum", "issuedAt", "nonce", "operation", "tenant", "version"]) ||
           proof.version !== 1 || proof.operation !== "read-artifact" || proof.tenant !== scope.tenant || proof.forum !== scope.forum ||
           proof.bot !== scope.bot || proof.issuedAt !== row.issuedAt || !uuid(proof.artifact) || !uuid(proof.nonce))
         throw Error("Artifact access denied");

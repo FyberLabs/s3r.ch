@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import {snapshotOwnerGroupDraft,signOwnerGroupRow,type OwnerGroupRowKind} from "./media-group-signing";
 import { parseMediaGroupWriteState, parseMediaGroupAuthority, parseMediaGroupPolicyView, parseMediaGroupPolicy, parseMediaGroupScope, parseMediaGroupView, parseMediaGroupAppend } from "./media-group";
 import { parseMediaSharePlan } from "./media-share";
@@ -16,7 +17,7 @@ export class PrivateMediaConflict extends Error {
   constructor() { super("Private media changed; refresh and reconcile before signing again"); }
 }
 const exact = (value: unknown, keys: string[]): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).sort().join() === keys.sort().join();
+  hasExactFields(value, keys);
 const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 const objectOK = (object: string) => object.startsWith("media_") && isCanonicalObjectId(object);
 

@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { matchesBrowserOrigin } from "../request-origin";
 import type { createIdentitySessions } from "./sea-session";
 
@@ -49,30 +50,29 @@ export function createSeaSessionHandlers(input: { origin: string; sessions: Retu
       let body;
       try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { return response(400, { error: "request" }); }
       if (!body || typeof body !== "object" || Array.isArray(body)) return response(400, { error: "request" });
-      const keys = Object.keys(body).sort().join();
       if (action === "logout") {
-        if (keys !== "") return response(400, { error: "request" });
+        if (!hasExactFields(body, [])) return response(400, { error: "request" });
         return response(200, { ok: true }, [cookie(sessionCookie, "", 0), cookie(challengeCookie, "", 0)]);
       }
       if (action === "linked-challenge") {
-        if (keys !== "credential") return response(400, { error: "request" });
+        if (!hasExactFields(body, ["credential"])) return response(400, { error: "request" });
         const challenge = await sessions.linkedChallenge(body.credential);
         if (!challenge) return response(403, { error: "linked-identity-unavailable" });
         return response(200, { challenge }, [cookie(challengeCookie, challenge, 60)]);
       }
       if (action === "linked-exchange") {
-        if (keys !== "challenge,proof" || typeof body.challenge !== "string") return response(400, { error: "request" });
+        if (!hasExactFields(body, ["challenge", "proof"]) || typeof body.challenge !== "string") return response(400, { error: "request" });
         if (body.challenge !== readCookie(request, challengeCookie)) return response(403, { error: "challenge" });
         const token = await sessions.exchangeLinked(body.challenge, body.proof);
         if (!token) return response(403, { error: "proof" }, [cookie(challengeCookie, "", 0)]);
         return response(200, { ok: true }, [cookie(sessionCookie, token, 300), cookie(challengeCookie, "", 0)]);
       }
       if (action === "challenge") {
-        if (keys !== "key" || typeof body.key !== "string") return response(400, { error: "request" });
+        if (!hasExactFields(body, ["key"]) || typeof body.key !== "string") return response(400, { error: "request" });
         const challenge = await sessions.challenge(body.key);
         return response(200, { challenge }, [cookie(challengeCookie, challenge, 60)]);
       }
-      if (keys !== "challenge,signature" || typeof body.challenge !== "string" || typeof body.signature !== "string") return response(400, { error: "request" });
+      if (!hasExactFields(body, ["challenge", "signature"]) || typeof body.challenge !== "string" || typeof body.signature !== "string") return response(400, { error: "request" });
       if (body.challenge !== readCookie(request, challengeCookie)) return response(403, { error: "challenge" });
       const result = await sessions.exchangeResult(body.challenge, body.signature);
       if (result.status === "unavailable") return response(503, { error: "session-unavailable" }, [cookie(challengeCookie, "", 0)]);

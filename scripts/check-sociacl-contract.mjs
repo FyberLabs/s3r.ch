@@ -11,7 +11,8 @@ const sources = new Map([
 ]);
 
 function validateFile(file) {
-  if (!file || Object.keys(file).sort().join() !== "path,sha256,source" ||
+  if (!file || Object.keys(file).length !== 3 ||
+      !["path", "sha256", "source"].every(key => Object.prototype.propertyIsEnumerable.call(file, key)) ||
       !sources.has(file.path) || sources.get(file.path) !== file.source ||
       typeof file.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(file.sha256)) {
     throw Error("Invalid SociACL artifact provenance");
@@ -19,7 +20,8 @@ function validateFile(file) {
 }
 
 export function validateLock(lock) {
-  if (!lock || Object.keys(lock).sort().join() !== "files,repository,revision" ||
+  if (!lock || Object.keys(lock).length !== 3 ||
+      !["files", "repository", "revision"].every(key => Object.prototype.propertyIsEnumerable.call(lock, key)) ||
       lock.repository !== "FyberLabs/SociACL" || typeof lock.revision !== "string" ||
       !/^[0-9a-f]{40}$/.test(lock.revision) || !Array.isArray(lock.files) || lock.files.length !== sources.size) {
     throw Error("Invalid SociACL contract provenance");

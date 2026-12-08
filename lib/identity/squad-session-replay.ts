@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import type { InventoryStore } from "../delegation-inventory";
 
 /** Dedicated durable CAS slot; never reuse an assignment/inventory slot. Used
@@ -15,7 +16,7 @@ export function createSquadSessionReplayStore(store: InventoryStore, clock = () 
       if (held) {
         try {
           const parsed = JSON.parse(held.text);
-          if (!parsed || Object.keys(parsed).sort().join() !== "used,version" || parsed.version !== 1 || !Array.isArray(parsed.used) || parsed.used.length > 4096) return false;
+          if (!parsed || !hasExactFields(parsed, ["used", "version"]) || parsed.version !== 1 || !Array.isArray(parsed.used) || parsed.used.length > 4096) return false;
           rows = parsed.used;
           if (rows.some(r => !Array.isArray(r) || r.length !== 2 || typeof r[0] !== "string" || !/^[0-9a-f]{64}$/.test(r[0]) || !Number.isSafeInteger(r[1]) || r[1] < 0) || new Set(rows.map(r => r[0])).size !== rows.length) return false;
         } catch { return false; }

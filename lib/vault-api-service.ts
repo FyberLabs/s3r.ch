@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { createHash } from 'node:crypto';
 import { verifyForumKeySignature } from './identity/forum-key-signature';
 import { readBoundedIdentityJson } from './identity/bounded-json';
@@ -29,7 +30,7 @@ export function createVaultApiService(input: { origin: string; bindings: readonl
       let op:VaultOperation, sig:string, bytes:Uint8Array|undefined;
       try {
         const body=await readBoundedIdentityJson(new Response(request.body),VAULT_API_LIMIT,signal) as {op:VaultOperation;sig:string;bytes:string|null};
-        if(!body||Object.keys(body).sort().join()!=='bytes,op,sig')throw Error();
+        if(!body||!hasExactFields(body, ["bytes", "op", "sig"]))throw Error();
         op=body.op;sig=body.sig;vaultOperationBytes(op);
         const write=op.action==='write'||op.action==='putObject';
         if(write){

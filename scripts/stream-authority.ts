@@ -1,3 +1,4 @@
+import { hasExactFields } from "../lib/identity/exact-fields";
 /** Explicit private backend process; never imported by Next or started by default. */
 import { createPrivateKey } from "node:crypto";
 import { createServer } from "node:https";
@@ -13,7 +14,7 @@ try {
   if(process.argv.length!==3)throw Error();
   const config=JSON.parse(privateFile(process.argv[2]).toString());
   if(config.version!==1 || config.enabled!==true || !Number.isSafeInteger(config.port) || config.port<1024 || config.port>65535 ||
-    Object.keys(config).sort().join()!=="authority,enabled,forum,origin,port,serviceKey,sessionSecret,signingKey,source,tenant,tlsCertificate,tlsKey,version")throw Error();
+    !hasExactFields(config, ["authority", "enabled", "forum", "origin", "port", "serviceKey", "sessionSecret", "signingKey", "source", "tenant", "tlsCertificate", "tlsKey", "version"]))throw Error();
   const handler=createStreamAuthority({...config,signingKey:createPrivateKey(privateFile(config.signingKey))});
   const server=createServer({key:privateFile(config.tlsKey),cert:privateFile(config.tlsCertificate),maxHeaderSize:8192},async(req,res)=>{
     try {

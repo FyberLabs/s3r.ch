@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { createHmac } from "node:crypto";
 
 const label = /^[a-z][a-z0-9_-]{0,63}$/;
@@ -32,9 +33,8 @@ export function parseExperimentPayload(input: unknown, type: ExperimentEventType
     if (typeof metric !== "string" || !label.test(metric) || /[^a-z0-9_-]/.test(metric)) return null;
     delete row.conversion_key;
   }
-  const fields = Object.keys(row).sort().join(",");
-  if (fields !== "assignment_hash,experiment_key,surface,variant" &&
-      fields !== "assignment_hash,experiment_key,release_tag,surface,variant") return null;
+  if (!hasExactFields(row, ["assignment_hash", "experiment_key", "surface", "variant"]) &&
+      !hasExactFields(row, ["assignment_hash", "experiment_key", "release_tag", "surface", "variant"])) return null;
   if (typeof row.experiment_key !== "string" || !label.test(row.experiment_key) ||
       typeof row.variant !== "string" || !label.test(row.variant) ||
       typeof row.assignment_hash !== "string" || !hash.test(row.assignment_hash) || row.surface !== "s3r.ch" ||

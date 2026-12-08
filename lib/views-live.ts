@@ -1,3 +1,4 @@
+import { compareStrings } from "./compare-strings";
 /**
  * Live data for the View route: subscriptions that follow the open View, the first time
  * each row was seen, per-source row bounds, access re-checks, and the Browse catalog.
@@ -102,7 +103,7 @@ export function createSubscriptionSet(start: (ref: SourceRef) => Stop | null): S
       current.clear();
     },
     active() {
-      return [...current.keys()].sort();
+      return [...current.keys()].sort(compareStrings);
     },
   };
 }

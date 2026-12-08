@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { parseMemberGroupRow } from "./media-group-member";
 import { parseMediaGroupScope,parseMediaGroupWriteState } from "./media-group";
 import { parseMediaGroupConsent } from "./media-group-consent";
@@ -13,7 +14,7 @@ export type MediaReaderConfig = Readonly<{ origin: string; tenant: string;
 export function parseMediaReaderConfig(raw: string): MediaReaderConfig {
   if (typeof raw !== "string" || raw.length > 327680) throw Error("Invalid private media configuration");
   const value = JSON.parse(raw);
-  if (!value || Object.keys(value).sort().join() !== "origin,readers,tenant" || typeof value.origin !== "string" ||
+  if (!value || !hasExactFields(value, ["origin", "readers", "tenant"]) || typeof value.origin !== "string" ||
       typeof value.tenant !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value.tenant) ||
       value.tenant === "00000000-0000-0000-0000-000000000000" || !Array.isArray(value.readers) || !value.readers.length || value.readers.length > 64)
     throw Error("Invalid private media configuration");
@@ -22,7 +23,7 @@ export function parseMediaReaderConfig(raw: string): MediaReaderConfig {
     throw Error("Invalid private media configuration");
   const principals = new Set<string>(), keys = new Set<string>();
   for (const reader of value.readers) {
-    if (!reader || Object.keys(reader).sort().join() !== "apiKey,principal" || !isSeaPubkey(reader.principal) ||
+    if (!reader || !hasExactFields(reader, ["apiKey", "principal"]) || !isSeaPubkey(reader.principal) ||
         typeof reader.apiKey !== "string" || !/^[\x21-\x7e]{1,4096}$/.test(reader.apiKey) ||
         principals.has(reader.principal) || keys.has(reader.apiKey)) throw Error("Invalid private media configuration");
     principals.add(reader.principal); keys.add(reader.apiKey);
@@ -57,7 +58,11 @@ export function createMediaWrapService(config: MediaReaderConfig, siteOrigin: st
       active.add(reader); occupied = true;
       const body = await readBoundedIdentityJson(new Response(request.body), action === "group-consent-check" || action === "group-consent-append" ? 12288 : 2048,
         AbortSignal.any([signal, AbortSignal.timeout(1000)]));
-      if (!body || typeof body !== "object" || Object.keys(body).sort().join() !== (action === "catalog" ? "page" : action === "group-consent-check" ? "object,predicate,row,set" : action === "group-consent-append" ? "at,fence,object,predicate,row,set" : action.endsWith("-view") ? "object,predicate,set" : "object")) return reply(400);
+      const fields = action === "catalog" ? ["page"]
+        : action === "group-consent-check" ? ["object", "predicate", "row", "set"]
+        : action === "group-consent-append" ? ["at", "fence", "object", "predicate", "row", "set"]
+        : action.endsWith("-view") ? ["object", "predicate", "set"] : ["object"];
+      if (!hasExactFields(body, fields)) return reply(400);
       const object = (body as { object?: unknown }).object, page=(body as {page?:unknown}).page;
       if(action === "catalog") { if(!isMediaCatalogPageNumber(page))return reply(400); }
       else if (typeof object !== "string" || !object.startsWith("media_") || !isCanonicalObjectId(object)) return reply(400);
@@ -105,8 +110,8 @@ export function createMediaWrapService(config: MediaReaderConfig, siteOrigin: st
         signal.throwIfAborted();return Response.json(result,{headers});
       }
       const context = result?.context as Record<string, unknown> | undefined;
-      if (!result || Object.keys(result).sort().join() !== "context,expiresAt,readerEpub,wrapBase64" ||
-          !context || typeof context !== "object" || Object.keys(context).sort().join() !== "epoch,object,revisionId" ||
+      if (!result || !hasExactFields(result, ["context", "expiresAt", "readerEpub", "wrapBase64"]) ||
+          !context || typeof context !== "object" || !hasExactFields(context, ["epoch", "object", "revisionId"]) ||
           context.object !== object || !Number.isSafeInteger(context.epoch) || (context.epoch as number) < 1 ||
           typeof context.revisionId !== "string" || !/^[a-f0-9]{64}$/.test(context.revisionId) ||
           typeof result.expiresAt !== "number" || !Number.isFinite(result.expiresAt) || result.expiresAt <= clock() ||

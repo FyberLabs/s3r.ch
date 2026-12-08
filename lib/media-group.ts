@@ -1,8 +1,9 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { isCanonicalObjectId } from "./identity/object-id";
 import { objectPrincipal } from "./identity/forum-authority-records";
 import { isSeaPubkey } from "./identity/forum-check";
 
-const exact=(v:unknown,keys:string[]):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join()===keys.sort().join();
+const exact=(v:unknown,keys:string[]):v is Record<string,unknown>=>hasExactFields(v, keys);
 const integer=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>=0;
 const predicate=(v:unknown):v is "same-group"|"named-circle"=>v==="same-group"||v==="named-circle";
 const setId=(v:unknown):v is string=>typeof v==="string"&&v.startsWith("set_")&&isCanonicalObjectId(v);

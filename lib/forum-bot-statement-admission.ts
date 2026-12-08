@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAuthoritySnapshot } from "./identity/forum-authority-runtime";
 import { readForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
@@ -116,7 +117,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
       if (!isUpdate && objectKind === "stmt" && planePrincipals.has(principal)) return reply(403);
       if (proof && roster[proof.botId] !== principal) return reply(403);
       const parsed = body.rows.map((row: any) => {
-        if (!row || Object.keys(row).sort().join() !== "kind,record,soul") throw Error("Invalid authority envelope");
+        if (!row || !hasExactFields(row, ["kind", "record", "soul"])) throw Error("Invalid authority envelope");
         const value = parseForumAuthority(row.kind, row.record);
         if (!value || value.soul !== row.soul || !(objectKind === "room" ? ["object", "see", "post"] : ["object", "see"]).includes(value.kind)) throw Error("Invalid statement authority");
         return value;

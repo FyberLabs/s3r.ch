@@ -1,4 +1,5 @@
 "use client";
+import { compareStrings } from "../lib/compare-strings";
 import { RoomAuthorityProvider, useRoomAuthority } from "./RoomAuthorityProvider";
 import { isForumObjectId } from "@/lib/identity/forum-check";
 import { publishCurrentRoomChat, roomChatPublicationAllowed } from "@/lib/room-chat-publication";
@@ -461,7 +462,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
     for (const room of tabRooms) {
       for (const tag of room.tags) set.add(tag);
     }
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareStrings);
   }, [threadItems, tabRooms]);
 
   const discovery = useMemo(() => {

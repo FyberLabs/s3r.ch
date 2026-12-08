@@ -1,3 +1,4 @@
+import { compareStrings } from "./compare-strings";
 import type { AssignmentJournalState } from "./delegation-journal";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
@@ -37,7 +38,7 @@ export async function assignmentCancellationIntents(input: State, operationId: s
     const prior = state.rows.flatMap(row => {
       const parsed = parseForumAuthority(row.kind, row.record);
       return parsed?.kind === "cancel" && parsed.soul === group.soul ? [parsed.row.cancelId] : [];
-    }).sort();
+    }).sort(compareStrings);
     const cancelId = await recoveryId(new TextEncoder().encode(JSON.stringify(["assignment-membership-cancel-v1", operationId, group.soul])));
     rows.push(intent("cancel", { kind: "membership", rowSoul: group.soul, cancelId, prior: [...new Set(prior)],
       signer: state.owner, predicate: group.predicate, set: group.set, member: previous, setOwner: group.setOwner, issuedAt: at }));

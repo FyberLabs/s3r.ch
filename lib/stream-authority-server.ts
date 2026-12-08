@@ -1,3 +1,5 @@
+import { hasExactFields } from "./identity/exact-fields";
+import { compareStrings } from "./compare-strings";
 /** Private backend binding only. No Next route, UI or default activation. */
 import { createHash, createPublicKey, sign, verify, timingSafeEqual, type KeyObject } from "node:crypto";
 import { isIP } from "node:net";
@@ -9,10 +11,10 @@ import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
-const exact = (value: unknown, keys: string): value is Record<string, any> => !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).sort().join() === keys;
+const exact = (value: unknown, keys: string): value is Record<string, any> => hasExactFields(value, keys.split(","));
 export function streamCanonical(value: unknown): string {
   const sorted = (v: any): any => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object"
-    ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+    ? Object.fromEntries(Object.keys(v).sort(compareStrings).map(k => [k, sorted(v[k])])) : v;
   return JSON.stringify(sorted(value)).replace(/[\u007f-\uffff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 const equal = (a: string, b: string) => Buffer.byteLength(a) === Buffer.byteLength(b) && timingSafeEqual(Buffer.from(a), Buffer.from(b));

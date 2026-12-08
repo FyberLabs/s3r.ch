@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import type { InventoryStore } from "./delegation-inventory";
 import { createAssignmentJournal, type AssignmentJournalState } from "./delegation-journal";
 import { createForumAuthoritySnapshotStore } from "./forum-authority-store";
@@ -33,7 +34,7 @@ export function createSquadCommitStore(store: InventoryStore, spec: LiveSquadSpe
   async function validate(text: string): Promise<Document> {
     if (new TextEncoder().encode(text).byteLength > CAP) throw Error("combined authority capacity");
     const doc = JSON.parse(text) as Document;
-    if (!doc || Object.keys(doc).sort().join() !== "history,journal,version" || doc.version !== 1) throw Error("invalid combined authority");
+    if (!doc || !hasExactFields(doc, ["history", "journal", "version"]) || doc.version !== 1) throw Error("invalid combined authority");
     const journal = await createAssignmentJournal(fixed(JSON.stringify(doc.journal)), clock).load();
     if (journal.forum !== view.forumId || journal.owner !== view.owner) throw Error("combined scope mismatch");
     await createForumAuthoritySnapshotStore(fixed(sourceText(doc)), spec).load();

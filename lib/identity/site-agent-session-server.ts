@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { OAUTH_REDIRECT_URIS } from "./config";
 import { matchesRequestOrigin, requestHost, requestIsSecure } from "../request-origin";
 import { getIdentitySecret } from "./secret";
@@ -51,16 +52,16 @@ export async function siteAgentSession(request: Request, action: string,
   try {
     const supplied=await body(request);
     if(!supplied || typeof supplied!=="object" || Array.isArray(supplied)) return reply(400,{error:"request"});
-    const row=supplied as Record<string,unknown>, keys=Object.keys(row).sort().join();
+    const row=supplied as Record<string,unknown>;
     if (typeof row.forum !== "string" || !isForumObjectId(row.forum, "forum")) return reply(400, { error: "forum" });
     const sessions = engine(request, env, fetcher, clock, row.forum);
     if(action==="challenge") {
-      if(keys!=="delegationId,forum,scopes" || typeof row.delegationId!=="string" || !Array.isArray(row.scopes)) return reply(400,{error:"request"});
+      if(!hasExactFields(row, ["delegationId", "forum", "scopes"]) || typeof row.delegationId!=="string" || !Array.isArray(row.scopes)) return reply(400,{error:"request"});
       const challenge=await sessions.agentChallenge(row.delegationId,row.scopes);
       request.signal.throwIfAborted();
       return challenge ? reply(200,{challenge}) : reply(403,{error:"delegation"});
     }
-    if(keys!=="challenge,forum,signature" || typeof row.challenge!=="string" || typeof row.signature!=="string") return reply(400,{error:"request"});
+    if(!hasExactFields(row, ["challenge", "forum", "signature"]) || typeof row.challenge!=="string" || typeof row.signature!=="string") return reply(400,{error:"request"});
     const token=await sessions.exchangeAgent(row.challenge,row.signature);
     request.signal.throwIfAborted();
     return token ? reply(200,{token,tokenType:"Bearer"}) : reply(403,{error:"proof"});

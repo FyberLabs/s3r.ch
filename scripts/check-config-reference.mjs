@@ -108,7 +108,7 @@ function main() {
   selfTest();
   const reads = collectReads();
   if (process.argv.includes("--list")) {
-    for (const name of [...reads.keys()].sort()) {
+    for (const name of [...reads.keys()].sort((a, b) => a.localeCompare(b))) {
       console.log(`${name}\t${reads.get(name).join(",")}`);
     }
     return;
@@ -118,8 +118,8 @@ function main() {
     process.exit(1);
   }
   const documented = documentedNames(fs.readFileSync(DOC, "utf8"));
-  const missing = [...reads.keys()].filter((name) => !documented.has(name)).sort();
-  const extra = [...documented].filter((name) => !reads.has(name)).sort();
+  const missing = [...reads.keys()].filter((name) => !documented.has(name)).sort((a, b) => a.localeCompare(b));
+  const extra = [...documented].filter((name) => !reads.has(name)).sort((a, b) => a.localeCompare(b));
   if (missing.length || extra.length) {
     if (missing.length) {
       console.error("Code reads settings missing from docs/configuration.md:");

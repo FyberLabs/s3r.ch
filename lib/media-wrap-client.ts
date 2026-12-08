@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import {wrapItemDekToGroupEpoch} from "sociacl-ids/group-wrap";
 import {createGroupWrapClient} from "./media-group-wrap-client";
 import {readGroupItemContext,sameGroupItemContext} from "./media-group-item-client";
@@ -18,8 +19,7 @@ const LIMIT = 100_000;
 type Delivery = Readonly<{ context: ItemWrapContext; readerEpub: string; expiresAt: number;
   wrap: ItemReaderWrap; reference: MediaCiphertextReference; encoded: string }>;
 const fields = (value: unknown, names: string[]): value is Record<string, unknown> =>
-  !!value && typeof value === "object" && !Array.isArray(value) &&
-  Object.keys(value).sort().join() === names.sort().join();
+  hasExactFields(value, names);
 
 /** The endpoint supplies current authorization independently of stored wrap labels.
  * It must be backed by the protected ACL source, never a public feed record. */

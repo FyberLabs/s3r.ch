@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Bounded descriptive tags inside the image, encrypted with the ordinary file.
  * PNG tEXt is ancillary; older image readers can ignore it. Tags never grant
  * access. Format: https://www.w3.org/TR/png-3/#11tEXt */
@@ -47,7 +48,7 @@ export function readMemePngTags(bytes:Uint8Array):readonly string[]{
   if(view.getUint32(row.end-4)!==crc(bytes.subarray(row.at+4,row.end-4)))return [];
   const text=row.data.subarray(keyword.length+1);if(text.some(b=>b<32||b>126))return [];
   const value=JSON.parse(new TextDecoder().decode(text));
-  if(!value||Object.keys(value).sort().join()!=="tags,version"||value.version!==1)return [];
+  if(!value||!hasExactFields(value, ["tags", "version"])||value.version!==1)return [];
   return Object.freeze(memeTags(value.tags));
  }catch{return [];}
 }

@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import type { InventoryStore } from "./delegation-inventory";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { isSeaPubkey } from "./identity/forum-check";
@@ -5,7 +6,7 @@ import { squadView, type LiveSquadSpec } from "./squad-view";
 
 const CAP = 4 * 1024 * 1024;
 const integer = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && !Object.is(n, -0);
-const exact = (x: unknown, keys: string): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x) && Object.keys(x).sort().join() === keys;
+const exact = (x: unknown, keys: string): x is Record<string, unknown> => hasExactFields(x, keys.split(","));
 const list = (x: unknown, max = 1024): x is unknown[] => Array.isArray(x) && x.length <= max;
 /** Dedicated primary CAS document. Writer authorization and source completeness
  * belong to the trusted importer. This storage layer preserves evidence; it does

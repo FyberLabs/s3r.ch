@@ -3,7 +3,11 @@ import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const fields = (value, keys) => object(value) && Object.keys(value).sort().join() === keys.sort().join();
+const fields = (value, keys) => {
+  if (!object(value)) return false;
+  const actual = Object.keys(value);
+  return actual.length === keys.length && actual.every(key => keys.includes(key));
+};
 const uuid = value => typeof value === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value) && value !== "00000000-0000-0000-0000-000000000000";
 const hash = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 function origin(value) { const url = new URL(value); return url.protocol === "https:" && url.origin === value; }

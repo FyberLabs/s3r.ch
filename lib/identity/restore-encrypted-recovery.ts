@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import type {RestoredKeyringRecord} from './restored-keyring-storage';
 import {openRecoveryKeyring} from 'sociacl-ids/recovery';
 import {exportKeyring,closeKeyring} from 'sociacl-ids/keyring';
@@ -19,7 +20,7 @@ async function openAndStore(file:Uint8Array,passphrase:Uint8Array,input:RestoreK
   if(!file.length||file.length>710000||!passphrase.length)throw Error();
   secret=new Uint8Array(passphrase);
   const value=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(file));
-  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!=='ciphertext,epub,principal,rotationSeq,signingPub,version'||value.version!==1||typeof value.ciphertext!=='string'||value.ciphertext.length>700000)throw Error();
+  if(!value||typeof value!=='object'||Array.isArray(value)||!hasExactFields(value, ["ciphertext", "epub", "principal", "rotationSeq", "signingPub", "version"])||value.version!==1||typeof value.ciphertext!=='string'||value.ciphertext.length>700000)throw Error();
   const identity={principal:value.principal,pub:value.signingPub,epub:value.epub,rotationSeq:value.rotationSeq};
   if(![identity.principal,identity.pub,identity.epub].every(v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(v))||!Number.isSafeInteger(identity.rotationSeq)||identity.rotationSeq<0)throw Error();
   const bytes=base64UrlToBytes(value.ciphertext);

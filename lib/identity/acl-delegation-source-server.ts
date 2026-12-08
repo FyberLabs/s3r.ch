@@ -1,3 +1,4 @@
+import { hasExactFields } from "./exact-fields";
 import { historyState, linkId, parseAgentDelegation, parseAgentRevocation, parsePrincipalId,
   resolveCurrentKey, type PrincipalId, type ResolutionContext,
   type Result, type Rotate, type UnsignedRecord } from "sociacl-ids";
@@ -138,7 +139,7 @@ export function createAclDelegationSource(config: AclStatementConfig, audience: 
     const revocations: ReturnType<typeof parseAgentRevocation> extends Result<infer T> ? T[] : never = [];
     for (const raw of snapshot.rows) {
       const row = record(raw);
-      if (Object.keys(row).sort().join() !== "kind,record") throw Error("Invalid delegation row");
+      if (!hasExactFields(row, ["kind", "record"])) throw Error("Invalid delegation row");
       if (row.kind === "delegation") {
         const parsed = take(parseAgentDelegation(row.record));
         if (parsed.delegation.audience !== audience || delegations.has(parsed.id)) throw Error("Invalid delegation row");

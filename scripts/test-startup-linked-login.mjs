@@ -137,7 +137,7 @@ if (!scheduledStartupBrowser(process.env)) {
           return response.json();
         });
         for (const key of ["sea_public_key", "person_id", "tenant_id", "binding_sha256", "mapping_sha256"]) assert.equal(view.identity[key], fixture.expected[key]);
-        assert.deepEqual(view.identity.organizations.map(row => row.id).sort(), [...fixture.expected.organization_ids].sort());
+        assert.deepEqual(view.identity.organizations.map(row => row.id).sort((a, b) => a.localeCompare(b)), [...fixture.expected.organization_ids].sort((a, b) => a.localeCompare(b)));
         assert.ok(!view.identity.organizations.some(row => row.id === fixture.negative_organization_id));
         stage = "existing-key-preservation";
         const saved = await page.evaluate(async address => new Promise((resolve, reject) => {

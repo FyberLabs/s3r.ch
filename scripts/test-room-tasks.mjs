@@ -90,8 +90,7 @@ try {
     browser?.close(),
     (async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));})(),
   ]);
-  if(cleanup.some(result=>result.status==="rejected"))throw Error("Fixture cleanup failed");
-  outcomes.set("cleanup","passed");
+  outcomes.set("cleanup", cleanup.some(result => result.status === "rejected") ? "failed" : "passed");
 }
 
 }

@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import {signMembershipAssent,membershipSoul} from "sociacl-ids/group-signing";
 import {parseMediaGroupScope,parseMediaGroupWriteState,type MediaGroupScope} from "./media-group";
 import {readMediaGroupConsent} from "./media-group-consent";
@@ -6,7 +7,7 @@ import {isCanonicalObjectId} from "./identity/object-id";
 import {isSeaPubkey} from "./identity/forum-check";
 import {readBoundedIdentityJson} from "./identity/bounded-json";
 const fail=():never=>{throw Error("Member consent refused; refresh its protected state");};
-const exact=(v:unknown,fields:string[]):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).sort().join()===fields.sort().join();
+const exact=(v:unknown,fields:string[]):v is Record<string,unknown>=>hasExactFields(v, fields);
 
 /** Transport shape only; the protected source verifies signatures and histories. */
 export function parseMemberGroupRow(input:unknown,scope:MediaGroupScope,member:string) {

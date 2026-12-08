@@ -1,3 +1,4 @@
+import { compareStrings } from "./compare-strings";
 import {parseGroupItemEpochPlan} from "./media-group-item-epoch";
 import {parseMediaGroupScope} from "./media-group";
 import {parseItemGrantCommand} from "./media-group-item-grant";
@@ -12,7 +13,7 @@ const integer=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>=0
 const digest=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 const signature=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{128}$/.test(v);
 const canonical=(v:unknown):string=>Array.isArray(v)?`[${v.map(canonical).join(",")}]`:v&&typeof v==="object"?
-  `{${Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical((v as Record<string,unknown>)[k])).join(",")}}`:JSON.stringify(v)??fail();
+  `{${Object.keys(v).sort(compareStrings).map(k=>JSON.stringify(k)+":"+canonical((v as Record<string,unknown>)[k])).join(",")}}`:JSON.stringify(v)??fail();
 export function parseItemEpochCommand(action:ItemEpochAction,input:unknown,owner:string){
   const v=structuredClone(input);
   if(!isSeaPubkey(owner)||!exact(v,action==="item-epoch-append"?["object","predicate","set","at","fence","payload"]:["object","predicate","set","payload"])||

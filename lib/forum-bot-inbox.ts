@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 /** Private per-bot dispatch bookkeeping. Gun remains the forum record.
  * Callers must verify signed messages and current forum authority before every
  * receive/dispatch operation through the required authorization callback.
@@ -17,7 +18,7 @@ export type BotInboxStatus = "pending" | "claimed" | "unknown" | "completed" | "
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const text = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max && !/[\x00-\x1f\x7f]/.test(v);
 function taskValue(value: BotInboxTask): BotInboxTask {
-  if (!value || !["expires,handle,id,message,sender", "context,expires,handle,id,message,sender"].includes(Object.keys(value).sort().join()) ||
+  if (!value || !hasExactFields(value, Object.hasOwn(value, "context") ? ["context", "expires", "handle", "id", "message", "sender"] : ["expires", "handle", "id", "message", "sender"]) ||
       !text(value.id, 36) || !uuid.test(value.id) || !text(value.handle, 36) || !uuid.test(value.handle) || !text(value.message, 256) || !text(value.sender, 256) ||
       !Number.isSafeInteger(value.expires) || value.expires <= 0 ||
       ("context" in value && (typeof value.context !== "string" || !/^[0-9a-f]{64}$/.test(value.context)))) throw Error("Invalid bot inbox task");
@@ -54,7 +55,7 @@ export function openForumBotInbox(input: {
   if (!Number.isSafeInteger(capacity) || capacity < 1 || capacity > 16384 || typeof authorize !== "function")
     throw Error("Invalid bot inbox policy");
   const scope = Object.freeze({ ...input.scope });
-  if (!scope || Object.keys(scope).sort().join() !== "bot,forum,principal,tenant" ||
+  if (!scope || !hasExactFields(scope, ["bot", "forum", "principal", "tenant"]) ||
       !text(scope.bot, 36) || !uuid.test(scope.bot) || !text(scope.tenant, 36) || !uuid.test(scope.tenant) || !text(scope.forum, 256) || !text(scope.principal, 256))
     throw Error("Invalid bot inbox scope");
   const binding = JSON.stringify([scope.tenant, scope.forum, scope.bot, scope.principal]);
@@ -100,7 +101,7 @@ export function openForumBotInbox(input: {
     receive(value: BotInboxTask, checkpoint?: BotInboxCursor): "stored" | "duplicate" {
       const task = taskValue(value), body = JSON.stringify(task);
       const cursor = checkpoint === undefined ? null : Object.freeze({ ...checkpoint });
-      if (cursor && (Object.keys(cursor).sort().join() !== "after,before" ||
+      if (cursor && (!hasExactFields(cursor, ["after", "before"]) ||
           (cursor.before !== null && !text(cursor.before, 2048)) || !text(cursor.after, 2048) || cursor.before === cursor.after))
         throw Error("Invalid bot inbox checkpoint");
       const advance = (duplicate: boolean) => {

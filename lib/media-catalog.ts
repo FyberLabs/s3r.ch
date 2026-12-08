@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { isCanonicalObjectId } from "./identity/object-id";
 import { objectPrincipal } from "./identity/forum-authority-records";
 
@@ -9,7 +10,7 @@ export const isMediaCatalogPageNumber = (page: unknown): page is number =>
 function parseCatalog(value: unknown, page: number, principal: string, owned: boolean): MediaCatalogPage {
   if (!isMediaCatalogPageNumber(page) || !value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid media catalog");
   const row = value as Record<string, unknown>;
-  if (Object.keys(row).sort().join() !== "at,nextPage,objects" || !Number.isSafeInteger(row.at) || (row.at as number) < 0 ||
+  if (!hasExactFields(row, ["at", "nextPage", "objects"]) || !Number.isSafeInteger(row.at) || (row.at as number) < 0 ||
       row.nextPage !== (page < 15 ? page + 1 : null) || !Array.isArray(row.objects) || row.objects.length > 4 ||
       new Set(row.objects).size !== row.objects.length || row.objects.some(object => typeof object !== "string" ||
         !object.startsWith("media_") || !isCanonicalObjectId(object) || !objectPrincipal(object) || (objectPrincipal(object) === principal) !== owned)) throw Error("Invalid media catalog");
@@ -28,7 +29,7 @@ export function parseMediaCleanupPage(value:unknown,page:number,principal:string
   if(!value || typeof value!=="object" || Array.isArray(value))throw Error("Invalid cleanup catalog");
   const row=value as Record<string,unknown>;
   if(!Array.isArray(row.objects) || row.objects.some(item=>!item || typeof item!=="object" || Array.isArray(item) ||
-    Object.keys(item).sort().join()!=="command,object" || typeof item.command!=="string" || !/^[0-9a-f]{64}$/.test(item.command)))
+    !hasExactFields(item, ["command", "object"]) || typeof item.command!=="string" || !/^[0-9a-f]{64}$/.test(item.command)))
     throw Error("Invalid cleanup catalog");
   const parsed=parseMediaCatalogPage({...row,objects:row.objects.map(item=>item.object)},page,principal);
   return {...parsed,objects:row.objects.map(item=>Object.freeze({object:item.object as string,command:item.command as string}))};

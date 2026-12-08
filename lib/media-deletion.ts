@@ -1,8 +1,9 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { isSeaPubkey } from "./identity/forum-check";
 import { isCanonicalObjectId } from "./identity/object-id";
 import type { PrivateMediaDeletion } from "sociacl-ids/private-media";
 
-const exact=(value:unknown,keys:string[]):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).sort().join()===keys.sort().join();
+const exact=(value:unknown,keys:string[]):value is Record<string,unknown>=>hasExactFields(value, keys);
 const integer=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>=0;
 export type MediaDeletionIntent=Readonly<{tenant:string;object:string;owner:string;ownerPub:string;at:number;proof:Readonly<{deletionBytes:string;signature:string}>}>;
 

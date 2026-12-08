@@ -1,3 +1,4 @@
+import { hasExactFields } from "./identity/exact-fields";
 import { StatementSourceConflict } from "./acl-graph-source-server";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
@@ -39,7 +40,7 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 const text = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && value.trim() === value && !/[\x00-\x1f\x7f]/.test(value);
-const sameFields = (row: Record<string, unknown>, fields: string) => Object.keys(row).sort().join() === fields;
+const sameFields = (row: Record<string, unknown>, fields: string) => hasExactFields(row, fields.split(","));
 const issueLink = (value: unknown): value is string => text(value, 240) &&
   /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[1-9][0-9]*$/.test(value);
 function sourceLink(value: unknown): value is string {

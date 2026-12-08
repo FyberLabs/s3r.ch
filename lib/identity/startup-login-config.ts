@@ -1,3 +1,5 @@
+import { hasExactFields } from "./exact-fields";
+import { compareStrings } from "../compare-strings";
 import { createHash, createPublicKey } from "node:crypto";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
@@ -8,13 +10,13 @@ import { snapshotStartupLoginBinding, type StartupLoginBinding } from "./startup
 export type StartupLoginConfig = Readonly<{ binding: StartupLoginBinding; provider: OidcProvider; alias: string; endpoint: string }>;
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 function fields(value: unknown, names: string[]): value is Record<string, unknown> {
-  return object(value) && Object.keys(value).sort().join() === names.sort().join();
+  return hasExactFields(value, names);
 }
 const quote = (value: unknown): string => JSON.stringify(value).replace(/[\u007f-\uffff]/g,
   character => "\\u" + character.charCodeAt(0).toString(16).padStart(4, "0"));
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (object(value)) return `{${Object.keys(value).sort().map(key => `${quote(key)}:${canonical(value[key])}`).join(",")}}`;
+  if (object(value)) return `{${Object.keys(value).sort(compareStrings).map(key => `${quote(key)}:${canonical(value[key])}`).join(",")}}`;
   return quote(value);
 }
 export const TEST_GITHUB_MEMBER_ENDPOINT = "https://api.test.hyperme.sh/auth/startup/identity/github-member";
@@ -58,7 +60,7 @@ export function parseStartupLoginConfig(raw: Uint8Array, env: Record<string, str
       !fields(value.binding.organizations, ["fyberlabs", "hyperme.sh", "tennesseewindage"]) ||
       value.binding_sha256 !== digest(value.binding)) return refuse();
   const organizations = [];
-  for (const slug of Object.keys(value.binding.organizations).sort()) {
+  for (const slug of Object.keys(value.binding.organizations).sort(compareStrings)) {
     const row = value.binding.organizations[slug];
     if (!fields(row, ["tenant_id", "organization_id", "roles"])) return refuse();
     organizations.push({ slug, id: row.organization_id, tenant_id: row.tenant_id, roles: row.roles });

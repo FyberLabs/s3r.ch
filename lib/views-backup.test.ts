@@ -81,6 +81,10 @@ describe("canonical JSON", () => {
     assert.equal(canonicalJson({ b: 1, a: [true, null, "x"] }), '{"a":[true,null,"x"],"b":1}');
     assert.throws(() => canonicalJson({ a: Number.NaN }));
   });
+  it("keeps UTF-16 field order in signed backup data", () => {
+    const value = { "\uE000": 0, "\u{10000}": 1, a: 2, Z: 3 };
+    assert.equal(canonicalJson(value), '{"Z":3,"a":2,"\u{10000}":1,"\uE000":0}');
+  });
 });
 
 describe("backup", () => {
