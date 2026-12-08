@@ -18,7 +18,7 @@ function canonical(value: unknown): string {
   return quote(value);
 }
 export const TEST_GITHUB_MEMBER_ENDPOINT = "https://api.test.hyperme.sh/auth/startup/identity/github-member";
-export const TEST_NIGHTLY_MEMBER_ENDPOINT = "https://api.test.hyperme.sh/auth/startup/identity/nightly-member";
+export const TEST_NIGHTLY_MEMBER_ENDPOINT = "https://api.test.hyperme.sh/auth/startup/identity/synthetic-member";
 const NIGHTLY_AUDIENCE = "s3rch-startup-nightly";
 const NIGHTLY_BROKER = "startup-nightly";
 const TEST_ISSUER = "https://auth.test.hyperme.sh/realms/controlplane";
