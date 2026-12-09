@@ -1,3 +1,4 @@
+import { witnessFixture } from "./fixtures/witness";
 import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { offerForumHelp, acceptForumOffer, declineForumOffer, continueForumOfferCancellation } from "./forum-transitions";
 import assert from "node:assert/strict";
@@ -201,11 +202,10 @@ const rotatedSnapshot = (rows: ForumAuthoritySnapshot["rows"]): ForumAuthoritySn
 };
 async function attest(row: ForumAuthoritySnapshot["rows"][number], signingKey = 7) {
   const p = parseForumAuthority(row.kind, row.record)!;
-  const [x, y] = pub(signingKey).split(".");
-  const key = { kid: "test-witness", kty: "EC" as const, crv: "P-256" as const, x, y, notBefore: 0, notAfter: time + 1000 };
-  const input = b64(JSON.stringify({ alg: "ES256", kid: key.kid })) + "." + b64(JSON.stringify({ typ: "sociacl-acl-attest-v1", principal: p.signer,
+  const {jwk:key, signInput} = witnessFixture(signingKey, "test-witness", 0, time + 1000);
+  const input = b64(JSON.stringify({ alg: "ES384", kid: key.kid })) + "." + b64(JSON.stringify({ typ: "sociacl-acl-attest-v1", principal: p.signer,
     recordId: await recoveryId(p.bytes), iat: p.row.issuedAt, exp: p.row.issuedAt + 600 }));
-  const token = input + "." + b64(p256.sign(new TextEncoder().encode(input), secret(signingKey), { prehash: true, format: "compact" }));
+  const token = signInput(input);
   return { key, row: { ...row, record: { ...(row.record as object), attest: token } } };
 }
 

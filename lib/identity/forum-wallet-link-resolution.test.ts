@@ -44,16 +44,16 @@ test('list/record snapshots resist edits while verification is pending', async (
 });
 
 test('newest eligible link wins and distinct links at the same time are ambiguous', async () => {
-  const { p256 } = await import('@noble/curves/nist.js');
+  const { p256, p384 } = await import('@noble/curves/nist.js');
   const { privateKeyToAccount } = await import('viem/accounts');
   const { createHash } = await import('node:crypto');
   const { parseForumWalletLinkRecord } = await import('./forum-wallet-link-record');
   const account = privateKeyToAccount(('0x' + '0'.repeat(63) + '4') as `0x${string}`);
   const secret = new Uint8Array(32); secret[31] = 1;
-  const witnessSecret = new Uint8Array(32); witnessSecret[31] = 7;
-  const pub = p256.getPublicKey(witnessSecret, false);
+  const witnessSecret = new Uint8Array(48); witnessSecret[47] = 7;
+  const pub = p384.getPublicKey(witnessSecret, false);
   const b64 = (v: string | Uint8Array) => Buffer.from(v).toString('base64url');
-  const trust: ForumWitnessKey = { kid: 'test', kty: 'EC', crv: 'P-256', x: b64(pub.slice(1,33)), y: b64(pub.slice(33)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
+  const trust: ForumWitnessKey = { kid: 'test', kty: 'EC', crv: 'P-384', x: b64(pub.slice(1,49)), y: b64(pub.slice(49)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
   async function mint(nonce: string, issuedAt: number, scalar = 1) {
     const row = structuredClone(link); row.nonce = nonce; row.issuedAt = issuedAt;
     const signingSecret = secret.slice(); signingSecret[31] = scalar;
@@ -64,8 +64,8 @@ test('newest eligible link wins and distinct links at the same time are ambiguou
     row.keySig = b64(p256.sign(bytes, signingSecret, { prehash: true, format: 'compact' }));
     row.siwe.message = link.siwe.message.replace(wallet.wallet.linkId, id).replace(link.nonce, nonce).replace('2023-11-14T22:13:20Z', new Date(issuedAt * 1000).toISOString().replace('.000Z','Z'));
     row.siwe.signature = await account.signMessage({ message: row.siwe.message });
-    const msg = b64(JSON.stringify({ alg: 'ES256', kid: 'test' })) + '.' + b64(JSON.stringify({ typ: 'sociacl-wallet-attest-v1', principal: row.principal, linkId: id, iat: issuedAt, exp: issuedAt + 600 }));
-    row.attest = msg + '.' + b64(p256.sign(new TextEncoder().encode(msg), witnessSecret, { prehash: true, format: 'compact' }));
+    const msg = b64(JSON.stringify({ alg: 'ES384', kid: 'test' })) + '.' + b64(JSON.stringify({ typ: 'sociacl-wallet-attest-v1', principal: row.principal, linkId: id, iat: issuedAt, exp: issuedAt + 600 }));
+    row.attest = msg + '.' + b64(p384.sign(new TextEncoder().encode(msg), witnessSecret, { prehash: true, format: 'compact' }));
     return row;
   }
   const newer = await mint('newerNonce123', link.issuedAt + 1);

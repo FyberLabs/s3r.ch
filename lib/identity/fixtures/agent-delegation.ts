@@ -1,6 +1,6 @@
 // Trusted HTTP/history/cryptographic contracts: run only in CI.
 import assert from "node:assert/strict";
-import { importJWK, SignJWT } from "jose";
+import { witnessFixture } from "./witness";
 import { p256 } from "@noble/curves/nist.js";
 import { agentDelegationBytes, agentRevocationBytes, parseAgentDelegation, parsePrincipalId, parseTenantId, signingBytes, signWithKeyring } from "sociacl-ids";
 import { createAclDelegationSource, type DelegationTrust } from "../acl-delegation-source-server";
@@ -22,18 +22,12 @@ export async function setup(nonceForOwner: (owner: string) => string = () => "a"
   const ownerPoint = p256.getPublicKey(key, false);
   const owner = principal(Buffer.from(ownerPoint.slice(1, 33)).toString("base64url") + "." + Buffer.from(ownerPoint.slice(33)).toString("base64url"));
   const sign = (bytes: Uint8Array) => { const r = signWithKeyring(key, bytes, owner); assert.ok(r.ok); return r.value; };
-  const witness = new Uint8Array(32); witness[31] = 101;
-  const witnessPoint = p256.getPublicKey(witness, false);
-  const jwk = { kty: "EC" as const, crv: "P-256" as const, kid: "ci-credential-witness",
-    x: Buffer.from(witnessPoint.slice(1, 33)).toString("base64url"), y: Buffer.from(witnessPoint.slice(33)).toString("base64url"),
-    notBefore: f.now - 1000, notAfter: f.now + 1000 };
+  const {jwk, attest} = witnessFixture(101, "ci-credential-witness", f.now - 1000, f.now + 1000);
   const tenant = parseTenantId(config.tenant); assert.ok(tenant.ok);
   const cred = { iss: "https://identity.example", tenant: tenant.value, sub: "ci-owner" };
   const link = { v: 1 as const, kind: "oidc" as const, principal: owner, cred, nonce: "a".repeat(16), issuedAt: f.now };
   const linkBytes = signingBytes(link); assert.ok(linkBytes.ok);
-  const linkAttest = await new SignJWT({ typ: "sociacl-oidc-attest-v1", ...cred, principal: owner, nonce: link.nonce })
-    .setProtectedHeader({ alg: "ES256", kid: jwk.kid }).setIssuedAt(f.now).setExpirationTime(f.now + 60)
-    .sign(await importJWK({ ...jwk, d: Buffer.from(witness).toString("base64url") }, "ES256"));
+  const linkAttest = attest({typ:"sociacl-oidc-attest-v1", ...cred, principal:owner, nonce:link.nonce, iat:f.now, exp:f.now+60});
   const oidc = { ...link, keySig: sign(linkBytes.value), attest: linkAttest };
   const trust = structuredClone({ jwks: { keys: [jwk] }, policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIss: new Set<string>([cred.iss]) });
   const unsigned = { v: 1 as const, principal: owner, agent, audience, scopes: ["forum:read"], nonce: nonceForOwner(owner), issuedAt: f.now, expiresAt: f.now + 60 };

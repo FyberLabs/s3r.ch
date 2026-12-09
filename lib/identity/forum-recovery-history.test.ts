@@ -1,3 +1,4 @@
+import { witnessFixture } from "./fixtures/witness";
 import assert from "node:assert/strict";
 import test from "node:test";
 import vectors from "./vectors/forum-recovery-history.json";
@@ -62,12 +63,8 @@ const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
 const secret = (n: number) => { const v = new Uint8Array(32); v[31] = n; return v; };
 const pub = (n: number) => { const p = p256.getPublicKey(secret(n), false); return b64(p.slice(1, 33)) + "." + b64(p.slice(33)); };
 const sign = (bytes: Uint8Array, n: number) => b64(p256.sign(bytes, secret(n), { prehash: true, format: "compact" }));
-const [x, y] = pub(7).split(".");
-const trust: ForumWitnessKey[] = [{ kid: "test", kty: "EC", crv: "P-256", x, y, notBefore: 0, notAfter: 10000 }];
-const witness = (claims: Record<string, unknown>) => {
-  const input = b64(JSON.stringify({ alg: "ES256", kid: "test" })) + "." + b64(JSON.stringify(claims));
-  return input + "." + sign(new TextEncoder().encode(input), 7);
-};
+const {jwk, attest:witness} = witnessFixture(7, "test", 0, 10000);
+const trust: ForumWitnessKey[] = [jwk];
 const wallet = privateKeyToAccount(("0x" + "0".repeat(63) + "4") as `0x${string}`);
 async function siwe(bytes: Uint8Array, at: number, nonce = "testNonce123") {
   const message = `s3r.ch wants you to sign in with your Ethereum account:\n${wallet.address}\n\nSociACL link: ${await recoveryId(bytes)}\n\nURI: https://s3r.ch/identity/link\nVersion: 1\nChain ID: 1\nNonce: ${nonce}\nIssued At: ${new Date(at * 1000).toISOString().replace('.000Z', 'Z')}`;

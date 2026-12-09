@@ -1,7 +1,7 @@
 // Trusted HTTP/history/cryptographic contracts: run only in CI.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { importJWK, SignJWT } from "jose";
+import { witnessFixture } from "./fixtures/witness";
 import { parseAgentDelegation, parsePrincipalId, signingBytes, signWithKeyring, type GenesisEpub, type Jwks, type PrincipalId } from "sociacl-ids";
 import { authenticatedHistoryContexts, type DelegationTrust } from "./acl-delegation-source-server";
 import type { ForumRecoverySnapshot } from "./forum-recovery-history";
@@ -14,21 +14,17 @@ type WitnessJwk = Jwks["keys"][number];
 async function ownerGenesisBinding(principal: PrincipalId): Promise<{ binding: GenesisEpub; jwk: WitnessJwk }> {
   const key = new Uint8Array(32); key[31] = 103;
   const parsed = parsePrincipalId(principal); assert.ok(parsed.ok);
-  const witness = new Uint8Array(32); witness[31] = 101;
+  const witness = witnessFixture(101, "ci-genesis", f.now - 1000, f.now + 1000);
   const epubKey = new Uint8Array(32); epubKey[31] = 107;
   const { p256 } = await import("@noble/curves/nist.js");
-  const witnessPoint = p256.getPublicKey(witness, false), epubPoint = p256.getPublicKey(epubKey, false);
-  const jwk: WitnessJwk = { kty: "EC", crv: "P-256", kid: "ci-genesis", x: Buffer.from(witnessPoint.slice(1, 33)).toString("base64url"),
-    y: Buffer.from(witnessPoint.slice(33)).toString("base64url"), notBefore: f.now - 1000, notAfter: f.now + 1000 };
+  const epubPoint = p256.getPublicKey(epubKey, false);
+  const {jwk} = witness;
   const epub = parsePrincipalId(Buffer.from(epubPoint.slice(1, 33)).toString("base64url") + "." + Buffer.from(epubPoint.slice(33)).toString("base64url"));
   assert.ok(epub.ok);
   const genesis = { v: 1 as const, kind: "genesis-epub" as const, principal: parsed.value, epub: epub.value, issuedAt: f.now };
   const bytes = signingBytes(genesis); assert.ok(bytes.ok);
   const sign = (value: Uint8Array) => { const r = signWithKeyring(key, value, parsed.value); assert.ok(r.ok); return r.value; };
-  const attest = await new SignJWT({ typ: "sociacl-genesis-epub-attest-v1", principal: parsed.value, epub: epub.value })
-    .setProtectedHeader({ alg: "ES256", kid: jwk.kid }).setIssuedAt(f.now).setExpirationTime(f.now + 60)
-    .sign(await importJWK({ kty: jwk.kty, crv: jwk.crv, kid: jwk.kid, x: jwk.x, y: jwk.y,
-      d: Buffer.from(witness).toString("base64url") }, "ES256"));
+  const attest = witness.attest({typ:"sociacl-genesis-epub-attest-v1", principal:parsed.value, epub:epub.value, iat:f.now, exp:f.now+60});
   return { binding: { ...genesis, keySig: sign(bytes.value), attest }, jwk };
 }
 test("authenticated owner snapshot supplies the existing agent issuer and retains cancellations", async () => {

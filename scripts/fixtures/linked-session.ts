@@ -1,3 +1,4 @@
+import { witnessFixture } from "../../lib/identity/fixtures/witness";
 /** Isolated unit/nightly fixture. Synthetic signing keys and complete single-account
  * source substitute for unavailable hosted authority; never deployed. */
 import { p256 } from "@noble/curves/nist.js";
@@ -16,11 +17,7 @@ const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
 const scalar = (n: number) => { const bytes = new Uint8Array(32); bytes[31] = n; return bytes; };
 const pub = (n: number) => { const p = p256.getPublicKey(scalar(n), false); return b64(p.slice(1, 33)) + "." + b64(p.slice(33)); };
 const sign = (bytes: Uint8Array, n: number) => b64(p256.sign(bytes, scalar(n), { prehash: true, format: "compact" }));
-const [x, y] = pub(7).split(".");
-const witness = (claims: Record<string, unknown>) => {
-  const input = b64(JSON.stringify({ alg: "ES256", kid: "unit" })) + "." + b64(JSON.stringify(claims));
-  return input + "." + sign(new TextEncoder().encode(input), 7);
-};
+const {jwk, attest: witness} = witnessFixture(7, "unit", 0, 10000);
 const wallet = privateKeyToAccount(("0x" + "0".repeat(63) + "4") as `0x${string}`);
 async function siwe(bytes: Uint8Array, at: number, nonce: string, uri = origin + "/identity/link") {
   const message = `s3r.ch wants you to sign in with your Ethereum account:\n${wallet.address}\n\nSociACL link: ${await recoveryId(bytes)}\n\nURI: ${uri}\nVersion: 1\nChain ID: 1\nNonce: ${nonce}\nIssued At: ${new Date(at * 1000).toISOString().replace('.000Z', 'Z')}`;
@@ -43,7 +40,7 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
   const key = await importJWK({ kty: "EC", crv: "P-256", x, y, d: b64(scalar(7)) }, "ES256");
   const verificationKey = await importJWK({ kty: "EC", crv: "P-256", x, y }, "ES256");
   const context: Omit<ResolutionContext, "now"> = {
-    jwks: { keys: [{ kty: "EC", crv: "P-256", kid: "unit", x, y, notBefore: 0, notAfter: 10000 }] },
+    jwks: { keys: [jwk] },
     links: new Map([[id, link]]), policy: { allowedDomains: ["s3r.ch"], allowedUris: [origin + "/identity/link"], allowedChainIds: ["1"] },
     pinnedIss: new Set([issuer]),
     // Unit-only unrotated authority. Hosted code has no equivalent configured source.
