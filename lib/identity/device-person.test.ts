@@ -13,8 +13,8 @@ test('PKCE authorization keeps bearer encrypted and rejects wrong state and chan
  const now=1700000000,started=await devicePersonOAuth(new Request(origin),'authorize',config,origin,env,{now:()=>now}),url=new URL(started.headers.get('location')!);
  assert.equal(url.searchParams.get('code_challenge_method'),'S256');assert.match(url.searchParams.get('scope')!,/acl:identity:transfer/);
  const pending=cookie(started,devicePendingCookie);assert.ok(pending);assert.match(started.headers.getSetCookie().join(' '),/HttpOnly/);
- let calls=0;const {privateKey,publicKey}=await generateKeyPair('ES256');
- const idToken=await new SignJWT({nonce:url.searchParams.get('nonce')}).setProtectedHeader({alg:'ES256'}).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject('person').setIssuedAt(now).setExpirationTime(now+600).sign(privateKey);
+ let calls=0;const {privateKey,publicKey}=await generateKeyPair('ES384');
+ const idToken=await new SignJWT({nonce:url.searchParams.get('nonce')}).setProtectedHeader({alg:'ES384'}).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject('person').setIssuedAt(now).setExpirationTime(now+600).sign(privateKey);
  const fetcher:typeof fetch=async(_url,init)=>{calls++;assert.match(String(init?.body),/code_verifier=/);return Response.json({id_token:idToken,access_token:'normal-person-bearer',token_type:'Bearer'});};
  const callback=(state:string)=>new Request(origin+'/api/identity/device/callback?code=code&state='+state,{headers:{Cookie:pending}});
  const wrong=await devicePersonOAuth(callback('wrong'),'callback',config,origin,env,{now:()=>now,fetch:fetcher,verifyKey:publicKey as any});assert.equal(calls,0);assert.match(wrong.headers.get('location')!,/unavailable/);

@@ -15,20 +15,34 @@ function cookie(response: Response, name: string) {
   const row = response.headers.getSetCookie().filter(row => row.startsWith(name + "=")).at(-1);
   assert.ok(row); return row.split(";")[0];
 }
-async function setup() {
+async function setup(algorithm: "ES384" | "ES256" = "ES384") {
   const config = parseStartupLoginConfig(await readFile(new URL("./vectors/startup-deployment.json", import.meta.url)), env);
-  const keys = await generateKeyPair("ES256");
+  const keys = await generateKeyPair(algorithm);
   const start = await beginStartupOAuth(new Request(base + "/api/identity/startup/start"), env, { config: async () => config, now });
   const authorize = new URL(start.headers.get("location")!);
   const pending = cookie(start, startupPendingName(false));
   const identity = { ...config.binding, schema_version: 1, status: "resolved", permissions: [],
     person_id: "00000000-0000-4000-8000-000000000999", broker_subject: "broker-person" };
   const token = async (overrides: Record<string, unknown> = {}) => new SignJWT({ nonce: authorize.searchParams.get("nonce"), ...overrides })
-    .setProtectedHeader({ alg: "ES256" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId)
+    .setProtectedHeader({ alg: algorithm }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId)
     .setSubject("broker-person").setIssuedAt(now / 1000).setExpirationTime(now / 1000 + 300).sign(keys.privateKey);
   const request = (state = authorize.searchParams.get("state")) => new Request(`${base}/api/identity/oauth/callback?code=one-time&state=${state}`, { headers: { cookie: pending } });
   return { config, keys, start, authorize, pending, identity, token, request };
 }
+
+test("a correctly signed external ES256 token cannot resolve a startup identity", async () => {
+  const h = await setup("ES256");
+  const idToken = await h.token();
+  let resolved = false;
+  const result = await finishStartupOAuth(h.request(), env, { config: async () => h.config, now, key: h.keys.publicKey,
+    fetch: async url => {
+      if (String(url) === h.config.provider.tokenEndpoint) return Response.json({ id_token: idToken, access_token: "fixture" });
+      resolved = true;
+      return Response.json(h.identity);
+    } });
+  assert.equal(result.headers.get("location"), "/feed?startup=denied");
+  assert.equal(resolved, false);
+});
 
 test("startup PKCE/nonce exchange returns only a bounded linked-credential cookie", async () => {
   const h = await setup(); let calls = 0;
@@ -102,10 +116,10 @@ test("the dedicated TEST client carries its verified broker selection through ca
   assert.equal(authorize.searchParams.get("kc_idp_hint"), "startup-nightly");
   assert.equal(authorize.searchParams.get("client_id"), audience);
   assert.equal(authorize.searchParams.get("prompt"), "login");
-  const keys = await generateKeyPair("ES256");
+  const keys = await generateKeyPair(algorithm);
   const config = parseStartupLoginConfig(new TextEncoder().encode(serialized), configuration, true);
   const idToken = await new SignJWT({ nonce: authorize.searchParams.get("nonce") })
-    .setProtectedHeader({ alg: "ES256" }).setIssuer(issuer).setAudience(audience)
+    .setProtectedHeader({ alg: algorithm }).setIssuer(issuer).setAudience(audience)
     .setSubject(subject).setIssuedAt(now / 1000).setExpirationTime(now / 1000 + 60).sign(keys.privateKey);
   const identity = { ...config.binding, schema_version: 1, status: "resolved", permissions: [],
     person_id: "00000000-0000-4000-8000-000000000999", broker_subject: subject };
@@ -167,7 +181,7 @@ test("provider exchange crossing a second accepts fresh tokens but never extends
         if (String(url) === h.config.provider.tokenEndpoint) {
           clock += delay;
           const token = await new SignJWT({ nonce: h.authorize.searchParams.get("nonce") })
-            .setProtectedHeader({ alg: "ES256" }).setIssuer(h.config.provider.issuer).setAudience(h.config.provider.clientId)
+            .setProtectedHeader({ alg: algorithm }).setIssuer(h.config.provider.issuer).setAudience(h.config.provider.clientId)
             .setSubject("broker-person").setIssuedAt(clock / 1000).setExpirationTime(clock / 1000 + 300).sign(h.keys.privateKey);
           return Response.json({ id_token: token, access_token: "synthetic-access" });
         }

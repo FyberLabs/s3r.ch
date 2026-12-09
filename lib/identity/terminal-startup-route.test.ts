@@ -22,7 +22,7 @@ async function fixture() {
   const doc = JSON.parse(await readFile(new URL("./vectors/startup-deployment.json", import.meta.url), "utf8"));
   doc.binding.sea_public_key = pub; doc.owner.broker.issuer = issuer;
   doc.binding_sha256 = createHash("sha256").update(canonical(doc.binding) + "\n").digest("hex");
-  const config = parseStartupLoginConfig(Buffer.from(canonical(doc) + "\n"), env), keys = await generateKeyPair("ES256");
+  const config = parseStartupLoginConfig(Buffer.from(canonical(doc) + "\n"), env), keys = await generateKeyPair("ES384");
   const scope = { suite: "flags-s3rch-browser", subject, tenant: config.binding.tenant_id, organization: "", realm: "controlplane", issuer,
     clients: ["s3rch-web"], origins: [origin], identities: { sea: [pub] } };
   const state = { run: "1-1-flags-s3rch-browser", active: true, complete: 0, exchanged: 0, lookedUp: 0,
@@ -31,7 +31,7 @@ async function fixture() {
   const transport: typeof fetch = async (url, init) => {
     if (url === config.provider.tokenEndpoint) {
       state.exchanged++;
-      const token = await new SignJWT({ nonce: state.nonce, nightly_run: { run: state.run, generation } }).setProtectedHeader({ alg: "ES256" })
+      const token = await new SignJWT({ nonce: state.nonce, nightly_run: { run: state.run, generation } }).setProtectedHeader({ alg: "ES384" })
         .setIssuer(issuer).setAudience("s3rch-web").setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(keys.privateKey);
       return Response.json({ id_token: token, access_token: "provider-access" });
     }

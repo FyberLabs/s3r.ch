@@ -69,10 +69,10 @@ test("actual device callback refuses an old provider run and preserves original 
   const start = await h.run(() => devicePersonOAuth(new Request(origin), "authorize", config, origin, env, { now: () => now }));
   const url = new URL(start.headers.get("location")!);
   const callback = new Request(origin + "/api/identity/device/callback?code=code&state=" + url.searchParams.get("state"), { headers: { Cookie: cookie(start, devicePendingCookie) } });
-  const keys = await generateKeyPair("ES256");
+  const keys = await generateKeyPair("ES384");
   async function exchange(run: string) {
     const idToken = await new SignJWT({ nonce: url.searchParams.get("nonce"), nightly_run: { run, generation: "a".repeat(64) } })
-      .setProtectedHeader({ alg: "ES256" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject("person").setIssuedAt(now).setExpirationTime(now + 600).sign(keys.privateKey);
+      .setProtectedHeader({ alg: "ES384" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject("person").setIssuedAt(now).setExpirationTime(now + 600).sign(keys.privateKey);
     return h.run(() => devicePersonOAuth(callback, "callback", config, origin, env, { now: () => now, verifyKey: async () => keys.publicKey,
       fetch: async () => Response.json({ id_token: idToken, access_token: "fixture-bearer", token_type: "Bearer" }) }));
   }

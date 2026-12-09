@@ -40,9 +40,9 @@ test("backup OAuth, wallet nonce and confirmation cannot bypass original-run bin
   }
 });
 test("provider ID tokens are not relabelled by a new OAuth admission", async () => {
-  const h = fixture(), keys = await generateKeyPair("ES256"), issuer = "https://provider.invalid", now = Math.floor(Date.now() / 1000);
+  const h = fixture(), keys = await generateKeyPair("ES384"), issuer = "https://provider.invalid", now = Math.floor(Date.now() / 1000);
   const token = await new SignJWT({ nightly_run: { run: h.state.run, generation: "a".repeat(64) } })
-    .setProtectedHeader({ alg: "ES256" }).setIssuer(issuer).setAudience("client").setSubject("provider-person").setIssuedAt(now).setExpirationTime(now + 300).sign(keys.privateKey);
+    .setProtectedHeader({ alg: "ES384" }).setIssuer(issuer).setAudience("client").setSubject("provider-person").setIssuedAt(now).setExpirationTime(now + 300).sign(keys.privateKey);
   const read = () => verifyBackupIdToken(token, { issuer, key: keys.publicKey, clientId: "client" });
   assert.ok(await h.run(read));
   h.state.run = "2-1-suite";
@@ -62,9 +62,9 @@ test("startup pending and linked metadata credentials retain original run across
   const start = await h.run(() => beginStartupOAuth(new Request(base + "/api/identity/startup/start"), env, { config: async () => config, now }));
   const authorize = new URL(start.headers.get("location")!), pending = cookie(start, startupPendingName(false));
   const request = new Request(base + "/api/identity/oauth/callback?code=one-time&state=" + authorize.searchParams.get("state"), { headers: { cookie: pending } });
-  const keys = await generateKeyPair("ES256");
+  const keys = await generateKeyPair("ES384");
   const idToken = await new SignJWT({ nonce: authorize.searchParams.get("nonce"), nightly_run: { run: h.state.run, generation: "a".repeat(64) } })
-    .setProtectedHeader({ alg: "ES256" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject("broker-person").setIssuedAt(now / 1000).setExpirationTime(now / 1000 + 300).sign(keys.privateKey);
+    .setProtectedHeader({ alg: "ES384" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject("broker-person").setIssuedAt(now / 1000).setExpirationTime(now / 1000 + 300).sign(keys.privateKey);
   const identity = { ...config.binding, schema_version: 1, status: "resolved", permissions: [], person_id: "00000000-0000-4000-8000-000000000999", broker_subject: "broker-person" };
   let calls = 0;
   const deps = { config: async () => config, now, key: keys.publicKey, fetch: (async (url: RequestInfo | URL, init?: RequestInit) => {

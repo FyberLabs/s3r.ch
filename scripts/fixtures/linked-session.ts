@@ -2,7 +2,7 @@
  * source substitute for unavailable hosted authority; never deployed. */
 import { p256 } from "@noble/curves/nist.js";
 import { privateKeyToAccount } from "viem/accounts";
-import { decodeJwt, importJWK, SignJWT } from "jose";
+import { decodeJwt, generateKeyPair, SignJWT } from "jose";
 import { historyState, parsePrincipalId, type ResolutionContext } from "sociacl-ids";
 import { recoveryId, parseForumRecoveryRecord } from "../../lib/identity/forum-recovery-records";
 import { parseForumWalletLinkRecord } from "../../lib/identity/forum-wallet-link-record";
@@ -40,8 +40,7 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
     ...(kind === "wallet" ? { linkId: id } : { iss: issuer, tenant, sub: "person", nonce: "unitNonce123" }), iat: at, exp: 900 });
   let now = 200, available = true, stale = false, missingHistory = false, rotated = false;
   let links: unknown[] = [link], revocations: unknown[] = [];
-  const key = await importJWK({ kty: "EC", crv: "P-256", x, y, d: b64(scalar(7)) }, "ES256");
-  const verificationKey = await importJWK({ kty: "EC", crv: "P-256", x, y }, "ES256");
+  const {privateKey: key, publicKey: verificationKey} = await generateKeyPair("ES384");
   const context: Omit<ResolutionContext, "now"> = {
     jwks: { keys: [{ kty: "EC", crv: "P-256", kid: "unit", x, y, notBefore: 0, notAfter: 10000 }] },
     links: new Map([[id, link]]), policy: { allowedDomains: ["s3r.ch"], allowedUris: [origin + "/identity/link"], allowedChainIds: ["1"] },
@@ -68,7 +67,7 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
     const c = decodeJwt(challenge);
     if (kind === "wallet") return siwe(new TextEncoder().encode(challenge), c.iat!, c.jti!, origin + "/api/identity/sea/linked-exchange");
     return { idToken: await new SignJWT({ sub: "person", iss: issuer, aud: "site", tenant_id: tenant, nonce: c.jti, auth_time: now, ...overrides })
-      .setIssuedAt(now).setExpirationTime(now + 60).setProtectedHeader({ alg: "ES256" }).sign(key) };
+      .setIssuedAt(now).setExpirationTime(now + 60).setProtectedHeader({ alg: "ES384" }).sign(key) };
   }
   function revoke() {
     const row = { v: 1 as const, kind: "revoke" as const, principal, linkId: id, issuedAt: now, keySig: "pending" };
