@@ -1,10 +1,11 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import {mkdtemp,writeFile,rm} from "node:fs/promises";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { createRequire } from "node:module";
+
 import { SignJWT } from "jose";
 import { createExperimentApplication } from "./experiment-application";
 import { principalFromPubkey } from "./identity/session-keys";
@@ -62,9 +63,8 @@ for(const mode of ["disabled","active","withdrawn","invalid","failed"]) test(`na
     }
     assert.equal(target,"https://dc.applicationinsights.azure.com/v2/track");telemetry.push(JSON.parse(String(init?.body)).data.baseData);return Response.json({itemsReceived:1,itemsAccepted:1,errors:[]});
   };
-  const sea=createRequire(import.meta.url)("gun/sea");
-  const principal=principalFromPubkey((await sea.pair()).pub)!;
-  let currentKey=(await sea.pair()).pub as string;
+  const principal=principalFromPubkey((await createSeaPair()).pub)!;
+  let currentKey=(await createSeaPair()).pub as string;
   const app=await createExperimentApplication(appEnv,globalThis.fetch,async key=>key===currentKey
     ? {ok:true,principal}
     : {ok:false,reason:"unauthorized"}),jar=new Map<string,string>();
@@ -106,7 +106,7 @@ for(const mode of ["disabled","active","withdrawn","invalid","failed"]) test(`na
     const signed=await (await post({action:"evaluate"})).json();assert.equal(signed.cohort,shown.cohort);assert.equal(signed.authenticated,true);assert.ok(signed.expiresAt<=now+300);
     assert.equal((await post({action:"conversion",display:shown.display,eventId:"22345678-1234-4234-8234-123456789abc"})).status,200);
     assert.equal(telemetry.length,2);assert.equal(telemetry[1].properties.assignment_hash,shown.cohort);assert.equal(telemetry[1].properties.conversion_key,"feed_opened");assert.ok(!JSON.stringify(telemetry).includes(currentKey));assert.ok(!JSON.stringify(telemetry).includes(principal));
-    currentKey=(await sea.pair()).pub;
+    currentKey=(await createSeaPair()).pub;
     jar.set("__Host-s3rch-squad-session",await native(currentKey));
     const rotated=await (await post({action:"evaluate"})).json();
     assert.equal(rotated.authenticated,true);assert.equal(rotated.cohort,signed.cohort);

@@ -1,6 +1,7 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { mergeChat } from "./chat";
 import { createRoomChatAdmission, type RoomChatReaderSession, type SignedRoomChat } from "./room-chat-admission";
 import { signForumRecord } from "./forum-sign";
@@ -11,10 +12,9 @@ import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
 import { signingKeyFromPubkey, type SigningKey } from "./identity/session-keys";
 const TASK_PREFIX="s3rch-work:v1:";
-const sea=createRequire(import.meta.url)("gun/sea") as {pair():Promise<SeaPair>};
 // Unit contract substitutes the already-verified authority graph, not signature verification.
 async function fixture(){
- const alice=await sea.pair(),bob=await sea.pair();let access=true, reader: SigningKey | null=signingKeyFromPubkey(alice.pub);
+ const alice=await createSeaPair(),bob=await createSeaPair();let access=true, reader: SigningKey | null=signingKeyFromPubkey(alice.pub);
  let readerSession: RoomChatReaderSession = "active";
  const keys=new Set([alice.pub,bob.pub]);
  const graph={writerKey:(p:string)=>keys.has(p)?p:null,principalForKey:(p:string)=>keys.has(p)?p:null,

@@ -1,3 +1,4 @@
+import { isForumSignature } from "sociacl-ids/forum-signatures";
 /**
  * Squad forum view model. Souls and Check stay in `lib/identity/check.ts`.
  * Chat items are tagged `s3rch/items`. Role tokens are not predicates.
@@ -625,7 +626,7 @@ export type ForumNeedClosure = {
 export function ownerAdmitSig(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;
   const admit = (payload as { admit?: unknown }).admit;
-  return typeof admit === "string" && admit.startsWith("SEA") ? admit : null;
+  return typeof admit === "string" && isForumSignature(admit) ? admit : null;
 }
 
 /** Close record with the owner's open-need signature inside the signed payload. */

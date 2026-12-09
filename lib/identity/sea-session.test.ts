@@ -1,14 +1,14 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { createIdentitySessions } from "./sea-session";
 import { signForumRecord } from "../forum-sign";
 import { seaToPrincipalKey } from "./forum-check";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 async function setup() {
-  const owner = await sea.pair(), other = await sea.pair();
+  const owner = await createSeaPair(), other = await createSeaPair();
   const squad = { owner: owner.pub, forumId: `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`, label: "Session test" };
   const used = new Set<string>(); let now = 1700000060;
   const options = { principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32), clock: () => now,

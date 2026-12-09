@@ -1,7 +1,8 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { SignJWT } from "jose";
 import { createIdentitySessions } from "./sea-session";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
@@ -12,13 +13,12 @@ import { signSessionToken } from "./session";
 import { signForumRecord } from "../forum-sign";
 import { sessionGatedAllocate } from "../turn-allocate";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const secret = "s".repeat(40), now = 1800000000, origin = "https://s3r.ch";
 const env = { NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: secret };
 const request = (token: string, url = origin, name = "__Host-s3rch-squad-session") =>
   new Request(url + "/api/turn/allocate", { headers: { cookie: `${name}=${token}` } });
 async function setup() {
-  const pair = await sea.pair(), sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret, clock: () => now, consume: async () => true });
+  const pair = await createSeaPair(), sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret, clock: () => now, consume: async () => true });
   const challenge = await sessions.challenge(pair.pub), signature = await signForumRecord(challenge, pair);
   const token = await sessions.exchange(challenge, signature!); assert.ok(token);
   return { pair, challenge, token };
@@ -34,7 +34,7 @@ test("TURN reads the existing issuer's SEA session without minting another token
 });
 test("issued sessions track current key authority without replacing their stable principal", async () => {
   const [owner, otherOwner, candidate, secondDevice] = await Promise.all([
-    sea.pair(), sea.pair(), sea.pair(), sea.pair(),
+    createSeaPair(), createSeaPair(), createSeaPair(), createSeaPair(),
   ]);
   const principal = principalFromPubkey(owner.pub), otherPrincipal = principalFromPubkey(otherOwner.pub);
   assert.ok(principal && otherPrincipal);

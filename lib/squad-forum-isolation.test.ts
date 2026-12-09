@@ -1,8 +1,9 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { serveSquadProject } from "./squad-project-runtime";
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import {  type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
@@ -13,7 +14,6 @@ import { seaToPrincipalKey } from "./identity/forum-check";
 import { mintSquadForumId } from "./squad-forum-mint";
 import type { SeaPair } from "./identity/sea";
 
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 
 function mockSource(rows: ForumAuthoritySnapshot["rows"], accounts: string[]) {
   let snapshot: ForumAuthoritySnapshot = {
@@ -52,7 +52,7 @@ async function bootstrapForum(owner: SeaPair, forumId: string, at = 100) {
 }
 
 test("two owners cannot write each other's squad forums without a grant", async () => {
-  const [ownerA, ownerB] = await Promise.all([sea.pair(), sea.pair()]);
+  const [ownerA, ownerB] = await Promise.all([createSeaPair(), createSeaPair()]);
   const forumA = mintSquadForumId(ownerA.pub, "a".repeat(32));
   const forumB = mintSquadForumId(ownerB.pub, "b".repeat(32));
   const rowsA = await bootstrapForum(ownerA, forumA);
@@ -99,7 +99,7 @@ test("two owners cannot write each other's squad forums without a grant", async 
   assert.equal(aReadB.status, 403);
 });
 test("project records and task ownership stay inside the requested Squad", async () => {
-  const [ownerA, ownerB] = await Promise.all([sea.pair(), sea.pair()]);
+  const [ownerA, ownerB] = await Promise.all([createSeaPair(), createSeaPair()]);
   const forumA = mintSquadForumId(ownerA.pub, "a".repeat(32));
   const forumB = mintSquadForumId(ownerB.pub, "b".repeat(32));
   const source = mockSource([

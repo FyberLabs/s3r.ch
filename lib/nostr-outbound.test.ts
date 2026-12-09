@@ -1,9 +1,9 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { NostrOutbound } from "./nostr-outbound";
 import { verifiedNostrEvent, type NostrEvent } from "./nostr-event";
-const sea = createRequire(import.meta.url)("gun/sea") as {pair():Promise<{pub:string}>};
 class Relay extends EventTarget {
   closed = false;
   event?: NostrEvent;
@@ -14,7 +14,7 @@ class Relay extends EventTarget {
   frame(value:unknown) { this.dispatchEvent(new MessageEvent("message", {data:JSON.stringify(value)})); }
 }
 async function fixture() {
- const {pub:owner} = await sea.pair();
+ const {pub:owner} = await createSeaPair();
  const env = {NOSTR_OUTBOUND_OWNER:owner, NOSTR_SIGNER_KEY:"0".repeat(63)+"3", NOSTR_OUTBOUND_RELAY:"wss://relay.example"};
  return {owner, env};
 }
@@ -30,7 +30,7 @@ test("owner-scoped Nostr signs the exact body and waits for matching acknowledge
 });
 test("missing, invalid, public, or other-owner credentials never connect",async()=>{
  const f = await fixture();
- for (const options of [{...f,owner:undefined},{...f,owner:(await sea.pair()).pub},{...f,env:{}},
+ for (const options of [{...f,owner:undefined},{...f,owner:(await createSeaPair()).pub},{...f,env:{}},
    {...f,env:{...f.env,NOSTR_SIGNER_KEY:"0".repeat(64)}},
    {...f,env:{...f.env,NEXT_PUBLIC_NOSTR_SIGNER_KEY:f.env.NOSTR_SIGNER_KEY}},
    {...f,env:{...f.env,NOSTR_OUTBOUND_RELAY:"ws://relay.example"}}]) {

@@ -10,7 +10,7 @@
  * need id. There is no second owner-or-delegate test in this file.
  */
 
-import { parsePrincipalId, parsePrincipalKey, principalFromSec1, formatPrincipalKey } from "sociacl-ids";
+import { forumPrincipalKey, forumPrincipalFromKey, isForumSigningKey } from "sociacl-ids/forum-signatures";
 import type { GunFeedNode } from "@/lib/feed-types";
 
 export type ForumAgentState = "idle" | "working" | "needs" | "emergency";
@@ -118,7 +118,7 @@ export type ForumNeedDecision =
   | { ok: true; need: ForumNeed; elect: false }
   | { ok: false; reason: string; elect: false };
 
-const MINTED = /^([a-z][a-z0-9]*)_p_[0-9a-f]{128}_[0-9a-f]{32}$/;
+const MINTED = /^([a-z][a-z0-9]*)_p_[0-9a-f]{192}_[0-9a-f]{32}$/;
 const RESERVED_ROLE = new Set([
   "acl",
   "agents",
@@ -171,22 +171,16 @@ function badSegment(value: string): boolean {
 
 /** Canonical SEA identity grammar and path encoding are owned by SociACL. */
 export function seaToPrincipalKey(pub: string): string | null {
-  const parsed = parsePrincipalId(pub);
-  return parsed.ok ? formatPrincipalKey(parsed.value) : null;
+  return forumPrincipalKey(pub);
 }
 
 /** Inverse path adapter. Validation and point decoding stay in SociACL. */
 export function seaFromPrincipalKey(key: string): string | null {
-  const parsed = parsePrincipalKey(key);
-  if (!parsed.ok) return null;
-  const hex = parsed.value.slice(2);
-  const bytes = Uint8Array.from([4, ...Array.from({ length: 64 }, (_, i) => Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16))]);
-  const principal = principalFromSec1(bytes);
-  return principal.ok ? principal.value : null;
+  return forumPrincipalFromKey(key);
 }
 
 export function isSeaPubkey(value: string): boolean {
-  return parsePrincipalId(value).ok;
+  return isForumSigningKey(value);
 }
 
 export function isForumObjectId(value: string, kind?: string): boolean {
@@ -198,7 +192,7 @@ export function isForumObjectId(value: string, kind?: string): boolean {
 /** Principal key embedded in a minted object id, or null. */
 export function embeddedPrincipalKey(objectId: string): string | null {
   if (!isForumObjectId(objectId)) return null;
-  const match = objectId.match(/_(p_[0-9a-f]{128})_[0-9a-f]{32}$/);
+  const match = objectId.match(/_(p_[0-9a-f]{192})_[0-9a-f]{32}$/);
   return match?.[1] ?? null;
 }
 

@@ -1,3 +1,5 @@
+import { createSeaPair } from "@/lib/identity/sea";
+import { readForumSignature } from "@/lib/forum-sign";
 import assert from "node:assert/strict";
 import test from "node:test";
 import vector from "./vectors/forums.json";
@@ -125,14 +127,13 @@ test("a lock raised by a key observer during remember is not overwritten", async
 
 
 test("the default signer produces a verifiable SEA signature without sending private key fields", async () => {
-  const { createRequire } = await import("node:module");
-  const sea = createRequire(import.meta.url)("gun/sea");
-  const realPair: SeaPair = await sea.pair();
+
+  const realPair: SeaPair = await createSeaPair();
   const record = { body: "unit contract" };
   let signed: string | undefined;
   const result = await publishBrowserForumRecord({ live: true, record, writer: realPair.pub,
     pair: () => realPair, writerKey: () => realPair.pub, authorized: () => true,
     put: value => { assert.deepEqual(Object.keys(value).sort(), ["body", "sig"]); signed = value.sig; return true; } });
   assert.equal(result, "signed");
-  assert.deepEqual(await sea.verify(signed, realPair.pub), record);
+  assert.deepEqual(await readForumSignature(signed, realPair.pub), record);
 });

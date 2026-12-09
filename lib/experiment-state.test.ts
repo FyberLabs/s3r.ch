@@ -1,13 +1,13 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+
 import { SignJWT, jwtVerify } from "jose";
 import { createExperimentState, anonymousExperimentCookie, experimentStateCookie } from "./experiment-state";
 import { experimentKeyVersionsCookie, experimentKeyVersion } from "./experiment-key-versions";
 import { hashExperimentAssignment } from "./experiment-contract";
-const sea = createRequire(import.meta.url)("gun/sea");
 let firstPrincipal: string, secondPrincipal: string;
-before(async () => { firstPrincipal = (await sea.pair()).pub; secondPrincipal = (await sea.pair()).pub; });
+before(async () => { firstPrincipal = (await createSeaPair()).pub; secondPrincipal = (await createSeaPair()).pub; });
 const secret = new Uint8Array(32).fill(97);
 const experiments = [{ key: "layout", control: "control", variants: ["control", "treatment"] }, { key: "next", control: "control", variants: ["control", "treatment"] }];
 const header = (values: readonly string[]) => values.map(value => value.split(";")[0]).join("; ");

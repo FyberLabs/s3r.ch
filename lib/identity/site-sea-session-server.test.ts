@@ -1,6 +1,7 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+
 import { siteSeaSession } from "./site-sea-session-server";
 import { resolveCurrentSeaSession } from "./current-sea-session";
 import { createSeaSessionClient } from "./sea-session-client";
@@ -10,15 +11,14 @@ import { createIdentitySessions } from "./sea-session";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import { signForumRecord } from "../forum-sign";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const env = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(32), S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
   S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: "afee9b29-1706-5590-bbbf-e58df8945ac0",
   S3RCH_SERVICE_CREDENTIAL: "dedicated-key" };
 const origin = "https://s3r.ch";
 
 test("site session exposes the stable principal and its current signing key", async () => {
-  const pair = await sea.pair(), cookies = new Map<string, string>(), used = new Set<string>();
-  const principal = principalFromPubkey((await sea.pair()).pub)!;
+  const pair = await createSeaPair(), cookies = new Map<string, string>(), used = new Set<string>();
+  const principal = principalFromPubkey((await createSeaPair()).pub)!;
   let calls = 0, now = 1700000000;
   const cookie = () => [...cookies].map(([k,v]) => k+"="+v).join("; ");
   const storage: typeof fetch = async (url, init) => {
@@ -52,7 +52,7 @@ test("site session exposes the stable principal and its current signing key", as
 });
 
 test("fresh SEA session readback retries with a full evaluation second", async t => {
-  const pair = await sea.pair();
+  const pair = await createSeaPair();
   const now = 1_700_000_000;
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: now * 1_000 + 990 });
   const clock = () => Math.floor(Date.now() / 1_000);
@@ -95,7 +95,7 @@ test("fresh SEA session readback retries with a full evaluation second", async t
 });
 
 test("a SEA proof that expires while awaiting the next evaluation second stays unauthorized", async () => {
-  const { pub: key } = await sea.pair();
+  const { pub: key } = await createSeaPair();
   let now = 1_700_000_000;
   const proof = { key, principal: key, expiresAt: (now + 2) * 1_000 };
   const lookupTimes: number[] = [];

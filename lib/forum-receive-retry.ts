@@ -1,3 +1,4 @@
+import { isForumSignature } from "sociacl-ids/forum-signatures";
 import { recoveryObject, recoveryList } from "./identity/forum-recovery-records";
 
 /** Bounded transport hints, never proofs. Live and removal channels have
@@ -20,7 +21,7 @@ export function createForumReceiveRetry(clock = Date.now) {
           if (list && list.length <= 64 && list.every(s => typeof s === "string")) copy[k] = list;
         }
       }
-      if (typeof copy.sig !== "string" || !copy.sig.startsWith("SEA") || JSON.stringify(copy).length > 32768) return false;
+      if (typeof copy.sig !== "string" || !isForumSignature(copy.sig) || JSON.stringify(copy).length > 32768) return false;
       pending.set(key, { at: pending.get(key)?.at ?? clock(), data: copy, run }); return true;
     },
     forget(key: string) { pending.delete(key); },

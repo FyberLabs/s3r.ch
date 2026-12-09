@@ -1,8 +1,9 @@
+import { createSeaPair } from "@/lib/identity/sea";
 // Native SEA/Check cryptography; protected HTTP and replay persistence are unit doubles.
 import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { generateKeyPairSync, verify, createPrivateKey, createHmac, sign } from "node:crypto";
 import { createStreamAuthority, streamCanonical } from "./stream-authority-server";
 import { createIdentitySessions } from "./identity/sea-session";
@@ -12,10 +13,9 @@ import { parseForumAuthority, type AuthorityKind } from "./identity/forum-author
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import type { SeaPair } from "./identity/sea";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const tenant="11111111-1111-4111-8111-111111111111";
 async function setup() {
-  const owner=await sea.pair(), viewer=await sea.pair(), outsider=await sea.pair();
+  const owner=await createSeaPair(), viewer=await createSeaPair(), outsider=await createSeaPair();
   let now=1700000060, stale=false, reads=0;
   let beforeRead: (() => Promise<void>) | undefined;
   const forum=`forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`;

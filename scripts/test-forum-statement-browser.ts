@@ -1,8 +1,9 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { createTestForumAuthority } from "../lib/identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { createRequire } from "node:module";
+
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
 import { createBotStatementAdmission } from "../lib/forum-bot-statement-admission";
@@ -13,8 +14,7 @@ import { seaToPrincipalKey } from "../lib/identity/forum-check";
 import type { SeaPair } from "../lib/identity/sea";
 if (process.env.GITHUB_ACTIONS !== "true") throw Error("Forum browser contracts run in CI only");
 async function main() {
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
-const [owner, writer] = await Promise.all([sea.pair(), sea.pair()]);
+const [owner, writer] = await Promise.all([createSeaPair(), createSeaPair()]);
 const at = 1700000060, config = FORUM_AUTHORITY_CONFIG;
 const squad = { owner: owner.pub, forumId: `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`, label: "Browser fixture" };
 const sign = (kind: "object" | "see" | "post", fields: Record<string, unknown>) => {

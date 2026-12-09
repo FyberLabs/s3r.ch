@@ -1,3 +1,5 @@
+import { createSeaPair } from "@/lib/identity/sea";
+import { readForumSignature } from "@/lib/forum-sign";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createElement} from 'react';
@@ -14,17 +16,16 @@ import {toGunNode} from './feed-types';
 import type {SeaPair} from './identity/sea';
 
 test('ledger statements are signed by the author and permission loss prevents a put',async()=>{
-  const {createRequire}=await import('node:module');
-  const sea=createRequire(import.meta.url)('gun/sea');
-  const pair:SeaPair=await sea.pair();
+
+  const pair:SeaPair=await createSeaPair();
   const body=encodeLedgerEntry({kind:'decision',text:'Review before release',owner:pair.pub});
   const item=buildForumStatement({forumId:`forum_${seaToPrincipalKey(pair.pub)}_${'a'.repeat(32)}`,author:pair.pub,body,now:100,entropy:'b'.repeat(32)});
   assert.ok(item);const record=toGunNode(item);let signature='',puts=0,allowed=true;
   const input={live:true,record,writer:pair.pub,pair:()=>pair,writerKey:()=>pair.pub,authorized:()=>allowed,
     put:(value:typeof record & {sig:string})=>{signature=value.sig;puts++;return true;}};
   assert.equal(await publishBrowserForumRecord(input),'signed');
-  assert.deepEqual(await sea.verify(signature,pair.pub),record);
-  assert.equal(parseLedgerEntry((await sea.verify(signature,pair.pub)).body)?.text,'Review before release');
+  assert.deepEqual(await readForumSignature(signature,pair.pub),record);
+  assert.equal(parseLedgerEntry(((await readForumSignature(signature,pair.pub)) as {body:string}).body)?.text,'Review before release');
   allowed=false;assert.equal(await publishBrowserForumRecord(input),'denied');assert.equal(puts,1);
 });
 

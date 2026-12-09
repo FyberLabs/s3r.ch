@@ -1,9 +1,10 @@
+import { createSeaPair } from "@/lib/identity/sea";
 // Native HTTP/HMAC/signing/issuer/outbox contracts: CI only. Registry/provider
 // transports and page rendering are named substitutes; session GET is the app route.
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+
 import { generateKeyPairSync, sign } from "node:crypto";
 import { GET as nativeSession } from "../../app/api/identity/session/route";
 import { createTerminalServingRouter } from "./terminal-serving-router";
@@ -21,7 +22,6 @@ import {
   stablePrincipalSnapshot,
   withPinnedWallClockSeconds,
 } from "./session-principal-acl.test-helpers";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
 let lastAclFixtureSecond = 0;
 function nextAclFixtureSecond() {
@@ -30,7 +30,7 @@ function nextAclFixtureSecond() {
   return lastAclFixtureSecond;
 }
 async function fixture() {
-  const pair = await sea.pair(), signing = generateKeyPairSync("ed25519"), oldSecret = process.env.S3RCH_SESSION_SIGNING_KEY;
+  const pair = await createSeaPair(), signing = generateKeyPairSync("ed25519"), oldSecret = process.env.S3RCH_SESSION_SIGNING_KEY;
   const common = { subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane", issuer, clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
   const scopes = { "flags-s3rch-browser": { ...common, suite: "flags-s3rch-browser" }, "s3rch-device-transfer": { ...common, suite: "s3rch-device-transfer", tenant: "33333333-3333-3333-3333-333333333333", subject: "44444444-4444-4444-4444-444444444444" } };
   const config = { version: 1, owner: "s3rch", origin, authOrigin: "https://api.test.hyperme.sh", controllerKey: "a".repeat(64), ownerKey: "b".repeat(64), scopes };
@@ -123,7 +123,7 @@ test("absent-grant anonymous consent and withdrawal cannot touch native fixture 
   } finally { await h.close(); }
 });
 test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async (t) => {
-  const h = await fixture(), unrelated = await sea.pair();
+  const h = await fixture(), unrelated = await createSeaPair();
   const at = nextAclFixtureSecond();
   await withPinnedWallClockSeconds(t, at, async () => {
     applySessionPrincipalAclEnv();
