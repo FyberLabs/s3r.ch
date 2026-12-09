@@ -8,6 +8,7 @@ export async function resolveCurrentSeaSession(
   proof: Readonly<{ key: string; principal?: string; expiresAt: number }>,
   clock: () => number = () => Math.floor(Date.now() / 1000),
   lookup: typeof lookupSessionPrincipal = lookupSessionPrincipal,
+  waitForAuthorityRetry?: () => Promise<void>,
 ): Promise<{ ok: true; session: CurrentSeaSession } | { ok: false; reason: "unauthorized" | "unavailable" }> {
   const currentKey = signingKeyFromPubkey(proof.key);
   if (!currentKey || !Number.isSafeInteger(proof.expiresAt)) return { ok: false, reason: "unauthorized" };
@@ -17,7 +18,11 @@ export async function resolveCurrentSeaSession(
     const result = await lookup(currentKey, at).catch(() => ({ ok: false, reason: "unavailable" } as const));
     const now = clock();
     if (proof.expiresAt <= now * 1000) return { ok: false, reason: "unauthorized" };
-    if (now !== at) continue;
+    if (now !== at) {
+      // The current second may already be mostly spent by the discarded read.
+      if (attempt < 2) await waitForAuthorityRetry?.();
+      continue;
+    }
     if (!result.ok) return result;
     if (proof.principal !== undefined && proof.principal !== result.principal) return { ok: false, reason: "unauthorized" };
     return { ok: true, session: { principal: result.principal, currentKey, expiresAt: proof.expiresAt } };

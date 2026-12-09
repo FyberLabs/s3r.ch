@@ -2,9 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { siteSeaSession } from "./site-sea-session-server";
+import { resolveCurrentSeaSession } from "./current-sea-session";
 import { createSeaSessionClient } from "./sea-session-client";
 import { readSeaRequestSession } from "./sea-request-session";
 import { principalFromPubkey } from "./session-keys";
+import { createIdentitySessions } from "./sea-session";
+import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
+import { signForumRecord } from "../forum-sign";
 import type { SeaPair } from "./sea";
 const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const env = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(32), S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
@@ -45,6 +49,63 @@ test("site session exposes the stable principal and its current signing key", as
   assert.deepEqual(await (await request("/api/identity/sea/session")).json(), { enabled: true, principal: null, currentKey: null, expiresAt: null });
   assert.equal(await client.signIn(pair), true);
   assert.equal(await client.logout(), true); assert.equal(cookies.size, 0);
+});
+
+test("fresh SEA session readback retries with a full evaluation second", async t => {
+  const pair = await sea.pair();
+  const now = 1_700_000_000;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: now * 1_000 + 990 });
+  const clock = () => Math.floor(Date.now() / 1_000);
+  const sessions = createIdentitySessions({
+    origin, secret: env.S3RCH_SESSION_SIGNING_KEY, clock,
+    consume: async () => true, principalAuthority: fixtureUnrotatedPrincipal,
+  });
+  const challenge = await sessions.challenge(pair.pub);
+  const proof = await signForumRecord(challenge, pair);
+  assert.ok(proof);
+  const token = await sessions.exchange(challenge, proof);
+  assert.ok(token);
+
+  const request = new Request(origin + "/api/identity/sea/session", {
+    headers: { cookie: "__Host-s3rch-squad-session=" + token },
+  });
+  const noReplay: typeof fetch = async () => assert.fail("Session reads must not claim another proof");
+  const lookupTimes: number[] = [];
+  const firstLookup = Promise.withResolvers<void>();
+  const response = siteSeaSession(request, "session", env, noReplay, clock, undefined, async (key, at) => {
+    assert.equal(key, pair.pub);
+    lookupTimes.push(at);
+    // An 800 ms lookup needs a fresh second if the previous one rolled over.
+    t.mock.timers.tick(800);
+    if (lookupTimes.length === 1) firstLookup.resolve();
+    return clock() === at ? fixtureUnrotatedPrincipal(key) : { ok: false, reason: "unavailable" };
+  });
+  await Promise.race([firstLookup.promise, response]);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(lookupTimes, [now]);
+  t.mock.timers.tick(209);
+  assert.deepEqual(lookupTimes, [now]);
+  t.mock.timers.tick(1);
+  const readback = await response;
+  assert.equal(readback.status, 200);
+  assert.deepEqual(lookupTimes, [now, now + 2]);
+  assert.deepEqual(await readback.json(), {
+    enabled: true, principal: pair.pub, currentKey: pair.pub, expiresAt: (now + 300) * 1_000,
+  });
+});
+
+test("a SEA proof that expires while awaiting the next evaluation second stays unauthorized", async () => {
+  const { pub: key } = await sea.pair();
+  let now = 1_700_000_000;
+  const proof = { key, principal: key, expiresAt: (now + 2) * 1_000 };
+  const lookupTimes: number[] = [];
+  const result = await resolveCurrentSeaSession(proof, () => now, async (key, at) => {
+    lookupTimes.push(at);
+    now++;
+    return fixtureUnrotatedPrincipal(key);
+  }, async () => { now++; });
+  assert.deepEqual(lookupTimes, [1_700_000_000]);
+  assert.deepEqual(result, { ok: false, reason: "unauthorized" });
 });
 
 test("site identity is disabled without remote replay and rejects partial configuration without IO", async () => {
