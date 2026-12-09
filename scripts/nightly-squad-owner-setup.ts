@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { Browser, Page } from "playwright-core";
+import type { APIResponse, Browser, Page } from "playwright-core";
 import { hexToString, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
@@ -75,14 +75,21 @@ export function testSquadWalletMessage(raw: unknown, address: string, transfer =
   return message;
 }
 
-async function createSquad(page: Page, label: string) {
+async function createSquad(page: Page, label: string, which: "first" | "second", reportStage: ReportStage) {
+  const phase = "squad-" + which;
+  reportStage(phase + "-form");
   await page.getByLabel("Name", { exact: true }).fill(label);
+  reportStage(phase + "-submit");
   const [response] = await Promise.all([
     page.waitForResponse(value => value.url() === origin.origin + "/api/squad/create" &&
       value.request().method() === "POST", { timeout }),
     page.getByRole("button", { name: "Create squad", exact: true }).click(),
   ]);
-  if (!response.ok()) throw Error("Squad creation failed");
+  if (!response.ok()) {
+    reportStage(phase + "-create-http-" + response.status());
+    throw Error("Squad creation failed");
+  }
+  reportStage(phase + "-result");
   const body = await response.json();
   const squad = squadView(body?.squad);
   if (!squad.live || squad.label !== label) throw Error("Unexpected new Squad");
@@ -247,39 +254,66 @@ export async function setupFreshDeviceTransferOwner(source: Page, receiver: Page
   return { principal, origin: origin.origin };
 }
 
+/** Record only a fixed phase or status from the signup receiver. */
+export async function squadRegistrationReceipt(method: "GET" | "POST", response: Pick<APIResponse, "ok" | "status" | "json">,
+  tenant: string, fixture: string) {
+  const read = method === "GET";
+  const phase = read ? "sea-register-scope" : "sea-register-submit";
+  if (!response.ok()) return { forward: !read, stage: phase + "-http-" + response.status() };
+  if (read) {
+    const scope = parseTestSignupScope(await response.json().catch(() => null));
+    if (!scope || scope.tenant !== tenant || !expectedFixture(scope, fixture, "owner")) {
+      return { forward: false, stage: "sea-register-scope-mismatch" };
+    }
+  }
+  return { forward: true, stage: read ? "sea-register-local-proof" : "sea-register-confirm" };
+}
+
 /** Owner setup for the scheduled browser journey, with a new wallet and clean storage each run. */
 export async function setupFreshSquadOwner(browser: Browser, tenant: string, fixture: string) {
   requireScheduledSignup("s3rch-squad-signup");
   const context = await browser.newContext({ serviceWorkers: "block" });
   let stage = "browser-owner-setup";
+  let sessionStatus = 0, configStatus = 0;
   try {
     const page = await context.newPage();
     await routeFixtureWallet(page, fixture, "owner");
     await page.route(origin.origin + TEST_SIGNUP_ROUTE, async route => {
       const request = route.request();
-      if (request.frame() !== page.mainFrame() || !["GET", "POST"].includes(request.method())) return route.abort();
+      const method = request.method();
+      if (request.frame() !== page.mainFrame() || (method !== "GET" && method !== "POST")) return route.abort();
+      stage = method === "GET" ? "sea-register-scope" : "sea-register-submit";
       const response = await route.fetch({
         headers: { ...await request.allHeaders(), ...fixtureHeaders(fixture, "owner") },
         maxRedirects: 0,
       });
-      if (request.method() === "GET") {
-        const scope = response.ok() ? parseTestSignupScope(await response.json()) : null;
-        if (!scope || scope.tenant !== tenant || !expectedFixture(scope, fixture, "owner")) return route.abort();
-      }
+      const receipt = await squadRegistrationReceipt(method, response, tenant, fixture);
+      stage = receipt.stage;
+      if (!receipt.forward) return route.abort();
       return route.fulfill({ response });
     });
     const principal = await enrollFreshTestSeaUser(page, "s3rch-squad-signup", undefined, value => { stage = value; });
     stage = "squad-navigation";
+    page.on("response", response => {
+      if (response.request().method() !== "GET") return;
+      if (response.url() === origin.origin + "/api/identity/session") sessionStatus = response.status();
+      if (response.url() === origin.origin + "/api/squad/client-config") configStatus = response.status();
+    });
     await page.getByRole("banner").getByRole("link", { name: "Feed", exact: true }).click();
     await page.getByRole("link", { name: "View squads", exact: true }).click();
     await page.waitForURL(origin.origin + "/feed/squad");
-    stage = "squad-create";
-    const first = await createSquad(page, "TEST Squad");
-    const second = await createSquad(page, "Other TEST Squad");
+    const recordStage: ReportStage = value => { stage = value; };
+    const first = await createSquad(page, "TEST Squad", "first", recordStage);
+    const second = await createSquad(page, "Other TEST Squad", "second", recordStage);
+    stage = "squad-owners";
     if (first.forumId === second.forumId || first.owner !== principal || second.owner !== principal) throw Error("Expected two owner-created Squads");
     return { page, forum: first.forumId, otherForum: second.forumId, owner: first.owner, close: () => context.close() };
   } catch {
     await context.close();
+    if (stage === "squad-first-form" || stage === "squad-second-form") {
+      if (sessionStatus >= 400) stage = "squad-page-session-http-" + sessionStatus;
+      else if (configStatus >= 400) stage = "squad-page-config-http-" + configStatus;
+    }
     throw Error("Squad TEST signup check failed at " + stage);
   }
 }
