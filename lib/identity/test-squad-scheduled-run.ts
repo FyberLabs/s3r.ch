@@ -34,7 +34,7 @@ export async function authenticateSquadSchedule(request: Request) {
   if (!token || token.length > 12_288) return null;
   try {
     const { payload } = await jwtVerify(token, jwks, {
-      issuer, audience: SQUAD_SCHEDULE_AUDIENCE, algorithms: ["RS256"], requiredClaims: ["iat", "exp"], maxTokenAge: "5 minutes",
+      issuer, audience: SQUAD_SCHEDULE_AUDIENCE, algorithms: ["ES384"], requiredClaims: ["iat", "exp"], maxTokenAge: "5 minutes",
     });
     return squadRunFromClaims(payload);
   } catch {
