@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { Browser, Page } from "playwright-core";
+import type { APIResponse, Browser, Page } from "playwright-core";
 import { hexToString, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
@@ -247,6 +247,21 @@ export async function setupFreshDeviceTransferOwner(source: Page, receiver: Page
   return { principal, origin: origin.origin };
 }
 
+/** Record only a fixed phase or status from the signup receiver. */
+export async function squadRegistrationReceipt(method: "GET" | "POST", response: Pick<APIResponse, "ok" | "status" | "json">,
+  tenant: string, fixture: string) {
+  const read = method === "GET";
+  const phase = read ? "sea-register-scope" : "sea-register-submit";
+  if (!response.ok()) return { forward: !read, stage: phase + "-http-" + response.status() };
+  if (read) {
+    const scope = parseTestSignupScope(await response.json().catch(() => null));
+    if (!scope || scope.tenant !== tenant || !expectedFixture(scope, fixture, "owner")) {
+      return { forward: false, stage: "sea-register-scope-mismatch" };
+    }
+  }
+  return { forward: true, stage: read ? "sea-register-local-proof" : "sea-register-confirm" };
+}
+
 /** Owner setup for the scheduled browser journey, with a new wallet and clean storage each run. */
 export async function setupFreshSquadOwner(browser: Browser, tenant: string, fixture: string) {
   requireScheduledSignup("s3rch-squad-signup");
@@ -257,15 +272,16 @@ export async function setupFreshSquadOwner(browser: Browser, tenant: string, fix
     await routeFixtureWallet(page, fixture, "owner");
     await page.route(origin.origin + TEST_SIGNUP_ROUTE, async route => {
       const request = route.request();
-      if (request.frame() !== page.mainFrame() || !["GET", "POST"].includes(request.method())) return route.abort();
+      const method = request.method();
+      if (request.frame() !== page.mainFrame() || (method !== "GET" && method !== "POST")) return route.abort();
+      stage = method === "GET" ? "sea-register-scope" : "sea-register-submit";
       const response = await route.fetch({
         headers: { ...await request.allHeaders(), ...fixtureHeaders(fixture, "owner") },
         maxRedirects: 0,
       });
-      if (request.method() === "GET") {
-        const scope = response.ok() ? parseTestSignupScope(await response.json()) : null;
-        if (!scope || scope.tenant !== tenant || !expectedFixture(scope, fixture, "owner")) return route.abort();
-      }
+      const receipt = await squadRegistrationReceipt(method, response, tenant, fixture);
+      stage = receipt.stage;
+      if (!receipt.forward) return route.abort();
       return route.fulfill({ response });
     });
     const principal = await enrollFreshTestSeaUser(page, "s3rch-squad-signup", undefined, value => { stage = value; });
