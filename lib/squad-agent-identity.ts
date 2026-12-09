@@ -1,9 +1,10 @@
 import { writeFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
-import { p256 } from "@noble/curves/nist.js";
+import { signForumBytes } from "sociacl-ids/forum-signatures";
 import { privateBotDirectory, readPrivateBotFile } from "./forum-bot-local-access";
 import { signForumRecord } from "./forum-sign";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import { createSeaPair, isSeaPair } from "./identity/sea";
 import { SQUAD_AGENT_SCOPE } from "./squad-agent-enrollment";
@@ -27,7 +28,7 @@ export function openSquadAgentIdentity(path: string, send: typeof fetch = fetch)
     throw Error("Invalid native Squad identity configuration");
   privateBotDirectory(dirname(config.pairFile));
   const pair = JSON.parse(readPrivateBotFile(config.pairFile, 4096).toString("utf8"));
-  if (!isSeaPair(pair) || !isSeaPubkey(pair.pub) || !isSeaPubkey(pair.epub)) throw Error("Invalid native Squad key");
+  if (!isSeaPair(pair) || !isSeaPubkey(pair.pub) || !isSeaEncryptionKey(pair.epub)) throw Error("Invalid native Squad key");
   const { origin, delegationId, forum } = config as { origin: string; delegationId: string; forum: string };
   return Object.freeze({
     origin,
@@ -35,10 +36,9 @@ export function openSquadAgentIdentity(path: string, send: typeof fetch = fetch)
     principal: pair.pub,
     signLocalArtifact(artifact: LocalArtifact, taskRevision: number) {
       const bytes = localSquadArtifactBytes({ origin, forum, delegationId, taskRevision }, artifact);
-      const scalar = Buffer.from(pair.priv, "base64url");
-      try {
-        return Buffer.from(p256.sign(bytes, scalar, { prehash: true, format: "compact" })).toString("base64url");
-      } finally { scalar.fill(0); }
+      const signature = signForumBytes(bytes, pair);
+      if (!signature) throw Error("Invalid native Squad signing key");
+      return signature;
     },
     async session(parent?: AbortSignal, scope: string | readonly string[] = SQUAD_AGENT_SCOPE) {
       const deadline = AbortSignal.timeout(12_000);

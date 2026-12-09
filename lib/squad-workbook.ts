@@ -26,7 +26,7 @@ export function parseWorkbookDraft(value: unknown): Omit<SignedWorkbook, "signat
 }
 export function parseSignedWorkbook(value: unknown): SignedWorkbook | null {
   if (!exact(value, "artifactId,inputs,revisionId,signature,taskId") ||
-      typeof value.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(value.signature)) return null;
+      typeof value.signature !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(value.signature)) return null;
   const { signature, ...unsigned } = value;
   const draft = parseWorkbookDraft(unsigned);
   return draft ? { ...draft, signature } : null;

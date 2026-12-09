@@ -43,7 +43,7 @@ export function parsePreviewDraft(value: unknown): PreviewDraft | null {
 }
 export function parseSignedPreview(value: unknown): SignedPreview | null {
   if (!exact(value, "artifactId,base,briefRevisionId,copy,revisionId,signature,taskId,workbookRevisionId") ||
-      typeof value.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(value.signature)) return null;
+      typeof value.signature !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(value.signature)) return null;
   const { signature, ...unsigned } = value;
   const draft = parsePreviewDraft(unsigned);
   return draft ? { ...draft, signature } : null;

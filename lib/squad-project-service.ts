@@ -128,7 +128,7 @@ export function createSquadProjectService(input: {
   async function publishLocalArtifact(body: Record<string, unknown>, request: Request, signal: AbortSignal,
     actor: Actor, current: Awaited<ReturnType<typeof input.store.read>>) {
     if (!sameFields(body, "action,artifact,forum,signature,taskRevision") || !natural(body.taskRevision) ||
-        typeof body.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(body.signature))
+        typeof body.signature !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(body.signature))
       return refuse(400, "artifact-fields");
     const artifact = parseLocalSquadArtifact(body.artifact);
     if (!artifact) return refuse(400, "artifact-fields");

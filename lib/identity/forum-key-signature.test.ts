@@ -3,20 +3,32 @@ import { test } from "node:test";
 import { verifyForumKeySignature } from "./forum-key-signature";
 import { parseForumObjectRecord } from "./forum-object-record";
 import vectors from "./vectors/forum-object-record.json";
-import principals from "./vectors/principal.json";
+import { signForumBytes, isForumSigningKey } from "sociacl-ids/forum-signatures";
+import { createSeaPair } from "./sea";
+import { isSeaEncryptionKey } from "./encryption-key";
 
 for (const [index, vector] of vectors.accept.entries()) {
   test(`object signature matches upstream key verification ${index}`, () => {
     const parsed = parseForumObjectRecord(vector.record)!;
-    assert.equal(verifyForumKeySignature(vector.record.owner, vector.record.sig, parsed.bytes), vector.signatureValidUnderOwner);
+    assert.equal(verifyForumKeySignature(vector.record.owner, vector.record.sig, parsed.bytes), isForumSigningKey(vector.record.owner) && vector.signatureValidUnderOwner);
   });
 }
 const vector = vectors.accept.find(row => row.signatureValidUnderOwner)!;
 const bytes = new Uint8Array(Buffer.from(vector.hex, "hex"));
-const { owner, sig } = vector.record;
+const fresh = createSeaPair().then(pair => ({pair, owner: pair.pub, sig: signForumBytes(bytes, pair)!}));
 
-test("key, signing domain, timestamp and object substitutions fail", () => {
-  assert.equal(verifyForumKeySignature(principals.accept[1].input, sig, bytes), false);
+test("fresh signing and encryption keys have independent curve checks", async () => {
+  const {pair, owner} = await fresh;
+  assert.ok(isForumSigningKey(owner));
+  assert.equal(isSeaEncryptionKey(owner), false);
+  assert.ok(isSeaEncryptionKey(pair.epub));
+  assert.equal(isForumSigningKey(pair.epub), false);
+  assert.equal(isSeaEncryptionKey("A".repeat(43) + "." + "A".repeat(43)), false);
+});
+
+test("key, signing domain, timestamp and object substitutions fail", async () => {
+  const {pair, owner, sig} = await fresh;
+  assert.equal(verifyForumKeySignature(pair.epub, sig, bytes), false);
   const changed = bytes.slice(); changed[4] ^= 1;
   assert.equal(verifyForumKeySignature(owner, sig, changed), false);
   for (const patch of [{ issuedAt: vector.record.issuedAt + 1 }, { object: vector.record.object.slice(0, -1) + '2' }]) {
@@ -27,19 +39,18 @@ test("key, signing domain, timestamp and object substitutions fail", () => {
   assert.equal(verifyForumKeySignature(owner, sig, bytes), true);
 });
 
-test("canonical compact signatures accept both high-S and low-S", () => {
+test("ES384 requires the canonical low-S signature", async () => {
+  const {owner, sig} = await fresh;
   const raw = Buffer.from(sig, "base64url");
-  const order = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
-  const s = BigInt('0x' + raw.subarray(32).toString('hex'));
-  const alternate = Buffer.concat([raw.subarray(0, 32), Buffer.from((order - s).toString(16).padStart(64, '0'), 'hex')]);
-  assert.equal(verifyForumKeySignature(owner, alternate.toString('base64url'), bytes), true);
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  const alias = sig.slice(0, -1) + alphabet[alphabet.indexOf(sig.at(-1)!) + 1];
-  assert.deepEqual(Buffer.from(alias, 'base64url'), raw);
-  assert.equal(verifyForumKeySignature(owner, alias, bytes), false);
+  const order = BigInt("0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973");
+  const s = BigInt("0x" + raw.subarray(48).toString("hex"));
+  const alternate = Buffer.concat([raw.subarray(0,48), Buffer.from((order-s).toString(16).padStart(96,"0"), "hex")]);
+  assert.equal(verifyForumKeySignature(owner, sig, bytes), true);
+  assert.equal(verifyForumKeySignature(owner, alternate.toString("base64url"), bytes), false);
 });
 
-test("malformed signatures, keys and byte inputs fail closed", () => {
+test("malformed signatures, keys and byte inputs fail closed", async () => {
+  const {owner, sig} = await fresh;
   for (const invalid of [undefined, null, {}, '', sig + '=', sig.slice(1), 'A'.repeat(86), 'SEA' + sig, sig.replace(/./, '+')]) {
     assert.equal(verifyForumKeySignature(owner, invalid, bytes), false);
   }

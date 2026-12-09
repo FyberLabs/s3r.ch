@@ -11,6 +11,7 @@ import type { MediaCiphertextReference } from "./media-client";
 import { MEDIA_STORED_MAX } from "./media-crypto";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isCanonicalObjectId } from "./identity/object-id";
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import { isSeaPubkey } from "./identity/forum-check";
 
 export class PrivateMediaConflict extends Error {
@@ -209,7 +210,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
         const finalization = signPrivateMediaFinalization({ object, previousEpoch: 0, epoch: 1, revisionId,
           candidateRevisionIds: [revisionId], previousFinalizationId: "" }, key, held.key);
         const binding = (held.bindings as Record<string, {pub:string;epub:string}>)[owner];
-        if (!isSeaPubkey(binding.epub)) throw Error("Invalid owner encryption key");
+        if (!isSeaEncryptionKey(binding.epub)) throw Error("Invalid owner encryption key");
         return { document, finalization, ownerPub: held.key, ownerEpub: binding.epub };
       });
     },

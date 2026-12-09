@@ -1,4 +1,4 @@
-import { parsePrincipalId, verifyKeySignature } from "sociacl-ids";
+import { verifyForumBytes } from "sociacl-ids/forum-signatures";
 
 /** Cryptographic validity only. Current-key authority and issuance time are
  * independently checked by callers. SociACL owns compact r||s validation;
@@ -7,8 +7,7 @@ import { parsePrincipalId, verifyKeySignature } from "sociacl-ids";
 export function verifyForumKeySignature(key: unknown, signature: unknown, bytes: unknown): boolean {
   try {
     if (typeof signature !== "string" || !(bytes instanceof Uint8Array)) return false;
-    const principal = parsePrincipalId(key);
-    return principal.ok && verifyKeySignature(principal.value, signature, bytes).ok;
+    return verifyForumBytes(key, signature, bytes);
   } catch {
     return false;
   }

@@ -39,7 +39,7 @@ export function parseForumUpdateProof(value: unknown): ForumUpdateProof | null {
       !uuid(proof.taskId) || !uuid(proof.deliveryId) || typeof proof.sequence !== "number" ||
       !Number.isSafeInteger(proof.sequence) || proof.sequence < 1 || typeof proof.signature !== "string" ||
       proof.signature.length > 32768 || typeof proof.attestation !== "string" ||
-      !/^[A-Za-z0-9_-]{86}$/.test(proof.attestation)) return null;
+      !/^[A-Za-z0-9_-]{128}$/.test(proof.attestation)) return null;
   return { botId: proof.botId, assignmentId: proof.assignmentId, sessionId: proof.sessionId,
     taskId: proof.taskId, deliveryId: proof.deliveryId, sequence: proof.sequence, signature: proof.signature, attestation: proof.attestation };
 }

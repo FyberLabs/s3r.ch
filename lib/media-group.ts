@@ -1,6 +1,7 @@
 import { hasExactFields } from "./identity/exact-fields";
 import { isCanonicalObjectId } from "./identity/object-id";
 import { objectPrincipal } from "./identity/forum-authority-records";
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import { isSeaPubkey } from "./identity/forum-check";
 
 const exact=(v:unknown,keys:string[]):v is Record<string,unknown>=>hasExactFields(v, keys);
@@ -107,7 +108,7 @@ export function parseMediaGroupAuthority(input:unknown,object:string,owner:strin
   for(const who of named) {
     const b=bindings[who];
     if(!exact(b,["pub","epub","head"])||typeof b.pub!=="string"||!isSeaPubkey(b.pub)||
-        typeof b.epub!=="string"||!isSeaPubkey(b.epub)||!integer(b.head))return fail();
+        typeof b.epub!=="string"||!isSeaEncryptionKey(b.epub)||!integer(b.head))return fail();
   }
   if(policy&&(bindings[policy.context.owner] as {pub:string}).pub!==policy.context.ownerPub)return fail();
   return {...held,owner,direct:v.direct as {entries:DirectEntry[]},policy:policy?{context:policy.context,config:policy.config}:null,
