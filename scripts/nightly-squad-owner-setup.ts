@@ -274,6 +274,7 @@ export async function setupFreshSquadOwner(browser: Browser, tenant: string, fix
   requireScheduledSignup("s3rch-squad-signup");
   const context = await browser.newContext({ serviceWorkers: "block" });
   let stage = "browser-owner-setup";
+  let sessionStatus = 0, configStatus = 0;
   try {
     const page = await context.newPage();
     await routeFixtureWallet(page, fixture, "owner");
@@ -293,6 +294,11 @@ export async function setupFreshSquadOwner(browser: Browser, tenant: string, fix
     });
     const principal = await enrollFreshTestSeaUser(page, "s3rch-squad-signup", undefined, value => { stage = value; });
     stage = "squad-navigation";
+    page.on("response", response => {
+      if (response.request().method() !== "GET") return;
+      if (response.url() === origin.origin + "/api/identity/session") sessionStatus = response.status();
+      if (response.url() === origin.origin + "/api/squad/client-config") configStatus = response.status();
+    });
     await page.getByRole("banner").getByRole("link", { name: "Feed", exact: true }).click();
     await page.getByRole("link", { name: "View squads", exact: true }).click();
     await page.waitForURL(origin.origin + "/feed/squad");
@@ -304,6 +310,10 @@ export async function setupFreshSquadOwner(browser: Browser, tenant: string, fix
     return { page, forum: first.forumId, otherForum: second.forumId, owner: first.owner, close: () => context.close() };
   } catch {
     await context.close();
+    if (stage === "squad-first-form" || stage === "squad-second-form") {
+      if (sessionStatus >= 400) stage = "squad-page-session-http-" + sessionStatus;
+      else if (configStatus >= 400) stage = "squad-page-config-http-" + configStatus;
+    }
     throw Error("Squad TEST signup check failed at " + stage);
   }
 }
