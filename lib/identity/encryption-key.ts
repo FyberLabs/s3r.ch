@@ -1,5 +1,5 @@
 import { p256 } from "@noble/curves/nist.js";
-import { base64UrlToBytes, bytesToBase64Url } from "./wrap";
+import { base64UrlToBytes, bytesToBase64Url } from "./base64url";
 
 /** Validate the separate P-256 ECDH public key used to wrap media. */
 export function isSeaEncryptionKey(value: unknown): boolean {
