@@ -116,10 +116,10 @@ test("the dedicated TEST client carries its verified broker selection through ca
   assert.equal(authorize.searchParams.get("kc_idp_hint"), "startup-nightly");
   assert.equal(authorize.searchParams.get("client_id"), audience);
   assert.equal(authorize.searchParams.get("prompt"), "login");
-  const keys = await generateKeyPair(algorithm);
+  const keys = await generateKeyPair("ES384");
   const config = parseStartupLoginConfig(new TextEncoder().encode(serialized), configuration, true);
   const idToken = await new SignJWT({ nonce: authorize.searchParams.get("nonce") })
-    .setProtectedHeader({ alg: algorithm }).setIssuer(issuer).setAudience(audience)
+    .setProtectedHeader({ alg: "ES384" }).setIssuer(issuer).setAudience(audience)
     .setSubject(subject).setIssuedAt(now / 1000).setExpirationTime(now / 1000 + 60).sign(keys.privateKey);
   const identity = { ...config.binding, schema_version: 1, status: "resolved", permissions: [],
     person_id: "00000000-0000-4000-8000-000000000999", broker_subject: subject };
@@ -181,7 +181,7 @@ test("provider exchange crossing a second accepts fresh tokens but never extends
         if (String(url) === h.config.provider.tokenEndpoint) {
           clock += delay;
           const token = await new SignJWT({ nonce: h.authorize.searchParams.get("nonce") })
-            .setProtectedHeader({ alg: algorithm }).setIssuer(h.config.provider.issuer).setAudience(h.config.provider.clientId)
+            .setProtectedHeader({ alg: "ES384" }).setIssuer(h.config.provider.issuer).setAudience(h.config.provider.clientId)
             .setSubject("broker-person").setIssuedAt(clock / 1000).setExpirationTime(clock / 1000 + 300).sign(h.keys.privateKey);
           return Response.json({ id_token: token, access_token: "synthetic-access" });
         }
