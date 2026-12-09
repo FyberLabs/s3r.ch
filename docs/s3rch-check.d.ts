@@ -6,6 +6,9 @@
  * Do not add this file as an npm package. This is a contract, not
  * a dependency.
  *
+ * Identity record/verifier declarations and pinned shared-vector manifest:
+ *   docs/identity-consume/ (dependency-free sibling contract)
+ *
  * Reference implementation (Rust, this repo):
  *   crates/sociacl-gun — plaintext MeshSeeGrant Check
  *   crates/sociacl-encdisc — encrypted-discovery slice
@@ -219,6 +222,36 @@ export type ForumAlarm = {
   need: ObjectId;
   pinned: 1;
 };
+
+/**
+ * Fleet/Command sitrep or emergency projection. Stored at s3rch/items/<id>,
+ * tagged forum:<destinationForum>,report. Each forwarding hop creates a new
+ * admitted report object with its own destination ACL; source access never
+ * grants access to this object. The body is an explicitly published snapshot,
+ * not a promise of access to any linked source object.
+ */
+export type ForumRollupReport = GunFeedNode & {
+  id: ObjectId;
+  kind: "forum-report";
+  sourceForum: ObjectId;
+  destinationForum: ObjectId;
+  reportType: "sitrep" | "emergency";
+  trigger: "scheduled" | "manual" | "event";
+  /** Previous report/need id. Resolving it requires its own current Check. */
+  sourceObject: ObjectId;
+  /** SEA identity; wallets/OAuth subjects are linked credentials only. */
+  author: PrincipalId;
+  /** Cancelling a projection hides its presentation; ACL cancellation revokes. */
+  stated: 0 | 1;
+};
+
+/**
+ * Ordinary metadata under s3rch/forums/<forumId>/parent. Read and write on the
+ * child's admitted ACL; inspect the parent only after its own Check. No
+ * inherited grant, principal alias, authority walk or automatic forwarding.
+ * Cycles and unavailable parents stop traversal; never widen the hopcap.
+ */
+export type ForumParentLink = { forumId: ObjectId; parent: ObjectId };
 
 /**
  * Forum template. The template chooses one mode for the whole forum.
@@ -2712,7 +2745,7 @@ export type MigrationAdmission = {
  * including one whose from is still ahead of now. Each edge soul is
  * grantSoul(owner, object, accessor). A wrap named here is not a
  * grant. A reader does not call this. Items kept on the public
- * plaintext path are not rewritten. Whether that path stays is open.
+ * plaintext path are not rewritten. Explicitly public plaintext remains a supported mode.
  */
 export function applyProtocolMigration(
   input: MigrationAdmissionInput,
@@ -3205,3 +3238,44 @@ export type EncryptedDiscoveryVector =
   | "account-key-head-max-age"
   | "account-key-provider-older-key"
   | "consume-statement-does-not-mint";
+
+/**
+ * Client-side search over at most 1000 candidate ids. Deduplicate and return
+ * only ids whose current destination Check see passes for this accessor.
+ * Malformed/oversized batches and verification errors fail closed. An index
+ * hit, snippet, parent link or group search token cannot grant. Recheck on
+ * display/open and after ACL changes; this result is not an authorization cache.
+ */
+export function filterForumSearchCandidates(
+  graph: object, candidates: ObjectId[], accessor: PrincipalId, now: number,
+): ObjectId[];
+
+/** Separate data transitions; Check remains a permission answer and never changes ownership. */
+export type ForumNeedTransitionResult =
+  | { ok: true; need: ForumNeed }
+  | { ok: false; reason: string };
+export type ForumOfferTransitionResult =
+  | { ok: true; offer: ForumOffer }
+  | { ok: false; reason: string };
+/**
+ * Caller authenticates writer, supplies current admitted need, and serializes
+ * transitions with durable persistence. No caller-asserted Check boolean.
+ * Posting requires helper's current Check; withdrawal requires the stored live
+ * offer and helper, owner or subject. Accepted offers cannot be withdrawn until
+ * reopening. Tombstones prevent repost; no object-owner admission is created.
+ */
+export function acceptForumOfferTransition(
+  graph: GroupSeeGraph, need: ForumNeed, current: ForumOffer | undefined,
+  next: ForumOffer, writer: PrincipalId, now: number,
+): ForumOfferTransitionResult;
+/**
+ * Immutable id/forum/subject/body/severity/spec, strictly increasing safe HAM.
+ * Resolve: owner or subject, exact stored live offer, helper still passes Check.
+ * Reopen: owner only, clear acceptedOffer. Otherwise current Check gates updates.
+ * Caller atomically compares/persists current and next; this does not persist
+ * needs, authenticate a transport, or turn a supplied row into an admitted offer.
+ */
+export function acceptForumNeedTransition(
+  graph: GroupSeeGraph, current: ForumNeed, next: ForumNeed,
+  offer: ForumOffer | undefined, writer: PrincipalId, now: number,
+): ForumNeedTransitionResult;
