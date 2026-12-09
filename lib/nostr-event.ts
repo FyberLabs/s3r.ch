@@ -1,6 +1,6 @@
 import {schnorr} from "@noble/curves/secp256k1.js";
 export type NostrEvent={id:string;pubkey:string;created_at:number;kind:number;tags:string[][];content:string;sig:string};
-const bytes=(hex:string)=>Uint8Array.from(hex.match(/../g)!,value=>parseInt(value,16));
+const bytes=(hex:string)=>Uint8Array.from(hex.match(/../g)!,value=>Number.parseInt(value,16));
 const hex=(value:Uint8Array)=>Array.from(value,n=>n.toString(16).padStart(2,"0")).join("");
 /** Bounded NIP-01 authentication shared by server pulls and browser-safe adapters. */
 export async function verifiedNostrEvent(raw:unknown,authors:readonly string[],kind:number,now:number,maxAge=Infinity):Promise<NostrEvent|null>{

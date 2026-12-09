@@ -1,3 +1,5 @@
+import addressPolicy from "./special-purpose-addresses.json";
+
 const BLOCKED_HOSTS = new Set([
   "localhost",
   "metadata.google.internal",
@@ -57,26 +59,18 @@ function within(value: bigint, range: Prefix): boolean {
   return value >> range.shift === range.network;
 }
 
-const blockedV4 = [
-  "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
-  "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24",
-  "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24",
-  "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4",
-].map(prefix);
-const publicV4Exceptions = new Set(["192.0.0.9", "192.0.0.10"].map(ipv4Number));
+const blockedV4 = addressPolicy.blockedV4.map(prefix);
+const publicV4Exceptions = new Set(addressPolicy.publicV4Exceptions.map(ipv4Number));
 
 function blockedIpv4(value: bigint): boolean {
   return !publicV4Exceptions.has(value) && blockedV4.some(range => within(value, range));
 }
 
-const globalUnicast = prefix("2000::/3");
-const mappedV4 = prefix("::ffff:0:0/96");
-const wellKnownNat64 = prefix("64:ff9b::/96");
-const blockedV6 = ["2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20"].map(prefix);
-const publicV6Exceptions = [
-  "2001:1::1/128", "2001:1::2/128", "2001:1::3/128",
-  "2001:3::/32", "2001:4:112::/48", "2001:20::/28", "2001:30::/28",
-].map(prefix);
+const globalUnicast = prefix(addressPolicy.globalUnicast);
+const mappedV4 = prefix(addressPolicy.mappedV4);
+const wellKnownNat64 = prefix(addressPolicy.wellKnownNat64);
+const blockedV6 = addressPolicy.blockedV6.map(prefix);
+const publicV6Exceptions = addressPolicy.publicV6Exceptions.map(prefix);
 
 /** URL hosts are canonicalized by WHATWG. The DNS caller checks raw syntax and family first. */
 export function isBlockedIpAddress(address: string): boolean {
@@ -120,5 +114,5 @@ function parseIpv6(host: string): number[] | null {
   if (halves.length === 1 && known !== 8) return null;
   if (halves.length === 2 && known > 7) return null;
   const zeros = halves.length === 2 ? new Array<number>(8 - known).fill(0) : [];
-  return [...head.map((w) => parseInt(w, 16)), ...zeros, ...rest.map((w) => parseInt(w, 16)), ...tail];
+  return [...head.map((w) => Number.parseInt(w, 16)), ...zeros, ...rest.map((w) => Number.parseInt(w, 16)), ...tail];
 }

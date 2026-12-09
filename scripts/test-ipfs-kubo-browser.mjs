@@ -11,7 +11,7 @@ if(process.env.GITHUB_ACTIONS!=='true')throw Error('CI only');
 const directory=await mkdtemp(join(tmpdir(),'s3rch-kubo-'));
 let browser,app,provider;
 try {
- execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(directory,'key'),'-out',join(directory,'cert'),'-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
+ execFileSync('/usr/bin/openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(directory,'key'),'-out',join(directory,'cert'),'-days','1','-subj','/CN=localhost','-addext','subjectAltName=IP:127.0.0.1'],{stdio:'ignore'});
  const tls={key:await readFile(join(directory,'key')),cert:await readFile(join(directory,'cert'))};
  const bundle=await build({stdin:{contents:`
  import {createKuboBlockClient} from './lib/ipfs-kubo-client';

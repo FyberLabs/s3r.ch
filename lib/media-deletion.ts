@@ -23,7 +23,7 @@ export function parseMediaDeletionIntent(input:unknown):MediaDeletionIntent {
   if(!exact(input,["tenant","object","owner","ownerPub","at","proof"])||typeof input.tenant!=="string"||typeof input.object!=="string"||typeof input.owner!=="string"||
       !exact(input.proof,["deletionBytes","signature"])||typeof input.proof.deletionBytes!=="string"||input.proof.deletionBytes.length>4096||!/^(?:[0-9a-f]{2})+$/.test(input.proof.deletionBytes)||
       typeof input.proof.signature!=="string"||!/^[0-9a-f]{128}$/.test(input.proof.signature))throw Error("Invalid media deletion intent");
-  const bytes=Uint8Array.from(input.proof.deletionBytes.match(/../g)!,v=>parseInt(v,16));
+  const bytes=Uint8Array.from(input.proof.deletionBytes.match(/../g)!,v=>Number.parseInt(v,16));
   const text=new TextDecoder("utf-8",{fatal:true}).decode(bytes),prefix="SOCIACL_PRIVATE_MEDIA_DELETE_V1\n";
   if(!text.startsWith(prefix))throw Error("Invalid media deletion domain");
   const fields=JSON.parse(text.slice(prefix.length));

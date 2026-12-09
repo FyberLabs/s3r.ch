@@ -58,14 +58,14 @@ try {
 
 if (plan.action === "reuse") {
   console.log(`Reusing ${image}:${version}@${plan.digest}. Not pushing a new image.`);
-  execFileSync("docker", ["pull", `${image}@${plan.digest}`], { stdio: "inherit" });
-  execFileSync("docker", ["tag", `${image}@${plan.digest}`, "s3rch:published"], { stdio: "inherit" });
+  execFileSync("/usr/bin/docker", ["pull", `${image}@${plan.digest}`], { stdio: "inherit" });
+  execFileSync("/usr/bin/docker", ["tag", `${image}@${plan.digest}`, "s3rch:published"], { stdio: "inherit" });
   output("digest", plan.digest);
   output("reused", "yes");
   output("local_tag", "s3rch:published");
 } else {
-  execFileSync("docker", ["tag", localBuild, `${image}:${version}`], { stdio: "inherit" });
-  execFileSync("docker", ["push", `${image}:${version}`], { stdio: "inherit" });
+  execFileSync("/usr/bin/docker", ["tag", localBuild, `${image}:${version}`], { stdio: "inherit" });
+  execFileSync("/usr/bin/docker", ["push", `${image}:${version}`], { stdio: "inherit" });
   let published = null;
   let lastError = new Error(`GHCR tag ${version} was not readable after push`);
   for (let attempt = 1; attempt <= 5; attempt += 1) {

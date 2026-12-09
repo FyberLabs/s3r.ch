@@ -195,7 +195,7 @@ export function parseIpv6(host: string): number[] | null {
   if (halves.length === 1 && known !== 8) return null;
   if (halves.length === 2 && known > 7) return null;
   const zeros = halves.length === 2 ? new Array(8 - known).fill(0) : [];
-  return [...head.map((w) => parseInt(w, 16)), ...zeros, ...rest.map((w) => parseInt(w, 16)), ...tail];
+  return [...head.map((w) => Number.parseInt(w, 16)), ...zeros, ...rest.map((w) => Number.parseInt(w, 16)), ...tail];
 }
 
 /** Unspecified, loopback, unique-local, link-local, and IPv4-mapped private ranges. */

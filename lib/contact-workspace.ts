@@ -11,7 +11,7 @@ import {createContactLaneTransport,createFirstContactTransport} from './contact-
 import {sealContactMessage,openContactMessage,type ContactPeer} from './contact-crypto';
 const fail=():never=>{throw Error('Contacts unavailable');};
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-const fromHex=(value:string)=>{if(!/^(?:[0-9a-f]{2})+$/.test(value))return fail();return Uint8Array.from(value.match(/../g)!,b=>parseInt(b,16));};
+const fromHex=(value:string)=>{if(!/^(?:[0-9a-f]{2})+$/.test(value))return fail();return Uint8Array.from(value.match(/../g)!,b=>Number.parseInt(b,16));};
 const toHex=(value:Uint8Array)=>Array.from(value,b=>b.toString(16).padStart(2,'0')).join('');
 const equal=(a:ContactPeer,b:ContactPeer)=>a.principal===b.principal&&a.pub===b.pub&&a.epub===b.epub;
 async function replyLane(owner:string,request:VerifiedFirstContact){const bytes=lengthPrefixed(['s3rch-contact-reply-v1',owner,request.request.sender,request.request.nonce,request.requestId]);if(!bytes.ok)return fail();return contactDigest(bytes.value);}

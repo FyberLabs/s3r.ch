@@ -791,7 +791,7 @@ export function listGraphWriters(user: GraphChain): Promise<string[]> {
       if (typeof node !== "object" || node === null) return resolve([]);
       const best = new Map<string, number>();
       for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-        const at = typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) : NaN;
+        const at = typeof v === "string" && /^[0-9]{1,16}$/.test(v) ? Number(v) : Number.NaN;
         if (k === "_" || !isIndexValue(at)) continue;
         const slot = parseWriterSlot(k);
         const writerId = slot?.writerId ?? (isSafeKey(k) ? k : "");
