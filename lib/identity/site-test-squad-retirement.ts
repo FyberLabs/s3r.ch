@@ -22,7 +22,7 @@ export async function siteTestSquadRetirement(request: Request,
   if (request.method !== "PATCH" || request.headers.get("Content-Type") !== "application/json") {
     return reply(403, { error: "invalid-fixture" });
   }
-  const run = await authenticate(request);
+  const run = await authenticate(request, env.S3RCH_TEST_SQUAD_SCHEDULER_JWK);
   if (!run) return reply(403, { error: "invalid-schedule" });
   try {
     const config = aclStatementConfig(env, transport);

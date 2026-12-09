@@ -3,8 +3,7 @@ import { importJWK, jwtVerify, type JWTPayload } from "jose";
 export const SQUAD_SCHEDULE_AUDIENCE = "urn:fyberlabs:s3rch:test:squad-schedule";
 const issuer = "urn:fyberlabs:infra:test:squad-scheduler";
 
-async function scheduleKey() {
-  const value = process.env.S3RCH_TEST_SQUAD_SCHEDULER_JWK;
+async function scheduleKey(value: string | undefined) {
   if (!value || value.length > 2048) throw new Error("Scheduler public key unavailable");
   const { kty, crv, x, y, kid, d } = JSON.parse(value);
   const coordinate = /^[A-Za-z0-9_-]{64}$/;
@@ -39,11 +38,11 @@ export function squadRunFromClaims(claims: JWTPayload) {
   return claims.run_id;
 }
 
-export async function authenticateSquadSchedule(request: Request) {
+export async function authenticateSquadSchedule(request: Request, schedulerJwk: string | undefined) {
   const token = request.headers.get("Authorization")?.match(/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/)?.[1];
   if (!token || token.length > 12_288) return null;
   try {
-    const { kid, key } = await scheduleKey();
+    const { kid, key } = await scheduleKey(schedulerJwk);
     const { payload, protectedHeader } = await jwtVerify(token, key, {
       issuer, audience: SQUAD_SCHEDULE_AUDIENCE, algorithms: ["ES384"], requiredClaims: ["iat", "exp"], maxTokenAge: "5 minutes",
     });
