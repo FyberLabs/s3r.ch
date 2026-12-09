@@ -1,3 +1,4 @@
+import { testSquadFixtureToken } from "./test-squad-fixture-token";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { lengthPrefixed, linkId, verifyGenesisEpubRequest, verifyKeySignature } from "sociacl-ids";
@@ -12,7 +13,7 @@ import { readSessionToken, signSessionToken } from "./session";
 import { sessionCookieName } from "./cookies";
 import { buildSiweMessage } from "./siwe";
 import { mintSquadForumId } from "../squad-forum-mint";
-import { enrollFreshTestSeaUser, testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
+import { enrollFreshTestSeaUser, squadRegistrationReceipt, testSquadWalletMessage } from "../../scripts/nightly-squad-owner-setup";
 import { stringToHex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
@@ -325,4 +326,23 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
   assert.equal(readSession.mock.callCount(), 3);
   reply.currentKey = (await createSeaPair()).pub;
   await assert.rejects(enrollFreshTestSeaUser(page, "s3rch-device-transfer"), /Fresh TEST identity required/);
+});
+
+test("Squad registration records bounded phase and HTTP status while preserving the fixture boundary", async () => {
+  const fixture = "1796800000." + "a".repeat(64);
+  const wallet = "0x" + "b".repeat(40);
+  const body = { scope, tenant, wallet, fixture: { ...testSquadFixtureToken(fixture), role: "owner" } };
+  const reply = (status: number, value: unknown = body) => ({
+    ok: () => status >= 200 && status < 300, status: () => status, json: async () => value,
+  });
+  assert.deepEqual(await squadRegistrationReceipt("GET", reply(200), tenant, fixture),
+    { forward: true, stage: "sea-register-local-proof" });
+  assert.deepEqual(await squadRegistrationReceipt("GET", reply(503), tenant, fixture),
+    { forward: false, stage: "sea-register-scope-http-503" });
+  assert.deepEqual(await squadRegistrationReceipt("GET", reply(200, {}), tenant, fixture),
+    { forward: false, stage: "sea-register-scope-mismatch" });
+  assert.deepEqual(await squadRegistrationReceipt("POST", reply(409), tenant, fixture),
+    { forward: true, stage: "sea-register-submit-http-409" });
+  assert.deepEqual(await squadRegistrationReceipt("POST", reply(200), tenant, fixture),
+    { forward: true, stage: "sea-register-confirm" });
 });
