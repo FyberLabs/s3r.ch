@@ -9,7 +9,7 @@ const root=process.cwd(),out=resolve('vendor/pairing'),temp=mkdtempSync(join(tmp
 const inputs=[
  ['hyperme-sh/controlplane-sdk','006611d80fe60b303288447204271cde5ba35332','packages/sea-device-link','sea-device-link'],
  ['hyperme-sh/auth-service','24a1b061106838673e5b98facd68f4a0593342b1','browser/sea-relay','auth-sea-relay'],
- ['FyberLabs/SociACL','a5be92e63a2e0e364cf9cd8f4ef1f46f3fdb5364','typescript/ids','sociacl-ids'],
+ ['FyberLabs/SociACL','1b2b5b7cb03881a5bb27687424e3b19aaba826ba','typescript/ids','sociacl-ids'],
  ['hyperme-sh/acl-service','5519668e201bd2fc472f99c21ad977e810a00dc3','browser/device-transfer','acl-sea-device-authority'],
  ['hyperme-sh/controlplane-portal','70f197f1871344382d769bc6b8a30349e8ead8f4','packages/sea-device-link-ui','sea-device-link-ui'],
 ];

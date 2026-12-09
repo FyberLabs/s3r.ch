@@ -20,10 +20,10 @@
     {
       "name": "sociacl-ids",
       "repository": "FyberLabs/SociACL",
-      "revision": "4f976e39ec42878050f28bcf33ce9d672521ba04",
+      "revision": "1b2b5b7cb03881a5bb27687424e3b19aaba826ba",
       "path": "typescript/ids",
       "file": "sociacl-ids-0.11.7.tgz",
-      "sha256": "7102cccb48b512cda5126a60a69f005d51ebb489bdbc2821ea5d7efce4fc2ce3"
+      "sha256": "037e1c667ab23f0433f8a669aee0f3c294b2a74e6d50762d6e1ecc829b365b11"
     },
     {
       "name": "acl-sea-device-authority",
