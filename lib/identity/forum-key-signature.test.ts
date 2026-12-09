@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { verifyForumKeySignature } from "./forum-key-signature";
 import { parseForumObjectRecord } from "./forum-object-record";
 import vectors from "./vectors/forum-object-record.json";
-import { signForumBytes, isForumSigningKey } from "sociacl-ids/forum-signatures";
+import { signForumBytes, isForumSigningKey, forumPrincipalKey } from "sociacl-ids/forum-signatures";
 import { createSeaPair } from "./sea";
 import { isSeaEncryptionKey } from "./encryption-key";
+import { objectPrincipal } from "./forum-authority-records";
 
 for (const [index, vector] of vectors.accept.entries()) {
   test(`object signature matches upstream key verification ${index}`, () => {
@@ -24,6 +25,15 @@ test("fresh signing and encryption keys have independent curve checks", async ()
   assert.ok(isSeaEncryptionKey(pair.epub));
   assert.equal(isForumSigningKey(pair.epub), false);
   assert.equal(isSeaEncryptionKey("A".repeat(43) + "." + "A".repeat(43)), false);
+});
+
+test("minted forum authority IDs extract the P-384 owner and reject legacy points", async () => {
+  const {owner} = await fresh;
+  const nonce = "a".repeat(32);
+  assert.equal(objectPrincipal("forum_" + forumPrincipalKey(owner) + "_" + nonce), owner);
+  assert.equal(objectPrincipal("forum_p_" + "0".repeat(192) + "_" + nonce), null);
+  assert.equal(objectPrincipal("forum_p_" + "0".repeat(128) + "_" + nonce), null);
+  assert.equal(objectPrincipal("claim_" + forumPrincipalKey(owner) + "_" + nonce), null);
 });
 
 test("key, signing domain, timestamp and object substitutions fail", async () => {
