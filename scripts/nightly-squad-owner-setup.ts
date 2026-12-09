@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page } from "playwright-core";
 import { hexToString, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -179,15 +180,30 @@ export async function enrollFreshTestSeaUser(
   await identity.getByText("Identity session ready.").waitFor();
 
   reportStage("sea-session");
-  const session = await page.evaluate(async () => {
+  const readSession = () => page.evaluate(async () => {
     const response = await fetch("/api/identity/sea/session", {
       cache: "no-store", credentials: "same-origin", redirect: "error",
+      signal: AbortSignal.timeout(5_000),
     });
-    if (!response.ok) throw Error("TEST identity session unavailable");
-    return response.json();
+    const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+    return { status: response.status, body };
   });
-  const active = parseSiteSeaSessionStatus(session, Date.now());
-  if (!active?.principal || active.currentKey !== active.principal) throw Error("Fresh TEST identity required");
+  let session = await readSession();
+  for (let retry = 0; session.status === 503 && retry < 2; retry++) {
+    // Give the authority another evaluation second after temporary unavailability.
+    await delay(1_000);
+    session = await readSession();
+  }
+  if (session.status !== 200) {
+    reportStage("sea-session-http-" + session.status);
+    throw Error("TEST identity session unavailable");
+  }
+  const active = parseSiteSeaSessionStatus(session.body, Date.now());
+  if (!active?.principal || active.currentKey !== active.principal) {
+    reportStage(!active ? "sea-session-invalid" : !active.enabled ? "sea-session-disabled" :
+      !active.principal ? "sea-session-inactive" : "sea-session-rotated");
+    throw Error("Fresh TEST identity required");
+  }
   return active.principal;
 }
 
