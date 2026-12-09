@@ -14,7 +14,7 @@ import {
   PULL_RELAY_LOCAL_PORT,
   PULL_RELAY_PROTOCOL_V,
   executePullRelay,
-  isPullRelayPageOrigin,
+  pullRelayCorsOrigin,
   nodePullRelayFetch,
   parsePullRelayMessage,
   pullRelayDenied,
@@ -36,7 +36,8 @@ server.listen(PULL_RELAY_LOCAL_PORT, PULL_RELAY_LOCAL_HOST, () => {
 
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const origin = req.headers.origin;
-  if (typeof origin === "string" && !isPullRelayPageOrigin(origin)) {
+  const allowedOrigin = typeof origin === "string" ? pullRelayCorsOrigin(origin) : undefined;
+  if (origin !== undefined && !allowedOrigin) {
     res.writeHead(403, { "content-type": "application/json" });
     res.end(JSON.stringify(pullRelayDenied("Origin is not allowed.")));
     return;
@@ -45,8 +46,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     "content-type": "application/json",
     vary: "Origin",
   };
-  if (typeof origin === "string") {
-    cors["access-control-allow-origin"] = origin;
+  if (allowedOrigin) {
+    cors["access-control-allow-origin"] = allowedOrigin;
     cors["access-control-allow-methods"] = "GET, POST, OPTIONS";
     cors["access-control-allow-headers"] = "content-type";
   }

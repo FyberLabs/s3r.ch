@@ -19,7 +19,7 @@ The server checks each literal URL, redirect and DNS answer against the same pub
 
 IPv4 excludes multicast, reserved and non-global special-purpose ranges, with the registered public anycast exceptions inside 192.0.0.0/24. Native IPv6 uses the global unicast allocation 2000::/3, excluding documentation space and non-global protocol assignments. The guard permits the more-specific globally reachable IETF assignments. IPv4-mapped and well-known NAT64 addresses inherit the embedded IPv4 policy. The server rejects local translation prefixes, deprecated compatible/translated forms, 6to4, Teredo and ISATAP.
 
-When IANA changes the special-purpose registries or allocates new global unicast space, review the prefix tables in `lib/url-guard.ts` and update the boundary and exception tests in the same change. Treat blank or conditional global reachability in a special-purpose allocation conservatively. [IANA IPv4 registry](https://www.iana.org/assignments/iana-ipv4-special-registry/) · [IANA IPv6 registry](https://www.iana.org/assignments/iana-ipv6-special-registry/)
+When IANA changes the special-purpose registries or allocates new global unicast space, review the prefix tables in `lib/special-purpose-addresses.json` and update the boundary and exception tests in the same change. Treat blank or conditional global reachability in a special-purpose allocation conservatively. [IANA IPv4 registry](https://www.iana.org/assignments/iana-ipv4-special-registry/) · [IANA IPv6 registry](https://www.iana.org/assignments/iana-ipv6-special-registry/)
 
 ## Server feed response limits
 

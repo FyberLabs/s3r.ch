@@ -13,7 +13,7 @@ export function recoveryFileRow(file:Uint8Array):RecoveryRow{
 }
 export function recoveryRowEnvelope(row:RecoveryRow){
  if(!recoveryRow(row))throw Error('Recovery row unavailable');
- return {principal:row.principal,rotationSeq:row.rotationSeq,signingPub:row.signingPub,epub:row.epub,bytes:Uint8Array.from(row.bytesHex.match(/../g)!,h=>parseInt(h,16))};
+ return {principal:row.principal,rotationSeq:row.rotationSeq,signingPub:row.signingPub,epub:row.epub,bytes:Uint8Array.from(row.bytesHex.match(/../g)!,h=>Number.parseInt(h,16))};
 }
 export function recoveryRowFile(row:RecoveryRow):Uint8Array{
  const {bytes,...meta}=recoveryRowEnvelope(row);

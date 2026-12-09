@@ -6,7 +6,7 @@ import type { PublicLiveStream } from "./nostr-live";
 const LIVE = "app.bsky.actor.status#live";
 export const BLUESKY_LIVE_STALE_SECONDS = 300;
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-const date = (v: unknown) => typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? Date.parse(v) / 1000 : NaN;
+const date = (v: unknown) => typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) ? Date.parse(v) / 1000 : Number.NaN;
 
 /** Trust the configured public AppView, not an independently verified repository proof.
  * Live status embeds are links to a player's page, never assumed media URLs. */

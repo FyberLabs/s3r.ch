@@ -17,7 +17,7 @@ import {
   followActivityPubFirstPage,
   isPullRelayAllowedHost,
   isPullRelayAllowedUrl,
-  isPullRelayPageOrigin,
+  pullRelayCorsOrigin,
   listPullRelaySeedUrls,
   materializePullRelayResult,
   parsePullRelayMessage,
@@ -129,11 +129,17 @@ describe("pull-relay handshake", () => {
     assert.equal(parsePullRelayMessage(pullRelayDenied("That host is not allowed.", "abc")).kind, "denied");
   });
 
-  it("localhost page origin is http loopback only", () => {
-    assert.equal(isPullRelayPageOrigin("http://localhost:3000"), true);
-    assert.equal(isPullRelayPageOrigin("http://127.0.0.1:3000"), true);
-    assert.equal(isPullRelayPageOrigin("https://s3r.ch"), false);
-    assert.equal(isPullRelayPageOrigin("https://evil.example"), false);
+  it("returns only canonical HTTP loopback origins for the CORS header", () => {
+    for (const origin of ["http://localhost", "http://localhost:3000", "http://127.0.0.1:3000"]) {
+      assert.equal(pullRelayCorsOrigin(origin), origin);
+    }
+    for (const origin of [
+      "null", "https://s3r.ch", "https://localhost", "http://localhost.example",
+      "http://user@localhost", "http://localhost/path", "http://localhost?query",
+      "http://localhost#fragment", "http://localhost:65536", "http://127.1",
+    ]) {
+      assert.equal(pullRelayCorsOrigin(origin), undefined, origin);
+    }
   });
 });
 

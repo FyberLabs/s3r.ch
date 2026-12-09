@@ -20,8 +20,8 @@ function output(name, value) {
 }
 
 function pushAlias(localTag, image, alias) {
-  execFileSync("docker", ["tag", localTag, `${image}:${alias}`], { stdio: "inherit" });
-  execFileSync("docker", ["push", `${image}:${alias}`], { stdio: "inherit" });
+  execFileSync("/usr/bin/docker", ["tag", localTag, `${image}:${alias}`], { stdio: "inherit" });
+  execFileSync("/usr/bin/docker", ["push", `${image}:${alias}`], { stdio: "inherit" });
 }
 
 async function move(image, alias, version, localTag) {

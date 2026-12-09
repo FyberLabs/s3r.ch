@@ -622,16 +622,19 @@ export async function nodePullRelayFetch(
   };
 }
 
-export function isPullRelayPageOrigin(origin: string): boolean {
+/** Return the canonical loopback origin that the local relay may send in a CORS header. */
+export function pullRelayCorsOrigin(origin: string): string | undefined {
   let url: URL;
   try {
     url = new URL(origin);
   } catch {
-    return false;
+    return undefined;
   }
-  if (url.protocol !== "http:") return false;
-  const host = url.hostname.toLowerCase();
-  return host === "localhost" || host === "127.0.0.1";
+  if (url.protocol !== "http:" || url.origin !== origin) return undefined;
+  const port = url.port ? `:${Number(url.port)}` : "";
+  if (url.hostname === "localhost") return `http://localhost${port}`;
+  if (url.hostname === "127.0.0.1") return `http://127.0.0.1${port}`;
+  return undefined;
 }
 
 async function guardedFetch(

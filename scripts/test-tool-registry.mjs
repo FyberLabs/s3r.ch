@@ -12,7 +12,7 @@ const server=createServer((req,res)=>{
   if(req.url==="/"){res.setHeader("content-type","text/html");res.end('<!doctype html><html><body><div id="root"></div><script type="module" src="/fixture.js"></script></body></html>');return;}
   if(req.url?.startsWith("/api/tools/registry?")){
     calls++;res.setHeader("content-type","application/json");
-    const name=new URL(req.url,"http://fixture").searchParams.get("name");
+    const name=new URL(req.url,"https://fixture.invalid").searchParams.get("name");
     if(name!=="com.example/tool"){res.writeHead(404).end(JSON.stringify({error:"Registry name not found."}));return;}
     res.end(JSON.stringify({listing:{id:"official",name,description:"Catalog description",source:"mcp-registry",sourceLabel:"Official MCP Registry",version:"1",kind:"web",nameStatus:"registry-verified",reportedState:"catalog-only",tools:[],authorization:"not-requested",safetyReview:"not-requested"}}));return;
   }

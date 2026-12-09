@@ -45,7 +45,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
     return result as Record<string,unknown>;
   }
   function current(view: Record<string,unknown>) {
-    const started=fetchedAt.get(view), elapsed=started===undefined ? NaN : clock()-started;
+    const started=fetchedAt.get(view), elapsed=started===undefined ? Number.NaN : clock()-started;
     if(!Number.isSafeInteger(view.at) || (view.at as number)<0 || !digest(view.fence) ||
         !Number.isFinite(elapsed) || elapsed<0 || elapsed>=4)throw new PrivateMediaConflict();
   }
@@ -166,7 +166,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
       return withKey(scalar,signal,async(key,deadline)=>{
         if(!objectOK(object)||!isSeaPubkey(owner))throw Error("Invalid media deletion owner");
         const held=await request("delete-view",{object},deadline);
-        const started=fetchedAt.get(held),elapsed=started===undefined?NaN:clock()-started;
+        const started=fetchedAt.get(held),elapsed=started===undefined?Number.NaN:clock()-started;
         if(!Number.isFinite(elapsed)||elapsed<0||elapsed>=4)throw new PrivateMediaConflict();
         const draft=parseMediaDeletionDraft(held,tenant,object,owner);
         const signed=signPrivateMediaDeletion(draft.claims,key,draft.ownerPub);
@@ -258,7 +258,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
     async uploadState(object: string, operation: "grant" | "epoch" | "wrap", payload: unknown, signal: AbortSignal) {
       if (!objectOK(object)) throw Error("Invalid media upload");
       const result = await request("upload-state", { object, operation, payload }, signal);
-      const started = fetchedAt.get(result), elapsed = started === undefined ? NaN : clock() - started;
+      const started = fetchedAt.get(result), elapsed = started === undefined ? Number.NaN : clock() - started;
       if (!exact(result, ["at", "state"]) || !Number.isSafeInteger(result.at) || (result.at as number) < 0 ||
           !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= 4 ||
           !["absent", "applied", "conflict"].includes(result.state as string)) throw new PrivateMediaConflict();
@@ -267,7 +267,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
     async shareCheck(object: string, operation: "grant" | "epoch" | "wrap", payload: unknown, signal: AbortSignal) {
       if (!objectOK(object)) throw Error("Invalid media upload");
       const result = await request("share-check", { object, operation, payload }, signal);
-      const started = fetchedAt.get(result), elapsed = started === undefined ? NaN : clock() - started;
+      const started = fetchedAt.get(result), elapsed = started === undefined ? Number.NaN : clock() - started;
       if (!exact(result, ["at", "state", "fence"]) || !digest(result.fence) || !Number.isSafeInteger(result.at) || (result.at as number) < 0 ||
           !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= 4 ||
           !["absent", "applied", "conflict"].includes(result.state as string)) throw new PrivateMediaConflict();
@@ -295,7 +295,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
     async catalog(page: number, signal?: AbortSignal) {
       if (!isMediaCatalogPageNumber(page)) throw Error("Invalid media catalog request");
       const result = await request("catalog", {page}, signal ?? new AbortController().signal);
-      const started = fetchedAt.get(result), elapsed = started === undefined ? NaN : clock() - started;
+      const started = fetchedAt.get(result), elapsed = started === undefined ? Number.NaN : clock() - started;
       if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= 4) throw new PrivateMediaConflict();
       if (!exact(result, ["at", "objects", "nextPage", "principal"]) || typeof result.principal !== "string" || !isSeaPubkey(result.principal))
         throw Error("Invalid media catalog principal");
@@ -305,7 +305,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
     async cleanupCatalog(page: number, signal?: AbortSignal) {
       if (!isMediaCatalogPageNumber(page)) throw Error("Invalid media catalog request");
       const result = await request("cleanup-catalog", {page}, signal ?? new AbortController().signal);
-      const started = fetchedAt.get(result), elapsed = started === undefined ? NaN : clock() - started;
+      const started = fetchedAt.get(result), elapsed = started === undefined ? Number.NaN : clock() - started;
       if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= 4) throw new PrivateMediaConflict();
       if (!exact(result, ["at", "objects", "nextPage", "principal"]) || typeof result.principal !== "string" || !isSeaPubkey(result.principal))
         throw Error("Invalid media catalog principal");

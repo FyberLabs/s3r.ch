@@ -32,7 +32,7 @@ export function trustedTreeErrors(checks) {
 function gh(path) {
   let out;
   try {
-    out = execFileSync("gh", ["api", path], {
+    out = execFileSync("/usr/bin/gh", ["api", path], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -45,7 +45,7 @@ function gh(path) {
 
 function fetchBranch(branch) {
   execFileSync(
-    "git",
+    "/usr/bin/git",
     ["fetch", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`],
     { stdio: "inherit" },
   );
@@ -55,14 +55,14 @@ function trustedChecks(branch) {
   return TRUSTED_RELEASE_FILES.map((file) => {
     let present = true;
     try {
-      execFileSync("git", ["cat-file", "-e", `origin/${branch}:${file}`], { stdio: "ignore" });
+      execFileSync("/usr/bin/git", ["cat-file", "-e", `origin/${branch}:${file}`], { stdio: "ignore" });
     } catch {
       present = false;
     }
     let same = false;
     if (present) {
       try {
-        execFileSync("git", ["diff", "--quiet", `origin/${branch}`, "--", file], { stdio: "ignore" });
+        execFileSync("/usr/bin/git", ["diff", "--quiet", `origin/${branch}`, "--", file], { stdio: "ignore" });
         same = true;
       } catch (error) {
         if (error.status !== 1) throw error;
@@ -74,7 +74,7 @@ function trustedChecks(branch) {
 
 function onDefaultBranch(sha, branch) {
   try {
-    execFileSync("git", ["merge-base", "--is-ancestor", sha, `origin/${branch}`], {
+    execFileSync("/usr/bin/git", ["merge-base", "--is-ancestor", sha, `origin/${branch}`], {
       stdio: "ignore",
     });
     return true;
