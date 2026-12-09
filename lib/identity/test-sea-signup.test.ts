@@ -287,6 +287,8 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
   const principal = (await createSeaPair()).pub;
   const reply = { enabled: true, principal, currentKey: principal, expiresAt: Date.now() + 30_000 };
   const visit = t.mock.fn(async () => {});
+  const sessionStatuses = [503, 200];
+  const readSession = t.mock.fn(async () => ({ status: sessionStatuses.shift() ?? 200, body: reply }));
   const page = {
     setDefaultTimeout() {},
     exposeBinding: async () => {},
@@ -300,7 +302,7 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
       return response;
     },
     locator: () => control,
-    evaluate: async () => reply,
+    evaluate: readSession,
   } as unknown as Parameters<typeof enrollFreshTestSeaUser>[0];
 
   const caller = process.env.GITHUB_WORKFLOW_REF;
@@ -314,6 +316,13 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
   assert.deepEqual(stages, ["wallet-install", "landing-page", "wallet-connect", "wallet-connect-ready", "wallet-sign", "wallet-age-confirmation",
     "wallet-verify", "sea-register", "sea-activate", "sea-session"]);
   assert.deepEqual(visit.mock.calls[0].arguments, [origin + "/", { waitUntil: "domcontentloaded" }]);
+  assert.equal(readSession.mock.callCount(), 2);
+
+  sessionStatuses.push(403);
+  await assert.rejects(enrollFreshTestSeaUser(page, "s3rch-device-transfer", undefined, stage => stages.push(stage)),
+    /TEST identity session unavailable/);
+  assert.equal(stages.at(-1), "sea-session-http-403");
+  assert.equal(readSession.mock.callCount(), 3);
   reply.currentKey = (await createSeaPair()).pub;
   await assert.rejects(enrollFreshTestSeaUser(page, "s3rch-device-transfer"), /Fresh TEST identity required/);
 });
