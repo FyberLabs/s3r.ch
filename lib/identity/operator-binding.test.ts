@@ -1,19 +1,24 @@
+import { signForumBytes } from "sociacl-ids/forum-signatures";
 import assert from "node:assert/strict";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { privateKeyToAccount } from "viem/accounts";
 import { operatorBindingStatement, verifyOperatorBinding, type OperatorBinding } from "./operator-binding";
 
 // Synthetic unit fixture only. Production verification never receives these keys.
 const wallet = privateKeyToAccount(`0x${"0".repeat(63)}1`);
-const pair = generateKeyPairSync("ec", {namedCurve: "prime256v1"});
-const jwk = pair.publicKey.export({format: "jwk"});
+const pair = generateKeyPairSync("ec", {namedCurve: "secp384r1"});
+const jwk = pair.privateKey.export({format: "jwk"});
 const declared = {domain: "test.s3r.ch", wallet: wallet.address, sea_public_key: `${jwk.x}.${jwk.y}`};
+function signStatement(message: string) {
+  const signature = signForumBytes(new TextEncoder().encode(message), {pub: declared.sea_public_key, priv: jwk.d!});
+  assert.ok(signature);
+  return signature;
+}
 async function fixture(): Promise<OperatorBinding> {
   const row = {...declared, version: 1 as const, purpose: "s3rch-operator-binding/v1" as const, timestamp: 1};
   return {...row, wallet_signature: await wallet.signMessage({message: operatorBindingStatement(row, "wallet-to-sea")}),
-    sea_signature: sign("sha256", Buffer.from(operatorBindingStatement(row, "sea-to-wallet")),
-      {key: pair.privateKey, dsaEncoding: "ieee-p1363"}).toString("base64url")};
+    sea_signature: signStatement(operatorBindingStatement(row, "sea-to-wallet"))};
 }
 test("verifies old durable reciprocal proofs without fresh signing or expiry", async () => {
   const row = await fixture();
@@ -33,7 +38,6 @@ test("rejects missing, forged, mixed, malformed and conflicting declarations", a
     assert.equal(await verifyOperatorBinding(input, declared), null);
   for (const patch of [{domain: "other.example"}, {sea_public_key: "missing"}, {domain: "test.s3r.ch/path"}])
     assert.equal(await verifyOperatorBinding([row], {...declared, ...patch}), null);
-  const wrongRole = sign("sha256", Buffer.from(operatorBindingStatement(row, "wallet-to-sea")),
-    {key: pair.privateKey, dsaEncoding: "ieee-p1363"}).toString("base64url");
+  const wrongRole = signStatement(operatorBindingStatement(row, "wallet-to-sea"));
   assert.equal(await verifyOperatorBinding([{...row, sea_signature: wrongRole}], declared), null);
 });

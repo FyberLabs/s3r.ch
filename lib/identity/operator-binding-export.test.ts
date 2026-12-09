@@ -4,11 +4,11 @@ import {test} from 'node:test';
 import {exportOperatorBinding, operatorBindingDomain, signOperatorSeaStatement} from './operator-binding-export';
 import {operatorBindingStatement} from './operator-binding';
 import {verifyForumKeySignature} from './forum-key-signature';
-const generated=generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey.export({format:'jwk'});
+const generated=generateKeyPairSync('ec',{namedCurve:'secp384r1'}).privateKey.export({format:'jwk'});
 const pair={pub:`${generated.x}.${generated.y}`,priv:generated.d!,epub:'unused',epriv:'unused'};
 const address='0x4C8d36f87287e75D3D84F1aeD72655ecCbC7A1A7';
 const row={domain:'test.s3r.ch',wallet:address,sea_public_key:pair.pub,timestamp:1};
-test('browser WebCrypto signs the native verifier bytes with the existing SEA key',async()=>{
+test('SociACL signs the native verifier bytes with the existing SEA key',async()=>{
   const signature=await signOperatorSeaStatement(pair,row,()=>true);
   assert.ok(verifyForumKeySignature(pair.pub,signature,new TextEncoder().encode(operatorBindingStatement(row,'sea-to-wallet'))));
   assert.equal(verifyForumKeySignature(pair.pub,signature,new TextEncoder().encode(operatorBindingStatement(row,'wallet-to-sea'))),false);
