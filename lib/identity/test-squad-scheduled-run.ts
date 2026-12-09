@@ -1,8 +1,18 @@
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { importJWK, jwtVerify, type JWTPayload } from "jose";
 
 export const SQUAD_SCHEDULE_AUDIENCE = "urn:fyberlabs:s3rch:test:squad-schedule";
-const issuer = "https://token.actions.githubusercontent.com";
-const jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks"), { timeoutDuration: 4_000 });
+const issuer = "urn:fyberlabs:infra:test:squad-scheduler";
+
+async function scheduleKey() {
+  const value = process.env.S3RCH_TEST_SQUAD_SCHEDULER_JWK;
+  if (!value || value.length > 2048) throw new Error("Scheduler public key unavailable");
+  const { kty, crv, x, y, kid, d } = JSON.parse(value);
+  const coordinate = /^[A-Za-z0-9_-]{64}$/;
+  if (kty !== "EC" || crv !== "P-384" || d !== undefined ||
+      typeof kid !== "string" || !kid || typeof x !== "string" || typeof y !== "string" ||
+      !coordinate.test(x) || !coordinate.test(y)) throw new Error("Invalid scheduler public key");
+  return { kid, key: await importJWK({ kty, crv, x, y }, "ES384") };
+}
 
 // Numeric GitHub App actor from FyberLabs/infra config/environments/production.yaml (external_ci_actor_id).
 const infraSchedulerActorId = "358567353";
@@ -33,10 +43,11 @@ export async function authenticateSquadSchedule(request: Request) {
   const token = request.headers.get("Authorization")?.match(/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/)?.[1];
   if (!token || token.length > 12_288) return null;
   try {
-    const { payload } = await jwtVerify(token, jwks, {
+    const { kid, key } = await scheduleKey();
+    const { payload, protectedHeader } = await jwtVerify(token, key, {
       issuer, audience: SQUAD_SCHEDULE_AUDIENCE, algorithms: ["ES384"], requiredClaims: ["iat", "exp"], maxTokenAge: "5 minutes",
     });
-    return squadRunFromClaims(payload);
+    return protectedHeader.kid === kid && protectedHeader.typ === "JWT" ? squadRunFromClaims(payload) : null;
   } catch {
     return null;
   }
