@@ -75,14 +75,21 @@ export function testSquadWalletMessage(raw: unknown, address: string, transfer =
   return message;
 }
 
-async function createSquad(page: Page, label: string) {
+async function createSquad(page: Page, label: string, which: "first" | "second", reportStage: ReportStage) {
+  const phase = "squad-" + which;
+  reportStage(phase + "-form");
   await page.getByLabel("Name", { exact: true }).fill(label);
+  reportStage(phase + "-submit");
   const [response] = await Promise.all([
     page.waitForResponse(value => value.url() === origin.origin + "/api/squad/create" &&
       value.request().method() === "POST", { timeout }),
     page.getByRole("button", { name: "Create squad", exact: true }).click(),
   ]);
-  if (!response.ok()) throw Error("Squad creation failed");
+  if (!response.ok()) {
+    reportStage(phase + "-create-http-" + response.status());
+    throw Error("Squad creation failed");
+  }
+  reportStage(phase + "-result");
   const body = await response.json();
   const squad = squadView(body?.squad);
   if (!squad.live || squad.label !== label) throw Error("Unexpected new Squad");
@@ -289,9 +296,10 @@ export async function setupFreshSquadOwner(browser: Browser, tenant: string, fix
     await page.getByRole("banner").getByRole("link", { name: "Feed", exact: true }).click();
     await page.getByRole("link", { name: "View squads", exact: true }).click();
     await page.waitForURL(origin.origin + "/feed/squad");
-    stage = "squad-create";
-    const first = await createSquad(page, "TEST Squad");
-    const second = await createSquad(page, "Other TEST Squad");
+    const recordStage: ReportStage = value => { stage = value; };
+    const first = await createSquad(page, "TEST Squad", "first", recordStage);
+    const second = await createSquad(page, "Other TEST Squad", "second", recordStage);
+    stage = "squad-owners";
     if (first.forumId === second.forumId || first.owner !== principal || second.owner !== principal) throw Error("Expected two owner-created Squads");
     return { page, forum: first.forumId, otherForum: second.forumId, owner: first.owner, close: () => context.close() };
   } catch {
