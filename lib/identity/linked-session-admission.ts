@@ -97,7 +97,7 @@ export function createLinkedSessionAdmission(input: { source: LinkedSessionSourc
         const provider = matches[0];
         if (!provider.clientId || !provider.tenantClaim) return false;
         const { payload } = await jwtVerify(row.idToken, provider.key as JWTVerifyGetKey, {
-          algorithms: ["RS256", "PS256", "ES384"], issuer: provider.issuer, audience: provider.clientId,
+          algorithms: ["ES384"], issuer: provider.issuer, audience: provider.clientId,
           currentDate: new Date(now * 1000), requiredClaims: ["sub", "iat", "exp", "nonce", "auth_time"],
         });
         await verifyTerminalToken(payload, { kind: "provider-id-token", subject: typeof payload.sub === "string" ? payload.sub : null });

@@ -212,9 +212,9 @@ describe("OAuth flow with a second provider", () => {
     const state = location.searchParams.get("state") ?? "";
     const pkce = (started.headers.getSetCookie().find((row) => row.startsWith(`${oauthPkceCookieName(false)}=`)) ?? "").split(";")[0];
 
-    const { publicKey, privateKey } = await generateKeyPair("RS256");
+    const { publicKey, privateKey } = await generateKeyPair("ES384");
     const idToken = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256" })
+      .setProtectedHeader({ alg: "ES384" })
       .setIssuer(OTHER.issuer)
       .setAudience("s3rch")
       .setSubject("user-7")

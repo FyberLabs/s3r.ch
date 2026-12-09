@@ -15,7 +15,7 @@ function cookie(response: Response, name: string) {
   const row = response.headers.getSetCookie().filter(row => row.startsWith(name + "=")).at(-1);
   assert.ok(row); return row.split(";")[0];
 }
-async function setup(algorithm: "ES384" | "ES256" = "ES384") {
+async function setup(algorithm: "ES384" | "ES256" | "RS256" | "PS256" = "ES384") {
   const config = parseStartupLoginConfig(await readFile(new URL("./vectors/startup-deployment.json", import.meta.url)), env);
   const keys = await generateKeyPair(algorithm);
   const start = await beginStartupOAuth(new Request(base + "/api/identity/startup/start"), env, { config: async () => config, now });
@@ -30,19 +30,21 @@ async function setup(algorithm: "ES384" | "ES256" = "ES384") {
   return { config, keys, start, authorize, pending, identity, token, request };
 }
 
-test("a correctly signed external ES256 token cannot resolve a startup identity", async () => {
-  const h = await setup("ES256");
-  const idToken = await h.token();
-  let resolved = false;
-  const result = await finishStartupOAuth(h.request(), env, { config: async () => h.config, now, key: h.keys.publicKey,
-    fetch: async url => {
-      if (String(url) === h.config.provider.tokenEndpoint) return Response.json({ id_token: idToken, access_token: "fixture" });
-      resolved = true;
-      return Response.json(h.identity);
-    } });
-  assert.equal(result.headers.get("location"), "/feed?startup=denied");
-  assert.equal(resolved, false);
-});
+for (const algorithm of ["ES256", "RS256", "PS256"] as const) {
+  test(`a correctly signed external ${algorithm} token cannot resolve a startup identity`, async () => {
+    const h = await setup(algorithm);
+    const idToken = await h.token();
+    let resolved = false;
+    const result = await finishStartupOAuth(h.request(), env, { config: async () => h.config, now, key: h.keys.publicKey,
+      fetch: async url => {
+        if (String(url) === h.config.provider.tokenEndpoint) return Response.json({ id_token: idToken, access_token: "fixture" });
+        resolved = true;
+        return Response.json(h.identity);
+      } });
+    assert.equal(result.headers.get("location"), "/feed?startup=denied");
+    assert.equal(resolved, false);
+  });
+}
 
 test("startup PKCE/nonce exchange returns only a bounded linked-credential cookie", async () => {
   const h = await setup(); let calls = 0;

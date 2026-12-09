@@ -154,7 +154,7 @@ describe("age confirmation on first OAuth sign-in", () => {
     const store = useFile();
     const env = { S3RCH_OAUTH_ISSUER: ISSUER, NODE_ENV: "test" };
     try {
-      const { publicKey, privateKey } = await generateKeyPair("RS256");
+      const { publicKey, privateKey } = await generateKeyPair("ES384");
       async function callback() {
         const started = await beginOAuth(
           new Request("http://127.0.0.1:3000/api/identity/oauth/start?idp=github", {
@@ -166,7 +166,7 @@ describe("age confirmation on first OAuth sign-in", () => {
         const pkce = started.headers.getSetCookie().find((row) => row.startsWith(`${oauthPkceCookieName(false)}=`));
         assert.ok(pkce);
         const idToken = await new SignJWT({ idp_provider: "github" })
-          .setProtectedHeader({ alg: "RS256" })
+          .setProtectedHeader({ alg: "ES384" })
           .setIssuer(ISSUER)
           .setAudience(OAUTH_CLIENT_ID)
           .setSubject("kc-age")
