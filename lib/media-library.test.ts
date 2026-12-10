@@ -6,8 +6,8 @@ import { tagMemePng } from "./meme-png-tags";
 import { createMediaLibrary, type MediaLibraryState } from "./media-library";
 import { createPrivateMediaBrowser } from "./media-browser-session";
 import { rememberUnlockedMeshPair, forgetUnlockedMeshPair } from "./identity/unlocked-mesh";
-const key="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const pair={pub:key,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",epub:key,epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
+const key=forumRotationTestPub(1);
+const pair={pub:key,priv:Buffer.from(Uint8Array.of(...new Uint8Array(47),1)).toString("base64url"),epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
 function setup(overrides: Partial<Parameters<typeof createMediaLibrary>[1]> = {}) {
   let state: MediaLibraryState|undefined;
   const bytes=new Uint8Array([1,2,3]), revoked:string[]=[], pages:number[]=[];
@@ -306,7 +306,7 @@ test("unshare UI uses recoverable removal and preserves the selected operation",
 });
 
 test("room reference uses current file authorization without a catalog and refuses noncanonical locators",async()=>{
- const object='media_p_7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1_22222222222222222222222222222222';let opens=0;
+ const object='media_p_08d999057ba3d2d969260045c55b97f089025959a6f434d651d207d19fb96e9e4fe0e86ebe0e64f85b96a9c75295df618e80f1fa5b1b3cedb7bfe8dffd6dba74b275d875bc6cc43e904e505f256ab4255ffd43e94d39e22d61501e700a940e80_22222222222222222222222222222222';let opens=0;
  const bytes=new Uint8Array([7]);const item=setup({browser:()=>({open:async(id:string)=>{
    assert.equal(id,object);opens++;if(opens>1)throw Error("revoked");return {description:{name:"clip.wav",mediaType:"audio/wav"},bytes};
  }} as unknown as ReturnType<typeof createPrivateMediaBrowser>),makeUrl:()=>"blob:clip"});
