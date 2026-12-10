@@ -66,7 +66,7 @@ export function parseMediaGroupPolicy(input:unknown,scope:MediaGroupScope):Media
   const v=structuredClone(input),held=parseMediaGroupScope(scope);
   if(!exact(v,["owner","setId","predicate","settleWindowMs","configRevision","signature"])||v.owner!==objectPrincipal(held.set)||
       v.setId!==held.set||v.predicate!==held.predicate||!integer(v.configRevision)||!integer(v.settleWindowMs)||
-      v.settleWindowMs<3600000||v.settleWindowMs>259200000||typeof v.signature!=="string"||!/^[a-f0-9]{128}$/.test(v.signature))return fail();
+      v.settleWindowMs<3600000||v.settleWindowMs>259200000||typeof v.signature!=="string"||!/^[a-f0-9]{192}$/.test(v.signature))return fail();
   return v as MediaGroupPolicy;
 }
 export function parseMediaGroupPolicyView(input:unknown,scope:MediaGroupScope) {

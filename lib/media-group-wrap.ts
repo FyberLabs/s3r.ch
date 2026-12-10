@@ -32,7 +32,7 @@ function manifest(value:unknown,scope:MediaGroupScope){
       value.object!==scope.set||!integer(value.previousEpoch)||!integer(value.epoch)||value.epoch!==value.previousEpoch+1||
       typeof value.deviceId!=="string"||!/^[\x21-\x7e]{1,128}$/.test(value.deviceId)||
       !digest(value.revisionId)||!digest(value.keyCommitment)||!digest(value.aclSnapshot)||
-      typeof value.signature!=="string"||!/^[a-f0-9]{128}$/.test(value.signature)||
+      typeof value.signature!=="string"||!/^[a-f0-9]{192}$/.test(value.signature)||
       !integer(value.settleWindowMs)||value.settleWindowMs<3600000||value.settleWindowMs>259200000)return fail();
   return value;
 }

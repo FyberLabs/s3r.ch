@@ -28,8 +28,8 @@ async function ownership(object:string,owner:string,issuedAt:number,pair:SeaPair
   const draft={object,owner,issuedAt,sig:"pending"},parsed=parseForumObjectRecord(draft);
   if(!parsed)throw Error("Invalid media ownership");
   const [x,y]=pair.pub.split(".");
-  const key=await crypto.subtle.importKey("jwk",{kty:"EC",crv:"P-256",x,y,d:pair.priv,ext:false,key_ops:["sign"]},
-    {name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+  const key=await crypto.subtle.importKey("jwk",{kty:"EC",crv:"P-384",x,y,d:pair.priv,ext:false,key_ops:["sign"]},
+    {name:"ECDSA",namedCurve:"P-384"},false,["sign"]);
   const sig=await signForumAuthorityRowWebCrypto("object",draft,key,pair.pub);
   return {...draft,sig};
 }

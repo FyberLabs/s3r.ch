@@ -6,7 +6,7 @@ const fail=():never=>{throw Error("Group key command unavailable");};
 const exact=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const integer=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>=0;
 const digest=(v:unknown):v is string=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
-const signature=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{128}$/.test(v);
+const signature=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{192}$/.test(v);
 const pub=(v:unknown):v is string=>typeof v==="string"&&isSeaPubkey(v);
 
 /** Shape and scope validation only. Native ACL authenticates signatures/history. */

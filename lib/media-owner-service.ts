@@ -63,7 +63,7 @@ export function createMediaOwnerService(config: MediaReaderConfig, siteOrigin: s
       if (["status-view", "share-view", "unshare-view", "cancel-view"].includes(action) && (typeof body.reader!=="string" || !isSeaPubkey(body.reader))) return reply(400);
       if (action === "delete" && (!Number.isSafeInteger(body.at) || (body.at as number)<0 ||
           !exact(body.proof,["deletionBytes","signature"]) || typeof body.proof.deletionBytes!=="string" || body.proof.deletionBytes.length>4096 ||
-          !/^(?:[0-9a-f]{2})+$/.test(body.proof.deletionBytes) || typeof body.proof.signature!=="string" || !/^[0-9a-f]{128}$/.test(body.proof.signature))) return reply(400);
+          !/^(?:[0-9a-f]{2})+$/.test(body.proof.deletionBytes) || typeof body.proof.signature!=="string" || !/^[0-9a-f]{192}$/.test(body.proof.signature))) return reply(400);
       if (action === "allocate" && (!mediaRegistration(body) || body.owner !== principal)) return reply(403);
       if (["upload-state","share-check"].includes(action) && (typeof body.operation !== "string" || !["grant", "epoch", "wrap"].includes(body.operation) ||
           !body.payload || typeof body.payload !== "object" || Array.isArray(body.payload))) return reply(400);

@@ -70,7 +70,7 @@ export async function signBrowserAssignment(input: {
   input.signal.throwIfAborted();
   if (clock() !== at) throw Error("Assignment signing authority expired");
   const [x, y] = pair.pub.split(".");
-  const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x, y, d: pair.priv, ext: false, key_ops: ["sign"] }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-384", x, y, d: pair.priv, ext: false, key_ops: ["sign"] }, { name: "ECDSA", namedCurve: "P-384" }, false, ["sign"]);
   const sign = async (intents: readonly AssignmentSigningIntent[]) => {
     const rows = [];
     for (const intent of intents) {
