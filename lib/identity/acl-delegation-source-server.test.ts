@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { witnessFixture } from "./fixtures/witness";
-import { parseAgentDelegation, parsePrincipalId, signingBytes, signWithKeyring, type GenesisEpub, type Jwks, type PrincipalId } from "sociacl-ids";
+import { parseAgentDelegation, parseEncryptionPublicKey, parsePrincipalId, signingBytes, signWithKeyring, type GenesisEpub, type Jwks, type PrincipalId } from "sociacl-ids";
 import { authenticatedHistoryContexts, type DelegationTrust } from "./acl-delegation-source-server";
 import type { ForumRecoverySnapshot } from "./forum-recovery-history";
 import { setup, f } from "./fixtures/agent-delegation";
@@ -19,7 +19,7 @@ async function ownerGenesisBinding(principal: PrincipalId): Promise<{ binding: G
   const { p256 } = await import("@noble/curves/nist.js");
   const epubPoint = p256.getPublicKey(epubKey, false);
   const {jwk} = witness;
-  const epub = parsePrincipalId(Buffer.from(epubPoint.slice(1, 33)).toString("base64url") + "." + Buffer.from(epubPoint.slice(33)).toString("base64url"));
+  const epub = parseEncryptionPublicKey(Buffer.from(epubPoint.slice(1, 33)).toString("base64url") + "." + Buffer.from(epubPoint.slice(33)).toString("base64url"));
   assert.ok(epub.ok);
   const genesis = { v: 1 as const, kind: "genesis-epub" as const, principal: parsed.value, epub: epub.value, issuedAt: f.now };
   const bytes = signingBytes(genesis); assert.ok(bytes.ok);
@@ -112,7 +112,7 @@ test("unrelated genesis binding does not break empty-JWKS agent sign-in", async 
   const { forumRotationTestPub } = await import("./forum-rotation-test-helpers");
   const foreign = parsePrincipalId(forumRotationTestPub(88));
   assert.ok(foreign.ok);
-  const unrelatedBinding: GenesisEpub = { v: 1, kind: "genesis-epub", principal: foreign.value, epub: foreign.value,
+  const unrelatedBinding: GenesisEpub = { v: 1, kind: "genesis-epub", principal: foreign.value, epub: h.document.snapshot.history.accounts[0].genesisEpubBindings[0].epub,
     issuedAt: f.now, keySig: "bad", attest: "bad" };
   const history = h.document.snapshot.history;
   h.document.snapshot.history = {

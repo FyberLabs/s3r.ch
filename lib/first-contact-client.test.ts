@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
-import { historyState, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
+import { historyState, parseEncryptionPublicKey, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
 import { firstContactRequestBytes, firstContactDescriptorBytes, firstContactDescriptorFloor } from 'sociacl-ids/first-contact';
 import { openFirstContactFloor } from 'sociacl-ids/first-contact-floor';
 import { openFirstContactStore } from 'sociacl-ids/first-contact-store';
@@ -25,7 +25,7 @@ test('installed SociACL sender and recipient compose through configured Spanopti
   const advertisement = { v: 1 as const, owner, issuedAt: now, descriptor, sig: '' };
   advertisement.sig = sign(firstContactDescriptorBytes(advertisement));
   const floor = await openFirstContactFloor({ name: 'consumer-floor', owner, anchor: firstContactDescriptorFloor(advertisement), now: () => now, indexedDB, create: true });
-  const reply = parsePrincipalId(fixture.request.replyEpub); if (!reply.ok) throw Error(reply.reason);
+  const reply = parseEncryptionPublicKey(fixture.request.replyEpub); if (!reply.ok) throw Error(reply.reason);
   const request = { ...fixture.request, v: 1 as const, sender: owner, replyEpub: reply.value,
     channelId: descriptor.channelId, descriptorRevision: descriptor.revision, sig: '' };
   request.sig = sign(firstContactRequestBytes(request));

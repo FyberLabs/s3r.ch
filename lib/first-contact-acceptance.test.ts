@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
-import { historyState, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
+import { historyState, parseEncryptionPublicKey, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
 import { sealFirstContactRequest, firstContactRequestBytes } from 'sociacl-ids/first-contact';
 import { deriveContactLane, openContactLaneGrant } from 'sociacl-ids/contact-lane';
 import { openFirstContactStore } from 'sociacl-ids/first-contact-store';
@@ -33,7 +33,7 @@ async function setup() {
   const store = await openFirstContactStore({ ...options, create: true });
   const descriptor = await store.activate({ encryptionEpub: owner.epub, expiresAt: context.now + 600,
     maxLifetimeSeconds: 300, maxMessageBytes: 1024 });
-  const reply = parsePrincipalId(sender.epub); if (!reply.ok) throw Error(reply.reason);
+  const reply = parseEncryptionPublicKey(sender.epub); if (!reply.ok) throw Error(reply.reason);
   const request = { v: 1 as const, channelId: descriptor.channelId, descriptorRevision: descriptor.revision,
     sender: parsed.value, replyEpub: reply.value, nonce: 'ab'.repeat(32), issuedAt: context.now,
     expiresAt: context.now + 300, message: 'Public synthetic contact request' };

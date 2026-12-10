@@ -1,4 +1,4 @@
-import { lengthPrefixed, linkId, parsePrincipalId, signWithKeyring } from "sociacl-ids";
+import { lengthPrefixed, linkId, parseEncryptionPublicKey, parsePrincipalId, signWithKeyring } from "sociacl-ids";
 import type { SeaPair } from "./sea";
 
 export const TEST_SIGNUP_ORIGIN = "https://test.s3r.ch";
@@ -45,7 +45,7 @@ function take<T>(result: { ok: true; value: T } | { ok: false }): T {
 /** The browser's private scalar stays inside this function. */
 export function signTestSeaSignup(pair: SeaPair, context: Scope, now: number, issuedAt = now) {
   const principal = take(parsePrincipalId(pair.pub));
-  const epub = take(parsePrincipalId(pair.epub));
+  const epub = take(parseEncryptionPublicKey(pair.epub));
   const secret = Uint8Array.from(atob(pair.priv.replace(/-/g, "+").replace(/_/g, "/")), byte => byte.charCodeAt(0));
   try {
     const sign = (bytes: Uint8Array) => take(signWithKeyring(secret, bytes, principal));
