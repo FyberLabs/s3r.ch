@@ -4,10 +4,10 @@
     {
       "name": "sea-device-link",
       "repository": "hyperme-sh/controlplane-sdk",
-      "revision": "006611d80fe60b303288447204271cde5ba35332",
+      "revision": "65ba8fb20ff6f80ad397092bfb63a106d52cf987",
       "path": "packages/sea-device-link",
       "file": "sea-device-link-0.0.0.tgz",
-      "sha256": "2c50dbda5cf91983a70e18433a80b23bfa2ee6d95f88e13c4ed52d0ae27d7bc9"
+      "sha256": "429f81ce230da772dfc55189d476651224bdd620f42f22764a4af0005c1a43a0"
     },
     {
       "name": "auth-sea-relay",
@@ -20,18 +20,18 @@
     {
       "name": "sociacl-ids",
       "repository": "FyberLabs/SociACL",
-      "revision": "1b2b5b7cb03881a5bb27687424e3b19aaba826ba",
+      "revision": "d752ad377b8ea0e8bb2aa201f3be9034b9d58b43",
       "path": "typescript/ids",
-      "file": "sociacl-ids-0.11.7.tgz",
-      "sha256": "037e1c667ab23f0433f8a669aee0f3c294b2a74e6d50762d6e1ecc829b365b11"
+      "file": "sociacl-ids-0.12.0.tgz",
+      "sha256": "054e5c7fef4441bbaa196dafb0d8345751f4dea74ba1744e9b238db92643a83c"
     },
     {
       "name": "acl-sea-device-authority",
       "repository": "hyperme-sh/acl-service",
-      "revision": "5519668e201bd2fc472f99c21ad977e810a00dc3",
+      "revision": "e8d091ffe85c929ede4535445b311b27d122bee7",
       "path": "browser/device-transfer",
       "file": "acl-sea-device-authority-0.0.0.tgz",
-      "sha256": "ada96d8fde36358beb8ccdd24cd09170194e40c0a593ddbf678b57095c9bad07"
+      "sha256": "b64d0a569fef7855d720f9d49344d47be0ba284299698ba3bd1c2e3ea1a756a0"
     },
     {
       "name": "sea-device-link-ui",
