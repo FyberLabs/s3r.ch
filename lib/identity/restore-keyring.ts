@@ -1,3 +1,4 @@
+import {parsePrincipalId,parseEncryptionPublicKey} from 'sociacl-ids';
 import {admitKeyring,exportKeyring,importKeyring,closeKeyring,type KeyringMaterial,type KeyringState} from 'sociacl-ids/keyring';
 import type {Identity,Scope} from 'sea-device-link';
 import {saveRestoredKeyring,preflightRestoredKeyring,type RestoredKeyringRecord} from './restored-keyring-storage';
@@ -10,7 +11,7 @@ export async function restoreExistingKeyring(bytes:Uint8Array,input:RestoreKeyri
  if(!bytes.length||bytes.length>524288)throw Error('Complete keyring required');
  const material=JSON.parse(new TextDecoder('utf8',{fatal:true}).decode(bytes)) as KeyringMaterial;
  const identity={principal:material.principal,pub:material.pub,epub:material.epub,rotationSeq:material.rotationSeq};
- if(![identity.principal,identity.pub,identity.epub].every(v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(v))||!Number.isSafeInteger(identity.rotationSeq)||identity.rotationSeq<0)throw Error('Invalid existing identity');
+ if(!parsePrincipalId(identity.principal).ok||!parsePrincipalId(identity.pub).ok||!parseEncryptionPublicKey(identity.epub).ok||!Number.isSafeInteger(identity.rotationSeq)||identity.rotationSeq<0)throw Error('Invalid existing identity');
  const state=await input.keyringState(identity);guard();const handle=admitKeyring(material,identity,state);
  let canonical:Uint8Array|undefined;
  try{

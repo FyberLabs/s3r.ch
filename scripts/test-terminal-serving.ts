@@ -38,8 +38,8 @@ const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
 const { forumRotationTestPub, mintOwnerForumRotation, ownerRotateChainTip } = await import("../lib/identity/forum-rotation-test-helpers");
 const floorCasAt = Math.floor(Date.now() / 1000);
 const floorCasOwner = forumRotationTestPub(42);
-const floorCasSecret = Buffer.alloc(32);
-floorCasSecret[31] = 43;
+const floorCasSecret = Buffer.alloc(48);
+floorCasSecret[47] = 43;
 const floorCasSigner = { ...pair, pub: forumRotationTestPub(43), priv: floorCasSecret.toString("base64url") };
 const floorCasRotation = mintOwnerForumRotation({
   principal: floorCasOwner,
