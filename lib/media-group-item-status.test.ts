@@ -6,7 +6,7 @@ import {parseItemStatusCommand,parseItemStatusResult} from "./media-group-item-s
 import {parseGroupCommand,parseGroupCommandResult,groupRequestLimit} from "./media-group-command";
 const draft={object,...scope,reader},status={object,epoch:2,revisionId:"a".repeat(64),accessor:reader,grantRevision:1,stated:1,
   signedAt:100000,maxAgeMs:60000,zookie:{object,objectVersion:3,snapshotHash:"b".repeat(64)}};
-const view={at:100,fence:"c".repeat(64),ownerPub:owner,status},payload={...status,signature:"d".repeat(128)},body={...draft,at:100,fence:view.fence,payload};
+const view={at:100,fence:"c".repeat(64),ownerPub:owner,status},payload={...status,signature:"d".repeat(192)},body={...draft,at:100,fence:view.fence,payload};
 test("status plans and signed commands bind owner, object and recipient",()=>{
   assert.deepEqual(parseGroupCommand("item-status-view",draft,owner),draft);
   assert.deepEqual(parseGroupCommandResult("item-status-view",view,draft,100,owner),view);
