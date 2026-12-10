@@ -12,7 +12,7 @@ const emptyTrust = (): DelegationTrust => structuredClone({ jwks: { keys: [] }, 
 type WitnessJwk = Jwks["keys"][number];
 
 async function ownerGenesisBinding(principal: PrincipalId): Promise<{ binding: GenesisEpub; jwk: WitnessJwk }> {
-  const key = new Uint8Array(32); key[31] = 103;
+  const key = new Uint8Array(48); key[47] = 103;
   const parsed = parsePrincipalId(principal); assert.ok(parsed.ok);
   const witness = witnessFixture(101, "ci-genesis", f.now - 1000, f.now + 1000);
   const epubKey = new Uint8Array(32); epubKey[31] = 107;
@@ -112,7 +112,8 @@ test("unrelated genesis binding does not break empty-JWKS agent sign-in", async 
   const { forumRotationTestPub } = await import("./forum-rotation-test-helpers");
   const foreign = parsePrincipalId(forumRotationTestPub(88));
   assert.ok(foreign.ok);
-  const unrelatedBinding: GenesisEpub = { v: 1, kind: "genesis-epub", principal: foreign.value, epub: h.document.snapshot.history.accounts[0].genesisEpubBindings[0].epub,
+  const { binding } = await ownerGenesisBinding(forumRotationTestPub(103) as PrincipalId);
+  const unrelatedBinding: GenesisEpub = { v: 1, kind: "genesis-epub", principal: foreign.value, epub: binding.epub,
     issuedAt: f.now, keySig: "bad", attest: "bad" };
   const history = h.document.snapshot.history;
   h.document.snapshot.history = {

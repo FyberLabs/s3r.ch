@@ -20,7 +20,7 @@ test('installed SociACL sender and recipient compose through configured Spanopti
   const state = () => ({ rotations: [], context });
   let store = await openFirstContactStore({ name: 'consumer', owner, now: () => now, indexedDB, create: true });
   const descriptor = await store.activate({ ...fixture.descriptor, encryptionEpub: fixture.request.replyEpub });
-  const key = new Uint8Array(32); key[31] = 1;
+  const key = new Uint8Array(48); key[47] = 1;
   const sign = (bytes: Uint8Array) => { const result = signWithKeyring(key, bytes, owner); if (!result.ok) throw Error(result.reason); return result.value; };
   const advertisement = { v: 1 as const, owner, issuedAt: now, descriptor, sig: '' };
   advertisement.sig = sign(firstContactDescriptorBytes(advertisement));
