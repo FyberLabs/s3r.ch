@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseGroupCommand,parseGroupCommandResult} from "./media-group-command";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
 const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
 const body={object,predicate:"same-group",set:object.replace("media_","set_")};
 const result={...body,at:100,expiresAt:102,fence:"a".repeat(64),ownerPub:owner,
@@ -11,7 +11,7 @@ const result={...body,at:100,expiresAt:102,fence:"a".repeat(64),ownerPub:owner,
 const parse=(v:unknown)=>parseGroupCommandResult("item-view",v,body,100);
 test("item preparation fixes the owned object and snapshots accepted context",()=>{
   assert.deepEqual(parseGroupCommand("item-view",body,owner),body);
-  const other="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const other="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const point=other.split(".").map(part=>Buffer.from(part,"base64url").toString("hex")).join("");
   const foreignGroup={...body,set:"set_p_"+point+"_"+"2".repeat(32)};
   assert.deepEqual(parseGroupCommand("item-view",foreignGroup,owner),foreignGroup);

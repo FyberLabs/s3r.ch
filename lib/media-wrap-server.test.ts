@@ -2,11 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMediaWrapService, parseMediaReaderConfig } from "./media-wrap-service";
-const principal="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const principal="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
 const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
 const tenant="11111111-1111-4111-8111-111111111111";
 const config={origin:"https://gateway.example",tenant,readers:[{principal,apiKey:"reader-one-key"}]};
-const payload={context:{object,epoch:1,revisionId:"a".repeat(64)},readerEpub:principal,expiresAt:102,wrapBase64:"e30="};
+const payload={context:{object,epoch:1,revisionId:"a".repeat(64)},readerEpub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",expiresAt:102,wrapBase64:"e30="};
 const request=(body:unknown={object},headers:Record<string,string>={})=>new Request("https://s3r.ch/api/media/read-wrap",{
   method:"POST",headers:{origin:"https://s3r.ch","content-type":"application/json",...headers},body:JSON.stringify(body)});
 test("only the configured subject credential is sent, with an object-only body",async()=>{

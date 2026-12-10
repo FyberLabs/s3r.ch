@@ -13,7 +13,7 @@ const config={origin:"https://acl.example",tenant:"11111111-1111-4111-8111-11111
 const fence="a".repeat(64),context={owner,ownerPub:owner,predicate:scope.predicate,setId:scope.set};
 const policy={owner,setId:scope.set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:"1".repeat(192)};
 const unsigned={role:"set",member:other,setOwner:owner,stated:1,hamState:1,cancels:[]};
-const key=new Uint8Array(32);key[31]=1;
+const key=new Uint8Array(48);key[47]=1;
 const row=signOwnerGroupRow("membership",unsigned,scope,object,owner,100,key,owner);
 const draft={...unsigned,...scope,issuedAt:100};
 const member={...scope,member:other,role:"set"};

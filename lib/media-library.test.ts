@@ -254,7 +254,7 @@ test("revoked granted delivery clears the catalog and old previews",async()=>{
 
 
 test("sharing UI scopes targets to owned selection and resumes only saved changes",async()=>{
-  const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const calls:unknown[]=[];let waiting=true;
   const f=setup({browser:()=>({catalog:async()=>({at:1,objects:["owned"],nextPage:1,principal:key}),
     recipients:async()=>[],pendingShare:async()=>waiting?{object:"owned",reader,token:"token"}:null,
@@ -292,7 +292,7 @@ test("failed new sharing cannot label or resume a different saved recipient",asy
 });
 
 test("unshare UI uses recoverable removal and preserves the selected operation",async()=>{
-  const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const calls:unknown[]=[];
   const f=setup({browser:()=>({catalog:async()=>({at:1,objects:["owned"],nextPage:1,principal:key}),recipients:async()=>[reader],
     share:async(_tenant:string,target:unknown)=>{calls.push(target);return {object:"owned",reader,token:"saved",remove:true,pending:true};},

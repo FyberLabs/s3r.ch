@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMediaOwnerService } from "./media-owner-service";
-const principal="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const principal="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
 const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
 const config={origin:"https://gateway.example",tenant:"11111111-1111-4111-8111-111111111111",readers:[{principal,apiKey:"owner-key"}]};
 const view={at:100,fence:"a".repeat(64),snapshot:{entries:[]},objectVersion:0,owner:principal,bindings:{}};
@@ -158,11 +158,11 @@ test("deletion proxy binds drafts to configured tenant and session owner",async(
   const draft={at:100,ownerPub:principal,claims};
   assert.equal((await service(async()=>Response.json(draft))("delete-view",request())).status,200);
   assert.equal((await service(async()=>Response.json({...draft,claims:{...claims,tenant:"22222222-2222-4222-8222-222222222222"}}))("delete-view",request())).status,403);
-  const body={object,at:100,proof:{deletionBytes:"aa",signature:"b".repeat(128)}};
+  const body={object,at:100,proof:{deletionBytes:"aa",signature:"b".repeat(192)}};
   const result={accepted:true,command:"c".repeat(64),cleanup:"pending"};
   const forwarded=service(async(url,init)=>{assert.ok(String(url).endsWith("/owner/delete"));assert.deepEqual(JSON.parse(String(init?.body)),body);return Response.json(result);});
   assert.deepEqual(await (await forwarded("delete",request(body))).json(),result);
-  for(const changed of [{...body,at:true},{...body,writer:principal},{...body,proof:[]},{...body,proof:{deletionBytes:"zz",signature:"b".repeat(128)}}])assert.equal((await forwarded("delete",request(changed))).status,400);
+  for(const changed of [{...body,at:true},{...body,writer:principal},{...body,proof:[]},{...body,proof:{deletionBytes:"zz",signature:"b".repeat(192)}}])assert.equal((await forwarded("delete",request(changed))).status,400);
   assert.equal((await service(async()=>Response.json({...result,cleanup:"complete"}))("delete",request(body))).status,403);
 });
 
@@ -228,11 +228,11 @@ const shareContext=(owner:string,reader:string,object:string)=>{
   const grants=[owner,reader].map(accessor=>({object,owner,accessor,from:100000,until:200000,stated:1,epoch:2,grantRevision:2,itemCiphertextDigest:"b".repeat(64)}));
   return {at:100,fence:"a".repeat(64),owner,ownerPub:owner,reader,previousEpoch:1,previousFinalizationId:"d".repeat(64),grants,
     snapshot:{entries:grants.map(g=>({accessor:g.accessor,grantRevision:g.grantRevision,stated:1,from:g.from,until:g.until,scope:"direct",setId:"",hamState:0}))},
-    bindings:{[owner]:{pub:owner,epub:owner,head:0},[reader]:{pub:reader,epub:reader,head:0}}};
+    bindings:{[owner]:{pub:owner,epub:owner,head:0},[reader]:{pub:reader,epub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",head:0}}};
 };
 
 test("share proxy binds owner and recipient and checks the projected snapshot",async()=>{
-  const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const context=shareContext(principal,reader,object);let calls=0;
   const handle=service(async(url,init)=>{calls++;assert.ok(String(url).endsWith("/owner/share-view"));
     assert.deepEqual(JSON.parse(String(init?.body)),{object,reader});return Response.json(context);});
@@ -255,7 +255,7 @@ test("share reconciliation proxy keeps caller scope and bounded state responses"
 });
 
 test("unshare proxy verifies the cancellation projection without a removed-reader binding",async()=>{
-  const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const context=shareContext(principal,reader,object);context.grants[1].stated=0;context.snapshot.entries[1].stated=0;Reflect.deleteProperty(context.bindings,reader);
   assert.equal((await service(async()=>Response.json(context))("unshare-view",request({object,reader}))).status,200);
   assert.equal((await service(async()=>Response.json(context))("share-view",request({object,reader}))).status,403);

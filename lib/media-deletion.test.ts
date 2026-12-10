@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { signPrivateMediaDeletion } from "sociacl-ids/private-media";
 import { parseMediaDeletionDraft, parseMediaDeletionIntent } from "./media-deletion";
 const tenant="11111111-1111-4111-8111-111111111111";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
 const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
 const claims={tenant,object,owner,objectVersion:1,fence:"a".repeat(64),issuedAt:100000,expiresAt:160000};
 const draft={at:100,ownerPub:owner,claims};

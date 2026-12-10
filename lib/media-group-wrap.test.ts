@@ -8,7 +8,6 @@ const set="set_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a3
 const scope={predicate:"same-group" as const,set};
 const member={accessor:owner,stated:1,hamState:1,signingPub:owner,encryptionPub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",identityHead:0};
 const snapshot={predicate:scope.predicate,setId:set,setOwner:owner,ownerSigningPub:owner,ownerEncryptionPub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",ownerIdentityHead:0,members:[member]};
-const config={owner,setId:set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:"1".repeat(192)};
 const manifest={object:set,previousEpoch:0,epoch:1,deviceId:"device",revisionId:"a".repeat(64),keyCommitment:"b".repeat(64),settleWindowMs:3600000,aclSnapshot:"c".repeat(64),signature:"1".repeat(192)};
 
 const metadata={reader:owner,readerEpub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",epoch:1,revisionId:manifest.revisionId,digest:"d".repeat(64)};
