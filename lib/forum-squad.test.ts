@@ -1052,7 +1052,7 @@ describe("squad view", () => {
     const parentB = `${PILOT_FORUM_ID}-b`;
     let stored = 0;
     for (let i = 0; i < PENDING_NEED_PER_PARENT + 20; i += 1) {
-      const objectId = `need_p_${"ab".repeat(64)}_${i.toString(16).padStart(32, "0")}`;
+      const objectId = `need_p_${"ab".repeat(96)}_${i.toString(16).padStart(32, "0")}`;
       if (
         retainPendingNeed(
           queue,
@@ -1068,7 +1068,7 @@ describe("squad view", () => {
     assert.equal(queue.size, PENDING_NEED_PER_PARENT);
     let storedB = 0;
     for (let i = 0; i < PENDING_NEED_PER_PARENT; i += 1) {
-      const objectId = `need_p_${"cd".repeat(64)}_${i.toString(16).padStart(32, "0")}`;
+      const objectId = `need_p_${"cd".repeat(96)}_${i.toString(16).padStart(32, "0")}`;
       if (
         retainPendingNeed(
           queue,
@@ -1081,7 +1081,7 @@ describe("squad view", () => {
       }
     }
     assert.equal(storedB, PENDING_NEED_CAP - PENDING_NEED_PER_PARENT);
-    const overflow = `need_p_${"ef".repeat(64)}_${"1".padStart(32, "0")}`;
+    const overflow = `need_p_${"ef".repeat(96)}_${"1".padStart(32, "0")}`;
     assert.equal(
       retainPendingNeed(
         queue,
@@ -1091,7 +1091,7 @@ describe("squad view", () => {
       ),
       false,
     );
-    const huge = `need_p_${"11".repeat(64)}_${"2".padStart(32, "0")}`;
+    const huge = `need_p_${"11".repeat(96)}_${"2".padStart(32, "0")}`;
     assert.equal(
       retainPendingNeed(
         queue,
@@ -1117,7 +1117,7 @@ describe("squad view", () => {
       "drop",
     );
     assert.equal(pendingNeedRetry(sample, now + PENDING_NEED_TTL_MS + 1, undefined), "drop");
-    const closing = `need_p_${"22".repeat(64)}_${"3".padStart(32, "0")}`;
+    const closing = `need_p_${"22".repeat(96)}_${"3".padStart(32, "0")}`;
     assert.equal(
       retainPendingNeed(
         queue,
@@ -1379,7 +1379,7 @@ describe("squad view", () => {
     const now = 1_700_000_000_000;
     let stored = 0;
     for (let i = 0; i < PENDING_OFFER_PER_PARENT + 8; i += 1) {
-      const offerId = `offer_p_${"ab".repeat(64)}_${i.toString(16).padStart(32, "0")}`;
+      const offerId = `offer_p_${"ab".repeat(96)}_${i.toString(16).padStart(32, "0")}`;
       if (
         retainPendingOffer(
           queue,
@@ -1404,7 +1404,7 @@ describe("squad view", () => {
     assert.ok(otherNeed);
     let storedOther = 0;
     for (let i = 0; i < PENDING_OFFER_PER_PARENT; i += 1) {
-      const offerId = `offer_p_${"cd".repeat(64)}_${i.toString(16).padStart(32, "0")}`;
+      const offerId = `offer_p_${"cd".repeat(96)}_${i.toString(16).padStart(32, "0")}`;
       if (
         retainPendingOffer(
           queue,
@@ -1430,9 +1430,9 @@ describe("squad view", () => {
     assert.equal(pendingOfferRetry(sample, now + 1), "retry");
     assert.equal(pendingOfferRetry(sample, now + PENDING_OFFER_TTL_MS + 1), "drop");
     assert.equal(offerTailCandidate(need.id, "random", { sig: "SEAforged" }), false);
-    const offerId = `offer_p_${"ef".repeat(64)}_${"4".padStart(32, "0")}`;
-    assert.equal(offerTailCandidate(need.id, offerId, { sig: "SEAforged" }), true);
-    assert.equal(offerTailCandidate(need.id, offerId, { sig: "nope" }), false);
+    const offerId = `offer_p_${"ef".repeat(96)}_${"4".padStart(32, "0")}`;
+    assert.equal(offerTailCandidate(need.id, offerId, { sig: "SociACL.forum.v1.ES384." + "A".repeat(128) + ".e30" }), true);
+    assert.equal(offerTailCandidate(need.id, offerId, { sig: "SEAforged" }), false);
     const watches = new Map<string, number>();
     assert.equal(
       grantOfferTailWatch({ watches, needId: need.id, offerId, verified: false, now: 1_000 }),
@@ -1444,7 +1444,7 @@ describe("squad view", () => {
       true,
     );
     for (let i = 0; i < OFFER_TAIL_WATCH_CAP + 5; i += 1) {
-      const id = `offer_p_${"11".repeat(64)}_${i.toString(16).padStart(32, "0")}`;
+      const id = `offer_p_${"11".repeat(96)}_${i.toString(16).padStart(32, "0")}`;
       grantOfferTailWatch({
         watches,
         needId: i < OFFER_TAIL_WATCH_PER_NEED ? need.id : otherNeed.id,

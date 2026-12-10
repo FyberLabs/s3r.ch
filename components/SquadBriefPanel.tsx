@@ -192,7 +192,7 @@ export function SquadBriefPanel({ forum, taskId }: { forum: string; taskId: stri
           reviewer: reviewerKey.trim() || finalReview?.reviewer, mode: fields.get("mode") },
           () => { setReviewerKey(""); setMessage("Saved the recipient for draft approval."); });
       }}>
-        <label>Recipient public key <input className={field} maxLength={87} required={!finalReview}
+        <label>Recipient public key <input className={field} maxLength={129} required={!finalReview}
           placeholder={finalReview?.reviewer} value={reviewerKey} onChange={event => setReviewerKey(event.currentTarget.value)} /></label>
         <label>When the draft is approved <select name="mode" className={field} defaultValue={finalReview?.mode ?? "notice"}>
           <option value="notice">Send a Squad notice</option><option value="approval">Request final approval</option>

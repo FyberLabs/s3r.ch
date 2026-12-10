@@ -1160,11 +1160,13 @@ export const OFFER_TAIL_WATCH_CAP = 128;
 export const OFFER_TAIL_WATCH_PER_NEED = 16;
 export const OFFER_TAIL_WATCH_TTL_MS = 12 * 60 * 60 * 1000;
 
-/** A child of `offers` may be read only when the key is an offer id with a SEA signature. */
+function validOfferTailIds(needId: string, offerId: string): boolean {
+  return isForumObjectId(needId, "need") && isForumObjectId(offerId, "offer");
+}
+
+/** Route only recognized offer envelopes to signature verification. */
 export function offerTailCandidate(needId: string, key: string, data: unknown): boolean {
-  if (!isForumObjectId(needId, "need") || !isForumObjectId(key, "offer")) return false;
-  if (key.length > 200 || key.includes("/") || key.includes("\0")) return false;
-  return !!signatureOf(data);
+  return validOfferTailIds(needId, key) && !!signatureOf(data);
 }
 
 export function takeExpiredOfferTailWatches(watches: Map<string, number>, now: number): string[] {
@@ -1185,7 +1187,7 @@ export function grantOfferTailWatch(input: {
   verified: boolean;
   now: number;
 }): boolean {
-  if (!input.verified || !offerTailCandidate(input.needId, input.offerId, { sig: "SEA" })) return false;
+  if (!input.verified || !validOfferTailIds(input.needId, input.offerId)) return false;
   const id = `${input.needId}:${input.offerId}`;
   if (input.watches.has(id)) {
     input.watches.set(id, input.now);
