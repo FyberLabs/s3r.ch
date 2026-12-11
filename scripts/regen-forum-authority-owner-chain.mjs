@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import {
   OWNER_CHAIN_GENESIS_PREV_ID,
   ownerRotateBytes,
@@ -16,10 +16,10 @@ const { wirePurposeFromAuthorityBytes } = require("../lib/identity/forum-authori
 
 const path = new URL("../lib/identity/vectors/forum-authority.json", import.meta.url);
 const vectors = JSON.parse(readFileSync(path, "utf8"));
-const secret = n => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = n => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = n => {
-  const bytes = p256.getPublicKey(secret(n), false);
-  return b64(bytes.slice(1, 33)) + "." + b64(bytes.slice(33));
+  const bytes = p384.getPublicKey(secret(n), false);
+  return b64(bytes.slice(1, 49)) + "." + b64(bytes.slice(49));
 };
 const b64 = x => Buffer.from(x).toString("base64url");
 const atRotate = 1700000030;
@@ -40,8 +40,8 @@ const rotateBody = { v: 1, kind: "owner-rotate", principal: p1, seq: 1, prevKey:
 const rotateMsg = ownerRotateBytes(rotateBody);
 vectors.context.rotationSets.rotated = [{
   ...rotateBody,
-  prevSig: b64(p256.sign(rotateMsg, secret(1), { prehash: true, format: "compact" })),
-  nextSig: b64(p256.sign(rotateMsg, secret(2), { prehash: true, format: "compact" })),
+  prevSig: b64(p384.sign(rotateMsg, secret(1), { prehash: true, format: "compact" })),
+  nextSig: b64(p384.sign(rotateMsg, secret(2), { prehash: true, format: "compact" })),
 }];
 
 const opKind = { put: "object", admit: "see", "admit-member": "membership", "admit-object-set": "object-set", "admit-cancel": "cancel" };
