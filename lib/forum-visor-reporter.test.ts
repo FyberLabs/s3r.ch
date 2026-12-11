@@ -59,7 +59,7 @@ test("the reporter signs each artifact under the same delivery and recovers its 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "reporter.sqlite");
   const sign = (bytes: Uint8Array) => Buffer.from(p384.sign(bytes, Buffer.from(f.a.priv, "base64url"),
-    { prehash: true, format: "compact" })).toString("base64url");
+    { prehash: true, lowS: true, format: "compact" })).toString("base64url");
   let signed: unknown[];
   const first = new DatabaseSync(path);
   try {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { p384 } from "@noble/curves/nist.js";
+import { signForumBytes } from "sociacl-ids/forum-signatures";
 import { getProductionForumAuthority, type ForumAuthorityConfig } from "./identity/forum-authority-runtime";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
@@ -169,8 +169,11 @@ export function openVisorForumReporter(configFile: string, send: typeof fetch = 
 
   const db = new DatabaseSync(join(c.stateDirectory, "visor-reports.sqlite"), { timeout: 1000 });
   db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS reports (delivery TEXT PRIMARY KEY, binding TEXT NOT NULL, envelope TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0)");
-  const sign = (bytes: Uint8Array) => Buffer.from(p384.sign(bytes, Buffer.from(pair.priv, "base64url"),
-    { prehash: true, format: "compact" })).toString("base64url");
+  const sign = (bytes: Uint8Array) => {
+    const signature = signForumBytes(bytes, pair);
+    if (!signature) throw Error("Invalid Visor artifact signing key");
+    return signature;
+  };
   const signArtifact = openReportSignatureJournal(db, sign, "managed_artifact_reports");
   const signRow = (kind: AuthorityKind, fields: object) => {
     const record = { ...fields, sig: "pending" };
