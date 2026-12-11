@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { forumBotFixture } from "./forum-bot.test-fixture";
 import { forumReportStatementAdmissionBody, openArtifactSignatures, parseVisorForumReport, parseVisorReporterRequest } from "./forum-visor-reporter";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
@@ -58,7 +58,7 @@ test("the reporter signs each artifact under the same delivery and recovers its 
   const dir = mkdtempSync(join(tmpdir(), "visor-artifact-intent-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "reporter.sqlite");
-  const sign = (bytes: Uint8Array) => Buffer.from(p256.sign(bytes, Buffer.from(f.a.priv, "base64url"),
+  const sign = (bytes: Uint8Array) => Buffer.from(p384.sign(bytes, Buffer.from(f.a.priv, "base64url"),
     { prehash: true, format: "compact" })).toString("base64url");
   let signed: unknown[];
   const first = new DatabaseSync(path);

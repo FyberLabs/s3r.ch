@@ -7,7 +7,7 @@ import { commitForumAlarm, parseForumAlarmUpdate, createMeshEventVersions,
   retainForumRemoval, cacheForumStatus, type ForumAlarmUpdate } from "./forum-squad";
 import { PILOT_AGENTS, PILOT_OWNER, PILOT_FORUM_ID, PILOT_NEEDS } from "./forum-coordination-test-vectors";
 import { readForumSignature, signForumRecord } from "./forum-sign";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function setup() {
@@ -100,9 +100,9 @@ test("alarm replay floors only rehydrate identical newly verified updates and ne
   assert.equal(parseForumAlarmUpdate({ forumId: "wrong", pinned: 0, rev: 6 }, PILOT_FORUM_ID), null);
 });
 test("real SEA owner admission and subject status compose through receive proof receipts", async () => {
-  const secret = new Uint8Array(32); secret[31] = 1;
-  const point = p256.getPublicKey(secret, false), b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
-  const pair = { epub: "", epriv: "", pub: `${b64(point.slice(1, 33))}.${b64(point.slice(33))}`, priv: b64(secret) };
+  const secret = new Uint8Array(48); secret[47] = 1;
+  const point = p384.getPublicKey(secret, false), b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
+  const pair = { epub: "", epriv: "", pub: `${b64(point.slice(1, 49))}.${b64(point.slice(49))}`, priv: b64(secret) };
   const status = { ...PILOT_AGENTS[0].status, lastUpdate: 10 };
   const p = createForumReceiveProofs({ key: principal => principal === PILOT_OWNER ? pair.pub : null, ready: () => true, verify: readForumSignature });
   const sig = await signForumRecord(status, pair); assert.ok(sig);

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createCancellationOutbox, type CancellationOperation, type CancellationOutboxStore } from "./delegation-outbox";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
-const secret = new Uint8Array(32); secret[31] = 1;
-const key = p256.getPublicKey(secret, false);
-const owner = Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
+const secret = new Uint8Array(48); secret[47] = 1;
+const key = p384.getPublicKey(secret, false);
+const owner = Buffer.from(key.slice(1, 49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
 const object = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`;
 function operation(): CancellationOperation {
   const record = { owner, object, accessor: owner, stated: 0, from: 0, until: 100, issuedAt: 10, hamState: 11, sig: "pending" };

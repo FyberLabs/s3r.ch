@@ -1,7 +1,7 @@
 // HTTP, replay and cryptographic contracts: CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { agentDelegationBytes, agentRevocationBytes, parseAgentDelegation, parsePrincipalId, signWithKeyring } from "sociacl-ids";
 import { OWNER_CHAIN_GENESIS_PREV_ID, ownerRotateBytes } from "sociacl-ids/owner-chain";
 import { setup, f } from "./fixtures/agent-delegation";
@@ -59,11 +59,11 @@ test("with a valid owner-signed delegation the agent session is accepted", async
 
 test("a rotated owner can issue and cancel an agent grant for the bound forum", async () => {
   const h = await harness();
-  const key = Buffer.alloc(32);
-  key[31] = 111;
-  const point = p256.getPublicKey(key, false);
-  const next = parsePrincipalId(Buffer.from(point.slice(1, 33)).toString("base64url") + "." +
-    Buffer.from(point.slice(33)).toString("base64url"));
+  const key = Buffer.alloc(48);
+  key[47] = 111;
+  const point = p384.getPublicKey(key, false);
+  const next = parsePrincipalId(Buffer.from(point.slice(1, 49)).toString("base64url") + "." +
+    Buffer.from(point.slice(49)).toString("base64url"));
   const owner = parsePrincipalId(h.ownerPair.pub);
   assert.ok(next.ok && owner.ok);
   const rotation = { v: 1 as const, kind: "owner-rotate" as const, principal: owner.value,

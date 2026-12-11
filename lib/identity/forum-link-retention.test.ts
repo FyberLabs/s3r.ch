@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createForumLinkKeyResolver, type AuthenticatedForumLinkHistory } from "./forum-link-retention";
-const key = (n: number) => { const p = p256.Point.BASE.multiply(BigInt(n)).toBytes(false); return Buffer.from(p.slice(1,33)).toString('base64url') + '.' + Buffer.from(p.slice(33)).toString('base64url'); };
+const key = (n: number) => { const p = p384.Point.BASE.multiply(BigInt(n)).toBytes(false); return Buffer.from(p.slice(1,49)).toString('base64url') + '.' + Buffer.from(p.slice(49)).toString('base64url'); };
 const [genesis, second, third, fourth] = [1,2,3,4].map(key);
 const [a,b,c] = ['a','b','c'].map(s => s.repeat(64));
 const history = (): AuthenticatedForumLinkHistory => ({ owner: genesis, evaluatedAt: 300, rotations: [

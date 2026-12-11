@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { squadView } from "./squad-view";
 import { PILOT_AGENTS, PILOT_FORUM_LABEL } from "./forum-coordination-test-vectors";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { SquadForum } from "../components/SquadForum";
-const key = p256.getPublicKey(new Uint8Array(32).fill(53), false);
-const owner = Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
+const key = p384.getPublicKey(new Uint8Array(48).fill(53), false);
+const owner = Buffer.from(key.slice(1, 49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
 const live = { forumId: `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, owner, label: "Isolated acceptance Squad" };
 
 test("without live spec the product namespace stays unset", () => {

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createForumKeyResolver, type AuthenticatedForumHistory } from "./forum-history-adapter";
 import { createForumObjectStore } from "./forum-object-store";
 import vectors from "./vectors/forum-object-record.json";
 import principals from "./vectors/principal.json";
 const owner = principals.accept[0].input;
 const next = principals.accept[1].input;
-const point = p256.Point.BASE.multiply(3n).toBytes(false);
-const third = `${Buffer.from(point.slice(1,33)).toString('base64url')}.${Buffer.from(point.slice(33)).toString('base64url')}`;
+const point = p384.Point.BASE.multiply(3n).toBytes(false);
+const third = `${Buffer.from(point.slice(1,49)).toString('base64url')}.${Buffer.from(point.slice(49)).toString('base64url')}`;
 const rotation = { seq: 1, prevKey: owner, nextKey: next, issuedAt: 100 };
 
 test('key selection respects rotation boundaries and multiple transitions', () => {

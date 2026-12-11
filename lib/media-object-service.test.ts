@@ -3,8 +3,8 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import { createMediaObjectService } from "./media-object-service";
 import { RecordConflict, type StoredRecord, type RecordStore } from "./record-store";
-import { p256 } from "@noble/curves/nist.js";
-const key = Buffer.from(p256.getPublicKey(new Uint8Array(32).fill(53), false).slice(1)).toString("hex");
+import { p384 } from "@noble/curves/nist.js";
+const key = Buffer.from(p384.getPublicKey(new Uint8Array(48).fill(53), false).slice(1)).toString("hex");
 const object = `media_p_${key}_${"a".repeat(32)}`;
 const other = `media_p_${key}_${"b".repeat(32)}`;
 const bytes = new Uint8Array(40); bytes.set([0x73, 0x33, 0x6d, 1]);
@@ -125,7 +125,7 @@ test("one owner cannot exhaust the tenant object or byte quota", async () => {
   const entries = Array.from({ length: 8 }, (_, i) => ({ object: `media_p_${key}_${i.toString(16).padStart(32, "0")}`, digest, length: bytes.length }));
   h.setRecord({ version: 1, entries });
   assert.equal((await h.service(request("PUT"), object)).status, 507);
-  const otherKey = Buffer.from(p256.getPublicKey(new Uint8Array(32).fill(54), false).slice(1)).toString("hex");
+  const otherKey = Buffer.from(p384.getPublicKey(new Uint8Array(48).fill(54), false).slice(1)).toString("hex");
   assert.equal((await h.service(request("PUT"), `media_p_${otherKey}_${"b".repeat(32)}`)).status, 201);
   const full = setup(); full.setRecord({ version: 1, entries: [{ ...entries[0], length: 64 * 1024 * 1024 }] });
   assert.equal((await full.service(request("PUT"), object)).status, 507);
@@ -142,7 +142,7 @@ test("a stalled owner upload cannot block another owner's upload or reads", asyn
   const pending = h.service(stalled, object);
   await reading;
   assert.equal((await h.service(request("PUT"), other)).status, 429);
-  const otherKey = Buffer.from(p256.getPublicKey(new Uint8Array(32).fill(54), false).slice(1)).toString("hex");
+  const otherKey = Buffer.from(p384.getPublicKey(new Uint8Array(48).fill(54), false).slice(1)).toString("hex");
   const otherObject = `media_p_${otherKey}_${"b".repeat(32)}`;
   assert.equal((await h.service(request("PUT"), otherObject)).status, 201);
   assert.equal((await h.service(request(), otherObject)).status, 200);

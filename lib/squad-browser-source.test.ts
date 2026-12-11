@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { createSquadBrowserSource } from "./squad-browser-source";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
-const key = p256.getPublicKey(new Uint8Array(32).fill(53), false);
-const owner = Buffer.from(key.slice(1,33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
+const key = p384.getPublicKey(new Uint8Array(48).fill(53), false);
+const owner = Buffer.from(key.slice(1,49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
 const squad = { owner, forumId: `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, label: "Browser source" }, scope = { owner, forum: squad.forumId };
 const config = FORUM_AUTHORITY_CONFIG;
 const options = { squad, config, authorityEndpoint: "/api/squad/authority", assignmentBase: "/api/squad/assignment" };

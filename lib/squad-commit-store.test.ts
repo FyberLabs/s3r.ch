@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createSquadCommitStore } from "./squad-commit-store";
 import { createDelegationRuntime } from "./delegation-runtime";
 import { parseForumAuthority } from "./identity/forum-authority-records";
@@ -9,7 +9,7 @@ import { createAssignmentJournal } from "./delegation-journal";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import type { InventoryStore } from "./delegation-inventory";
-const pub = (n: number) => { const k = p256.getPublicKey(new Uint8Array(32).fill(n), false); return Buffer.from(k.slice(1,33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
+const pub = (n: number) => { const k = p384.getPublicKey(new Uint8Array(48).fill(n), false); return Buffer.from(k.slice(1,49)).toString("base64url") + "." + Buffer.from(k.slice(49)).toString("base64url"); };
 const owner = pub(53), old = pub(54), replacement = pub(55);
 const forum = `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`;
 const spec = { forumId: forum, owner, label: "Combined storage" };
@@ -60,7 +60,7 @@ test("actual runtime cannot claim an assignment after its verified history is su
   const seed = createAssignmentJournal(memory(), () => 100);
   const record = { object: forum, owner, issuedAt: 99, sig: "pending" };
   const parsed = parseForumAuthority("object", record)!;
-  record.sig = signForumAuthorityRow("object", record, new Uint8Array(32).fill(53), owner);
+  record.sig = signForumAuthorityRow("object", record, new Uint8Array(48).fill(53), owner);
   const journal = await seed.initialize({ forum, owner, assignee: old, destinations: [forum], rows: [{ kind: "object", soul: parsed.soul, record }] });
   const source = createSquadCommitStore(memory(), spec, () => 100); await source.initialize(journal, history);
   const view = await source.open(); let changed = false;

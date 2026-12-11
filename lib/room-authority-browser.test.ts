@@ -1,5 +1,4 @@
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
-import { p256 } from "@noble/curves/nist.js";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import assert from "node:assert/strict";

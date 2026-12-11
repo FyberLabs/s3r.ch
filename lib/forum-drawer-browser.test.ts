@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parsePrincipalId } from "sociacl-ids";
 import { ownerAcceptanceReceiptBytes } from "sociacl-ids/owner-chain";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
@@ -16,12 +16,12 @@ import { createDelegationRuntime } from "./delegation-runtime";
 import { createAssignmentJournal } from "./delegation-journal";
 import { drawerRecordBytes, DRAWER_OWNER_SIGNOFF_PREFIX, DRAWER_SIGNOFF_PURPOSE, signDrawerOwnerSignOff } from "./forum-drawer-sign";
 
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = (n: number) => {
-  const k = p256.getPublicKey(secret(n), false);
-  return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url");
+  const k = p384.getPublicKey(secret(n), false);
+  return Buffer.from(k.slice(1, 49)).toString("base64url") + "." + Buffer.from(k.slice(49)).toString("base64url");
 };
-const pair = (n: number): SeaPair => ({ pub: pub(n), priv: Buffer.from(secret(n)).toString("base64url"), epub: pub(n), epriv: "unused" });
+const pair = (n: number): SeaPair => ({ pub: pub(n), priv: Buffer.from(secret(n)).toString("base64url"), epub: "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU", epriv: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE" });
 const owner = pub(1), old = pub(2), at = 1700000060;
 const forum = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`;
 const child = `update_${seaToPrincipalKey(owner)}_${"3".repeat(32)}`;
@@ -106,7 +106,7 @@ test("rotated browser writer uses new key; old key signature is rejected", async
   assert.ok(stale);
   assert.ok(verifyDrawerRecordMesh(record, good, authority.graph, at, current));
   assert.equal(verifyDrawerRecordMesh(record, stale!, authority.graph, at, current), null);
-  assert.equal(seaPairP256Secret(pair(3))?.[31], 3);
+  assert.equal(seaPairP256Secret(pair(3))?.[47], 3);
 });
 
 test("historical drawer display requires a receipt and current authority on the child", async () => {
@@ -130,7 +130,7 @@ test("historical drawer display requires a receipt and current authority on the 
     drawerRecordBytes(record), sig.slice(DRAWER_OWNER_SIGNOFF_PREFIX.length), acceptedAt);
   assert.ok(bytes.ok);
   const acceptance = { acceptedAt, observerKey: observer.value,
-    sig: Buffer.from(p256.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" })).toString("base64url") };
+    sig: Buffer.from(p384.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" })).toString("base64url") };
   assert.equal(verifyDrawerDisplay(record, sig, authority.graph, at, undefined), false);
   assert.equal(verifyDrawerDisplay(record, sig, authority.graph, at, acceptance), true);
   assert.equal(verifyDrawerDisplay({ ...record, rev: 2 }, sig, authority.graph, at, acceptance), false);

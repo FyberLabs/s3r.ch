@@ -1,15 +1,15 @@
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import {  FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
-const secret = (n: number) => { const bytes = new Uint8Array(32); bytes[31] = n; return bytes; };
-const key = (n: number) => { const bytes = p256.getPublicKey(secret(n), false); return Buffer.from(bytes.slice(1,33)).toString("base64url") + "." + Buffer.from(bytes.slice(33)).toString("base64url"); };
+const secret = (n: number) => { const bytes = new Uint8Array(48); bytes[47] = n; return bytes; };
+const key = (n: number) => { const bytes = p384.getPublicKey(secret(n), false); return Buffer.from(bytes.slice(1,49)).toString("base64url") + "." + Buffer.from(bytes.slice(49)).toString("base64url"); };
 const owner = key(1), time = 1700000060, forum = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`;
 function signed(kind: AuthorityKind, fields: Record<string, unknown>, n: number, issuedAt: number): ForumAuthoritySnapshot["rows"][number] {
  const record = {...fields, issuedAt, sig:"pending"}; const parsed = parseForumAuthority(kind,record); assert.ok(parsed);
@@ -57,7 +57,7 @@ test("old room sharing signs refreshed ownership with the current key and admiss
  const retained = signed("object",{object:room,owner},1,time-40);
  const otherRoom=room.replace("2".repeat(32),"6".repeat(32)), otherRetained=signed("object",{object:otherRoom,owner},1,time-40);
  let held = snapshot([old,fresh,retained,otherRetained], true), posted: ForumAuthoritySnapshot["rows"] = [];
- const pair = {pub:key(2),priv:Buffer.from(secret(2)).toString("base64url"),epub:key(2),epriv:Buffer.from(secret(2)).toString("base64url")};
+ const pair = {pub:key(2),priv:Buffer.from(secret(2)).toString("base64url"),epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
  const input = {item:{id:room,author:owner,ts:time-40},share:true,pair,config,
   squad:{forumId:forum,owner,label:"Rotation unit"},endpoint:"/room",clock:()=>time,signal:new AbortController().signal,
   read:async()=>held,fetch:(async (_url,init)=>{
