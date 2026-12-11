@@ -26,7 +26,7 @@ const prepare=(b:ReturnType<typeof backend>)=>{
   const scalar=new Uint8Array(32);scalar[31]=1;
   return prepareGroupItemEpoch(object,scope,owner,"browser",scalar,b.fetcher,b.clock,new AbortController().signal);
 };
-const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",epub:owner,epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"} as SeaPair;
+const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"} as SeaPair;
 function recovery(b:ReturnType<typeof backend>){return {tenant:"11111111-1111-4111-8111-111111111111",principal:owner,pair,fetcher:b.fetcher,clock:b.clock,signal:new AbortController().signal,journal:createShareJournal(new IDBFactory(),"group-item-epoch")};}
 test("atomic command is applied once without refreshing its plan or fence",async()=>{
   const b=backend(),command=await prepare(b),c=createItemEpochClient(owner,b.fetcher,b.clock);
