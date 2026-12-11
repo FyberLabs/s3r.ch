@@ -1,8 +1,10 @@
+import {forumRotationTestPub} from './forum-rotation-test-helpers';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {recoveryFileRow,recoveryRowFile,recoveryRowEnvelope} from './recovery-file';
-const p='axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU';
-const row={principal:p,signingPub:p,epub:p,rotationSeq:0,bytesHex:'01'+'00'.repeat(60)};
+const encryptionPub='axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU';
+const p=forumRotationTestPub(1);
+const row={principal:p,signingPub:p,epub:encryptionPub,rotationSeq:0,bytesHex:'01'+'00'.repeat(60)};
 test('bounded file and owner wire roundtrip without secret fields',()=>{
  assert.deepEqual(recoveryFileRow(recoveryRowFile(row)),row);assert.equal(recoveryRowEnvelope(row).bytes.length,61);
  const file=JSON.parse(new TextDecoder().decode(recoveryRowFile(row)));

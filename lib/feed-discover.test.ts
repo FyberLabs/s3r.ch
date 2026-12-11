@@ -272,7 +272,7 @@ describe("discover tag query", () => {
 
 describe("shortenOwner", () => {
   it("truncates a checksummed address; leaves short values", () => {
-    assert.equal(shortenOwner(ALICE), "axfR8u…_UfU");
+    assert.equal(shortenOwner(ALICE), "qofKIr…6g5f");
     assert.equal(shortenOwner(BOB), `${BOB.slice(0,6)}…${BOB.slice(-4)}`);
     assert.equal(shortenOwner("lab"), "lab");
   });

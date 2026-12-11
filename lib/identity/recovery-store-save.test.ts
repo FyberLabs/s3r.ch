@@ -1,13 +1,15 @@
+import {forumRotationTestPub} from './forum-rotation-test-helpers';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import rotations from './vectors/forum-rotation-record.json';
 import {saveRecoveryCopy,savePendingRecoveryCopy} from './recovery-store-save';
-const p='axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU';
-const row={principal:p,signingPub:p,epub:p,rotationSeq:0,bytesHex:'01'+'00'.repeat(60)},head={sequence:0,currentKey:p,currentEpub:p};
+const encryptionPub='axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU';
+const p=forumRotationTestPub(1);
+const row={principal:p,signingPub:p,epub:encryptionPub,rotationSeq:0,bytesHex:'01'+'00'.repeat(60)},head={sequence:0,currentKey:p,currentEpub:encryptionPub};
 function fixture(){let stored:any=null,generation=0,writes=0,signs=0,active=true;const abort=new AbortController();return {
  get writes(){return writes;},get signs(){return signs;},abort,stop(){active=false;},set(value:any,g=0){stored=value;generation=g;},
  input:{signal:abort.signal,current:()=>active,read:async()=>({generation,head,row:stored}),authorize:async()=>{},
- sign:async()=>{signs++;return {action:'put',row,signature:'00'.repeat(64)};},
+ sign:async()=>{signs++;return {action:'put',row,signature:'00'.repeat(96)};},
  write:async()=>{writes++;stored={...row};generation++;return {generation};}}
 };}
 test('save verifies exact read-back and an existing identical row needs no write',async()=>{
@@ -44,7 +46,7 @@ const nextEpub=rotations.accept.find((r:any)=>r.input.nextEpub)!.input.nextEpub!
 const pending={...row,rotationSeq:1,signingPub:next,epub:nextEpub};
 function pendingFixture(){
  const f=fixture(),write=f.input.write;
- f.input.sign=async()=>({action:'put',row:pending,signature:'00'.repeat(64)});
+ f.input.sign=async()=>({action:'put',row:pending,signature:'00'.repeat(96)});
  f.input.write=async()=>{const result=await write();f.set(pending,result.generation);return result;};
  return f;
 }
@@ -57,7 +59,7 @@ test('pending save uses the old authority and reconciles a lost write once',asyn
  }
 });
 test('pending save requires a new pair at exactly the next sequence',async()=>{
- for(const value of [row,{...pending,rotationSeq:2},{...pending,signingPub:p},{...pending,epub:p}]){
+ for(const value of [row,{...pending,rotationSeq:2},{...pending,signingPub:p},{...pending,epub:encryptionPub}]){
   const f=pendingFixture();await assert.rejects(savePendingRecoveryCopy(value,head,f.input));assert.equal(f.writes,0);
  }
  for(const authority of [{...head,sequence:Number.MAX_SAFE_INTEGER},{...head,currentKey:'invalid'}]){

@@ -19,7 +19,7 @@ function walletSignature(message:string){
  return '0x'+hex(new Uint8Array([...sig.slice(1),sig[0]+27]));
 }
 function setup(legacy=false){
- const records=fixture('records'),fields=structuredClone(fixture('browser-keyring').accept[1].fields),scalar=new Uint8Array(32),encryption=new Uint8Array(32);scalar[31]=1;encryption[31]=9;
+ const records=fixture('records'),fields=structuredClone(fixture('browser-keyring').accept[1].fields),scalar=new Uint8Array(48),encryption=new Uint8Array(32);scalar[47]=1;encryption[31]=9;
  Object.assign(fields,{pub:fields.principal,priv:b64(scalar),epub:fields.genesisEpub,epriv:b64(encryption),rotationSeq:0,contentEpoch:0,retired:[],priorLanes:[],priorContactSecrets:[]});
  const account=fixture('account-keyring');if(legacy){const g=account.genesis;Object.assign(fields,{principal:g.principal,pub:g.signingPub,priv:g.signingPriv,genesisEpub:g.epub,epub:g.epub,epriv:g.epriv,laneId:g.laneId,contactLaneSecret:g.contactLaneSecret});}
  const {jwk,signInput}=witnessFixture(7,'rotation-fixture',0,records.context.now+10000);
@@ -53,8 +53,8 @@ function setup(legacy=false){
   request:async(action:string,value:any):Promise<unknown>=>{
    assert.equal(JSON.stringify(value).includes(fields.priv),false);
    if(action==='recovery-read')return {generation,head:head(),row:value.slot==='pending'?pending:currentRow};
-   if(action==='recovery-put'){assert.match(value.signature,/^[a-f0-9]{128}$/);pending=structuredClone(value.row);backupWrites++;return {generation:++generation};}
-   if(action==='recovery-commit'){assert.match(value.signature,/^[a-f0-9]{128}$/);currentRow=pending;pending=null;return {generation:++generation};}
+   if(action==='recovery-put'){assert.match(value.signature,/^[a-f0-9]{192}$/);pending=structuredClone(value.row);backupWrites++;return {generation:++generation};}
+   if(action==='recovery-commit'){assert.match(value.signature,/^[a-f0-9]{192}$/);currentRow=pending;pending=null;return {generation:++generation};}
    if(action==='rotation-witness'){
     const proof=lengthPrefixed(['sociacl-siwe-proof-v1',value.authorizer.siwe.message,value.authorizer.siwe.signature]);assert.ok(proof.ok);
     const claims={typ:'sociacl-rotate-attest-v4',principal:value.principal,nextKey:value.nextKey,nextEpub:value.nextEpub,seq:value.seq,iat:value.issuedAt,exp:value.issuedAt+600,auth:'wallet',linkId:value.authorizer.link,retainedLinks:value.retainedLinks,
