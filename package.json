@@ -1,7 +1,8 @@
 {
   "name": "s3rch-website",
-  "version": "0.1.499",
+  "version": "0.1.500",
   "private": true,
+  "license": "Apache-2.0",
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/copy-standalone-assets.cjs",
