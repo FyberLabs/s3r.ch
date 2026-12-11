@@ -23,6 +23,14 @@ export function SiteFooter() {
         >
           Hypermesh / Hyperme.sh
         </a>
+        <a
+          href="https://github.com/FyberLabs/s3r.ch"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-ink"
+        >
+          Open source
+        </a>
         <a href="/privacy" className="underline hover:text-ink">Privacy Policy</a>
         <a href="/terms" className="underline hover:text-ink">Terms of Use</a>
         <a href="mailto:legal@s3r.ch" className="underline hover:text-ink">Contact</a>

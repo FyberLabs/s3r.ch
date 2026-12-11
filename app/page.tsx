@@ -125,16 +125,43 @@ export default function Home() {
             Open software, shared network
           </h2>
           <p className="mt-3 max-w-2xl text-base text-ink-muted">
-            s3r.ch runs on{" "}
+            s3r.ch is{" "}
             <a
-              href="https://github.com/hyperme-sh"
+              href="https://github.com/FyberLabs/s3r.ch"
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-ink hover:text-signal"
             >
               open-source software
             </a>{" "}
-            and an open network. People share their machines and models through{" "}
+            (Apache 2.0), built on{" "}
+            <a
+              href="https://github.com/FyberLabs/SociACL"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-ink hover:text-signal"
+            >
+              SociACL
+            </a>{" "}
+            (MIT) and an open network. Run your own copy with the{" "}
+            <a
+              href="https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-ink hover:text-signal"
+            >
+              single-node guide
+            </a>{" "}
+            or the{" "}
+            <a
+              href="https://github.com/FyberLabs/s3r.ch/blob/master/docs/deployment.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-ink hover:text-signal"
+            >
+              deployment guide
+            </a>
+            . People share their machines and models through{" "}
             <a
               href="https://hyperme.sh"
               target="_blank"
