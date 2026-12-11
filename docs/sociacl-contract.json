@@ -1,6 +1,6 @@
 {
   "repository": "FyberLabs/SociACL",
-  "revision": "d752ad377b8ea0e8bb2aa201f3be9034b9d58b43",
+  "tag": "ids-v0.12.0",
   "files": [
     {
       "source": "docs/s3rch-check.d.ts",

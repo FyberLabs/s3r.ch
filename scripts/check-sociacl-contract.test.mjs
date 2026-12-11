@@ -11,7 +11,7 @@ const files = [
   { source: "vectors/mesh/forums.json", path: "lib/identity/vectors/forums.json", sha256 },
   { source: "vectors/ids/principal.json", path: "lib/identity/vectors/principal.json", sha256 },
 ];
-const lock = { repository: "FyberLabs/SociACL", revision: "a".repeat(40), files };
+const lock = { repository: "FyberLabs/SociACL", tag: "ids-v0.12.0", files };
 
 for (const file of files) {
   test(`${file.source}: accepts exact upstream bytes`, () => {
@@ -35,7 +35,7 @@ test("requires every expected artifact exactly once", () => {
   }
 });
 test("rejects moving references and alternative provenance", () => {
-  for (const patch of [{ revision: "master" }, { revision: "../master" }, { repository: "other/repo" }, { extra: true }]) {
+  for (const patch of [{ tag: "master" }, { tag: "../master" }, { tag: "a".repeat(40) }, { repository: "other/repo" }, { extra: true }]) {
     assert.throws(() => validateLock({ ...lock, ...patch }), /Invalid/);
   }
   for (const patch of [{ sha256: "invalid" }, { path: "../contract" }, { source: "vectors/other.json" }, { extra: true }]) {

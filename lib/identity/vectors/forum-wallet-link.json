@@ -1,5 +1,5 @@
 {
-  "source": "FyberLabs/SociACL d752ad377b8ea0e8bb2aa201f3be9034b9d58b43 vectors/ids/signing-bytes.json",
+  "source": "FyberLabs/SociACL ids-v0.12.0 vectors/ids/signing-bytes.json",
   "wallet": {
     "name": "wallet",
     "input": {
