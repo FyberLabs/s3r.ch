@@ -4,7 +4,7 @@ import {createServer} from "node:http";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
 if(process.env.GITHUB_ACTIONS!=="true")throw Error("Private upload browser contracts run in CI only");
-const pair={pub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",
+const pair={pub:"qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f",priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",
  epub:"EMvdmXTv89JPyMx5n3blU3L_D70U-6JoVaVzTvSzgYg.B_b0CP3o9X3I7tWrxA_F1VhXpjeMuIJCtQWnOh7LN5c",epriv:"6EXhKuFCyTddo7uvYddNjXON5iKEMV7v8bCol7XOHt8"};
 const tenant="11111111-1111-4111-8111-111111111111";
 const recording=["audio","video"].includes(process.env.S3RCH_UPLOAD_FIXTURE)?process.env.S3RCH_UPLOAD_FIXTURE:null;
