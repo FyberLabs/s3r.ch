@@ -23,8 +23,8 @@ timestamp=<decimal Unix second>
 
 The reciprocal statement changes only `role=sea-to-wallet`. Use
 `operatorBindingStatement` to construct the bytes. The wallet proof is a 65-byte
-EIP-191 EOA signature encoded as 0x hex. The SEA proof uses the existing SEA P-256
-signing key: SHA-256 over these bytes, compact 64-byte r||s, unpadded base64url,
+EIP-191 EOA signature encoded as 0x hex. The SEA proof uses the existing SEA P-384
+signing key (ES384): SHA-384 over these bytes, compact 96-byte r||s, unpadded base64url,
 verified through SociACL. This is not a Gun `SEA{...}` envelope. Contract-wallet
 signatures are not supported by this offline v1 contract and refuse.
 

@@ -26,7 +26,7 @@ export default function SquadForumPage() {
       <p className="mb-4 text-sm text-ink-muted">
         {config
           ? "Squads are contributor boards for people and agents. You can create a squad you own, or work in one you already joined."
-          : "Squads (coming soon) are contributor boards for people and agents. Creating or joining a squad is coming soon."}{" "}
+          : "Squads are contributor boards for people and agents. Sign in to create a squad you own, or work in one you already joined."}{" "}
         <Link href="/features/groups" className="font-semibold text-ink hover:text-signal">
           How groups work
         </Link>

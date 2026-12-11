@@ -95,7 +95,7 @@ describe("public marketing copy", () => {
     assert.equal(home.includes("Explore the public feed"), true);
     assert.equal(
       home.includes(
-        "Live today: posts, rooms, and forums. Squads (coming soon).",
+        "Live today: posts, rooms, forums, and squads.",
       ),
       true,
     );
@@ -139,13 +139,10 @@ describe("public marketing copy", () => {
     ];
     const datedComing =
       /\bcoming(?:\s+soon|\s+next|\s+in\s+v1)\b[^.!?\n]{0,180}\b(20\d{2}|q[1-4]\b|january|february|march|april|june|july|august|september|october|november|december)\b/i;
-    const squadComingSoon =
-      /creating or joining a squad is coming soon|squads? \(coming soon\)|squads coming soon|Squads are coming soon/gi;
     for (const path of files) {
       const src = read(path);
-      const scrubbed = src.replaceAll(squadComingSoon, "");
       const lower = src.toLowerCase();
-      assert.equal(/\bcoming soon\b/i.test(scrubbed), false, path);
+      assert.equal(/\bcoming soon\b/i.test(src), false, path);
       assert.equal(datedComing.test(src), false, `${path} dates a coming claim`);
       const offeredNow = lower.replaceAll("not available now", "");
       assert.equal(offeredNow.includes("available now"), false, path);
@@ -194,31 +191,28 @@ describe("public marketing copy", () => {
     assert.equal(read("../lib/features.ts").includes('href: "/features/workspace"'), true);
   });
 
-  it("does not present squads as live or usable today without coming soon", () => {
-    const allowed =
-      /creating or joining a squad is coming soon|squads? \(coming soon\)|squads coming soon|Squads are coming soon|will be a contributor|will be contributor|\/feed\/squad\/live|data-testid="squad|have a squad yet|stays unset|stays empty|don\x27t have a squad|squads? will be/gi;
+  it("presents squads as live and never as coming soon", () => {
     const files = [...new Set(marketing)];
-    const liveSquad =
-      /\b(?:live today[^.!?\n]{0,120}\bsquads?\b(?![^.!?\n]{0,40}coming soon)|today you[^.!?\n]{0,120}\bwork on a squad\b|already use[^.!?\n]{0,80}\bsquad\b|posts, rooms, forums and squads\.|forums and squads\.(?![^.!?\n]*coming soon))/i;
+    const comingSoonSquad =
+      /creating or joining a squad is coming soon|squads? \(coming soon\)|squads coming soon|Squads are coming soon|squads? will be|will be a contributor|will be contributor|stays unset today|stays empty today/i;
     for (const path of files) {
       const src = read(path);
-      const scrubbed = src.replaceAll(allowed, "");
-      assert.equal(liveSquad.test(scrubbed), false, path);
-      const lineAllowed =
-        /creating or joining a squad is coming soon|squads? \(coming soon\)|squads coming soon|Squads are coming soon|will be a contributor|will be contributor|public squad page|stays unset|stays empty|don\x27t have a squad|squads? will be/i;
       for (const line of src.split("\n")) {
         if (!/\bsquads?\b/i.test(line)) continue;
-        if (lineAllowed.test(line)) continue;
-        if (
-          /\b(?:Live today|Today you|already use|already share)\b/i.test(line) &&
-          !/coming soon|squads? \(coming soon\)|will be|stays unset|stays empty/i.test(line)
-        ) {
-          assert.fail(
-            `${path}: squad in a today/live line without coming soon: ${line.trim().slice(0, 160)}`,
-          );
-        }
+        assert.equal(
+          comingSoonSquad.test(line),
+          false,
+          `${path}: squad still described as coming soon: ${line.trim().slice(0, 160)}`,
+        );
       }
     }
+    assert.equal(
+      read("../components/ExperimentHero.tsx").includes(
+        "Live today: posts, rooms, forums, and squads.",
+      ),
+      true,
+    );
+    assert.equal(read("../app/feed/squad/page.tsx").includes("create a squad you own"), true);
   });
 
   it("keeps public llms notes free of demo squad board and mesh-publish claims", () => {
@@ -228,11 +222,8 @@ describe("public marketing copy", () => {
     for (const path of llmsNotes) {
       const src = read(path);
       assert.equal(staleSquadBoard.test(src), false, path);
-      assert.match(
-        src,
-        /creating or joining a squad is coming soon|squads \(coming soon\)/i,
-        path,
-      );
+      assert.match(src, /Squads[. ].*contributor boards|\*\*Squads\.\*\*/i, path);
+      assert.equal(/squads? \(coming soon\)|squad is coming soon/i.test(src), false, path);
     }
   });
 
@@ -244,9 +235,11 @@ describe("public marketing copy", () => {
     assert.equal(board.includes("forum-coordination-test-vectors"), false);
     assert.equal(board.includes("HAWK-2"), false);
     assert.match(board, /data-testid="squad-unset"/);
-    assert.match(board, /creating or joining a squad is coming soon/i);
+    assert.match(board, /create a squad you own/i);
+    assert.equal(/coming soon/i.test(board), false);
     const unsetHtml = renderToStaticMarkup(createElement(SquadForum));
     assert.match(unsetHtml, /have a squad yet/);
-    assert.match(unsetHtml, /creating or joining a squad is coming soon/i);
+    assert.match(unsetHtml, /create a squad you own/i);
+    assert.equal(/coming soon/i.test(unsetHtml), false);
   });
 });

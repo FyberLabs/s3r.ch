@@ -149,7 +149,7 @@ locked by npm integrity. Its manifest digest, successful source CI and GitHub
 build attestation were verified before adoption. This is a build dependency;
 running TEST services continue to follow their moving channel.
 
-Compact P-256 high/low-S signatures, canonical SEA keys and duplicate-member
+Compact P-384 low-S signatures, canonical SEA keys and duplicate-member
 JSON rejection remain enforced. Cryptographic validity alone still grants no
 current-key authority, session or Check permission. Remaining local recovery,
 rotation, witness and authority adapters must be migrated separately; this

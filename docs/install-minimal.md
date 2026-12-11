@@ -136,7 +136,7 @@ Feed, forum, and `/gun` stay up. `GET /api/health` stays HTTP 200.
 On `http://localhost:3000/feed` after `npm run dev`:
 
 1. Connect a wallet and sign the SIWE message (`Sign in to s3r.ch`). The first time, confirm the 18+ prompt. That time is stored on the identity document. The session cookie carries the checksummed address so the server can recognize that sign-in. The address is a linked credential.
-2. The browser then calls Gun SEA `pair()` and creates a P-256 key in this origin. The mesh identity is that SEA `pub`.
+2. The browser then creates a SEA pair in this origin: a P-384 signing key (ES384) and a separate P-256 ECDH encryption key. The mesh identity is that SEA `pub`, the P-384 signing public key.
 3. The wallet signs a short statement that this `pub` belongs to this address. The pair and that signature stay in origin IndexedDB (`s3rch-identity` / `mesh-keys`). They are not written to Gun and not sent to the identity document.
 4. Sign-in again on this origin reuses the stored pair. A passkey PRF wrap and a paper string (`s3rch-wrap-v1:…`) recover that same pair on this browser. They are recovery of the SEA key. They are not a second identity and not the session.
 

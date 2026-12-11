@@ -1,7 +1,7 @@
 # Squad authority integration
 
 `ForumAuthorityProvider` connects Squad's live read/write gates to the signed
-P-256 authority graph in `lib/identity/forum-authority.ts`. The public `/feed/squad`
+P-384 authority graph in `lib/identity/forum-authority.ts`. The public `/feed/squad`
 route mounts without a live spec until a wrapper supplies one. No production
 source is configured for anonymous visitors. Source provisioning, completeness
 guarantees and deployment acceptance are tracked in #190.
@@ -129,7 +129,7 @@ Runtime `sociacl-ids` is vendored from release `ids-v0.11.5` (merge `aa9fb9e`, #
 Wire fields and signing bytes are copied/retyped from FyberLabs/SociACL commit
 `b7f9bc59e800fef8420c9ced8040c925ef7ceac7`,
 `typescript/ids/src/records.js` and `typescript/src/group.js`, with the forum
-`checkForumSee` behavior described in its consume contract. This is the P-256
+`checkForumSee` behavior described in its consume contract. This is the P-384
 wire implementation, not an import of the Ed25519 reference graph/runtime.
 
 The seven `forum-*` cases from `vectors/mesh/v2/group.json` are copied verbatim.
