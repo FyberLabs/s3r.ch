@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import vectors from './vectors/forum-rotation-record.json';
 import {publishRecoveryRotation} from './recovery-rotation-publish';
 const record:any=vectors.accept.find((r:any)=>r.input.nextEpub&&r.input.authorizer.kind==='wallet')!.input;
-const old={sequence:record.seq-1,currentKey:record.prevKey,currentEpub:record.prevKey};
+const old={sequence:record.seq-1,currentKey:record.prevKey,currentEpub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"};
 const next={sequence:record.seq,currentKey:record.nextKey,currentEpub:record.nextEpub},hash='ab'.repeat(32);
 function fixture(){
  let present=false,writes=0,active=true;const abort=new AbortController();

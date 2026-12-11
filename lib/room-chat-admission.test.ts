@@ -1,3 +1,5 @@
+import { seaToPrincipalKey } from "./identity/forum-check";
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { createSeaPair } from "@/lib/identity/sea";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -377,7 +379,7 @@ test("unsigned mesh visibility cannot authorize publication of the owner's Mine 
 
 test("media references retain signed author, room and current permission checks",async()=>{
  const {composeRoomMedia,parseRoomMedia}=await import("./room-media");
- const f=await fixture(),object='media_p_7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1_22222222222222222222222222222222';
+ const f=await fixture(),object=`media_${seaToPrincipalKey(forumRotationTestPub(2))}_${"2".repeat(32)}`;
  const body=composeRoomMedia(object);assert.ok(body);
  const row=await f.admission.compose("room",body,()=>f.alice);assert.ok(row);
  assert.equal(parseRoomMedia(row.body),object);
@@ -390,7 +392,7 @@ test("media references retain signed author, room and current permission checks"
  const {composeCurrentRoomMedia}=await import("./room-media-composition");
  const {composeRoomMedia}=await import("./room-media");
  const f=await fixture();
- const object='media_p_7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1_22222222222222222222222222222222';
+ const object=`media_${seaToPrincipalKey(forumRotationTestPub(2))}_${"2".repeat(32)}`;
  const body=composeRoomMedia(object);assert.ok(body);
  let current=true;
  const pending=composeCurrentRoomMedia({room:"room",body,admission:f.admission,pair:()=>f.alice,current:()=>current});

@@ -11,7 +11,7 @@ import { seaToPrincipalKey } from "./identity/forum-check";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 
 const time = 1700000060;
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = forumRotationTestPub;
 const forum = (ownerKey: number, tail = "a") => `forum_${seaToPrincipalKey(pub(ownerKey))}_${tail.repeat(32)}`;
 
