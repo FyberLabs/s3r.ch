@@ -11,7 +11,7 @@ export default function SecurityFeaturePage() {
   return (
     <FeatureArticle
       title="Security"
-      lede="Your identity is a key you hold. Everything you sign on s3r.ch uses modern P-384 signatures, and you decide who can see what, for how long."
+      lede="Your identity is a key you hold. Everything your key signs on s3r.ch uses P-384 signatures, and you decide who can see what, for how long."
       actions={[
         { href: "/features/sociacl", label: "How SociACL works" },
         {
@@ -24,12 +24,13 @@ export default function SecurityFeaturePage() {
       <FeatureSection title="P-384 signatures">
         <p>
           s3r.ch signs with ES384, which is ECDSA on the NIST P-384 curve with
-          SHA-384. SociACL identities, see-grants, forum records, OIDC
-          sign-in, linked sessions, and device credentials all use it.
+          SHA-384. Your SociACL identity, your see-grants, and forum records
+          are signed with ES384.
         </p>
         <p>
-          The move to P-384 is in progress across every signer on the network,
-          so the same strength applies wherever something is signed.
+          When you link a Microsoft, GitHub, Google, or other OIDC sign-in,
+          s3r.ch accepts the provider&apos;s signed token and links it to your
+          key as a credential.
         </p>
       </FeatureSection>
 
