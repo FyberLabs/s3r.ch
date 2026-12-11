@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -27,8 +28,8 @@ import { createMemorySeeAcl } from "./identity/see-acl";
 import { composeRoom } from "./rooms";
 import { principalFromPubkey } from "./identity/session-keys";
 
-const ALICE = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-const BOB = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
+const ALICE = forumRotationTestPub(1);
+const BOB = forumRotationTestPub(2);
 const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
 const BOB_PRINCIPAL = principalFromPubkey(BOB)!;
 const NOW = 1_700_000_000;

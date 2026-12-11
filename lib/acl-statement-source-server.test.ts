@@ -17,8 +17,8 @@ test("a signed ACL statement snapshot advances and reads back its owner-chain an
   const principal = forumRotationTestPub(1);
   const nextKey = forumRotationTestPub(2);
   const rotation = mintOwnerForumRotation({ at: 90 });
-  const scalar = new Uint8Array(32);
-  scalar[31] = 2;
+  const scalar = new Uint8Array(48);
+  scalar[47] = 2;
   const parsed = parseObjectId("forum_" + formatPrincipalKey(rotation.principal) + "_" + "04".repeat(16));
   assert.ok(parsed.ok);
   const object = parsed.value;

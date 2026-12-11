@@ -29,7 +29,7 @@ export function validateBotUpdateText(text: unknown, bind: Readonly<{ tenant: st
   for (const handle of bind.handles ?? []) {
     if (handle === trimmed || trimmed.includes(handle)) throw Error("Invalid bot update");
   }
-  for (const key of trimmed.match(/[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}/g) ?? []) {
+  for (const key of trimmed.match(/[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}/g) ?? []) {
     if (isSeaPubkey(key)) throw Error("Invalid bot update");
   }
   const message: BotMessage = ["update", bind.tenant, bind.task, trimmed];

@@ -1207,7 +1207,8 @@ export const CHAT_REMOVAL_WATCH_CAP = 256;
 export const CHAT_REMOVAL_WATCH_TTL_MS = 12 * 60 * 60 * 1000;
 
 function chatRemovalKeyBounded(key: string): boolean {
-  if (key.length < 1 || key.length > 200) return false;
+  // A statement ID contains 192 hex digits for the P-384 signer and 32 for the nonce.
+  if (key.length < 1 || key.length > 232) return false;
   if (key.includes("/") || key.includes("\0")) return false;
   return true;
 }

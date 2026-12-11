@@ -1,3 +1,4 @@
+import { mockForumSignature } from "./forum-signature-test-fixture";
 import { offerForumHelp, resolveForumNeed } from "@/lib/identity/forum-transitions";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -1141,7 +1142,8 @@ describe("squad view", () => {
       entropy: "a1".repeat(16),
     });
     assert.ok(item);
-    const node = { ...toGunNode(item), sig: "SEAforged" };
+    assert.equal(item.id.length, 232);
+    const node = { ...toGunNode(item), sig: mockForumSignature(item, PILOT_OWNER) };
     assert.equal(chatRemovalCandidate("random-key", node, PILOT_FORUM_ID), false);
     assert.equal(chatRemovalCandidate(item.id, { ...node, tags: "not-this-forum" }, PILOT_FORUM_ID), false);
     assert.equal(chatRemovalCandidate(item.id, { ...node, sig: "nope" }, PILOT_FORUM_ID), false);

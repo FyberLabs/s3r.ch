@@ -17,7 +17,7 @@ export type RoomTask = Readonly<{ id: string; room: string; owner: string; kind:
   title: string; visibility: "mine" | "room"; status: TaskStatus; assignee: string | null; head: string; created: number;
   events: readonly Readonly<{ name: "room.object.created" | "room.object.updated"; messageId: string }>[] }>;
 const idOK = (value: unknown): value is string => typeof value === "string" &&
-  (/^s3rch:chat:(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}):[0-9]{1,16}:[A-Za-z0-9_-]{1,32}$/.test(value) || signedRoomMessageId(value));
+  (/^s3rch:chat:(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}):[0-9]{1,16}:[A-Za-z0-9_-]{1,32}$/.test(value) || signedRoomMessageId(value));
 const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 function taskPrincipal(value: string): string { return isSeaPubkey(value) ? value : getAddress(value); }
