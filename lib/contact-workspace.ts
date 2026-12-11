@@ -1,4 +1,4 @@
-import {lengthPrefixed,parsePrincipalId,signWithKeyring} from 'sociacl-ids';
+import {lengthPrefixed,parseEncryptionPublicKey, parsePrincipalId,signWithKeyring} from 'sociacl-ids';
 import {firstContactRequestBytes,firstContactDescriptorBytes,verifyFirstContactDescriptor,verifyFirstContactRequest,
  sealFirstContactRequest,pollFirstContact,restorePendingFirstContacts,acceptFirstContactRequest,type VerifiedFirstContact,type SignedFirstContactDescriptor} from 'sociacl-ids/first-contact';
 import {deriveContactLane,openContactLaneGrant,sealContactLaneGrant} from 'sociacl-ids/contact-lane';
@@ -151,7 +151,7 @@ export async function openContactWorkspace(options:{pair:SeaPair;current:()=>boo
    const prepared=await documents.prepare('descriptor',publicRow.revision,new TextEncoder().encode(JSON.stringify({advertisement:ad})),signal,publicRow.fence);await prepared.submit(signal);
   },
   async request(peer:string,text:string,signal:AbortSignal){
-   const recipient=parsePrincipalId(peer),principal=parsePrincipalId(owner),epub=parsePrincipalId(pair.epub);if(!recipient.ok||!principal.ok||!epub.ok||peer===owner)return fail();
+   const recipient=parsePrincipalId(peer),principal=parsePrincipalId(owner),epub=parseEncryptionPublicKey(pair.epub);if(!recipient.ok||!principal.ok||!epub.ok||peer===owner)return fail();
    const publicRow=await documents.read(peer,'descriptor',signal);let v=await fresh(signal);if(!publicRow.payload||v.contacts.find(p=>p.principal===peer)?.blocked)return fail();
    const pending=v.sent.find(s=>s.peer===peer&&s.request.message===contactText(text)&&s.request.expiresAt>clock());
    if(pending){if(v.outbox.some(r=>r.id===pending.requestId))await dispatch(pending.requestId,signal);return;}

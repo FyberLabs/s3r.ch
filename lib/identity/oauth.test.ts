@@ -147,7 +147,7 @@ describe("OAuth callback", () => {
       "2026-10-09T00:00:00.000Z",
     );
     assert.equal("confirmedAt" in confirmed, true);
-    const { publicKey, privateKey } = await generateKeyPair("ES384");
+    const { publicKey, privateKey } = await generateKeyPair("RS256");
     const started = await beginOAuth(
       startRequest("http://127.0.0.1:3000/api/identity/oauth/start?idp=github"),
       ENV,
@@ -157,7 +157,7 @@ describe("OAuth callback", () => {
     const challenge = authorize.searchParams.get("code_challenge") ?? "";
     const pkce = cookiePair(started, oauthPkceCookieName(false));
     const idToken = await new SignJWT({ idp_provider: "github" })
-      .setProtectedHeader({ alg: "ES384" })
+      .setProtectedHeader({ alg: "RS256" })
       .setIssuer(ISSUER)
       .setAudience(OAUTH_CLIENT_ID)
       .setSubject("kc-user-1")
@@ -248,12 +248,12 @@ describe("OAuth callback", () => {
   });
 
   it("rejects an id token for another client", async () => {
-    const { publicKey, privateKey } = await generateKeyPair("ES384");
+    const { publicKey, privateKey } = await generateKeyPair("RS256");
     const started = await beginOAuth(startRequest("http://localhost:3000/api/identity/oauth/start"), ENV);
     const state = new URL(started.headers.get("location") ?? "").searchParams.get("state");
     const pkce = cookiePair(started, oauthPkceCookieName(false));
     const idToken = await new SignJWT({})
-      .setProtectedHeader({ alg: "ES384" })
+      .setProtectedHeader({ alg: "RS256" })
       .setIssuer(ISSUER)
       .setAudience("controlplane-frontend")
       .setSubject("kc-user-1")
@@ -273,7 +273,7 @@ describe("OAuth callback", () => {
   });
 
   it("links a SIWE cookie already on the callback and reports a conflict", async () => {
-    const { publicKey, privateKey } = await generateKeyPair("ES384");
+    const { publicKey, privateKey } = await generateKeyPair("RS256");
     const dir = mkdtempSync(join(tmpdir(), "s3rch-oauth-link-"));
     const file = join(dir, "identity-links.json");
     const previous = process.env.S3RCH_IDENTITY_LINKS;
@@ -291,7 +291,7 @@ describe("OAuth callback", () => {
       const state = new URL(started.headers.get("location") ?? "").searchParams.get("state");
       const pkce = cookiePair(started, oauthPkceCookieName(false));
       const idToken = await new SignJWT({})
-        .setProtectedHeader({ alg: "ES384" })
+        .setProtectedHeader({ alg: "RS256" })
         .setIssuer(ISSUER)
         .setAudience(OAUTH_CLIENT_ID)
         .setSubject("kc-link-1")
@@ -321,7 +321,7 @@ describe("OAuth callback", () => {
       const conflictState = new URL(conflictStart.headers.get("location") ?? "").searchParams.get("state");
       const conflictPkce = cookiePair(conflictStart, oauthPkceCookieName(false));
       const other = await new SignJWT({})
-        .setProtectedHeader({ alg: "ES384" })
+        .setProtectedHeader({ alg: "RS256" })
         .setIssuer(ISSUER)
         .setAudience(OAUTH_CLIENT_ID)
         .setSubject("kc-other")
@@ -431,7 +431,7 @@ describe("provider wallet handoff", () => {
     process.env.S3RCH_IDENTITY_LINKS = file;
     const confirmed = openLinks(new FileLinkStore(file)).saveOAuthAge("kc-user-1", "2026-10-09T00:00:00.000Z");
     assert.equal("confirmedAt" in confirmed, true);
-    const { publicKey, privateKey } = await generateKeyPair("ES384");
+    const { publicKey, privateKey } = await generateKeyPair("RS256");
     const started = await beginOAuth(
       startRequest("http://127.0.0.1:3000/api/identity/oauth/start?idp=github"),
       ENV,
@@ -439,7 +439,7 @@ describe("provider wallet handoff", () => {
     const state = new URL(started.headers.get("location") ?? "").searchParams.get("state") ?? "";
     const pkce = cookiePair(started, oauthPkceCookieName(false));
     const idToken = await new SignJWT({ idp_provider: "github" })
-      .setProtectedHeader({ alg: "ES384" })
+      .setProtectedHeader({ alg: "RS256" })
       .setIssuer(ISSUER)
       .setAudience(OAUTH_CLIENT_ID)
       .setSubject("kc-user-1")

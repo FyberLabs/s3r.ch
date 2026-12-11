@@ -11,11 +11,11 @@ export function encodeLedgerEntry(entry:LedgerEntry):string {
       /[\u0000-\u001f\u007f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/u.test(entry.text) ||
       (entry.owner !== null && (typeof entry.owner !== 'string' || !isSeaPubkey(entry.owner)))) throw Error('Invalid ledger entry');
   const body = LEDGER_PREFIX + JSON.stringify([entry.kind,entry.text,entry.owner]);
-  if (body.length > 280) throw Error('Ledger entry is too long');
+  if (body.length > 512) throw Error('Ledger entry is too long');
   return body;
 }
 export function parseLedgerEntry(body:string):LedgerEntry|null {
-  if (typeof body !== 'string' || body.length > 280 || !body.startsWith(LEDGER_PREFIX)) return null;
+  if (typeof body !== 'string' || body.length > 512 || !body.startsWith(LEDGER_PREFIX)) return null;
   try {
     const values:unknown = JSON.parse(body.slice(LEDGER_PREFIX.length));
     if (!Array.isArray(values) || values.length !== 3) return null;

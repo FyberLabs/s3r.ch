@@ -1,5 +1,5 @@
 import { parseForumRotationCandidate, type UnverifiedForumRotation } from "./forum-rotation-record";
-import { verifyForumKeySignature } from "./forum-key-signature";
+import { verifyRecoveryKeySignature } from "./forum-key-signature";
 import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
 
 /** Authenticate transition evidence for subsequent conflict/history processing.
@@ -19,7 +19,7 @@ export function verifyForumRotationWitness(
   const candidate = parseForumRotationCandidate(input);
   if (!candidate || candidate.record.issuedAt > now) return null;
   const { record: r, bytes, recoveryProof } = candidate;
-  if (!verifyForumKeySignature(r.nextKey, r.nextSig, bytes)) return null;
+  if (!verifyRecoveryKeySignature(r.nextKey, r.nextSig, bytes)) return null;
   // Historical witness verification: expiry today does not erase an event that
   // was witnessed at issuance. Trusted key authorization still bounds issuance.
   const c = verifyForumWitness(r.attest, trustedKeys, r.issuedAt);

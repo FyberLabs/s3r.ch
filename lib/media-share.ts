@@ -1,3 +1,4 @@
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import { hasExactFields } from "./identity/exact-fields";
 import { isSeaPubkey } from "./identity/forum-check";
 import { isCanonicalObjectId } from "./identity/object-id";
@@ -26,7 +27,7 @@ export function parseMediaSharePlan(input:unknown,object:string,owner:string,rea
       throw Error("Invalid share grant");
     if(g.stated===1) {
       const b=bindings[g.accessor];
-      if(!exact(b,["pub","epub","head"])||!pub(b.pub)||!pub(b.epub)||!integer(b.head))throw Error("Invalid share recipient key");
+      if(!exact(b,["pub","epub","head"])||!pub(b.pub)||!isSeaEncryptionKey(b.epub)||!integer(b.head))throw Error("Invalid share recipient key");
       active.add(g.accessor);
     }
     seen.add(g.accessor);grants.push(g as ShareGrant);

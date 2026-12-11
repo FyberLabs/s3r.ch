@@ -19,6 +19,7 @@ import {
 export type { GunChatNode };
 
 export const CHAT_BODY_MAX = 280;
+export const ROOM_TASK_BODY_MAX = 640;
 
 export type ChatMessage = {
   id: string;
@@ -104,7 +105,7 @@ export function fromGunChatNode(
 export function composeChat(input: ComposeChatInput): ChatMessage | null {
   const body = input.body.trim();
   // Task/game envelopes carry two predecessor IDs and may include an assignee SEA key.
-  const limit = (body.startsWith("s3rch-work:v1:") || body.startsWith("s3rch-game:v1:")) ? 512 : CHAT_BODY_MAX;
+  const limit = body.startsWith("s3rch-work:v1:") ? ROOM_TASK_BODY_MAX : body.startsWith("s3rch-game:v1:") ? 512 : CHAT_BODY_MAX;
   if (!body || body.length > limit) return null;
   const room = input.roomId.trim();
   if (!room) return null;

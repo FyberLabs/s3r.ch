@@ -1,7 +1,7 @@
 // Trusted HTTP/history/cryptographic contracts: run only in CI.
 import assert from "node:assert/strict";
-import { importJWK, SignJWT } from "jose";
-import { p256 } from "@noble/curves/nist.js";
+import { witnessFixture } from "./witness";
+import { p256, p384 } from "@noble/curves/nist.js";
 import { agentDelegationBytes, agentRevocationBytes, parseAgentDelegation, parsePrincipalId, parseTenantId, signingBytes, signWithKeyring } from "sociacl-ids";
 import { createAclDelegationSource, type DelegationTrust } from "../acl-delegation-source-server";
 import { createIdentitySessions } from "../sea-session";
@@ -15,25 +15,19 @@ const DELEGATION_TRUST: DelegationTrust = Object.freeze({
   pinnedIss: new Set<string>(),
 });
 export async function setup(nonceForOwner: (owner: string) => string = () => "a".repeat(64)) {
-  const key = new Uint8Array(32); key[31] = 103;
-  const agentKey = new Uint8Array(32); agentKey[31] = 109;
-  const point = p256.getPublicKey(agentKey, false);
-  const agent = principal(Buffer.from(point.slice(1, 33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url"));
-  const ownerPoint = p256.getPublicKey(key, false);
-  const owner = principal(Buffer.from(ownerPoint.slice(1, 33)).toString("base64url") + "." + Buffer.from(ownerPoint.slice(33)).toString("base64url"));
+  const key = new Uint8Array(48); key[47] = 103;
+  const agentKey = new Uint8Array(48); agentKey[47] = 109;
+  const point = p384.getPublicKey(agentKey, false);
+  const agent = principal(Buffer.from(point.slice(1, 49)).toString("base64url") + "." + Buffer.from(point.slice(49)).toString("base64url"));
+  const ownerPoint = p384.getPublicKey(key, false);
+  const owner = principal(Buffer.from(ownerPoint.slice(1, 49)).toString("base64url") + "." + Buffer.from(ownerPoint.slice(49)).toString("base64url"));
   const sign = (bytes: Uint8Array) => { const r = signWithKeyring(key, bytes, owner); assert.ok(r.ok); return r.value; };
-  const witness = new Uint8Array(32); witness[31] = 101;
-  const witnessPoint = p256.getPublicKey(witness, false);
-  const jwk = { kty: "EC" as const, crv: "P-256" as const, kid: "ci-credential-witness",
-    x: Buffer.from(witnessPoint.slice(1, 33)).toString("base64url"), y: Buffer.from(witnessPoint.slice(33)).toString("base64url"),
-    notBefore: f.now - 1000, notAfter: f.now + 1000 };
+  const {jwk, attest} = witnessFixture(101, "ci-credential-witness", f.now - 1000, f.now + 1000);
   const tenant = parseTenantId(config.tenant); assert.ok(tenant.ok);
   const cred = { iss: "https://identity.example", tenant: tenant.value, sub: "ci-owner" };
   const link = { v: 1 as const, kind: "oidc" as const, principal: owner, cred, nonce: "a".repeat(16), issuedAt: f.now };
   const linkBytes = signingBytes(link); assert.ok(linkBytes.ok);
-  const linkAttest = await new SignJWT({ typ: "sociacl-oidc-attest-v1", ...cred, principal: owner, nonce: link.nonce })
-    .setProtectedHeader({ alg: "ES256", kid: jwk.kid }).setIssuedAt(f.now).setExpirationTime(f.now + 60)
-    .sign(await importJWK({ ...jwk, d: Buffer.from(witness).toString("base64url") }, "ES256"));
+  const linkAttest = attest({typ:"sociacl-oidc-attest-v1", ...cred, principal:owner, nonce:link.nonce, iat:f.now, exp:f.now+60});
   const oidc = { ...link, keySig: sign(linkBytes.value), attest: linkAttest };
   const trust = structuredClone({ jwks: { keys: [jwk] }, policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [] }, pinnedIss: new Set<string>([cred.iss]) });
   const unsigned = { v: 1 as const, principal: owner, agent, audience, scopes: ["forum:read"], nonce: nonceForOwner(owner), issuedAt: f.now, expiresAt: f.now + 60 };
@@ -54,8 +48,15 @@ export async function setup(nonceForOwner: (owner: string) => string = () => "a"
   };
   const source = createAclDelegationSource(config, audience, DELEGATION_TRUST, fetcher, () => now);
   const sessions = createIdentitySessions({ origin: audience, secret: "x".repeat(32), consume: async () => true, clock: () => now, delegationSource: source });
-  const ownerPair = { pub: owner, priv: Buffer.from(key).toString("base64url"), epub: owner, epriv: Buffer.from(key).toString("base64url") };
+  const pair = (pub: string, signing: Uint8Array, n: number) => {
+    const encryption = new Uint8Array(32); encryption[31] = n;
+    const point = p256.getPublicKey(encryption, false);
+    return { pub, priv: Buffer.from(signing).toString("base64url"),
+      epub: Buffer.from(point.slice(1, 33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url"),
+      epriv: Buffer.from(encryption).toString("base64url") };
+  };
+  const ownerPair = pair(owner, key, 103);
   return { document, source, sessions, id, revocation, trust, oidc, sourceConfig: config,
-    agentPair: { pub: agent, priv: Buffer.from(agentKey).toString("base64url"), epub: agent, epriv: Buffer.from(agentKey).toString("base64url") },
+    agentPair: pair(agent, agentKey, 109),
     ownerPair, calls: () => calls, offline: () => { status = 503; }, advance: () => { now++; } };
 }

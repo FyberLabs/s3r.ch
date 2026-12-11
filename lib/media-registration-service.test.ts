@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createMediaRegistrationStore } from "./media-registration-store";
 import { createMediaRegistrationService } from "./media-registration-service";
 import { RecordConflict, type RecordStore, type StoredRecord } from "./record-store";
@@ -11,8 +11,8 @@ import { createMediaAuthority } from "./media-authority-server";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 
-const secret = new Uint8Array(32).fill(53), point = p256.getPublicKey(secret, false);
-const owner = Buffer.from(point.slice(1,33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url");
+const secret = new Uint8Array(48).fill(53), point = p384.getPublicKey(secret, false);
+const owner = Buffer.from(point.slice(1,49)).toString("base64url") + "." + Buffer.from(point.slice(49)).toString("base64url");
 const name = "ownership-v1-" + createHash("sha256").update(owner).digest("hex");
 const object = `media_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, at = 1700000060;
 function signed(id = object, issuedAt = at - 1) {
@@ -101,8 +101,8 @@ test("abort cancels stalled bodies and concurrent requests are bounded", async (
   assert.equal((await h.service(request(), object)).status, 429);
   // Changing the object suffix cannot evade the owner's body-read limit.
   assert.equal((await h.service(request(), object.replace(/a$/, "b"))).status, 429);
-  const otherSecret = new Uint8Array(32).fill(54), point = p256.getPublicKey(otherSecret, false);
-  const other = Buffer.from(point.slice(1,33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url");
+  const otherSecret = new Uint8Array(48).fill(54), point = p384.getPublicKey(otherSecret, false);
+  const other = Buffer.from(point.slice(1,49)).toString("base64url") + "." + Buffer.from(point.slice(49)).toString("base64url");
   const next = { object: `media_${seaToPrincipalKey(other)}_${"b".repeat(32)}`, owner: other, issuedAt: at - 1, sig: "pending" };
   next.sig = signForumAuthorityRow("object", next, otherSecret, other);
   h.as(other);
@@ -118,8 +118,8 @@ test("one owner's full partition cannot consume another owner's registrations", 
   const h = setup();
   h.seed(Array.from({ length: 8 }, (_, i) => signed(`media_${seaToPrincipalKey(owner)}_${i.toString(16).padStart(32, "0")}`)));
   assert.equal((await h.service(request(), object)).status, 507);
-  const otherSecret = new Uint8Array(32).fill(54), point = p256.getPublicKey(otherSecret, false);
-  const other = Buffer.from(point.slice(1,33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url");
+  const otherSecret = new Uint8Array(48).fill(54), point = p384.getPublicKey(otherSecret, false);
+  const other = Buffer.from(point.slice(1,49)).toString("base64url") + "." + Buffer.from(point.slice(49)).toString("base64url");
   const next = { object: `media_${seaToPrincipalKey(other)}_${"b".repeat(32)}`, owner: other, issuedAt: at - 1, sig: "pending" };
   next.sig = signForumAuthorityRow("object", next, otherSecret, other);
   h.as(other);
@@ -157,8 +157,8 @@ test("global body admission stays bounded across owners and releases aborted slo
   const h = setup(), controllers: AbortController[] = [], pending: Promise<Response>[] = [];
   let cancelled = 0;
   for (let i = 0; i < 8; i++) {
-    const key = p256.getPublicKey(new Uint8Array(32).fill(60 + i), false);
-    const principal = Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
+    const key = p384.getPublicKey(new Uint8Array(48).fill(60 + i), false);
+    const principal = Buffer.from(key.slice(1, 49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
     h.as(principal);
     const id = `media_${seaToPrincipalKey(principal)}_${"a".repeat(32)}`;
     for (let j = 0; j < 2; j++) {

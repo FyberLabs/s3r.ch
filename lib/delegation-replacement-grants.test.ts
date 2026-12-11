@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createReplacementGrantOutbox } from "./delegation-replacement-grants";
 import { createCancellationOutbox } from "./delegation-outbox";
 import { createInventoryBoundOutbox } from "./delegation-bound-outbox";
@@ -8,8 +8,8 @@ import { createDelegationInventory } from "./delegation-inventory";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
-const pub = (n: number) => { const k = p256.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
+const pub = (n: number) => { const k = p384.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 49)).toString("base64url") + "." + Buffer.from(k.slice(49)).toString("base64url"); };
 const owner = pub(1), agent = pub(2), replacement = pub(3), id = "a".repeat(32);
 const forum = `forum_${seaToPrincipalKey(owner)}_${"1".repeat(32)}`;
 const destination = `need_${seaToPrincipalKey(owner)}_${"2".repeat(32)}`;

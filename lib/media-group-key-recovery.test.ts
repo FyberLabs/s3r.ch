@@ -5,11 +5,11 @@ import {IDBFactory} from "fake-indexeddb";
 import {createShareJournal,decryptShareJournal,encryptShareJournal} from "./media-share-journal";
 import {createGroupKeyClient} from "./media-group-key-client";
 import {applyGroupKey,pendingGroupKey,discardGroupKey} from "./media-group-key-recovery";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",epub:"EMvdmXTv89JPyMx5n3blU3L_D70U-6JoVaVzTvSzgYg.B_b0CP3o9X3I7tWrxA_F1VhXpjeMuIJCtQWnOh7LN5c",epriv:"6EXhKuFCyTddo7uvYddNjXON5iKEMV7v8bCol7XOHt8"};
-const set="set_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",epub:"EMvdmXTv89JPyMx5n3blU3L_D70U-6JoVaVzTvSzgYg.B_b0CP3o9X3I7tWrxA_F1VhXpjeMuIJCtQWnOh7LN5c",epriv:"6EXhKuFCyTddo7uvYddNjXON5iKEMV7v8bCol7XOHt8"};
+const set="set_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const tenant="11111111-1111-4111-8111-111111111111",scope={predicate:"same-group" as const,set},signal=new AbortController().signal;
-const scalar=new Uint8Array(32);scalar[31]=1;
+const scalar=new Uint8Array(48);scalar[47]=1;
 const secret=new Uint8Array(32);secret[31]=9;
 function fixture(){
  const journal=createShareJournal(new IDBFactory(),"group-key");let now=100,applied=false,mode="ok",writes=0;
@@ -19,7 +19,7 @@ function fixture(){
   if(mode==="offline")return new Response(null,{status:503});
   if(action==="key-view")return Response.json({at:now,fence:"a".repeat(64),previousEpoch:0,previousFinalizationId:"",
    snapshot:{predicate:scope.predicate,setId:set,setOwner:owner,ownerSigningPub:owner,ownerEncryptionPub:pair.epub,ownerIdentityHead:0,members:[]},
-   config:{owner,setId:set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:"1".repeat(128)}});
+   config:{owner,setId:set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:"1".repeat(192)}});
   if(action==="key-state")return Response.json({at:now,state:applied?"applied":"absent",fence:"a".repeat(64)});
   const entry=(await journal.read(signal))!;assert.ok(entry);
   const draft=await decryptShareJournal(entry,tenant,pair,"group-key") as {attemptAt:number;groupKey:number[]};
@@ -44,7 +44,7 @@ test("lost reply retains encrypted secret, and exact recovery keeps it after adm
  assert.deepEqual(await applyGroupKey({...f.input,expected:admitted}),admitted);
  await assert.rejects(discardGroupKey({...f.input,expected:admitted}));
  f.reset();await assert.rejects(applyGroupKey({...f.input,expected:admitted}));assert.equal(f.writes(),1);
- assert.equal(secret[31],9);assert.equal(scalar[31],1);
+ assert.equal(secret[31],9);assert.equal(scalar[47],1);
 });
 test("discard requires absence and expiration of every attempted fence",async()=>{
  const f=fixture(),command=await f.prepare();f.mode("uncommitted");
@@ -66,8 +66,8 @@ test("pending key cannot be replaced, and malformed or mismatched secrets refuse
  await assert.rejects(applyGroupKey({...f.input,command,groupKey:secret}));
  const held=(await f.input.journal.read(signal))!;
  const draft=await decryptShareJournal(held,tenant,pair,"group-key") as any;
- const alteredCommand=structuredClone(draft.command);alteredCommand.command.document.manifest.signature="0".repeat(128);
- const alteredFinal=structuredClone(draft.command);alteredFinal.command.finalization.signature="0".repeat(128);
+ const alteredCommand=structuredClone(draft.command);alteredCommand.command.document.manifest.signature="0".repeat(192);
+ const alteredFinal=structuredClone(draft.command);alteredFinal.command.finalization.signature="0".repeat(192);
  for(const patch of [{...draft,tenant:"other"},{...draft,pub:"bad"},{...draft,attemptAt:true},{...draft,phase:"lost"},{...draft,groupKey:Array(32).fill(256)},
   {...draft,command:alteredCommand},{...draft,command:alteredFinal},{...draft,extra:1}]){
   const journal=createShareJournal(new IDBFactory(),"group-key"),sealed=await encryptShareJournal(patch,tenant,set,pair,"group-key");
@@ -108,7 +108,7 @@ test("group wrap recovery persists exact ciphertext before writes and retains se
  const fetcher:typeof fetch=async(url,init)=>{
   const action=String(url).split('/').at(-1),body=JSON.parse(String(init?.body));
   if(action==='key-view')return Response.json({at:100,fence:'a'.repeat(64),previousEpoch:0,previousFinalizationId:'',snapshot,
-   config:{owner,setId:set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:'1'.repeat(128)}});
+   config:{owner,setId:set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:'1'.repeat(192)}});
   if(action==='key-state')return Response.json({at:100,state:applied?'applied':'absent',fence:'a'.repeat(64)});
   if(action==='key-append'){command=body.command;applied=true;return Response.json({accepted:true});}
   if(action==='wrap-view')return Response.json({at:100,fence:'b'.repeat(64),snapshot,manifest:command.document.manifest});

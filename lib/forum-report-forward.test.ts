@@ -1,6 +1,7 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { buildForumStatement } from "./forum-squad";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
@@ -8,8 +9,7 @@ import { canReadHop, forwardStatement, signedForward } from "./forum-report-forw
 import { readForumSignature, signForumRecord } from "./forum-sign";
 
 test("destination checks and SEA signatures bind both hops to the report revision and exact upstream forward", async () => {
-  const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
-  const [a,b] = await Promise.all([sea.pair(), sea.pair()]);
+  const [a,b] = await Promise.all([createSeaPair(), createSeaPair()]);
   const forum = (index: number) => ({ owner: a.pub, label: "Forum", forumId: `forum_${seaToPrincipalKey(a.pub)}_${String(index).repeat(32)}` });
   const path = { squad: forum(1), fleet: forum(2), command: forum(3) };
   const row = buildForumStatement({ forumId: path.squad.forumId, author: a.pub, now: 100,
@@ -38,8 +38,7 @@ test("destination checks and SEA signatures bind both hops to the report revisio
 
 test("need escalation binds open source, severity, parent signature and current path access", async () => {
   const { isNeed, sourceRevision, withdrawalStatement } = await import("./forum-report-forward");
-  const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
-  const [owner, reader] = await Promise.all([sea.pair(), sea.pair()]);
+  const [owner, reader] = await Promise.all([createSeaPair(), createSeaPair()]);
   const forum = (name: string) => ({ forumId: name, owner: owner.pub, label: name });
   const path = { squad: forum("s"), fleet: forum("f"), command: forum("c") };
   const need = { id: "need", forumId: "s", subject: owner.pub, severity: "emergency" as const,

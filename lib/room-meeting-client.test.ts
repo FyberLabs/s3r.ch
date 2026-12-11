@@ -7,7 +7,7 @@ import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 
 const origin = "https://room.fixture.test";
 const tenant = "11111111-1111-4111-8111-111111111111";
-const room = "room_p_" + "a".repeat(128) + "_" + "b".repeat(32);
+const room = "room_p_" + "a".repeat(192) + "_" + "b".repeat(32);
 const first = vectors.seaPubkey;
 const second = vectors.secondPubkey;
 

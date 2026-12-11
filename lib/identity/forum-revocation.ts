@@ -1,5 +1,5 @@
 import { seaToPrincipalKey } from "./forum-check";
-import { verifyForumKeySignature } from "./forum-key-signature";
+import { verifyRecoveryKeySignature } from "./forum-key-signature";
 import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
 
 export type UnverifiedForumRevoke = Readonly<{
@@ -56,7 +56,7 @@ export function parseForumRevoke(input: unknown): Readonly<{ record: UnverifiedF
 export function verifyForumRevokeNow(input: unknown, currentKey: string, now: number): UnverifiedForumRevoke | null {
   if (!Number.isSafeInteger(now) || now < 0 || Object.is(now, -0)) return null;
   const parsed = parseForumRevoke(input);
-  if (!parsed || parsed.record.issuedAt > now || !verifyForumKeySignature(currentKey, parsed.record.keySig, parsed.bytes)) return null;
+  if (!parsed || parsed.record.issuedAt > now || !verifyRecoveryKeySignature(currentKey, parsed.record.keySig, parsed.bytes)) return null;
   return parsed.record;
 }
 

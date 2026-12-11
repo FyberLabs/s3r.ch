@@ -1,25 +1,26 @@
 // Synthetic public keys and mocked services; the production browser adapter and
 // cryptography run unchanged. Executed only by the central scheduled UI suite.
-import {p256} from '@noble/curves/nist.js';
+import {p256,p384} from '@noble/curves/nist.js';
 import {lengthPrefixed,parsePrincipalId,signWithKeyring,verifyKeySignature,type Result} from 'sociacl-ids';
 import {openContactWorkspace} from '../../lib/contact-workspace';
 import {contactBase64,contactBytes,contactDigest} from '../../lib/contact-document-client';
 import fixture from '../../lib/identity/vectors/contact-acceptance.json';
 const take=<T>(r:Result<T>):T=>{if(!r.ok)throw Error('Synthetic identity invalid');return r.value;};
-const scalar=(n:number)=>{const b=new Uint8Array(32);b[31]=n;return b;};
+const scalar=(n:number,width=48)=>{const b=new Uint8Array(width);b[width-1]=n;return b;};
 const url64=(bytes:Uint8Array)=>contactBase64(bytes).replace(/\+/g,'-').replace(/\//g,'_').replaceAll('=', '');
-const pub=(n:number)=>{const b=p256.getPublicKey(scalar(n),false);return take(parsePrincipalId(url64(b.slice(1,33))+'.'+url64(b.slice(33))));};
+const pub=(n:number)=>{const b=p384.getPublicKey(scalar(n),false);return take(parsePrincipalId(url64(b.slice(1,49))+'.'+url64(b.slice(49))));};
+const encryptionPub=(n:number)=>{const b=p256.getPublicKey(scalar(n,32),false);return url64(b.slice(1,33))+'.'+url64(b.slice(33));};
 export async function contactLive(){
  const now=1700000060,tenant='12345678-1234-1234-1234-123456789abc',source='23456789-1234-1234-1234-123456789abc';
- const witness=pub(9),jwks={keys:[{kty:'EC',crv:'P-256',kid:'test',x:witness.slice(0,43),y:witness.slice(44),alg:'ES256',use:'sig',key_ops:['verify'],notBefore:0,notAfter:now+7200}]};
+ const witness=pub(9),jwks={keys:[{kty:'EC',crv:'P-384',kid:'test',x:witness.slice(0,64),y:witness.slice(65),alg:'ES384',use:'sig',key_ops:['verify'],notBefore:0,notAfter:now+7200}]};
  const sign=(bytes:Uint8Array,n:number)=>take(signWithKeyring(scalar(n),bytes,pub(n)));
- const jws=(claims:unknown)=>{const body=url64(new TextEncoder().encode(JSON.stringify({alg:'ES256',kid:'test',typ:'JWT'})))+'.'+url64(new TextEncoder().encode(JSON.stringify(claims)));return body+'.'+url64(p256.sign(new TextEncoder().encode(body),scalar(9),{lowS:false}));};
- const accounts=[1,2].map(n=>{const principal=pub(n),epub=pub(n+10),issuedAt=now-60;return{principal,rotations:[],revocations:[],genesisEpubBindings:[{v:1,kind:'genesis-epub',principal,epub,issuedAt,
+ const jws=(claims:unknown)=>{const body=url64(new TextEncoder().encode(JSON.stringify({alg:'ES384',kid:'test',typ:'JWT'})))+'.'+url64(new TextEncoder().encode(JSON.stringify(claims)));return body+'.'+url64(p384.sign(new TextEncoder().encode(body),scalar(9),{prehash:true,format:"compact",lowS:false}));};
+ const accounts=[1,2].map(n=>{const principal=pub(n),epub=encryptionPub(n+10),issuedAt=now-60;return{principal,rotations:[],revocations:[],genesisEpubBindings:[{v:1,kind:'genesis-epub',principal,epub,issuedAt,
   keySig:sign(take(lengthPrefixed(['sociacl-genesis-epub-v1',principal,epub,String(issuedAt)])),n),attest:jws({typ:'sociacl-genesis-epub-attest-v1',principal,epub,iat:issuedAt,exp:now+600})}]};});
  const documents=new Map<string,{revision:number;payload:string}>(),lanes=new Map<string,Map<string,string>>();let loseAppend=false,appendAttempts=0;
  const signal=new AbortController().signal;
  const create=async(n:number)=>{
-  let unlocked=true;const principal=pub(n),pair={pub:principal,priv:url64(scalar(n)),epub:pub(n+10),epriv:url64(scalar(n+10))};
+  let unlocked=true;const principal=pub(n),pair={pub:principal,priv:url64(scalar(n)),epub:encryptionPub(n+10),epriv:url64(scalar(n+10,32))};
   const fetcher=(async(input,init)=>{
    const url=String(input);
    if(url.startsWith('/api/contacts/')){

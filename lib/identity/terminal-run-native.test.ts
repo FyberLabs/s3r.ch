@@ -1,8 +1,9 @@
+import { createSeaPair } from "@/lib/identity/sea";
 // Native cryptographic contracts run in CI only. Local coverage uses terminal-run.test.ts.
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+
 import { generateKeyPair, SignJWT, decodeJwt } from "jose";
 import { createIdentitySessions } from "./sea-session";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
@@ -11,7 +12,6 @@ import { createExperimentPrivacy } from "../experiment-privacy";
 import { signForumRecord } from "../forum-sign";
 import { withTerminalRun, type TerminalRunAuthority } from "./terminal-run";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const secret = "s".repeat(40), origin = "https://s3r.ch", now = 1700000060;
 function fixture() {
   const state = { run: "1-1-suite", active: true, completed: 0 };
@@ -23,7 +23,7 @@ function fixture() {
   return { state, run: <T>(work: () => Promise<T>) => withTerminalRun({} as Request, authority, work, value => value !== null) };
 }
 test("actual SEA issuer and verifier bind challenges and sessions and refuse old-run replay", async () => {
-  const h = fixture(), pair = await sea.pair();
+  const h = fixture(), pair = await createSeaPair();
   const used = new Set<string>();
   const input = { origin, secret, clock: () => now, consume: async (id: string) => { if (used.has(id)) return false; used.add(id); return true; } };
   const sessions = createIdentitySessions({ ...input, principalAuthority: fixtureUnrotatedPrincipal }), reader = createIdentityTokenVerifier(input);
@@ -69,10 +69,10 @@ test("actual device callback refuses an old provider run and preserves original 
   const start = await h.run(() => devicePersonOAuth(new Request(origin), "authorize", config, origin, env, { now: () => now }));
   const url = new URL(start.headers.get("location")!);
   const callback = new Request(origin + "/api/identity/device/callback?code=code&state=" + url.searchParams.get("state"), { headers: { Cookie: cookie(start, devicePendingCookie) } });
-  const keys = await generateKeyPair("ES384");
+  const keys = await generateKeyPair("ES256");
   async function exchange(run: string) {
     const idToken = await new SignJWT({ nonce: url.searchParams.get("nonce"), nightly_run: { run, generation: "a".repeat(64) } })
-      .setProtectedHeader({ alg: "ES384" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject("person").setIssuedAt(now).setExpirationTime(now + 600).sign(keys.privateKey);
+      .setProtectedHeader({ alg: "ES256" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId).setSubject("person").setIssuedAt(now).setExpirationTime(now + 600).sign(keys.privateKey);
     return h.run(() => devicePersonOAuth(callback, "callback", config, origin, env, { now: () => now, verifyKey: async () => keys.publicKey,
       fetch: async () => Response.json({ id_token: idToken, access_token: "fixture-bearer", token_type: "Bearer" }) }));
   }

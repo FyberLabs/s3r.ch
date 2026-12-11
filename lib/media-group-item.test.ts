@@ -1,9 +1,10 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 // Pure shape units: no HTTP, browser, signing or native authority execution.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseGroupCommand,parseGroupCommandResult} from "./media-group-command";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const body={object,predicate:"same-group",set:object.replace("media_","set_")};
 const result={...body,at:100,expiresAt:102,fence:"a".repeat(64),ownerPub:owner,
   item:{epoch:1,revisionId:"b".repeat(64),digest:"c".repeat(64)},
@@ -11,7 +12,7 @@ const result={...body,at:100,expiresAt:102,fence:"a".repeat(64),ownerPub:owner,
 const parse=(v:unknown)=>parseGroupCommandResult("item-view",v,body,100);
 test("item preparation fixes the owned object and snapshots accepted context",()=>{
   assert.deepEqual(parseGroupCommand("item-view",body,owner),body);
-  const other="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const other="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const point=other.split(".").map(part=>Buffer.from(part,"base64url").toString("hex")).join("");
   const foreignGroup={...body,set:"set_p_"+point+"_"+"2".repeat(32)};
   assert.deepEqual(parseGroupCommand("item-view",foreignGroup,owner),foreignGroup);
@@ -41,7 +42,7 @@ test("current item authority takes only an owned object and allows a rotated sig
     assert.throws(()=>parseGroupCommand("item-authority-view",bad,owner));
   assert.throws(()=>parseGroupCommand("item-authority-view",{object},"bad"));
   const parsed=parseAuthority(authority);assert.deepEqual(parsed,authority);assert.notEqual(parsed,authority);
-  const rotated="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const rotated=forumRotationTestPub(2);
   assert.deepEqual(parseAuthority({...authority,ownerPub:rotated}),{...authority,ownerPub:rotated});
 });
 test("current item authority refuses stale, foreign or inconsistent projections",()=>{

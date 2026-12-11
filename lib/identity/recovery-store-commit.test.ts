@@ -1,17 +1,19 @@
+import {forumRotationTestPub} from './forum-rotation-test-helpers';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {commitRecoveryCopy} from './recovery-store-commit';
 import type {RecoveryRow} from './recovery-store-save';
-const p='axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU';
-const row={principal:p,signingPub:p,epub:p,rotationSeq:1,bytesHex:'01'+'00'.repeat(60)};
-const head={sequence:1,currentKey:p,currentEpub:p};
+const encryptionPub='axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU';
+const p=forumRotationTestPub(1);
+const row={principal:p,signingPub:p,epub:encryptionPub,rotationSeq:1,bytesHex:'01'+'00'.repeat(60)};
+const head={sequence:1,currentKey:p,currentEpub:encryptionPub};
 function fixture(){
  let generation=1,current:RecoveryRow|null=null,pending:RecoveryRow|null=row,writes=0,active=true;const abort=new AbortController();
  return {abort,get writes(){return writes;},stop(){active=false;},
  set(c:RecoveryRow|null,q:RecoveryRow|null,g=1){current=c;pending=q;generation=g;},
  input:{current:()=>active,signal:abort.signal,authorize:async()=>{},
  read:async(slot:'current'|'pending')=>({generation,head,row:slot==='current'?current:pending}),
- sign:async()=>({action:'commit',signature:'00'.repeat(64)}),
+ sign:async()=>({action:'commit',signature:'00'.repeat(96)}),
  write:async()=>{writes++;current=pending;pending=null;generation++;return {generation};}}};
 }
 test('promotion verifies both slots and exact repeat performs no write',async()=>{

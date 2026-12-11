@@ -1,16 +1,16 @@
+import { createSeaPair } from "@/lib/identity/sea";
 // Native SEA signing/verifier contracts: CI only. Replay storage is substituted.
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+
 import { createIdentitySessions } from "./sea-session";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
 import { signForumRecord } from "../forum-sign";
 import { createTerminalFixturePolicy } from "./terminal-fixture-policy";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 test("actual issuer and verifier refuse unbound fixture credentials independently of grant presence", async () => {
-  const fixture = await sea.pair(), unrelated = await sea.pair(), used = new Set<string>();
+  const fixture = await createSeaPair(), unrelated = await createSeaPair(), used = new Set<string>();
   const input = { origin: "https://test.s3r.ch", secret: "s".repeat(40), consume: async (id: string) => { if (used.has(id)) return false; used.add(id); return true; } };
   const sessions = createIdentitySessions({ ...input, principalAuthority: fixtureUnrotatedPrincipal }), reader = createIdentityTokenVerifier(input);
   async function legacy(pair: SeaPair) { const challenge = await sessions.challenge(pair.pub); return sessions.exchange(challenge, (await signForumRecord(challenge, pair))!); }

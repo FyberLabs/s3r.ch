@@ -65,10 +65,10 @@ export function createPrivateMediaBrowser(sessionKey: () => string | null, fetch
   }
   async function signed<T>(operation: (client: ReturnType<typeof createPrivateMediaOwner>, scalar: Uint8Array, signal: AbortSignal, transport: typeof fetch)=>Promise<T>,signal?:AbortSignal) {
     return run(async(pair,transport,deadline)=>{
-      if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid media signing key");
-      const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+      if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid media signing key");
+      const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
       try {
-        if(scalar.length!==32 || btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)
+        if(scalar.length!==48 || btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)
           throw Error("Invalid media signing key");
         return await operation(createPrivateMediaOwner(transport),scalar,deadline,transport);
       } finally {scalar.fill(0);}
@@ -104,10 +104,10 @@ export function createPrivateMediaBrowser(sessionKey: () => string | null, fetch
   }
   async function epochWork(tenant:string,principal:string,change:{target?:{object:string;predicate:MediaGroupScope["predicate"];set:string};expected?:PendingItemEpoch},signal?:AbortSignal){
     return locked(()=>run(async(pair,transport,deadline)=>{
-      if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid media signing key");
-      const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+      if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid media signing key");
+      const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
       try{
-        if(scalar.length!==32||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid media signing key");
+        if(scalar.length!==48||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid media signing key");
         return await applyEpochDelivery({tenant,principal,pair,scalar,fetcher:transport,signal:deadline,
           journal:createShareJournal(undefined,"group-item-epoch-delivery"),...change});
       }finally{scalar.fill(0);}
@@ -161,10 +161,10 @@ export function createPrivateMediaBrowser(sessionKey: () => string | null, fetch
       return locked(()=>run(async(pair,transport,deadline)=>{
         const input={tenant,principal,pair,fetcher:transport,signal:deadline,journal:createShareJournal(undefined,"group-item-status")};
         if(await pendingItemStatus(input))throw Error("A group item request requires recovery");
-        if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid media signing key");
-        const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+        if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid media signing key");
+        const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
         try{
-          if(scalar.length!==32||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid media signing key");
+          if(scalar.length!==48||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid media signing key");
           const command=await createItemStatusClient(principal,transport).prepare(held,scalar,deadline);
           return await applyItemStatus({...input,command});
         }finally{scalar.fill(0);}
@@ -189,10 +189,10 @@ export function createPrivateMediaBrowser(sessionKey: () => string | null, fetch
       return locked(()=>run(async(pair,transport,deadline)=>{
         const input={tenant,principal,pair,fetcher:transport,signal:deadline,journal:createShareJournal(undefined,"group-item-grant")};
         if(await pendingItemGrant(input))throw Error("A group item request requires recovery");
-        if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid media signing key");
-        const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+        if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid media signing key");
+        const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
         try{
-          if(scalar.length!==32||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid media signing key");
+          if(scalar.length!==48||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid media signing key");
           const command=await createItemGrantClient(principal,transport).prepare(held,scalar,deadline);
           return await applyItemGrant({...input,command});
         }finally{scalar.fill(0);}
@@ -219,11 +219,11 @@ export function createPrivateMediaBrowser(sessionKey: () => string | null, fetch
         if(await pendingGroupKey(input))throw Error("A group key requires recovery");
         const client=createGroupKeyClient(principal,transport);
         await client.allocate(held,deadline);
-        if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid group signing key");
-        const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+        if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid group signing key");
+        const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
         const secret=crypto.getRandomValues(new Uint8Array(32));
         try{
-          if(scalar.length!==32||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid group signing key");
+          if(scalar.length!==48||btoa(String.fromCharCode(...scalar)).replace(/\+/g,"-").replace(/\//g,"_").replaceAll("=", "")!==pair.priv)throw Error("Invalid group signing key");
           const command=await client.prepare(held,crypto.randomUUID(),secret,scalar,deadline);
           return await applyGroupKey({...input,command,groupKey:secret});
         }finally{scalar.fill(0);secret.fill(0);}

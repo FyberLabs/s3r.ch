@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
 
 // Public deterministic test key, never a production trust anchor.
-const secret = new Uint8Array(32); secret[31] = 7;
-const pub = p256.getPublicKey(secret, false);
+const secret = new Uint8Array(48); secret[47] = 7;
+const pub = p384.getPublicKey(secret, false);
 const b64 = (x: Uint8Array | string) => Buffer.from(x).toString("base64url");
-const key: ForumWitnessKey = { kid: "fixture", kty: "EC", crv: "P-256", x: b64(pub.slice(1, 33)), y: b64(pub.slice(33)), notBefore: 100, notAfter: 200 };
-const header = '{"alg":"ES256","kid":"fixture","typ":"JWT"}';
+const key: ForumWitnessKey = { kid: "fixture", kty: "EC", crv: "P-384", x: b64(pub.slice(1,49)), y: b64(pub.slice(49)), notBefore: 100, notAfter: 200 };
+const header = '{"alg":"ES384","kid":"fixture","typ":"JWT"}';
 function sign(payload = '{"iat":150,"exp":250}', h = header): string {
   const message = b64(h) + "." + b64(payload);
-  return message + "." + b64(p256.sign(new TextEncoder().encode(message), secret, { prehash: true, format: "compact" }));
+  return message + "." + b64(p384.sign(new TextEncoder().encode(message), secret, { prehash: true, format: "compact" }));
 }
 
 test("witness time checks distinguish historical validity from present freshness", () => {
@@ -29,9 +29,9 @@ test("witness time checks distinguish historical validity from present freshness
 test("requires exactly one explicitly trusted suitable witness key", () => {
   const token = sign();
   for (const keys of [[], [key, key], [{ ...key, kid: "other" }], [{ ...key, notBefore: undefined }],
-    [{ ...key, notAfter: 100 }], [{ ...key, x: key.y }], [{ ...key, alg: "ES384" }],
+    [{ ...key, notAfter: 100 }], [{ ...key, x: key.y }], [{ ...key, alg: "ES256" }],
     [{ ...key, use: "enc" }], [{ ...key, key_ops: ["sign"] }], [{ ...key, key_ops: [] }],
-    [{ ...key, key_ops: "verify" }], [{ ...key, crv: "P-384" }], [{ ...key, kty: "RSA" }]]) {
+    [{ ...key, key_ops: "verify" }], [{ ...key, crv: "P-256" }], [{ ...key, kty: "RSA" }]]) {
     assert.equal(verifyForumWitness(token, keys as unknown as ForumWitnessKey[], 150), null);
   }
   assert.ok(verifyForumWitness(token, [{ ...key, key_ops: ["verify"] }], 150));
@@ -40,9 +40,9 @@ test("requires exactly one explicitly trusted suitable witness key", () => {
 
 test("rejects ambiguous JSON and unsupported protected headers even when signed", () => {
   for (const h of [
-    '{"alg":"none","kid":"fixture"}', '{"alg":"ES256","kid":"fixture","jku":"https://attacker.invalid"}',
-    '{"alg":"ES256","kid":"fixture","crit":[]}', '{"alg":"ES256","kid":"fixture","typ":"other"}',
-    '{"alg":"ES256","kid":"other","kid":"fixture"}', '{"alg":"ES256","kid":"fixture","k\\u0069d":"fixture"}',
+    '{"alg":"none","kid":"fixture"}', '{"alg":"ES384","kid":"fixture","jku":"https://attacker.invalid"}',
+    '{"alg":"ES384","kid":"fixture","crit":[]}', '{"alg":"ES384","kid":"fixture","typ":"other"}',
+    '{"alg":"ES384","kid":"other","kid":"fixture"}', '{"alg":"ES384","kid":"fixture","k\\u0069d":"fixture"}',
   ]) assert.equal(verifyForumWitness(sign(undefined, h), [key], 150), null);
   for (const payload of [
     '{"iat":149,"iat":150,"exp":250}', '{"iat":150,"exp":250,"nested":{"x":1,"x":2}}',

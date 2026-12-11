@@ -1,10 +1,11 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 // Actual HTTP/HMAC contracts, CI only. Auth transport is the named substitute;
 // Auth independently owns PostgreSQL phase, fence and pending-operation tests.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createTerminalOwnerControl } from "./terminal-owner-control";
-const pub = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.sBy9HAHlgGVxGBS1g_Bh6dQxzKmUzqExNEm_l8hArgo";
+const pub = forumRotationTestPub(1);
 const scope = { suite: "flags-s3rch-browser", subject: "11111111-1111-1111-1111-111111111111", tenant: "22222222-2222-2222-2222-222222222222", organization: "", realm: "controlplane",
   issuer: "https://auth.test.hyperme.sh/realms/controlplane", clients: ["s3rch"], origins: ["https://test.s3r.ch"], identities: { sea: [] as string[] } };
 const device = { ...scope, suite: "s3rch-device-transfer", identities: { sea: [pub] } };

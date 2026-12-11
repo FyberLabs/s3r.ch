@@ -15,7 +15,7 @@ import { seaSessionCookieNames } from "../lib/identity/sea-session-http.ts";
 if (process.env.GITHUB_ACTIONS !== "true") throw Error("CI only");
 const vectors = JSON.parse(await readFile(new URL("../lib/identity/vectors/forums.json", import.meta.url), "utf8"));
 const tenant = "11111111-1111-4111-8111-111111111111";
-const room = "room_p_" + "a".repeat(128) + "_" + "b".repeat(32);
+const room = "room_p_" + "a".repeat(192) + "_" + "b".repeat(32);
 const identities = new Map([["first", vectors.seaPubkey], ["second", vectors.secondPubkey]]);
 const permitted = new Set(identities.values());
 const expiresAt = Date.now() + 60_000;

@@ -24,9 +24,9 @@ async function login(e: Record<string, string>, issuer: string): Promise<string>
   const started = await beginOAuth(new Request("http://127.0.0.1:3000/api/identity/oauth/start?provider=partner"), e);
   const state = new URL(started.headers.get("location") ?? "").searchParams.get("state") ?? "";
   const pkce = (started.headers.getSetCookie().find((row) => row.startsWith(`${oauthPkceCookieName(false)}=`)) ?? "").split(";")[0];
-  const { publicKey, privateKey } = await generateKeyPair("ES384");
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
   const idToken = await new SignJWT({})
-    .setProtectedHeader({ alg: "ES384" })
+    .setProtectedHeader({ alg: "RS256" })
     .setIssuer(issuer)
     .setAudience("s3rch")
     .setSubject("user-7")

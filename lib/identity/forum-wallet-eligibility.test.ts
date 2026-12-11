@@ -77,12 +77,12 @@ test('historical key selection uses the snapshotted history after async proof ch
 });
 
 test('new-current-key offline revokes apply only in present mode after rotation', async () => {
-  const { p256 } = await import('@noble/curves/nist.js');
+  const { p384 } = await import('@noble/curves/nist.js');
   const { parseForumRevoke } = await import('./forum-revocation');
   const rotation = rotations.accept[0].input;
   const { attest: _, ...offline } = revoke;
-  const secret = new Uint8Array(32); secret[31] = 2;
-  offline.keySig = Buffer.from(p256.sign(parseForumRevoke(offline)!.bytes, secret, { prehash: true, format: 'compact' })).toString('base64url');
+  const secret = new Uint8Array(48); secret[47] = 2;
+  offline.keySig = Buffer.from(p384.sign(parseForumRevoke(offline)!.bytes, secret, { prehash: true, format: 'compact' })).toString('base64url');
   const p: ForumRecoveryProvider = (owner, at) => ({ history: { owner, evaluatedAt: at, rotations: [{ seq: 1, prevKey: owner, nextKey: rotation.nextKey, issuedAt: revoke.issuedAt - 1, retainedLinks: [wallet.wallet.linkId] }] }, revocations: [offline] });
   assert.ok((await check(p, 'historical')).ok);
   assert.deepEqual(await check(p, 'present'), { ok: false, reason: 'revoked-link' });

@@ -1,7 +1,8 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { SignJWT } from "jose";
 import { createIdentitySessions } from "./sea-session";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
@@ -12,13 +13,12 @@ import { signSessionToken } from "./session";
 import { signForumRecord } from "../forum-sign";
 import { sessionGatedAllocate } from "../turn-allocate";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const secret = "s".repeat(40), now = 1800000000, origin = "https://s3r.ch";
 const env = { NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: secret };
 const request = (token: string, url = origin, name = "__Host-s3rch-squad-session") =>
   new Request(url + "/api/turn/allocate", { headers: { cookie: `${name}=${token}` } });
 async function setup() {
-  const pair = await sea.pair(), sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret, clock: () => now, consume: async () => true });
+  const pair = await createSeaPair(), sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret, clock: () => now, consume: async () => true });
   const challenge = await sessions.challenge(pair.pub), signature = await signForumRecord(challenge, pair);
   const token = await sessions.exchange(challenge, signature!); assert.ok(token);
   return { pair, challenge, token };
@@ -32,9 +32,34 @@ test("TURN reads the existing issuer's SEA session without minting another token
   assert.equal(await reader.authenticate(h.challenge), null);
   assert.equal(await readSeaRequestSession(request(h.token), env, () => now + 300), null);
 });
+test("the shared request reader retries a slow authority lookup in a full evaluation second", async t => {
+  const { pair, token } = await setup();
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: now * 1_000 + 990 });
+  const clock = () => Math.floor(Date.now() / 1_000);
+  const lookupTimes: number[] = [];
+  const firstLookup = Promise.withResolvers<void>();
+  const incoming = new Request(origin + "/api/identity/session", { headers: request(token).headers });
+  const result = readSeaRequestSessionResult(incoming, env, clock, async (key, at) => {
+    lookupTimes.push(at);
+    // Starting each 800 ms read near the end of a second exhausts the retry budget.
+    t.mock.timers.tick(800);
+    if (lookupTimes.length === 1) firstLookup.resolve();
+    return clock() === at ? fixtureUnrotatedPrincipal(key) : { ok: false, reason: "unavailable" };
+  });
+
+  await Promise.race([firstLookup.promise, result]);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(lookupTimes, [now]);
+  t.mock.timers.tick(210);
+
+  assert.deepEqual(await result, { ok: true, session: {
+    principal: pair.pub, currentKey: pair.pub, expiresAt: (now + 300) * 1_000,
+  } });
+  assert.deepEqual(lookupTimes, [now, now + 2]);
+});
 test("issued sessions track current key authority without replacing their stable principal", async () => {
   const [owner, otherOwner, candidate, secondDevice] = await Promise.all([
-    sea.pair(), sea.pair(), sea.pair(), sea.pair(),
+    createSeaPair(), createSeaPair(), createSeaPair(), createSeaPair(),
   ]);
   const principal = principalFromPubkey(owner.pub), otherPrincipal = principalFromPubkey(otherOwner.pub);
   assert.ok(principal && otherPrincipal);

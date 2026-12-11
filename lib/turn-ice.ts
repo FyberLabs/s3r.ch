@@ -23,7 +23,9 @@ import {
   parseAllocateResponse,
   type TurnAllocateOk,
   type TurnIceServer,
-} from "./turn-allocate";
+} from "./turn-allocation-contract";
+
+const TURN_ALLOCATE_TIMEOUT_MS = 10_000;
 
 export const TURN_ALLOCATE_PATH = "/api/turn/allocate";
 export const REALLOCATE_LEAD_MS = 30_000;
@@ -51,7 +53,9 @@ export function rtcOptionsFromAllocation(
   if (!allocation || allocation.iceServers.length === 0) {
     return stunOnlyRtcOptions();
   }
-  return { iceServers: withGoogleStun(allocation.iceServers) };
+  // ICE gives direct candidates priority and can select an available relay
+  // without an application-level probe or a second signaling exchange.
+  return { iceServers: withGoogleStun(allocation.iceServers), iceTransportPolicy: "all" };
 }
 
 /** Mutate Gun's closed-over `opt.rtc` so new RTCPeerConnections see TURN. */
@@ -74,16 +78,21 @@ export function msUntilReallocate(
 
 export async function fetchTurnAllocate(
   load: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<TurnAllocateOk | null> {
   try {
+    const timeout = AbortSignal.timeout(TURN_ALLOCATE_TIMEOUT_MS);
     const response = await load(TURN_ALLOCATE_PATH, {
       method: "POST",
       cache: "no-store",
       credentials: "same-origin",
+      redirect: "error",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: { accept: "application/json" },
     });
     if (!response.ok) return null;
-    return parseAllocateResponse(await response.json());
+    const allocation = parseAllocateResponse(await response.json());
+    return allocation && Date.parse(allocation.expiresAt) > Date.now() ? allocation : null;
   } catch {
     return null;
   }
@@ -104,26 +113,30 @@ export function startTurnIceRefresh(input: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
 
-  const arm = (expiresAt: string | null) => {
-    if (stopped || !expiresAt) return;
-    const wait = msUntilReallocate(expiresAt, input.now?.() ?? Date.now());
+  const arm = (expiresAt: string, wait: number) => {
+    if (stopped) return;
     timer = setTimer(() => {
       void (async () => {
         const next = await fetchAllocate();
         if (stopped) return;
-        if (next) {
+        const now = input.now?.() ?? Date.now();
+        if (next && Date.parse(next.expiresAt) > now) {
           applyRtcIceServers(input.rtc, next.iceServers);
           input.onApplied?.(next);
-          arm(next.expiresAt);
+          // An issuer repeatedly returning near-expiry credentials must not
+          // turn a successful refresh into an immediate request loop.
+          arm(next.expiresAt, Math.max(1_000, msUntilReallocate(next.expiresAt, now)));
           return;
         }
-        const retryAt = (input.now?.() ?? Date.now()) + REALLOCATE_RETRY_MS + REALLOCATE_LEAD_MS;
-        arm(new Date(retryAt).toISOString());
+        if (Date.parse(expiresAt) <= now) input.rtc.iceServers = stunOnlyRtcOptions().iceServers;
+        arm(expiresAt, REALLOCATE_RETRY_MS);
       })();
     }, wait);
   };
 
-  arm(input.expiresAt);
+  if (input.expiresAt) {
+    arm(input.expiresAt, msUntilReallocate(input.expiresAt, input.now?.() ?? Date.now()));
+  }
   return {
     stop() {
       stopped = true;

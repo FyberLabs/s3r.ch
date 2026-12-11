@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createReplacementGrantOutbox } from "./delegation-replacement-grants";
 import { createCancellationReconciler } from "./delegation-reconcile";
 import { createDelegationInventory } from "./delegation-inventory";
@@ -13,8 +13,8 @@ import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { createTestForumAuthority, memoryFloorStore } from "./identity/forum-authority.test-helpers";
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
-const pub = (n: number) => { const k = p256.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 33)).toString("base64url") + "." + Buffer.from(k.slice(33)).toString("base64url"); };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
+const pub = (n: number) => { const k = p384.getPublicKey(secret(n), false); return Buffer.from(k.slice(1, 49)).toString("base64url") + "." + Buffer.from(k.slice(49)).toString("base64url"); };
 const owner = pub(1), agent = pub(2), at = 1700000060, operationId = "a".repeat(32);
 const object = (kind: string, tail = "1") => `${kind}_${seaToPrincipalKey(owner)}_${tail.repeat(32)}`;
 const forum = object("forum"), destination = object("need"), set = object("set");
@@ -348,10 +348,10 @@ for (const witness of ["valid", "missing"] as const) test(`retired signing key c
     const row = sign(kind, { owner, object: destination, accessor: agent, stated: 0, hamState: 10,
       from: at - 100, until: at + 100, issuedAt: at - 40 }, 2);
     const parsed = parseForumAuthority(kind, row.record)!;
-    const data = b64(JSON.stringify({ alg: "ES256", typ: "JWT" })) + "." + b64(JSON.stringify({
+    const data = b64(JSON.stringify({ alg: "ES384", typ: "JWT" })) + "." + b64(JSON.stringify({
       typ: "sociacl-acl-attest-v1", principal: owner, recordId: await recoveryId(parsed.bytes), iat: at - 40, exp: at + 100,
     }));
-    const attest = data + "." + b64(p256.sign(new TextEncoder().encode(data), secret(2), { prehash: true, format: "compact" }));
+    const attest = data + "." + b64(p384.sign(new TextEncoder().encode(data), secret(2), { prehash: true, format: "compact" }));
     return witness === "missing" ? row : { ...row, record: { ...row.record as object, attest } };
   }));
   const h = await harness([destination], agent, undefined, rows);

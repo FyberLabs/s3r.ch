@@ -46,7 +46,7 @@ Mine stays in the browser until you share. Network reads the live shared graph. 
 
 From a note you own on Mine, you can post it to Farcaster or Bluesky when those server credentials are set.
 
-More on the graph and TURN: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/durable-graph-and-turn.md](docs/durable-graph-and-turn.md).
+More on the graph and TURN: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/durable-graph-and-turn.md](docs/durable-graph-and-turn.md), and [Browser connectivity and proxy setup](docs/browser-proxy.md).
 
 ## How SociACL fits
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import rotations from "./vectors/forum-rotation-record.json";
 import witnesses from "./vectors/forum-witness.json";
 import { parseForumRotationRecord } from "./forum-rotation-record";
@@ -8,14 +8,14 @@ import { verifyForumRotationWitness } from "./forum-rotation-witness";
 import type { ForumWitnessKey } from "./forum-witness-verification";
 const keys = witnesses.keys as ForumWitnessKey[];
 const base = rotations.accept[0].input;
-const secret = new Uint8Array(32); secret[31] = 7;
-const pub = p256.getPublicKey(secret, false);
+const secret = new Uint8Array(48); secret[47] = 7;
+const pub = p384.getPublicKey(secret, false);
 const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
-const key: ForumWitnessKey = { kid: "test", kty: "EC", crv: "P-256", x: b64(pub.slice(1,33)), y: b64(pub.slice(33)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
+const key: ForumWitnessKey = { kid: "test", kty: "EC", crv: "P-384", x: b64(pub.slice(1,49)), y: b64(pub.slice(49)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
 const claims = (r = base): Record<string, unknown> => ({ typ: "sociacl-rotate-attest-v2", principal: r.principal, nextKey: r.nextKey, seq: r.seq, iat: r.issuedAt, exp: r.issuedAt + 600, auth: r.authorizer.kind, linkId: r.authorizer.link, retainedLinks: r.retainedLinks });
 function attest(c: Record<string, unknown>): string {
-  const msg = b64(JSON.stringify({ alg: "ES256", kid: "test" })) + "." + b64(JSON.stringify(c));
-  return msg + "." + b64(p256.sign(new TextEncoder().encode(msg), secret, { prehash: true, format: "compact" }));
+  const msg = b64(JSON.stringify({ alg: "ES384", kid: "test" })) + "." + b64(JSON.stringify(c));
+  return msg + "." + b64(p384.sign(new TextEncoder().encode(msg), secret, { prehash: true, format: "compact" }));
 }
 
 test("upstream rotation witnesses survive expiry and damaged unsigned proof copies", () => {
@@ -53,8 +53,8 @@ test("v3 records select wallet v4 or OIDC v3 witnesses without version downgrade
   }
   const oidc = { ...v3, authorizer: { kind: "oidc-fresh-login", link: v3.authorizer.link } };
   const parsed = parseForumRotationRecord(oidc)!;
-  const nextSecret = new Uint8Array(32); nextSecret[31] = 2;
-  const signed = { ...oidc, nextSig: b64(p256.sign(parsed.bytes, nextSecret, { prehash: true, format: "compact" })) };
+  const nextSecret = new Uint8Array(48); nextSecret[47] = 2;
+  const signed = { ...oidc, nextSig: b64(p384.sign(parsed.bytes, nextSecret, { prehash: true, format: "compact" })) };
   const oc = { ...claims(), typ: "sociacl-rotate-attest-v3", auth: "oidc-fresh-login", nextEpub: v3.nextEpub };
   assert.ok(verifyForumRotationWitness({ ...signed, attest: attest(oc) }, [key], v3.issuedAt));
   assert.equal(verifyForumRotationWitness({ ...signed, attest: attest({ ...oc, siweHash: "a".repeat(64) }) }, [key], v3.issuedAt), null);

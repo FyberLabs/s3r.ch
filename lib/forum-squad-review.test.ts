@@ -1,3 +1,4 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { reopenForumNeed } from "./identity/forum-transitions";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -291,11 +292,10 @@ test('tombstone flood stays bounded and replay does not extend expiration', () =
 });
 
 test('separate owner-signed admission survives a self-signed status replacement on a fresh reader', async () => {
-  const { createRequire } = await import('node:module');
+
   const { signForumRecord, readForumSignature } = await import('./forum-sign');
   type Pair = import('./identity/sea').SeaPair;
-  const sea = createRequire(import.meta.url)('gun/sea') as { pair: () => Promise<Pair> };
-  const owner = await sea.pair(); const agent = await sea.pair();
+  const owner = await createSeaPair(); const agent = await createSeaPair();
   const status = { ...PILOT_AGENTS[0].status, seaPubkey: agent.pub,
     id: `status_${seaToPrincipalKey(agent.pub)}_${'ab'.repeat(16)}`, lastUpdate: 1 };
   const admission = await signForumRecord(status, owner);

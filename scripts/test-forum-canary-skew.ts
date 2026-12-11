@@ -15,7 +15,7 @@ async function main() {
   assert.ok(root?.startsWith("/") && root !== process.cwd(), "distinct baseline source required");
   const oldStore: typeof import("../lib/forum-blob") = await import(pathToFileURL(join(root, "lib/forum-blob.ts")).href);
   const oldForum: typeof import("../lib/forum") = await import(pathToFileURL(join(root, "lib/forum.ts")).href);
-  const owner = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
+  const owner = "qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
   const documents = new Map<string, { text: string; etag: string }>();
   let etag = 0;
   const blob: IdentityBlobClient = {

@@ -10,7 +10,7 @@ export function signSquadContributorGrant(pair: SeaPair, owner: string, forum: s
       contributor === owner || !Number.isSafeInteger(at) || at <= 0) {
     throw Error("Invalid Squad contributor");
   }
-  const secret = Uint8Array.from(atob(pair.priv.replace(/-/g, "+").replace(/_/g, "/") + "="), c => c.charCodeAt(0));
+  const secret = Uint8Array.from(atob(pair.priv.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
   try {
     return (["see", "post"] as const).map(kind => {
       const record = {

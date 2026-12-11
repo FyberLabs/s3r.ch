@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createMediaAuthority } from "./media-authority-server";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
-const secret = (n: number) => new Uint8Array(32).fill(n);
-const pub = (n: number) => { const p = p256.getPublicKey(secret(n), false); return Buffer.from(p.slice(1,33)).toString("base64url") + "." + Buffer.from(p.slice(33)).toString("base64url"); };
+const secret = (n: number) => new Uint8Array(48).fill(n);
+const pub = (n: number) => { const p = p384.getPublicKey(secret(n), false); return Buffer.from(p.slice(1,49)).toString("base64url") + "." + Buffer.from(p.slice(49)).toString("base64url"); };
 const owner = pub(53), member = pub(54), outsider = pub(55), at = 1700000060;
 const squad = { owner, forumId: `media_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, label: "Synthetic service Squad" };
 const config = FORUM_AUTHORITY_CONFIG;

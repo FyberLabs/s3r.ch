@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import vectors from "./vectors/forum-revoke.json";
 import witnesses from "./vectors/forum-witness.json";
 import { parseForumRevoke, verifyForumRevokeNow, verifyForumRevokeWitness } from "./forum-revocation";
@@ -41,14 +41,14 @@ test('malformed fields, clocks, accessors and changed signed data fail closed', 
 });
 
 test('a signed witness must bind the exact principal, revoke identity and time', async () => {
-  const secret = new Uint8Array(32); secret[31] = 7;
-  const pub = p256.getPublicKey(secret, false);
+  const secret = new Uint8Array(48); secret[47] = 7;
+  const pub = p384.getPublicKey(secret, false);
   const b64 = (v: string | Uint8Array) => Buffer.from(v).toString('base64url');
-  const key: ForumWitnessKey = { kid: 'test', kty: 'EC', crv: 'P-256', x: b64(pub.slice(1,33)), y: b64(pub.slice(33)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
+  const key: ForumWitnessKey = { kid: 'test', kty: 'EC', crv: 'P-384', x: b64(pub.slice(1,49)), y: b64(pub.slice(49)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
   const claims = { typ: 'sociacl-revoke-attest-v1', principal: base.principal, recordId: vectors.revoke.linkId, iat: base.issuedAt, exp: base.issuedAt + 600 };
   for (const patch of [{}, { typ: 'sociacl-wallet-attest-v1' }, { principal: 'other' }, { recordId: '0'.repeat(64) }, { iat: base.issuedAt - 1 }, { extra: true }]) {
-    const msg = b64(JSON.stringify({ alg: 'ES256', kid: 'test' })) + '.' + b64(JSON.stringify({ ...claims, ...patch }));
-    const attest = msg + '.' + b64(p256.sign(new TextEncoder().encode(msg), secret, { prehash: true, format: 'compact' }));
+    const msg = b64(JSON.stringify({ alg: 'ES384', kid: 'test' })) + '.' + b64(JSON.stringify({ ...claims, ...patch }));
+    const attest = msg + '.' + b64(p384.sign(new TextEncoder().encode(msg), secret, { prehash: true, format: 'compact' }));
     assert.equal((await verifyForumRevokeWitness({ ...base, attest }, base.principal, [key], base.issuedAt)) !== null, Object.keys(patch).length === 0);
   }
 });

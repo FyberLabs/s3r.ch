@@ -1,4 +1,4 @@
-import {parsePrincipalId} from 'sociacl-ids';
+import {parseEncryptionPublicKey} from 'sociacl-ids';
 import type {FirstContactStore,Descriptor,Row} from 'sociacl-ids/first-contact-store';
 import type {VerifiedFirstContact} from 'sociacl-ids/first-contact';
 import {contactBase64,contactBytes} from './contact-document-client';
@@ -18,7 +18,7 @@ export async function activateContactJournal(vault:ContactVaultStore,signal:Abor
  vault.guard(signal);const policy=structuredClone(input);
  return vault.change((v,now)=>{
   const prior=publicRevision??v.journal.revision;
-  if(!integer(prior)||prior>=Number.MAX_SAFE_INTEGER||prior<v.journal.revision-1||!policy||!parsePrincipalId(policy.encryptionEpub).ok||!integer(policy.expiresAt)||policy.expiresAt<=now||policy.expiresAt-now>604800||
+  if(!integer(prior)||prior>=Number.MAX_SAFE_INTEGER||prior<v.journal.revision-1||!policy||!parseEncryptionPublicKey(policy.encryptionEpub).ok||!integer(policy.expiresAt)||policy.expiresAt<=now||policy.expiresAt-now>604800||
    !integer(policy.maxLifetimeSeconds)||policy.maxLifetimeSeconds<1||policy.maxLifetimeSeconds>604800||!integer(policy.maxMessageBytes)||policy.maxMessageBytes<1||policy.maxMessageBytes>4096)return fail();
   const d={channelId:random(),revision:prior+1,...policy};v.journal.revision=d.revision;v.journal.enabled=true;v.journal.descriptor=d;return structuredClone(d);
  },signal,()=>{vault.guard(signal);validate();});

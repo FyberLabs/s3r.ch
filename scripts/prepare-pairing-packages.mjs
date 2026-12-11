@@ -6,11 +6,12 @@ import {dirname,join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
 if(process.env.GITHUB_ACTIONS!=='true')throw Error('Package preparation requires CI');
 const root=process.cwd(),out=resolve('vendor/pairing'),temp=mkdtempSync(join(tmpdir(),'s3rch-pairing-'));
+const {tag: idsTag}=JSON.parse(readFileSync('docs/sociacl-contract.json','utf8'));
 const inputs=[
- ['hyperme-sh/controlplane-sdk','006611d80fe60b303288447204271cde5ba35332','packages/sea-device-link','sea-device-link'],
+ ['hyperme-sh/controlplane-sdk','65ba8fb20ff6f80ad397092bfb63a106d52cf987','packages/sea-device-link','sea-device-link'],
  ['hyperme-sh/auth-service','24a1b061106838673e5b98facd68f4a0593342b1','browser/sea-relay','auth-sea-relay'],
- ['FyberLabs/SociACL','66f14b154f42cb43a51e7e478d9cc43881e36e41','typescript/ids','sociacl-ids'],
- ['hyperme-sh/acl-service','5519668e201bd2fc472f99c21ad977e810a00dc3','browser/device-transfer','acl-sea-device-authority'],
+ ['FyberLabs/SociACL',idsTag,'typescript/ids','sociacl-ids'],
+ ['hyperme-sh/acl-service','e8d091ffe85c929ede4535445b311b27d122bee7','browser/device-transfer','acl-sea-device-authority'],
  ['hyperme-sh/controlplane-portal','70f197f1871344382d769bc6b8a30349e8ead8f4','packages/sea-device-link-ui','sea-device-link-ui'],
 ];
 // setup-node installs npm alongside the active Node executable.
@@ -26,15 +27,21 @@ try{
    const archive=join(out,'ui-source.tar');
    if(createHash('sha256').update(readFileSync(archive)).digest('hex')!=='3fb364fc72bb8d7c7bd37247d49e5733590ed7a687349699819546a7cb0de75a')throw Error('UI source digest mismatch');
    mkdirSync(cwd,{recursive:true});run('/usr/bin/tar',['-xf',archive,'-C',cwd],root);
+  }else if(name==='sociacl-ids'){
+   run('/usr/bin/git',['clone','--depth','1','--branch',idsTag,'https://github.com/'+repo+'.git',checkout],root);
+   run('/usr/bin/git',['checkout','--detach','refs/tags/'+idsTag],checkout);
+   if(JSON.parse(readFileSync(join(cwd,'package.json'),'utf8')).version!==idsTag.slice('ids-v'.length))throw Error('SociACL ids tag and package version differ');
+   runNpm(['ci','--ignore-scripts'],cwd);
+   runNpm(['run','build'],cwd);
   }else{run('/usr/bin/git',['clone','--no-checkout','https://github.com/'+repo+'.git',checkout],root);run('/usr/bin/git',['checkout','--detach',revision],checkout);}
-  if(name==='sea-device-link'||name==='sociacl-ids'){runNpm(['ci','--ignore-scripts'],cwd);runNpm(['run','build'],cwd);}
+  if(name==='sea-device-link'){runNpm(['ci','--ignore-scripts'],cwd);runNpm(['run','build'],cwd);}
   if(name==='sea-device-link-ui'){
    runNpm(['install','--no-save','--ignore-scripts','--package-lock=false','--no-audit',files['sea-device-link'],files['auth-sea-relay'],'react@19.2.3','react-dom@19.2.3'],cwd);
    runNpm(['run','build'],cwd);
   }
   const packed=JSON.parse(npm(['pack','--ignore-scripts','--json','--pack-destination',out],{cwd,encoding:'utf8'}))[0];
   files[name]=join(out,packed.filename);
-  manifest.push({name,repository:repo,revision,path,file:packed.filename,sha256:createHash('sha256').update(readFileSync(files[name])).digest('hex')});
+  manifest.push({name,repository:repo,...(name==='sociacl-ids'?{tag:idsTag}:{revision}),path,file:packed.filename,sha256:createHash('sha256').update(readFileSync(files[name])).digest('hex')});
  }
  writeFileSync(join(out,'sources.json'),JSON.stringify({version:1,packages:manifest},null,2)+'\n');
  const pkg=JSON.parse(readFileSync('package.json','utf8'));

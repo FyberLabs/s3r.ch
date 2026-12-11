@@ -6,8 +6,8 @@ import { tagMemePng } from "./meme-png-tags";
 import { createMediaLibrary, type MediaLibraryState } from "./media-library";
 import { createPrivateMediaBrowser } from "./media-browser-session";
 import { rememberUnlockedMeshPair, forgetUnlockedMeshPair } from "./identity/unlocked-mesh";
-const key="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const pair={pub:key,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",epub:key,epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
+const key=forumRotationTestPub(1);
+const pair={pub:key,priv:Buffer.from(Uint8Array.of(...new Uint8Array(47),1)).toString("base64url"),epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
 function setup(overrides: Partial<Parameters<typeof createMediaLibrary>[1]> = {}) {
   let state: MediaLibraryState|undefined;
   const bytes=new Uint8Array([1,2,3]), revoked:string[]=[], pages:number[]=[];
@@ -254,7 +254,7 @@ test("revoked granted delivery clears the catalog and old previews",async()=>{
 
 
 test("sharing UI scopes targets to owned selection and resumes only saved changes",async()=>{
-  const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const calls:unknown[]=[];let waiting=true;
   const f=setup({browser:()=>({catalog:async()=>({at:1,objects:["owned"],nextPage:1,principal:key}),
     recipients:async()=>[],pendingShare:async()=>waiting?{object:"owned",reader,token:"token"}:null,
@@ -292,7 +292,7 @@ test("failed new sharing cannot label or resume a different saved recipient",asy
 });
 
 test("unshare UI uses recoverable removal and preserves the selected operation",async()=>{
-  const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const calls:unknown[]=[];
   const f=setup({browser:()=>({catalog:async()=>({at:1,objects:["owned"],nextPage:1,principal:key}),recipients:async()=>[reader],
     share:async(_tenant:string,target:unknown)=>{calls.push(target);return {object:"owned",reader,token:"saved",remove:true,pending:true};},
@@ -306,7 +306,7 @@ test("unshare UI uses recoverable removal and preserves the selected operation",
 });
 
 test("room reference uses current file authorization without a catalog and refuses noncanonical locators",async()=>{
- const object='media_p_7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1_22222222222222222222222222222222';let opens=0;
+ const object='media_p_08d999057ba3d2d969260045c55b97f089025959a6f434d651d207d19fb96e9e4fe0e86ebe0e64f85b96a9c75295df618e80f1fa5b1b3cedb7bfe8dffd6dba74b275d875bc6cc43e904e505f256ab4255ffd43e94d39e22d61501e700a940e80_22222222222222222222222222222222';let opens=0;
  const bytes=new Uint8Array([7]);const item=setup({browser:()=>({open:async(id:string)=>{
    assert.equal(id,object);opens++;if(opens>1)throw Error("revoked");return {description:{name:"clip.wav",mediaType:"audio/wav"},bytes};
  }} as unknown as ReturnType<typeof createPrivateMediaBrowser>),makeUrl:()=>"blob:clip"});
@@ -416,7 +416,7 @@ test("group invitations and withdrawals use durable member-only commands",async(
 });
 
 test("group owners create empty groups and sign only their invitation role",async()=>{
- const member="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+ const member=forumRotationTestPub(2);
  const entry={predicate:"same-group" as const,set:"set_test",owner:key,owned:true,invited:false,active:false};
  const calls:unknown[][]=[];let saved=false,fail=false,owned=true;
  const command={kind:"create",body:{}};

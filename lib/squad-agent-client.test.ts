@@ -73,7 +73,7 @@ test("managed MCP and CLI reuse the admitted operation and current native Squad 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const identityFile = join(dir, "identity.json"), pairFile = join(dir, "key.json");
   const pair = await createSeaPair();
-  const origin = "https://squad.fixture.test", forum = `forum_p_${"a".repeat(128)}_${"b".repeat(32)}`;
+  const origin = "https://squad.fixture.test", forum = `forum_p_${"a".repeat(192)}_${"b".repeat(32)}`;
   writeFileSync(pairFile, JSON.stringify(pair), { mode: 0o600 });
   const delegationId = "a".repeat(64);
   writeFileSync(identityFile, JSON.stringify({ version: 1, origin, forum, delegationId, pairFile }), { mode: 0o600 });

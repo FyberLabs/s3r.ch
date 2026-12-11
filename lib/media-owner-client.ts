@@ -11,6 +11,7 @@ import type { MediaCiphertextReference } from "./media-client";
 import { MEDIA_STORED_MAX } from "./media-crypto";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isCanonicalObjectId } from "./identity/object-id";
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import { isSeaPubkey } from "./identity/forum-check";
 
 export class PrivateMediaConflict extends Error {
@@ -72,7 +73,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
   }
   async function withKey<T>(scalar: Uint8Array, signal: AbortSignal | undefined,
     operation: (held: Uint8Array, deadline: AbortSignal)=>Promise<T>): Promise<T> {
-    if(!(scalar instanceof Uint8Array) || scalar.length!==32)throw Error("Invalid private media key");
+    if(!(scalar instanceof Uint8Array) || scalar.length!==48)throw Error("Invalid private media key");
     const held=new Uint8Array(scalar),deadline=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(10000)]);
     try { deadline.throwIfAborted();return await operation(held,deadline); }
     finally { held.fill(0); }
@@ -84,7 +85,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
           typeof wrap.wrappedKey!=="string" || wrap.wrappedKey.length>60000 || !/^(?:[a-f0-9]{2})+$/.test(wrap.wrappedKey) ||
           !Number.isSafeInteger(wrap.epoch) || wrap.epoch<1 || !digest(wrap.revisionId))throw Error("Invalid private media wrap material");
       const material=structuredClone({wrap,reference});
-      if(!objectOK(object) || !isSeaPubkey(reader) || material.wrap.object!==object || !isSeaPubkey(material.wrap.targetId) ||
+      if(!objectOK(object) || !isSeaPubkey(reader) || material.wrap.object!==object || !isSeaEncryptionKey(material.wrap.targetId) ||
           !digest(material.reference.sha256) || !Number.isSafeInteger(material.reference.length) || material.reference.length<33 || material.reference.length>MEDIA_STORED_MAX)
         throw Error("Invalid private media wrap material");
       const bytes=new TextEncoder().encode(JSON.stringify(material));
@@ -209,7 +210,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
         const finalization = signPrivateMediaFinalization({ object, previousEpoch: 0, epoch: 1, revisionId,
           candidateRevisionIds: [revisionId], previousFinalizationId: "" }, key, held.key);
         const binding = (held.bindings as Record<string, {pub:string;epub:string}>)[owner];
-        if (!isSeaPubkey(binding.epub)) throw Error("Invalid owner encryption key");
+        if (!isSeaEncryptionKey(binding.epub)) throw Error("Invalid owner encryption key");
         return { document, finalization, ownerPub: held.key, ownerEpub: binding.epub };
       });
     },

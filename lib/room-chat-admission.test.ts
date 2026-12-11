@@ -1,6 +1,9 @@
+import { seaToPrincipalKey } from "./identity/forum-check";
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
+import { createSeaPair } from "@/lib/identity/sea";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { mergeChat } from "./chat";
 import { createRoomChatAdmission, type RoomChatReaderSession, type SignedRoomChat } from "./room-chat-admission";
 import { signForumRecord } from "./forum-sign";
@@ -11,10 +14,9 @@ import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
 import { signingKeyFromPubkey, type SigningKey } from "./identity/session-keys";
 const TASK_PREFIX="s3rch-work:v1:";
-const sea=createRequire(import.meta.url)("gun/sea") as {pair():Promise<SeaPair>};
 // Unit contract substitutes the already-verified authority graph, not signature verification.
 async function fixture(){
- const alice=await sea.pair(),bob=await sea.pair();let access=true, reader: SigningKey | null=signingKeyFromPubkey(alice.pub);
+ const alice=await createSeaPair(),bob=await createSeaPair();let access=true, reader: SigningKey | null=signingKeyFromPubkey(alice.pub);
  let readerSession: RoomChatReaderSession = "active";
  const keys=new Set([alice.pub,bob.pub]);
  const graph={writerKey:(p:string)=>keys.has(p)?p:null,principalForKey:(p:string)=>keys.has(p)?p:null,
@@ -208,8 +210,9 @@ test("authenticated progress survives reverse-order poison overflow", async () =
 test("queue priority checks signatures and never grants display authority", async () => {
  const f=await fixture(), row=await f.admission.compose("room","priority",()=>f.alice);assert.ok(row);
  assert.equal(await f.admission.authenticateEnvelope(row),true);
- const wrapped=JSON.parse(row.sig.slice(3));wrapped.s="A".repeat(86)+"==";
- assert.equal(await f.admission.authenticateEnvelope({...row,sig:"SEA"+JSON.stringify(wrapped)}),false);
+ const separator=row.sig.indexOf(".", "SociACL.forum.v1.ES384.".length);
+ const wrapped=row.sig.slice(0,separator)+"="+row.sig.slice(separator);
+ assert.equal(await f.admission.authenticateEnvelope({...row,sig:wrapped}),false);
  f.revoke();assert.equal(await f.admission.authenticateEnvelope(row),true);
  assert.equal(await f.admission.receive(row,"room",encodeKey(row.id)),null);
  f.keys.delete(f.alice.pub);assert.equal(await f.admission.authenticateEnvelope(row),true);
@@ -376,7 +379,7 @@ test("unsigned mesh visibility cannot authorize publication of the owner's Mine 
 
 test("media references retain signed author, room and current permission checks",async()=>{
  const {composeRoomMedia,parseRoomMedia}=await import("./room-media");
- const f=await fixture(),object='media_p_7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1_22222222222222222222222222222222';
+ const f=await fixture(),object=`media_${seaToPrincipalKey(forumRotationTestPub(2))}_${"2".repeat(32)}`;
  const body=composeRoomMedia(object);assert.ok(body);
  const row=await f.admission.compose("room",body,()=>f.alice);assert.ok(row);
  assert.equal(parseRoomMedia(row.body),object);
@@ -389,7 +392,7 @@ test("media references retain signed author, room and current permission checks"
  const {composeCurrentRoomMedia}=await import("./room-media-composition");
  const {composeRoomMedia}=await import("./room-media");
  const f=await fixture();
- const object='media_p_7cf27b188d034f7e8a52380304b51ac3c08969e277f21b35a60b48fc4766997807775510db8ed040293d9ac69f7430dbba7dade63ce982299e04b79d227873d1_22222222222222222222222222222222';
+ const object=`media_${seaToPrincipalKey(forumRotationTestPub(2))}_${"2".repeat(32)}`;
  const body=composeRoomMedia(object);assert.ok(body);
  let current=true;
  const pending=composeCurrentRoomMedia({room:"room",body,admission:f.admission,pair:()=>f.alice,current:()=>current});

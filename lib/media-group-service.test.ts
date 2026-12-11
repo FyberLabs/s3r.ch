@@ -5,28 +5,28 @@ import assert from "node:assert/strict";
 import {createMediaGroupService} from "./media-group-service";
 import {parseGroupCommand,parseGroupCommandResult,type GroupCommandAction} from "./media-group-command";
 import {signOwnerGroupRow} from "./media-group-signing";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const other="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
-const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const other="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
+const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const scope={predicate:"same-group" as const,set:object.replace("media_","set_")};
 const config={origin:"https://acl.example",tenant:"11111111-1111-4111-8111-111111111111",readers:[{principal:owner,apiKey:"private-key"}]};
 const fence="a".repeat(64),context={owner,ownerPub:owner,predicate:scope.predicate,setId:scope.set};
-const policy={owner,setId:scope.set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:"1".repeat(128)};
+const policy={owner,setId:scope.set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:"1".repeat(192)};
 const unsigned={role:"set",member:other,setOwner:owner,stated:1,hamState:1,cancels:[]};
-const key=new Uint8Array(32);key[31]=1;
+const key=new Uint8Array(48);key[47]=1;
 const row=signOwnerGroupRow("membership",unsigned,scope,object,owner,100,key,owner);
 const draft={...unsigned,...scope,issuedAt:100};
 const member={...scope,member:other,role:"set"};
-const groupSnapshot={predicate:scope.predicate,setId:scope.set,setOwner:owner,ownerSigningPub:owner,ownerEncryptionPub:other,ownerIdentityHead:0,members:[]};
-const groupManifest={object:scope.set,previousEpoch:0,epoch:1,deviceId:"device",revisionId:"b".repeat(64),keyCommitment:"c".repeat(64),settleWindowMs:3600000,aclSnapshot:"d".repeat(64),signature:"1".repeat(128)};
-const groupFinalization={object:scope.set,previousEpoch:0,epoch:1,revisionId:groupManifest.revisionId,candidateRevisionIds:[groupManifest.revisionId],previousFinalizationId:"",finalizationId:"e".repeat(64),signature:"1".repeat(128)};
+const groupSnapshot={predicate:scope.predicate,setId:scope.set,setOwner:owner,ownerSigningPub:owner,ownerEncryptionPub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",ownerIdentityHead:0,members:[]};
+const groupManifest={object:scope.set,previousEpoch:0,epoch:1,deviceId:"device",revisionId:"b".repeat(64),keyCommitment:"c".repeat(64),settleWindowMs:3600000,aclSnapshot:"d".repeat(64),signature:"1".repeat(192)};
+const groupFinalization={object:scope.set,previousEpoch:0,epoch:1,revisionId:groupManifest.revisionId,candidateRevisionIds:[groupManifest.revisionId],previousFinalizationId:"",finalizationId:"e".repeat(64),signature:"1".repeat(192)};
 const groupKeyCommand={document:{manifest:groupManifest,snapshot:groupSnapshot},finalization:groupFinalization};
 const itemView={at:100,expiresAt:102,fence,object,...scope,ownerPub:owner,
   item:{epoch:1,revisionId:"b".repeat(64),digest:"c".repeat(64)},
   group:{epoch:1,revisionId:"d".repeat(64),keyCommitment:"e".repeat(64)}};
 const epochGrant={object,owner,accessor:owner,from:0,until:10_000_000,stated:1,epoch:2,grantRevision:2,itemCiphertextDigest:"a".repeat(64)};
 const epochPlan={at:100,fence,owner,ownerPub:owner,...scope,previousEpoch:1,previousFinalizationId:"b".repeat(64),
-  settleWindowMs:3600000,keyCommitment:"c".repeat(64),grants:[epochGrant],bindings:{[owner]:{pub:owner,epub:owner,head:0}},groupReaders:[],
+  settleWindowMs:3600000,keyCommitment:"c".repeat(64),grants:[epochGrant],bindings:{[owner]:{pub:owner,epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",head:0}},groupReaders:[],
   snapshot:{entries:[{accessor:owner,from:0,until:epochGrant.until,stated:1,grantRevision:2,scope:"direct",setId:"",hamState:0}],
     objectSet:{predicate:scope.predicate,setId:scope.set,stated:0,hamState:2}}};
 const cases:readonly [GroupCommandAction,Record<string,unknown>,unknown][]=[
@@ -145,10 +145,10 @@ test("group catalog validates the fixed principal and excludes unrelated rows",a
 });
 
 test("group wrap transport preserves scoped ciphertext and refuses expired replies",async()=>{
-  const metadata={reader:owner,readerEpub:other,epoch:1,revisionId:groupManifest.revisionId,digest:"f".repeat(64)};
+  const metadata={reader:owner,readerEpub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",epoch:1,revisionId:groupManifest.revisionId,digest:"f".repeat(64)};
   const body={...scope,at:100,fence,metadata,payload:btoa("opaque")};
   const read={payload:body.payload,predicate:scope.predicate,set_id:scope.set,epoch:1,revision_id:groupManifest.revisionId,
-    reader_epub:other,key_commitment:groupManifest.keyCommitment,expires_at:102};
+    reader_epub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",key_commitment:groupManifest.keyCommitment,expires_at:102};
   const wraps:readonly [GroupCommandAction,Record<string,unknown>,unknown][]=[
     ["wrap-view",scope,{at:100,fence,snapshot:groupSnapshot,manifest:groupManifest}],
     ["wrap-publish",body,{digest:metadata.digest}],["wrap-read",scope,read],
@@ -168,11 +168,11 @@ test("group wrap transport preserves scoped ciphertext and refuses expired repli
 
 
 test("current item authority transports the full 64-member projection and bounds larger responses",async()=>{
-  const {p256}=await import("@noble/curves/nist.js");
+  const {p384}=await import("@noble/curves/nist.js");
   const principals=Array.from({length:64},(_,index)=>{
-    const scalar=new Uint8Array(32);scalar[31]=index+1;
-    const point=p256.getPublicKey(scalar,false);
-    return Buffer.from(point.slice(1,33)).toString("base64url")+"."+Buffer.from(point.slice(33)).toString("base64url");
+    const scalar=new Uint8Array(48);scalar[47]=index+1;
+    const point=p384.getPublicKey(scalar,false);
+    return Buffer.from(point.slice(1,49)).toString("base64url")+"."+Buffer.from(point.slice(49)).toString("base64url");
   }).sort();
   const edge={predicate:scope.predicate,setId:scope.set,stated:1,hamState:1};
   const projection={object,...scope,members:principals.filter(p=>p!==owner),

@@ -42,6 +42,7 @@ export type StunOnlyRtcOptions = {
 
 export type BrowserRtcOptions = {
   iceServers: IceServer[];
+  iceTransportPolicy?: "all";
 };
 
 export type BrowserRtcEnv = {

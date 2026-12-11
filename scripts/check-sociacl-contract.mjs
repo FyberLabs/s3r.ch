@@ -21,9 +21,9 @@ function validateFile(file) {
 
 export function validateLock(lock) {
   if (!lock || Object.keys(lock).length !== 3 ||
-      !["files", "repository", "revision"].every(key => Object.prototype.propertyIsEnumerable.call(lock, key)) ||
-      lock.repository !== "FyberLabs/SociACL" || typeof lock.revision !== "string" ||
-      !/^[0-9a-f]{40}$/.test(lock.revision) || !Array.isArray(lock.files) || lock.files.length !== sources.size) {
+      !["files", "repository", "tag"].every(key => Object.prototype.propertyIsEnumerable.call(lock, key)) ||
+      lock.repository !== "FyberLabs/SociACL" || typeof lock.tag !== "string" ||
+      !/^ids-v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/.test(lock.tag) || !Array.isArray(lock.files) || lock.files.length !== sources.size) {
     throw Error("Invalid SociACL contract provenance");
   }
   const seen = new Set();
@@ -56,12 +56,12 @@ async function main() {
     const bytes = await readFile(new URL(file.path, root));
     verifyContract(bytes, file);
     if (args.includes("--upstream")) {
-      const url = `https://raw.githubusercontent.com/${lock.repository}/${lock.revision}/${file.source}`;
+      const url = `https://raw.githubusercontent.com/${lock.repository}/${lock.tag}/${file.source}`;
       const response = await fetch(url, { signal: AbortSignal.timeout(30000), redirect: "error" });
       if (!response.ok) throw Error(`Cannot verify SociACL upstream ${file.source}: HTTP ${response.status}`);
       verifyContract(bytes, file, Buffer.from(await response.arrayBuffer()));
     }
-    console.log(`SociACL ${file.path} verified at ${lock.revision}${args.length ? " against upstream" : " (local SHA-256)"}`);
+    console.log(`SociACL ${file.path} verified at ${lock.tag}${args.length ? " against upstream" : " (local SHA-256)"}`);
   }
 }
 

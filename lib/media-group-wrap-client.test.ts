@@ -1,21 +1,22 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 // Cryptographic and HTTP contracts execute in CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {groupKeySnapshotId} from "sociacl-ids/private-media";
 import {createGroupWrapClient,parseGroupWrapBundle} from "./media-group-wrap-client";
 import {shareDigest} from "./media-share-journal";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const reader="YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y.eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const reader=forumRotationTestPub(2);
 const epub="EMvdmXTv89JPyMx5n3blU3L_D70U-6JoVaVzTvSzgYg.B_b0CP3o9X3I7tWrxA_F1VhXpjeMuIJCtQWnOh7LN5c";
 const epriv="6EXhKuFCyTddo7uvYddNjXON5iKEMV7v8bCol7XOHt8";
-const set="set_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const set="set_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const scope={predicate:"same-group" as const,set};
-const snapshot={predicate:scope.predicate,setId:set,setOwner:owner,ownerSigningPub:owner,ownerEncryptionPub:owner,ownerIdentityHead:0,
+const snapshot={predicate:scope.predicate,setId:set,setOwner:owner,ownerSigningPub:owner,ownerEncryptionPub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",ownerIdentityHead:0,
   members:[{accessor:reader,stated:1,hamState:1,signingPub:reader,encryptionPub:epub,identityHead:0}]};
 const secret=new Uint8Array(32).fill(7);
 async function fixture(){
   const manifest={object:set,previousEpoch:0,epoch:1,deviceId:"device",revisionId:"a".repeat(64),keyCommitment:await shareDigest(secret),
-    settleWindowMs:3600000,aclSnapshot:groupKeySnapshotId(snapshot),signature:"1".repeat(128)};
+    settleWindowMs:3600000,aclSnapshot:groupKeySnapshotId(snapshot),signature:"1".repeat(192)};
   let view={at:100,fence:"f".repeat(64),snapshot,manifest};const writes:Record<string,unknown>[]=[];
   const fetcher:typeof fetch=async(url,init)=>{
     if(String(url).endsWith('wrap-view'))return Response.json(view);

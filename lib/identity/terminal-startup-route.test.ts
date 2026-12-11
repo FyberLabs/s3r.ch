@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 // Native PKCE/JWT, private configuration and HTTP contracts: CI only.
 // Registry, provider token endpoint and Auth identity transports are substitutes.
 import test from "node:test";
@@ -10,7 +11,7 @@ import { createTerminalStartupRoute } from "./terminal-startup-route";
 import { startupPendingName, startupCredentialName } from "./startup-login-cookies";
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane";
 const subject = "11111111-1111-1111-1111-111111111111", generation = "a".repeat(64), grant = "b".repeat(64);
-const pub = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.sBy9HAHlgGVxGBS1g_Bh6dQxzKmUzqExNEm_l8hArgo";
+const pub = forumRotationTestPub(1);
 const env = { NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_STARTUP_LOGIN_PROVIDER: "panopticon",
   S3RCH_STARTUP_AUTH_URL: "https://api.test.hyperme.sh/auth/startup/identity", S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web" };
 function canonical(value: unknown): string {
@@ -22,7 +23,7 @@ async function fixture() {
   const doc = JSON.parse(await readFile(new URL("./vectors/startup-deployment.json", import.meta.url), "utf8"));
   doc.binding.sea_public_key = pub; doc.owner.broker.issuer = issuer;
   doc.binding_sha256 = createHash("sha256").update(canonical(doc.binding) + "\n").digest("hex");
-  const config = parseStartupLoginConfig(Buffer.from(canonical(doc) + "\n"), env), keys = await generateKeyPair("ES384");
+  const config = parseStartupLoginConfig(Buffer.from(canonical(doc) + "\n"), env), keys = await generateKeyPair("ES256");
   const scope = { suite: "flags-s3rch-browser", subject, tenant: config.binding.tenant_id, organization: "", realm: "controlplane", issuer,
     clients: ["s3rch-web"], origins: [origin], identities: { sea: [pub] } };
   const state = { run: "1-1-flags-s3rch-browser", active: true, complete: 0, exchanged: 0, lookedUp: 0,
@@ -31,7 +32,7 @@ async function fixture() {
   const transport: typeof fetch = async (url, init) => {
     if (url === config.provider.tokenEndpoint) {
       state.exchanged++;
-      const token = await new SignJWT({ nonce: state.nonce, nightly_run: { run: state.run, generation } }).setProtectedHeader({ alg: "ES384" })
+      const token = await new SignJWT({ nonce: state.nonce, nightly_run: { run: state.run, generation } }).setProtectedHeader({ alg: "ES256" })
         .setIssuer(issuer).setAudience("s3rch-web").setSubject(subject).setIssuedAt().setExpirationTime("5m").sign(keys.privateKey);
       return Response.json({ id_token: token, access_token: "provider-access" });
     }

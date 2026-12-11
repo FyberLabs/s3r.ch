@@ -38,15 +38,15 @@ async function main() {
   const currentKey = forumRotationTestPub(2);
   const at = Math.floor(Date.now() / 1000);
   const scalar = (n: number) => {
-    const bytes = new Uint8Array(32);
-    bytes[31] = n;
+    const bytes = new Uint8Array(48);
+    bytes[47] = n;
     return Buffer.from(bytes).toString("base64url");
   };
   const pair: SeaPair = {
     pub: currentKey,
     priv: scalar(2),
-    epub: currentKey,
-    epriv: scalar(2),
+    epub: "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",
+    epriv: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI",
   };
   const rotation = mintOwnerForumRotation({
     principal,
@@ -87,7 +87,7 @@ async function main() {
   try {
     const cookie = await seaSessionCookie(pair, origin, secret, principal);
     const outsider = forumRotationTestPub(3);
-    const outsiderCookie = await seaSessionCookie({ pub: outsider, priv: scalar(3), epub: outsider, epriv: scalar(3) }, origin, secret, outsider);
+    const outsiderCookie = await seaSessionCookie({ pub: outsider, priv: scalar(3), epub: "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E", epriv: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI" }, origin, secret, outsider);
     assert.equal((await readClientConfig()).status, 401);
     assert.equal(snapshotReads, 0);
     const [sessionRes, config, denied] = await Promise.all([

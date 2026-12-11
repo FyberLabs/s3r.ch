@@ -29,8 +29,8 @@ export type SquadAgentEnrollment = {
 
 function signature(pair: SeaPair, bytes: Uint8Array) {
   const key = parsePrincipalId(pair.pub);
-  if (!key.ok || !/^[A-Za-z0-9_-]{43}$/.test(pair.priv)) throw Error("Unlock the Squad owner identity");
-  const scalar = Uint8Array.from(atob(pair.priv.replace(/-/g, "+").replace(/_/g, "/") + "="), value => value.charCodeAt(0));
+  if (!key.ok || !/^[A-Za-z0-9_-]{64}$/.test(pair.priv)) throw Error("Unlock the Squad owner identity");
+  const scalar = Uint8Array.from(atob(pair.priv.replace(/-/g, "+").replace(/_/g, "/")), value => value.charCodeAt(0));
   try {
     const signed = signWithKeyring(scalar, bytes, key.value);
     if (!signed.ok) throw Error("Could not sign Squad enrollment");

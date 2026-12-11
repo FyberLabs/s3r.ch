@@ -1,7 +1,8 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHttpAssignmentClient } from "./assignment-client";
-const key = "FE5EULsrrD5LgQOpCivsikXM7tqbCHauMTuyNEmQg2c.ke9ir6B2WZPgRYyxC-OykqiV_HSGgYj_ohUyw2giL8Y", scope = { forum: "test", owner: key }, id = "a".repeat(32);
+const key = forumRotationTestPub(1), scope = { forum: "test", owner: key }, id = "a".repeat(32);
 const receipt = { operationId: id, replacement: key, revision: "2", evaluatedAt: 100 };
 const client = (body: unknown, status = 200) => createHttpAssignmentClient({ base: "/test", fetch: async () => new Response(JSON.stringify(body), { status }) });
 test("completion requires a receipt bound to the requested operation and replacement", async () => {

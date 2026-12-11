@@ -1,6 +1,7 @@
+import { witnessFixture } from "../../lib/identity/fixtures/witness";
 /** Isolated unit/nightly fixture. Synthetic signing keys and complete single-account
  * source substitute for unavailable hosted authority; never deployed. */
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { decodeJwt, generateKeyPair, SignJWT } from "jose";
 import { historyState, parsePrincipalId, type ResolutionContext } from "sociacl-ids";
@@ -13,14 +14,10 @@ import type { SessionPrincipalLookup } from "../../lib/identity/resolve-session-
 import { createIdentitySessions } from "../../lib/identity/sea-session";
 const origin = "https://s3r.ch", issuer = "https://id.example/realms/site", tenant = "01234567-89ab-cdef-0123-456789abcdef";
 const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
-const scalar = (n: number) => { const bytes = new Uint8Array(32); bytes[31] = n; return bytes; };
-const pub = (n: number) => { const p = p256.getPublicKey(scalar(n), false); return b64(p.slice(1, 33)) + "." + b64(p.slice(33)); };
-const sign = (bytes: Uint8Array, n: number) => b64(p256.sign(bytes, scalar(n), { prehash: true, format: "compact" }));
-const [x, y] = pub(7).split(".");
-const witness = (claims: Record<string, unknown>) => {
-  const input = b64(JSON.stringify({ alg: "ES256", kid: "unit" })) + "." + b64(JSON.stringify(claims));
-  return input + "." + sign(new TextEncoder().encode(input), 7);
-};
+const scalar = (n: number) => { const bytes = new Uint8Array(48); bytes[47] = n; return bytes; };
+const pub = (n: number) => { const p = p384.getPublicKey(scalar(n), false); return b64(p.slice(1, 49)) + "." + b64(p.slice(49)); };
+const sign = (bytes: Uint8Array, n: number) => b64(p384.sign(bytes, scalar(n), { prehash: true, format: "compact" }));
+const {jwk, attest: witness} = witnessFixture(7, "unit", 0, 10000);
 const wallet = privateKeyToAccount(("0x" + "0".repeat(63) + "4") as `0x${string}`);
 async function siwe(bytes: Uint8Array, at: number, nonce: string, uri = origin + "/identity/link") {
   const message = `s3r.ch wants you to sign in with your Ethereum account:\n${wallet.address}\n\nSociACL link: ${await recoveryId(bytes)}\n\nURI: ${uri}\nVersion: 1\nChain ID: 1\nNonce: ${nonce}\nIssued At: ${new Date(at * 1000).toISOString().replace('.000Z', 'Z')}`;
@@ -40,9 +37,9 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
     ...(kind === "wallet" ? { linkId: id } : { iss: issuer, tenant, sub: "person", nonce: "unitNonce123" }), iat: at, exp: 900 });
   let now = 200, available = true, stale = false, missingHistory = false, rotated = false;
   let links: unknown[] = [link], revocations: unknown[] = [];
-  const {privateKey: key, publicKey: verificationKey} = await generateKeyPair("ES384");
+  const { privateKey: key, publicKey: verificationKey } = await generateKeyPair("ES256");
   const context: Omit<ResolutionContext, "now"> = {
-    jwks: { keys: [{ kty: "EC", crv: "P-256", kid: "unit", x, y, notBefore: 0, notAfter: 10000 }] },
+    jwks: { keys: [jwk] },
     links: new Map([[id, link]]), policy: { allowedDomains: ["s3r.ch"], allowedUris: [origin + "/identity/link"], allowedChainIds: ["1"] },
     pinnedIss: new Set([issuer]),
     // Unit-only unrotated authority. Hosted code has no equivalent configured source.
@@ -67,7 +64,7 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
     const c = decodeJwt(challenge);
     if (kind === "wallet") return siwe(new TextEncoder().encode(challenge), c.iat!, c.jti!, origin + "/api/identity/sea/linked-exchange");
     return { idToken: await new SignJWT({ sub: "person", iss: issuer, aud: "site", tenant_id: tenant, nonce: c.jti, auth_time: now, ...overrides })
-      .setIssuedAt(now).setExpirationTime(now + 60).setProtectedHeader({ alg: "ES384" }).sign(key) };
+      .setIssuedAt(now).setExpirationTime(now + 60).setProtectedHeader({ alg: "ES256" }).sign(key) };
   }
   function revoke() {
     const row = { v: 1 as const, kind: "revoke" as const, principal, linkId: id, issuedAt: now, keySig: "pending" };

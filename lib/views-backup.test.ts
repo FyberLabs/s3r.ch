@@ -28,7 +28,7 @@ const ALICE = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 const NET = `s3rch:https://s3r.ch:443;key=${"a".repeat(64)}`;
 
 async function testPair(): Promise<SeaPair> {
-  const sign = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const sign = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign", "verify"]);
   const ecdh = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const s = await crypto.subtle.exportKey("jwk", sign.privateKey);
   const e = await crypto.subtle.exportKey("jwk", ecdh.privateKey);

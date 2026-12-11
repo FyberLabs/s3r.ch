@@ -1,7 +1,7 @@
 import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import {  FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import { forumAuthorityRowPurpose, parseForumAuthority } from "./forum-authority-records";
 import { seaToPrincipalKey } from "./forum-check";
@@ -18,7 +18,7 @@ import {
 import { mintOwnerForumRotation, forumRotationTestPub } from "./forum-rotation-test-helpers";
 import { ownerSignRow, ownerSignOffBytes, signWithKeyring } from "./forum-owner-chain";
 
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = forumRotationTestPub;
 const owner = pub(1), attacker = pub(9), helper = pub(2), time = 1700000060;
 function fixturePrincipal(key: string) {
@@ -46,8 +46,8 @@ test("key9 takeover without next-key PoP is rejected", () => {
   const msg = ownerRotateBytes(body);
   const forged = {
     ...body,
-    prevSig: Buffer.from(p256.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
-    nextSig: Buffer.from(p256.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
+    prevSig: Buffer.from(p384.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
+    nextSig: Buffer.from(p384.sign(msg, secret(1), { prehash: true, format: "compact" })).toString("base64url"),
   };
   assert.equal(resolveOwnerChain(ownerId, [forged], ownerChainContext(time)).ok, false);
 });
@@ -108,7 +108,7 @@ test("high-S grant signatures fail closed and low-S verify accepts", async () =>
     from: time - 1, until: time + 100, issuedAt: time - 10, sig: "pending" })!;
   const msg = ownerSignOffBytes(ownerId, forumAuthorityRowPurpose("see", parsed.bytes), parsed.bytes);
   assert.ok(msg.ok);
-  const high = Buffer.from(p256.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
+  const high = Buffer.from(p384.sign(msg.value, secret(2), { prehash: true, lowS: false, format: "compact" })).toString("base64url");
   const low = normalizeLowS(high);
   assert.ok(low.ok);
   const currentKey = parsePrincipalId(pub(2));

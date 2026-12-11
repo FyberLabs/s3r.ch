@@ -1,15 +1,15 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { createSquadSessionClient } from "./squad-session-client";
 import { createIdentitySessions } from "./identity/sea-session";
 import { createSquadSessionHandlers } from "./identity/squad-session-http";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 async function setup(challengeDomain?: string) {
-  const pair = await sea.pair(), squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"a".repeat(32)}`, label: "Client test" };
+  const pair = await createSeaPair(), squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"a".repeat(32)}`, label: "Client test" };
   const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32), challengeDomain, consume: async () => true });
   const handlers = createSquadSessionHandlers({ origin: "https://s3r.ch", sessions });
   const cookies = new Map<string, string>(); const actions: string[] = [];

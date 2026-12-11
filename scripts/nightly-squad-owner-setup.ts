@@ -48,7 +48,7 @@ function isDeviceTransferSigningMessage(message: string, address: string) {
     lines[4] === "Application: s3r.ch" &&
     /^Tenant: [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(lines[5]) &&
     /^Audience: [!-~]{1,128}$/.test(lines[6]) &&
-    /^Principal: [A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(lines[7]) &&
+    /^Principal: [A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}$/.test(lines[7]) &&
     lines[8] === "Wallet: " + address && /^Role: (sender|receiver)$/.test(lines[9]) &&
     /^Pairing session: [A-Za-z0-9_-]{43}$/.test(lines[10]) &&
     (lines[9] === "Role: sender" ? lines[11] === "Pairing transcript: " : /^Pairing transcript: [A-Za-z0-9_-]{43}$/.test(lines[11])) &&

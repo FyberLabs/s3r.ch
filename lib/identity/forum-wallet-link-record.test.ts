@@ -3,7 +3,7 @@ import test from "node:test";
 import { createHash } from "node:crypto";
 import vectors from "./vectors/forum-wallet-link.json";
 import { parseForumWalletLinkRecord } from "./forum-wallet-link-record";
-import { verifyForumKeySignature } from "./forum-key-signature";
+import { verifyRecoveryKeySignature } from "./forum-key-signature";
 const base = vectors.wallet.input;
 
 test('wallet link bytes, ID and key signature match upstream', () => {
@@ -11,11 +11,11 @@ test('wallet link bytes, ID and key signature match upstream', () => {
   assert.ok(parsed);
   assert.equal(Buffer.from(parsed.bytes).toString('hex'), vectors.wallet.canonical);
   assert.equal(createHash('sha256').update(parsed.bytes).digest('hex'), vectors.wallet.linkId);
-  assert.ok(verifyForumKeySignature(base.principal, base.keySig, parsed.bytes));
+  assert.ok(verifyRecoveryKeySignature(base.principal, base.keySig, parsed.bytes));
   for (const patch of [{ nonce: 'differentNonce' }, { issuedAt: base.issuedAt + 1 }, { address: '0x' + '00'.repeat(20) }]) {
     const changed = parseForumWalletLinkRecord({ ...base, ...patch })!;
     assert.ok(changed);
-    assert.equal(verifyForumKeySignature(base.principal, base.keySig, changed.bytes), false);
+    assert.equal(verifyRecoveryKeySignature(base.principal, base.keySig, changed.bytes), false);
   }
 });
 
@@ -52,5 +52,5 @@ test('unsigned proof changes preserve the signed ID and require separate verific
   const parsed = parseForumWalletLinkRecord({ ...base, attest: 'forged', siwe: { message: '', signature: '0x' + '00'.repeat(65) } })!;
   assert.ok(parsed);
   assert.equal(Buffer.from(parsed.bytes).toString('hex'), vectors.wallet.canonical);
-  assert.ok(verifyForumKeySignature(base.principal, base.keySig, parsed.bytes));
+  assert.ok(verifyRecoveryKeySignature(base.principal, base.keySig, parsed.bytes));
 });

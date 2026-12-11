@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -32,9 +33,9 @@ import {
 
 import { principalFromPubkey } from "./identity/session-keys";
 
-const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE = forumRotationTestPub(1);
 const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
-const BOB = "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+const BOB = forumRotationTestPub(2);
 const SIGNER =
   "0x1111111111111111111111111111111111111111111111111111111111111111";
 

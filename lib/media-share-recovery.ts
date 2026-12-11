@@ -44,8 +44,8 @@ export async function shareMedia(input:{tenant:string;pair:SeaPair;fetcher:typeo
   target?:{object:string;owner:string;reader:string;remove?:boolean};expected?:PendingShare}) {
   const {tenant,pair,fetcher,signal,journal}=input,client=createPrivateMediaOwner(fetcher);
   let entry=await journal.read(signal),draft:Draft;
-  if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid signing key");
-  const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+  if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid signing key");
+  const scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
   try {
     if(entry) {
       if(input.target)throw Error("Resume the existing sharing change first");

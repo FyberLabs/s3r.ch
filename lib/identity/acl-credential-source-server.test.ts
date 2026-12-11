@@ -68,7 +68,7 @@ test("revocation completeness is independent of JSON property order", async () =
   const h = await fixture(), id = linkId(h.h.oidc); assert.ok(id.ok);
   const row = {v:1 as const, kind:"revoke" as const, principal:h.h.oidc.principal, linkId:id.value, issuedAt:f.now};
   const bytes = signingBytes(row); assert.ok(bytes.ok);
-  const key = new Uint8Array(32); key[31] = 103;
+  const key = new Uint8Array(48); key[47] = 103;
   const sig = signWithKeyring(key, bytes.value, row.principal); assert.ok(sig.ok);
   const signed = {...row, keySig:sig.value};
   h.document.snapshot.history.accounts[0].revocations = [signed];

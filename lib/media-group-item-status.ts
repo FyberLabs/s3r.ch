@@ -15,7 +15,7 @@ function status(input:unknown,object:string,reader:string,signed:boolean){
       !integer(input.grantRevision)||input.grantRevision<1||input.stated!==1||!integer(input.signedAt)||
       !integer(input.maxAgeMs)||input.maxAgeMs<1||input.maxAgeMs>60000||!Number.isSafeInteger(input.signedAt+input.maxAgeMs)||
       !exact(input.zookie,["object","objectVersion","snapshotHash"])||input.zookie.object!==object||!integer(input.zookie.objectVersion)||!digest(input.zookie.snapshotHash)||
-      (signed&&(typeof input.signature!=="string"||!/^[a-f0-9]{128}$/.test(input.signature))))return fail();
+      (signed&&(typeof input.signature!=="string"||!/^[a-f0-9]{192}$/.test(input.signature))))return fail();
   return input;
 }
 export function parseItemStatusCommand(action:ItemStatusAction,input:unknown,owner:string):Record<string,unknown>{

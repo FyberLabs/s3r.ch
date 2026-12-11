@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { assembleMineUser, toGunUserNode } from "../users";
@@ -7,7 +8,7 @@ import {
   userToOverlayRecord,
 } from "./user-overlay";
 
-const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE = forumRotationTestPub(1);
 const NOW = 1_700_000_000;
 
 describe("Mine overlay GunUserNode store", () => {

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
 import { parseDrawerRecord, type DrawerRecord } from "./forum-drawer";
 import { drawerRecordBytes, readDrawerSignature, signDrawerOwnerSignOff } from "./forum-drawer-sign";
 import { forumRotationTestPub, mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import { seaToPrincipalKey } from "./identity/forum-check";
 
 const time = 1700000060;
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = forumRotationTestPub;
 
 test("drawer owner sign-off round trip", async () => {

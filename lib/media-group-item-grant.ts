@@ -31,7 +31,7 @@ export function parseItemGrantCommand(action:ItemGrantAction,input:unknown,princ
     parseItemGrantClaims(v.payload.claims,v.object,principal);
     const proof=v.payload.proof;
     if(!exact(proof,["grantBytes","signature"])||typeof proof.grantBytes!=="string"||!/^([a-f0-9]{2})+$/.test(proof.grantBytes)||
-      typeof proof.signature!=="string"||! /^[a-f0-9]{128}$/.test(proof.signature)||new TextEncoder().encode(JSON.stringify(v.payload)).length>4096)return fail();
+      typeof proof.signature!=="string"||! /^[a-f0-9]{192}$/.test(proof.signature)||new TextEncoder().encode(JSON.stringify(v.payload)).length>4096)return fail();
     if(action==="item-grant-append"&&(!integer(v.at)||!digest(v.fence)))return fail();
   }
   return v;

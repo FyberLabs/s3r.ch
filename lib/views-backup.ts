@@ -4,7 +4,7 @@ import { compareStrings } from "./compare-strings";
  *
  * Each View version is encrypted on its own (AES-GCM-256, key derived by HKDF-SHA-256 from
  * the SEA pair's `epriv`) and addressed by the SHA-256 of its stored form. A per-device
- * manifest lists the current addresses and is signed with the SEA pair (ECDSA P-256,
+ * manifest lists the current addresses and is signed with the SEA pair (ECDSA P-384,
  * the same primitives SEA uses). The same records and manifest are written to the
  * user's own graph space and can be exported as one file.
  */
@@ -120,12 +120,12 @@ export async function deriveBackupKey(pair: Pick<SeaPair, "epriv">): Promise<Cry
 
 function signingKey(pair: Pick<SeaPair, "pub" | "priv">): Promise<CryptoKey> {
   const { x, y } = splitPub(pair.pub);
-  return crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x, y, d: pair.priv, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  return crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-384", x, y, d: pair.priv, ext: true }, { name: "ECDSA", namedCurve: "P-384" }, false, ["sign"]);
 }
 
 function verifyingKey(pub: string): Promise<CryptoKey> {
   const { x, y } = splitPub(pub);
-  return crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x, y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  return crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-384", x, y, ext: true }, { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]);
 }
 
 /** Additional data binds a record to its owner and View id, so records cannot be swapped. */
@@ -203,13 +203,13 @@ function tombstoneBody(t: Omit<WriterTombstone, "sig">): string {
 }
 
 async function signText(pair: Pick<SeaPair, "pub" | "priv">, text: string): Promise<string> {
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, await signingKey(pair), enc.encode(text)));
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, await signingKey(pair), enc.encode(text)));
   return b64u(sig);
 }
 
 async function verifyText(pub: string, text: string, sig: string): Promise<boolean> {
   try {
-    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, await verifyingKey(pub), fromB64u(sig), enc.encode(text));
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, await verifyingKey(pub), fromB64u(sig), enc.encode(text));
   } catch {
     return false;
   }

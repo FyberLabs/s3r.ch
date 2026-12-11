@@ -1,3 +1,4 @@
+import { isForumSignature } from "sociacl-ids/forum-signatures";
 /** Signed room-chat boundary. The authority graph must come from the owning
  * authenticated source; legacy local ACL rows cannot establish room authority. */
 import { CHAT_BODY_MAX, shortChatEntropy, type ChatMessage } from "./chat";
@@ -85,7 +86,7 @@ export function createRoomChatAdmission(input: {
     const key = current ?? queueKeys.get(row.author);
     if (!key) return null;
     try {
-      if (!row.sig.startsWith("SEA") || !row.id.startsWith(`s3rch:chat:${await principalPrefix(row.author)}`)) return false;
+      if (!isForumSignature(row.sig) || !row.id.startsWith(`s3rch:chat:${await principalPrefix(row.author)}`)) return false;
       // Existing Gun SEA verification uses asynchronous WebCrypto. The ingress
       // queue bounds and serializes this work before protected queue allocation.
       const decoded = await readForumSignature(row.sig, key), signed = payload(decoded);

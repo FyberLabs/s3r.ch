@@ -1,4 +1,4 @@
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { parsePrincipalId } from "sociacl-ids";
 import {
   OWNER_CHAIN_GENESIS_PREV_ID,
@@ -9,19 +9,19 @@ import {
 
 const b64 = (value: string | Uint8Array) => Buffer.from(value).toString("base64url");
 const secret = (n: number) => {
-  const bytes = new Uint8Array(32);
-  bytes[28] = (n >>> 24) & 0xff;
-  bytes[29] = (n >>> 16) & 0xff;
-  bytes[30] = (n >>> 8) & 0xff;
-  bytes[31] = n & 0xff;
+  const bytes = new Uint8Array(48);
+  bytes[44] = (n >>> 24) & 0xff;
+  bytes[45] = (n >>> 16) & 0xff;
+  bytes[46] = (n >>> 8) & 0xff;
+  bytes[47] = n & 0xff;
   return bytes;
 };
 const signScalar = (msg: Uint8Array, n: number, lowS = true) =>
-  b64(p256.sign(msg, secret(n), { prehash: true, lowS, format: "compact" }));
+  b64(p384.sign(msg, secret(n), { prehash: true, lowS, format: "compact" }));
 
 export const forumRotationTestPub = (n: number) => {
-  const bytes = p256.getPublicKey(secret(n), false);
-  return b64(bytes.slice(1, 33)) + "." + b64(bytes.slice(33));
+  const bytes = p384.getPublicKey(secret(n), false);
+  return b64(bytes.slice(1, 49)) + "." + b64(bytes.slice(49));
 };
 
 /** SociACL owner-rotate record (prior key + new-key PoP). */

@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { describe, it } from "node:test";
@@ -38,8 +39,8 @@ import { labelFor } from "./views-picker";
 import { buildBrowseTree } from "./views-picker";
 import type { View } from "./views-window";
 
-const ME = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-const ORG = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
+const ME = forumRotationTestPub(1);
+const ORG = forumRotationTestPub(2);
 const LAB = `s3rch:https://lab.fyberlabs.com:443;key=${"b".repeat(64)}`;
 const NOW = 1_700_000_000;
 
@@ -328,7 +329,7 @@ describe("browse catalog", () => {
     const ownForum = sources.find((source) => source.ref.kind === "forum" && source.ref.source === "c1");
     const rss = sources.find((source) => source.ref.network === "rss" && source.ref.source.endsWith("/feed.xml"));
     assert.equal(room && labelFor(room.ref, sources), "# ops");
-    assert.equal(ownForum?.label, "Forum · PtETt4g7TFkGODedsMIc2hZ…");
+    assert.equal(ownForum?.label, "Forum · qofKIr6LBTeOscce8yCtdG4…");
     assert.equal(rss?.label, "blog.ethereum.org");
     assert.equal(rss?.ref.owner, "https://blog.ethereum.org");
     assert.ok(sources.some((source) => source.ref.network === "farcaster" && source.ref.owner === "3" && source.label === "dwr"));

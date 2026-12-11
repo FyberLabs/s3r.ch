@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 import { IDBFactory } from "fake-indexeddb";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -20,8 +21,8 @@ import {
   grantWindowFromHours,
 } from "./held-claims";
 
-const ALICE = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-const BOB = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
+const ALICE = forumRotationTestPub(1);
+const BOB = forumRotationTestPub(2);
 const CLAIM = "ens:vitalik.eth";
 
 describe("SeeAcl dest store", () => {

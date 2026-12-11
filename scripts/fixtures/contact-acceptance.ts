@@ -1,5 +1,5 @@
 // Public synthetic identities; real browser crypto, IndexedDB and consumer.
-import { historyState, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
+import { historyState, parseEncryptionPublicKey, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
 import { firstContactRequestBytes, sealFirstContactRequest } from 'sociacl-ids/first-contact';
 import { deriveContactLane, openContactLaneGrant } from 'sociacl-ids/contact-lane';
 import { openFirstContactStore } from 'sociacl-ids/first-contact-store';
@@ -23,7 +23,7 @@ export async function contactAcceptance() {
   try {
     const descriptor = await store.activate({ encryptionEpub: owner.epub, expiresAt: context.now + 600,
       maxLifetimeSeconds: 300, maxMessageBytes: 1024 });
-    const principal = parsePrincipalId(sender.signingPub), reply = parsePrincipalId(sender.epub);
+    const principal = parsePrincipalId(sender.signingPub), reply = parseEncryptionPublicKey(sender.epub);
     if (!principal.ok || !reply.ok) throw Error('Fixture identity');
     const request = { v: 1 as const, channelId: descriptor.channelId, descriptorRevision: descriptor.revision,
       sender: principal.value, replyEpub: reply.value, nonce: 'ab'.repeat(32), issuedAt: context.now,

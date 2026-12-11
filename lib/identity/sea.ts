@@ -1,5 +1,5 @@
 /**
- * Local Gun SEA P-256 pair. This is mesh identity, not the Ethereum SIWE key
+ * Local mesh signing and key-agreement pair. This is mesh identity, not the Ethereum SIWE key
  * (different curves). After SIWE, persist the pair in origin IndexedDB only
  * (see idb.ts). Legacy lab records may still be plaintext; PRF wrap replaces
  * `seaPair` on disk (wrap.ts).
@@ -30,13 +30,13 @@ export function isSeaPair(value: unknown): value is SeaPair {
   );
 }
 
-/** Match Gun SEA's JWK representation using the browser's native WebCrypto.
+/** Generate a P-384 signing key and a separate P-256 ECDH key.
  * Avoid the legacy CommonJS loader and its runtime-dependent shim imports.
  */
 export async function createSeaPair(): Promise<SeaPair> {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) throw new Error("Secure browser cryptography unavailable");
-  const signing = await subtle.generateKey({name: "ECDSA", namedCurve: "P-256"}, true, ["sign", "verify"]);
+  const signing = await subtle.generateKey({name: "ECDSA", namedCurve: "P-384"}, true, ["sign", "verify"]);
   const encryption = await subtle.generateKey({name: "ECDH", namedCurve: "P-256"}, true, ["deriveKey"]);
   const sign = await subtle.exportKey("jwk", signing.privateKey);
   const enc = await subtle.exportKey("jwk", encryption.privateKey);

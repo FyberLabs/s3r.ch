@@ -10,14 +10,14 @@ import fixture from './identity/vectors/first-contact-client.json';
 const hash = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const encode = (v: unknown) => new TextEncoder().encode(JSON.stringify(v));
 const principal = parsePrincipalId(fixture.request.sender); if (!principal.ok) throw Error(principal.reason);
-const owner = principal.value, vaultId = 'ab'.repeat(32), key = new Uint8Array(32); key[31] = 1;
+const owner = principal.value, vaultId = 'ab'.repeat(32), key = new Uint8Array(48); key[47] = 1;
 const keybag = encode('fixture-keybag'), index = encode('fixture-index');
 const context: ResolutionContext = { now: 20, jwks: { keys: [] }, links: new Map(), pinnedIss: new Set(),
   policy: { allowedDomains: [], allowedUris: [], allowedChainIds: [], clockSkewSeconds: 0 },
   history: (p, at, until) => ({ ok: true, value: historyState(p, [], at, until) }) };
 function signed(change: Partial<VaultSyncHead> = {}): VaultSyncHead {
   const r: VaultSyncHead = { v: 1, owner, vaultId, revision: 1, previousDigest: '00'.repeat(32), keybagDigest: hash(keybag),
-    indexDigest: hash(index), minimumProfile: 1, issuedAt: 10, sig: 'A'.repeat(86), ...change };
+    indexDigest: hash(index), minimumProfile: 1, issuedAt: 10, sig: 'A'.repeat(128), ...change };
   const result = signWithKeyring(key, vaultSyncHeadSigningBytes(r), owner); if (!result.ok) throw Error(result.reason);
   return { ...r, sig: result.value };
 }

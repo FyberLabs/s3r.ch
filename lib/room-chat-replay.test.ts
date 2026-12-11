@@ -1,15 +1,15 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { createRoomChatReplay, ROOM_REPLAY_PAGE_ROWS } from "./room-chat-replay";
 import { createRoomChatAdmission } from "./room-chat-admission";
 import { encodeKey } from "./identity/check";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
 import { signingKeyFromPubkey } from "./identity/session-keys";
-const sea = createRequire(import.meta.url)("gun/sea") as {pair(): Promise<SeaPair>};
 async function fixture() {
-  const pair = await sea.pair();
+  const pair = await createSeaPair();
   const graph = {writerKey: (p: string) => p === pair.pub ? p : null,
     principalForKey: (p: string) => p === pair.pub ? p : null,
     checkForumSee: () => ({allowed:true}), checkPost: () => ({allowed:true})} as unknown as ForumAuthorityGraph;

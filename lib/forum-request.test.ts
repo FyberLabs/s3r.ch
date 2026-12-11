@@ -1,9 +1,10 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { blobForumRequest } from './forum-request';
 import { emptyForumFile, handleForumPost } from './forum';
 import type { AsyncForumClient } from './forum-blob-async';
-const owner='PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A';
+const owner=forumRotationTestPub(1);
 const text=JSON.stringify({schema:2,admittedOwners:[owner],forum:emptyForumFile(),snapshots:[]});
 const write=(entropy:string)=>(forum:Parameters<Parameters<typeof blobForumRequest>[2]>[0])=>{
   const result=handleForumPost(forum,owner,{action:'register',label:entropy,entropy});

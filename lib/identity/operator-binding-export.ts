@@ -1,3 +1,4 @@
+import { signForumBytes } from 'sociacl-ids/forum-signatures';
 import type { SeaPair } from './sea';
 import { operatorBindingStatement, verifyOperatorBinding } from './operator-binding';
 
@@ -28,12 +29,9 @@ export async function exportOperatorBinding(input: {
 }
 
 export async function signOperatorSeaStatement(pair: SeaPair, row: Parameters<typeof operatorBindingStatement>[0], current: () => boolean): Promise<string> {
-    if (row.sea_public_key !== pair.pub || !current()) throw Error("Identity changed");
-    const [x,y] = pair.pub.split('.');
-    const key = await crypto.subtle.importKey('jwk', {kty:'EC',crv:'P-256',x,y,d:pair.priv,ext:false},
-      {name:'ECDSA',namedCurve:'P-256'},false,['sign']);
-    if (!current()) throw Error();
-    const raw = new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,
-      new TextEncoder().encode(operatorBindingStatement(row, 'sea-to-wallet'))));
-    return btoa(String.fromCharCode(...raw)).replace(/\+/g,'-').replace(/\//g,'_').replaceAll('=', '');
+  if (row.sea_public_key !== pair.pub || !current()) throw Error("Identity changed");
+  const bytes = new TextEncoder().encode(operatorBindingStatement(row, 'sea-to-wallet'));
+  const signature = signForumBytes(bytes, pair);
+  if (!signature || !current()) throw Error("Operator signature refused");
+  return signature;
 }

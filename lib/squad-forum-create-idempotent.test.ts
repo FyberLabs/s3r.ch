@@ -8,7 +8,7 @@ import { mintSquadForumId } from "./squad-forum-mint";
 import { squadForumBootstrapRows } from "./squad-forum-bootstrap";
 
 const time = 1_700_000_800;
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pair = (n: number) => {
   const priv = Buffer.from(secret(n)).toString("base64url");
   const pub = forumRotationTestPub(n);

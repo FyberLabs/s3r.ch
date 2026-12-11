@@ -5,10 +5,10 @@ import {vaultSyncHeadSigningBytes,type VaultSyncHead} from 'sociacl-ids/vault-sy
 import {createVaultHeadCustody} from './vault-head-custody';
 import fixture from './identity/vectors/first-contact-client.json';
 const parsed=parsePrincipalId(fixture.request.sender);if(!parsed.ok)throw Error(parsed.reason);
-const owner=parsed.value,vaultId='ab'.repeat(32),secret=new Uint8Array(32);secret[31]=1;
+const owner=parsed.value,vaultId='ab'.repeat(32),secret=new Uint8Array(48);secret[47]=1;
 const context:ResolutionContext={now:20,jwks:{keys:[]},links:new Map(),pinnedIss:new Set(),policy:{allowedDomains:[],allowedUris:[],allowedChainIds:[],clockSkewSeconds:0},history:(p,at,until)=>({ok:true,value:historyState(p,[],at,until)})};
 const current=()=>({rotations:[],context});
-function signed(){const head:VaultSyncHead={v:1,owner,vaultId,revision:1,previousDigest:'00'.repeat(32),keybagDigest:'11'.repeat(32),indexDigest:'22'.repeat(32),minimumProfile:1,issuedAt:10,sig:'A'.repeat(86)};const result=signWithKeyring(secret,vaultSyncHeadSigningBytes(head),owner);if(!result.ok)throw Error(result.reason);return {...head,sig:result.value};}
+function signed(){const head:VaultSyncHead={v:1,owner,vaultId,revision:1,previousDigest:'00'.repeat(32),keybagDigest:'11'.repeat(32),indexDigest:'22'.repeat(32),minimumProfile:1,issuedAt:10,sig:'A'.repeat(128)};const result=signWithKeyring(secret,vaultSyncHeadSigningBytes(head),owner);if(!result.ok)throw Error(result.reason);return {...head,sig:result.value};}
 const generate=()=>crypto.subtle.generateKey({name:'AES-KW',length:256},false,['wrapKey','unwrapKey']);
 const encode=(v:unknown)=>new TextEncoder().encode(JSON.stringify(v));
 test('private head custody encrypts owner metadata with fresh keys and refuses substitution',async()=>{

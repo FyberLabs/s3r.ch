@@ -54,7 +54,7 @@ export function validateStartupBrowserFixture(value) {
         !/^0x[0-9a-fA-F]{40}$/.test(value.sea_record.address) ||
         !fields(value.sea_record.seaPair, ["pub", "priv", "epub", "epriv"]) ||
         !Object.values(value.sea_record.seaPair).every(text) || value.sea_record.seaPair.pub !== value.sea_record.seaPub ||
-        !/^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/.test(value.sea_record.seaPub) ||
+        !/^[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}$/.test(value.sea_record.seaPub) ||
         !text(value.sea_record.walletSignature) || !text(value.sea_record.signedPayload) ||
         !fields(value.expected, ["sea_public_key", "person_id", "tenant_id", "organization_ids", "binding_sha256", "mapping_sha256"]) ||
         value.expected.sea_public_key !== value.sea_record.seaPub || !uuid(value.expected.person_id) || !uuid(value.expected.tenant_id) ||

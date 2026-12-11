@@ -1,6 +1,6 @@
 import { hasExactFields } from "./identity/exact-fields";
 /** Browser-only authenticated envelopes over the opaque contact transport. */
-import {lengthPrefixed,signWithKeyring,verifyKeySignature,parsePrincipalId} from 'sociacl-ids';
+import {lengthPrefixed,signWithKeyring,verifyKeySignature,parseEncryptionPublicKey, parsePrincipalId} from 'sociacl-ids';
 import type {SeaPair} from './identity/sea';
 import {contactText} from './contact-inbox-view';
 import {contactBase64,contactBytes} from './contact-document-client';
@@ -11,7 +11,7 @@ const fail=():never=>{throw Error('Invalid contact ciphertext');};
 const raw=(s:string)=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const buffer=(v:Uint8Array)=>new Uint8Array(v).buffer;
 function fields(values:string[]){const result=lengthPrefixed(values);if(!result.ok)return fail();return result.value;}
-function point(epub:string){const parsed=parsePrincipalId(epub);if(!parsed.ok)return fail();const [x,y]=epub.split('.');return {kty:'EC',crv:'P-256',x,y};}
+function point(epub:string){const parsed=parseEncryptionPublicKey(epub);if(!parsed.ok)return fail();const [x,y]=epub.split('.');return {kty:'EC',crv:'P-256',x,y};}
 function publicPoint(bytes:Uint8Array){if(bytes.length!==65||bytes[0]!==4)return fail();const b64=(v:Uint8Array)=>contactBase64(v).replace(/\+/g,'-').replace(/\//g,'_').replaceAll('=', '');return b64(bytes.subarray(1,33))+'.'+b64(bytes.subarray(33));}
 function content(value:unknown,now:number):ContactContent{
   const v=value as ContactContent;
@@ -24,7 +24,7 @@ function content(value:unknown,now:number):ContactContent{
 }
 function aad(lane:string,sender:ContactPeer,recipient:ContactPeer){
   if(!hex.test(lane))return fail();
-  for(const p of [sender,recipient])for(const key of [p.principal,p.pub,p.epub])if(!parsePrincipalId(key).ok)return fail();
+  for(const p of [sender,recipient])if(!parsePrincipalId(p.principal).ok||!parsePrincipalId(p.pub).ok||!parseEncryptionPublicKey(p.epub).ok)return fail();
   return fields([domain,lane,sender.principal,sender.pub,recipient.principal,recipient.epub]);
 }
 function signedBytes(context:Uint8Array,c:ContactContent){return fields([domain,contactBase64(context),c.id,c.kind,String(c.issuedAt),String(c.expiresAt),c.body]);}

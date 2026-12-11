@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { createForumAuthoritySnapshotStore } from "./forum-authority-store";
 import type { InventoryStore } from "./delegation-inventory";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
-const key = p256.getPublicKey(new Uint8Array(32).fill(53), false);
-const owner = Buffer.from(key.slice(1,33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
+const key = p384.getPublicKey(new Uint8Array(48).fill(53), false);
+const owner = Buffer.from(key.slice(1,49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
 const squad = { owner, forumId: `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, label: "Storage test" };
 const snapshot = (): ForumAuthoritySnapshot => ({ completeThrough: 100, rows: [{ kind: "cancel", soul: "storage-fixture", record: { evidence: "cancel" } }], history: { completeThrough: 100, links: [{ evidence: "link" }],
   accounts: [{ principal: owner, rotations: [{ evidence: "rotation" }], revocations: [{ evidence: "revoke" }], genesisEpubBindings: [{ evidence: "genesis" }] }] } });

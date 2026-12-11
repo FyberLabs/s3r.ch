@@ -1,15 +1,45 @@
 import { terminalTokenClaims, verifyTerminalToken } from "./terminal-run";
 import { parseLinkedCredential, type LinkedSessionAdmission } from "./linked-session-admission";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
-import { parseAgentDelegation, parseAgentRevocation, parsePrincipalId, verifyAgentDelegation, verifyKeySignature,
+import { lengthPrefixed, parseAgentDelegation, parseAgentRevocation, parsePrincipalId, verifyAgentDelegation, verifyKeySignature,
   type ResolutionContext } from "sociacl-ids";
-import { resolveOwnerChain } from "sociacl-ids/owner-chain";
+import { normalizeLowS, resolveOwnerChain } from "sociacl-ids/owner-chain";
 import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import { readForumSignature } from "../forum-sign";
+import { isForumSignature } from "sociacl-ids/forum-signatures";
 import { isSeaPubkey } from "./forum-check";
 import type { lookupSessionPrincipal } from "./resolve-session-principal";
 import type { IdentityReplay } from "./spanopticon-replay-server";
+
+const challengeSignaturePrefix = "SociACL.forum.v1.ES384.";
+const challengeSignatureDomain = "sociacl-forum-signature-v1/ES384";
+const maxConcurrentChallengeVerifications = 16;
+let activeChallengeVerifications = 0;
+
+async function verifyChallengeSignature(challenge: string, signature: unknown, key: string, maxLength: number): Promise<boolean> {
+  if (!isForumSignature(signature) || signature.length > maxLength ||
+      activeChallengeVerifications >= maxConcurrentChallengeVerifications) return false;
+  const signatureEnd = challengeSignaturePrefix.length + 128;
+  const payload = signature.slice(signatureEnd + 1);
+  if (payload !== JSON.stringify(challenge)) return false;
+  const encoded = signature.slice(challengeSignaturePrefix.length, signatureEnd);
+  const canonical = normalizeLowS(encoded);
+  if (!canonical.ok || canonical.value !== encoded) return false;
+  const transcript = lengthPrefixed([challengeSignatureDomain, key, payload]);
+  if (!transcript.ok) return false;
+  const [x, y] = key.split(".");
+  activeChallengeVerifications++;
+  try {
+    const publicKey = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-384", x, y },
+      { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]);
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, publicKey,
+      Buffer.from(encoded, "base64url"), new Uint8Array(transcript.value));
+  } catch {
+    return false;
+  } finally {
+    activeChallengeVerifications--;
+  }
+}
 
 /** Trusted service adapter, never a request body or unverified mesh response.
  * It must return complete current owner history and delegation revocations.
@@ -172,7 +202,7 @@ export function createIdentitySessions(input: {
   async function exchangeResult(challenge: string, signature: string): Promise<HumanExchangeResult> {
     try {
       const proof = await claims(challenge, challengeType, 60);
-      if (typeof signature !== "string" || signature.length > 16384 || await readForumSignature(signature, proof.key) !== challenge) return denied;
+      if (!await verifyChallengeSignature(challenge, signature, proof.key, 16384)) return denied;
       await claims(challenge, challengeType, 60);
       if (!input.principalAuthority) return unavailable;
       // Atomically claim the proof before any protected owner lookup. Internal
@@ -232,7 +262,7 @@ export function createIdentitySessions(input: {
       try {
         const proof = await agentClaims(challenge, agentChallengeType, 60);
         await currentAgent(proof);
-        if (typeof signature !== "string" || signature.length > 32768 || await readForumSignature(signature, proof.agent) !== challenge) return null;
+        if (!await verifyChallengeSignature(challenge, signature, proof.agent, 32768)) return null;
         await agentClaims(challenge, agentChallengeType, 60);
         if (!await consume(proof.id, proof.expiresAt)) return null;
         await agentClaims(challenge, agentChallengeType, 60);

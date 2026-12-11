@@ -4,8 +4,8 @@ import { verifyForumKeySignature } from "./forum-key-signature";
 /** These keys and validity windows must come from independently trusted config,
  * never from a record, JWS header, or an untrusted peer's JWKS response. */
 export type ForumWitnessKey = Readonly<{
-  kid: string; kty: "EC"; crv: "P-256"; x: string; y: string;
-  alg?: "ES256"; use?: "sig"; key_ops?: readonly "verify"[];
+  kid: string; kty: "EC"; crv: "P-384"; x: string; y: string;
+  alg?: "ES384"; use?: "sig"; key_ops?: readonly "verify"[];
   notBefore: number; notAfter: number;
 }>;
 const integer = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && !Object.is(n, -0);
@@ -38,14 +38,14 @@ export function verifyForumWitness(
     const parts = token.split(".");
     if (parts.length !== 3) return null;
     const header = decode(parts[0]), claims = decode(parts[1]);
-    if (!object(header) || !object(claims) || header.alg !== "ES256" || typeof header.kid !== "string" || !header.kid ||
+    if (!object(header) || !object(claims) || header.alg !== "ES384" || typeof header.kid !== "string" || !header.kid ||
       Object.keys(header).some(k => !["alg", "kid", "typ"].includes(k)) || (header.typ !== undefined && header.typ !== "JWT")) return null;
     if (token.length > 16384 && !["sociacl-rotate-attest-v1", "sociacl-rotate-attest-v2", "sociacl-rotate-attest-v3", "sociacl-rotate-attest-v4"].includes(String(claims.typ))) return null;
     const matches = trustedKeys.filter(k => k.kid === header.kid);
     if (matches.length !== 1) return null;
     const k = matches[0];
-    if (k.kty !== "EC" || k.crv !== "P-256" || typeof k.x !== "string" || typeof k.y !== "string" ||
-      (k.alg !== undefined && k.alg !== "ES256") || (k.use !== undefined && k.use !== "sig") ||
+    if (k.kty !== "EC" || k.crv !== "P-384" || typeof k.x !== "string" || typeof k.y !== "string" ||
+      (k.alg !== undefined && k.alg !== "ES384") || (k.use !== undefined && k.use !== "sig") ||
       (k.key_ops !== undefined && (!Array.isArray(k.key_ops) || !k.key_ops.includes("verify") || k.key_ops.some((op: unknown) => op !== "verify")))) return null;
     if (!verifyForumKeySignature(k.x + "." + k.y, parts[2], new TextEncoder().encode(parts[0] + "." + parts[1]))) return null;
     const { iat, exp } = claims;

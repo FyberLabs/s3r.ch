@@ -1,3 +1,4 @@
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import { hasExactFields } from "./identity/exact-fields";
 import {isSeaPubkey} from './identity/forum-check';
 import type {ResolutionContext} from 'sociacl-ids';
@@ -40,7 +41,7 @@ export function parseContactResult(action:ContactAction,value:unknown,request:Re
   }
   const d=v as unknown as ContactDocument;
   if(!hasExactFields(v, ["at", "fence", "head", "kind", "owner", "payload", "revision"])||d.owner!==request.owner||d.kind!==request.kind||
-      typeof d.fence!=='string'||!/^[0-9a-f]{64}$/.test(d.fence)||!Number.isSafeInteger(d.revision)||d.revision<0||!d.head||!isSeaPubkey(d.head.currentKey)||!isSeaPubkey(d.head.currentEpub)||
+      typeof d.fence!=='string'||!/^[0-9a-f]{64}$/.test(d.fence)||!Number.isSafeInteger(d.revision)||d.revision<0||!d.head||!isSeaPubkey(d.head.currentKey)||!isSeaEncryptionKey(d.head.currentEpub)||
       !Number.isSafeInteger(d.head.sequence)||d.head.sequence<0||!d.head.history||d.head.history.completeThrough!==d.at||
       (d.revision===0?d.payload!==null:typeof d.payload!=='string'||d.payload.length>1398104))return fail();
   return structuredClone(d);

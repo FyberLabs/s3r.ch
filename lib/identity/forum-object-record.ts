@@ -8,7 +8,7 @@ export type UnverifiedObjectRecord = Readonly<{
   sig: string;
 }>;
 
-/** Snapshot one object-owner row via SociACL `parseObjectRecord` (0.11.5). */
+/** Snapshot one object-owner row via SociACL `parseObjectRecord` (0.12.0). */
 export function parseForumObjectRecord(input: unknown): Readonly<{
   record: UnverifiedObjectRecord;
   bytes: Uint8Array;

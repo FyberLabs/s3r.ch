@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 import { seaToPrincipalKey } from "./forum-check";
 import { legacyUserSoul } from "./legacy-user-soul";
 import { legacyAclKey, legacyAclPrincipalKey, legacyAclSoul, legacyGrantSoul } from "./legacy-acl-souls";
@@ -30,9 +31,9 @@ import {
 } from "./check";
 import { createMemorySeeAcl } from "./see-acl";
 
-const ALICE = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-const BOB = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
-const CAROL = "F3yDeuCsSVphgF3y2F7i_HkuKEtl6tWKmOFdnUYHLAE.Y7tYzU6-pViiQJGttA9OcibuFMOh-03znEO74u_Hv9g";
+const ALICE = forumRotationTestPub(1);
+const BOB = forumRotationTestPub(2);
+const CAROL = forumRotationTestPub(3);
 const CLAIM = "ens:vitalik.eth";
 const NOW = 1_000;
 
@@ -447,7 +448,7 @@ describe("CHECK(see, object, accessor) consume laws", () => {
   });
 
   it("admitUserNode requires dest re-auth; unknown v and secrets fail closed", () => {
-    const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+    const ALICE = forumRotationTestPub(4);
     const acl = createMemorySeeAcl();
     const node = {
       id: ALICE,

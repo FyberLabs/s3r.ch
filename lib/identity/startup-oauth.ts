@@ -117,7 +117,7 @@ export async function finishStartupOAuth(request: Request, env: Env = process.en
       key = jwks.get(config.provider.jwksUri)!;
     }
     const verifiedAt = Math.floor((deps.clock?.() ?? deps.now ?? Date.now()) / 1000);
-    const { payload } = await jwtVerify(exchanged.idToken, key, { algorithms: ["ES384"],
+    const { payload } = await jwtVerify(exchanged.idToken, key, { algorithms: ["RS256", "PS256", "ES256", "ES384"],
       issuer: config.provider.issuer, audience: config.provider.clientId, currentDate: new Date(verifiedAt * 1000), requiredClaims: ["sub", "exp", "iat", "nonce"] });
     if (!Number.isSafeInteger(payload.iat) || payload.iat! > verifiedAt || !Number.isSafeInteger(payload.exp) || !same(payload.nonce, pending.nonce) || typeof payload.sub !== "string" || !exchanged.accessToken ||
         (payload.azp !== undefined && payload.azp !== config.provider.clientId)) return denied();

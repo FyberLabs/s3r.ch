@@ -82,7 +82,8 @@ test("conflict and waiting states never render supplied principals or roster det
 });
 
 test("template retry identity is bounded, stable and distinct for separate evidence", async () => {
-  const sig = "SEA" + "a".repeat(32765);
+  const header = "SociACL.forum.v1.ES384." + "A".repeat(128) + ".";
+  const sig = header + "a".repeat(32768 - header.length);
   const key = await businessTemplateRetryKey(sig);
   assert.match(key!, /^template:[0-9a-f]{64}$/);
   assert.equal(await businessTemplateRetryKey(sig), key);

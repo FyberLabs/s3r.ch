@@ -1,11 +1,12 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 // Protected consent and HTTP contracts execute in CI.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseMediaGroupConsent,readMediaGroupConsent} from "./media-group-consent";
 import {createMediaWrapService} from "./media-wrap-service";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const member="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
-const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const member=forumRotationTestPub(2);
+const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const scope={predicate:"same-group" as const,set:object.replace("media_","set_")};
 const value={at:100,fence:"a".repeat(64),consent:{memberPub:member,
  state:{...scope,member,setOwner:owner,memberAssent:null as null|{stated:number;hamState:number;cancels:string[]},setAssent:{stated:1,hamState:2,cancels:[] as string[]},cancels:[] as string[],stated:0},
