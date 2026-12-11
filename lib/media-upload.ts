@@ -91,8 +91,8 @@ export async function uploadMedia(input:{tenant:string;pair:SeaPair;fetcher:type
     }
     const d=draft,object=d.record.object;
     if(await uploadDigest(entry!.ciphertext)!==d.reference.sha256)throw Error("Recovery ciphertext changed");
-    if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid signing key");
-    scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+    if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid signing key");
+    scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
     progress("Confirming private allocation…");
     try {await ownerClient.confirmAllocation(object,d.owner,signal);}
     catch {signal.throwIfAborted();await ownerClient.allocate(d.record,signal);}

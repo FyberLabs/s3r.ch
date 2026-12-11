@@ -73,7 +73,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
   }
   async function withKey<T>(scalar: Uint8Array, signal: AbortSignal | undefined,
     operation: (held: Uint8Array, deadline: AbortSignal)=>Promise<T>): Promise<T> {
-    if(!(scalar instanceof Uint8Array) || scalar.length!==32)throw Error("Invalid private media key");
+    if(!(scalar instanceof Uint8Array) || scalar.length!==48)throw Error("Invalid private media key");
     const held=new Uint8Array(scalar),deadline=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(10000)]);
     try { deadline.throwIfAborted();return await operation(held,deadline); }
     finally { held.fill(0); }

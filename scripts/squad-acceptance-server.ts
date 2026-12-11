@@ -8,7 +8,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { build } from "esbuild";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createAssignmentJournal } from "../lib/delegation-journal";
 import { createDelegationRuntime } from "../lib/delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "../lib/identity/forum-authority-records";
@@ -26,8 +26,8 @@ async function main() {
   const requestedDirectory = process.argv[2]; if (!requestedDirectory) throw Error("Private state directory required");
   const { directory, credentials: { identities, entropy }, fresh } = loadSquadAcceptanceCredentials(requestedDirectory, () => {
     const identities = Array.from({ length: 4 }, () => {
-      const secret = p256.utils.randomSecretKey(), key = p256.getPublicKey(secret, false);
-      return { pub: Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url"),
+      const secret = p384.utils.randomSecretKey(), key = p384.getPublicKey(secret, false);
+      return { pub: Buffer.from(key.slice(1, 49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url"),
         secret: Buffer.from(secret).toString("hex"), token: randomBytes(32).toString("hex") };
     });
     return { identities, entropy: randomBytes(16).toString("hex") };
