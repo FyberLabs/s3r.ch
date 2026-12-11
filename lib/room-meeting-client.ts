@@ -211,13 +211,11 @@ export function startRoomMeeting(input: MeetingScope & {
         return;
       }
       capture = stream;
-      const allocation = input.allowRelay ? await fetchTurnAllocate((target, init) => fetcher(target, {
-        ...init, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(requestDeadline)]),
-      })) : null;
+      const allocation = input.allowRelay
+        ? await fetchTurnAllocate(fetcher, AbortSignal.any([signal, AbortSignal.timeout(requestDeadline)]))
+        : null;
       signal.throwIfAborted();
-      const ice = rtcOptionsFromAllocation(
-        allocation && Date.parse(allocation.expiresAt) > Date.now() ? allocation : null,
-      );
+      const ice = rtcOptionsFromAllocation(allocation);
       const relay = !input.allowRelay ? "disabled" : iceHasTurn(ice.iceServers) ? "available" : "unavailable";
       const connection = createPeer(ice);
       peer = connection;

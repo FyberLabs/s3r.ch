@@ -38,16 +38,27 @@ function jsonResponse(status: number, body: unknown): Response {
 describe("browser allocate consume", () => {
   it("POSTs the same-origin hop and admits the fixture", async () => {
     const seen: { url: string; init?: RequestInit }[] = [];
+    const expiresAt = new Date(Date.now() + 300_000).toISOString();
+    const allocation = { ...ALLOCATE_OK_BODY, expiresAt };
+    const controller = new AbortController();
     const allocated = await fetchTurnAllocate(async (url, init) => {
       seen.push({ url: String(url), init });
-      return jsonResponse(200, ALLOCATE_OK_BODY);
-    });
+      return jsonResponse(200, allocation);
+    }, controller.signal);
     assert.equal(TURN_ALLOCATE_PATH, "/api/turn/allocate");
     assert.equal(seen[0].url, TURN_ALLOCATE_PATH);
     assert.equal(seen[0].init?.method, "POST");
     assert.equal(seen[0].init?.credentials, "same-origin");
-    assert.deepEqual(allocated, parseAllocateResponse(ALLOCATE_OK_BODY));
+    assert.equal(seen[0].init?.redirect, "error");
+    assert.deepEqual(allocated, parseAllocateResponse(allocation));
+    controller.abort();
+    assert.equal(seen[0].init?.signal?.aborted, true);
     assert.equal(iceHasTurn(allocated?.iceServers ?? []), true);
+  });
+
+  it("discards already expired credentials", async () => {
+    const allocation = { ...ALLOCATE_OK_BODY, expiresAt: new Date(Date.now() - 1).toISOString() };
+    assert.equal(await fetchTurnAllocate(async () => jsonResponse(200, allocation)), null);
   });
 
   it("fails soft to null on 401, 503, and network", async () => {
@@ -113,6 +124,11 @@ describe("rtc options from allocate", () => {
     assert.ok(ok);
     const rtc = rtcOptionsFromAllocation(ok);
     assert.equal(iceHasTurn(rtc.iceServers), true);
+    assert.equal(rtc.iceTransportPolicy, "all");
+    assert.deepEqual(rtc.iceServers[0].urls, [
+      "turn:turn.example.com:3478",
+      "turns:turn.example.com:443",
+    ]);
     assert.ok(
       rtc.iceServers.some((server) =>
         JSON.stringify(server.urls).includes("stun:stun.l.google.com:19302"),

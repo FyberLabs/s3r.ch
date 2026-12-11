@@ -60,7 +60,7 @@ async function openBrowserGun(origin: string, turnAccount: string, signal: Abort
   const module = await import("gun/browser");
   signal.throwIfAborted();
   const Gun = (module.default ?? module) as unknown as (opts: object) => Root;
-  const allocate = () => fetchTurnAllocate((input, init) => fetch(input, { ...init, signal }));
+  const allocate = () => fetchTurnAllocate(fetch, signal);
   const allocation = turnAccount ? await allocate() : null;
   signal.throwIfAborted();
   await attachGunWebrtcLib(Gun);
