@@ -82,8 +82,8 @@ test("forged, cross-tenant, stale, ungranted and unauthenticated requests deny",
   assert.equal((await h.call("check",{scope:{...scope,subject:{tenant:"22222222-2222-4222-8222-222222222222",principal}}})).status,403);
   assert.equal((await h.call("check",{scope},undefined,"wrong")).status,403);
   await assert.rejects(h.subject(h.outsider));
-  const payload=`s1.${h.owner.pub}.1700000360.${"a".repeat(64)}`;
-  const forged=payload+"."+createHmac("sha256","c".repeat(32)).update("s3rch-stream-subject-v1\0"+tenant+"\0"+payload).digest("base64url");
+  const payload=principal.slice(0,principal.lastIndexOf("."));
+  const forged=payload+"."+createHmac("sha256","c".repeat(32)).update("s3rch-stream-subject-v2\0"+tenant+"\0"+payload).digest("base64url").padEnd(86,"A");
   assert.equal((await h.call("check",{scope:h.scope(forged,"publish")})).status,403);
   h.stale();assert.equal((await h.call("check",{scope})).status,403);
 });
@@ -123,7 +123,7 @@ test("requests arriving after a snapshot starts require another read",async()=>{
   let started!:()=>void; const entered=new Promise<void>(resolve=>{started=resolve;});
   h.beforeRead(async()=>{started();await new Promise(resolve=>setTimeout(resolve,20));});
   const before=h.reads(), first=h.call("check",{scope});
-  await entered;
+  await Promise.race([entered, first.then(() => assert.fail("Check returned before reading authority"))]);
   const second=h.call("check",{scope});
   assert.deepEqual((await Promise.all([first,second])).map(response=>response.status),[200,200]);
   assert.equal(h.reads()-before,2);
