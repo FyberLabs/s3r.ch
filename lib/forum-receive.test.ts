@@ -6,6 +6,7 @@ import { commitForumAlarm, parseForumAlarmUpdate, createMeshEventVersions,
   parseForumAgentStatus, forumStatusAdmission,
   retainForumRemoval, cacheForumStatus, type ForumAlarmUpdate } from "./forum-squad";
 import { PILOT_AGENTS, PILOT_OWNER, PILOT_FORUM_ID, PILOT_NEEDS } from "./forum-coordination-test-vectors";
+import { mockForumSignature, readMockForumSignature } from "./forum-signature-test-fixture";
 import { readForumSignature, signForumRecord } from "./forum-sign";
 import { p384 } from "@noble/curves/nist.js";
 
@@ -13,8 +14,8 @@ const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function setup() {
   const keys = new Map([["owner", "key1"], ["subject", "key2"]]); let ready = true;
   const proofs = createForumReceiveProofs({ key: p => keys.get(p) ?? null, ready: () => ready,
-    verify: async (sig, key) => { const [row, signer] = JSON.parse(sig.slice(3)); return signer === key ? row : null; } });
-  const sig = (row: object, key = "key1") => "SEA" + JSON.stringify([row, key]);
+    verify: readMockForumSignature });
+  const sig = (row: object, key = "key1") => mockForumSignature(row, key);
   return { keys, proofs, sig, ready: (value: boolean) => { ready = value; } };
 }
 test("receive receipts deny clones, restored cache rows, mutations and stale keys", async () => {
@@ -36,10 +37,10 @@ test("late verification cannot cross a rotation or reset and bounded in-flight w
   const barrier = new Promise<void>(resolve => { release = resolve; });
   const p = createForumReceiveProofs({ key: () => key, ready: () => true, verify: async () => { await barrier; return { rev: 1 }; } });
   const scopes = Array.from({ length: 32 }, () => p.begin());
-  const pending = scopes.map(s => s.read("SEAsig", "owner"));
-  assert.equal(await p.begin().read("SEAsig", "owner"), null);
+  const pending = scopes.map(s => s.read(mockForumSignature({}, key), "owner"));
+  assert.equal(await p.begin().read(mockForumSignature({}, key), "owner"), null);
   key = "new"; p.reset(); release(); assert.deepEqual(await Promise.all(pending), Array(32).fill(null));
-  assert.ok(await p.begin().read("SEAsig", "owner"));
+  assert.ok(await p.begin().read(mockForumSignature({}, key), "owner"));
 });
 test("subject records inherit owner admission keys and current ownership checks", async () => {
   const h = setup(); let ownerAllowed = true;

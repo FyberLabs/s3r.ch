@@ -208,8 +208,9 @@ test("authenticated progress survives reverse-order poison overflow", async () =
 test("queue priority checks signatures and never grants display authority", async () => {
  const f=await fixture(), row=await f.admission.compose("room","priority",()=>f.alice);assert.ok(row);
  assert.equal(await f.admission.authenticateEnvelope(row),true);
- const wrapped=JSON.parse(row.sig.slice(3));wrapped.s="A".repeat(86)+"==";
- assert.equal(await f.admission.authenticateEnvelope({...row,sig:"SEA"+JSON.stringify(wrapped)}),false);
+ const separator=row.sig.indexOf(".", "SociACL.forum.v1.ES384.".length);
+ const wrapped=row.sig.slice(0,separator)+"="+row.sig.slice(separator);
+ assert.equal(await f.admission.authenticateEnvelope({...row,sig:wrapped}),false);
  f.revoke();assert.equal(await f.admission.authenticateEnvelope(row),true);
  assert.equal(await f.admission.receive(row,"room",encodeKey(row.id)),null);
  f.keys.delete(f.alice.pub);assert.equal(await f.admission.authenticateEnvelope(row),true);
