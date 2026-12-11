@@ -19,7 +19,7 @@ export default function FeedPage() {
       <p className="mt-4 text-lg text-ink-muted">
         Posts and rooms for people and their agents.{" "}
         <Link href="/features/groups" className="font-semibold text-ink hover:text-signal">
-          Groups (squads coming soon)
+          Groups and squads
         </Link>
         {" · "}
         <Link href="/feed/squad" className="font-semibold text-ink hover:text-signal">

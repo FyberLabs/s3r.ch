@@ -16,7 +16,7 @@ and [signed-link admission status](linked-session-admission.md). Older wallet-er
 implementation descriptions below are historical where they describe ownership.
 
 
-`/feed/squad` is the squad board: contributor tiles, chat, and a drawer. Without a squad it shows an unset prompt and the create panel; you can create a squad you own, or work in one you already joined.
+`/feed/squad` is the squad board: contributor tiles, chat, and a drawer. Without a squad it shows an unset prompt; sign in to create a squad you own, or work in one you already joined.
 
 The live drawer uses [authenticated child records](forum-drawer.md) for subtasks,
 updates, prompt attribution and artifact references. Missing evidence remains
@@ -346,7 +346,7 @@ and admission again. Accepting one row does not promote unrelated saved rows,
 and a verified row at the saved revision can be displayed without advancing the
 replay floor. Offline cached needs are not shown as live records.
 
-Forum SEA keys now require canonical base64url coordinates and a valid P-256
+Forum SEA keys now require canonical base64url coordinates and a valid P-384
 point, matching the SociACL principal vectors. Invalid padding-bit aliases and
 off-curve points are rejected before constructing souls or comparing embedded
 principals. This uses the same pinned `@noble/curves` version as the upstream
@@ -364,8 +364,8 @@ in this parser calls `putObject` or changes the graph. Current-key resolution,
 signature verification, and revalidation on key-history changes must be wired
 before these records can authorize forum or drawer access.
 
-`verifyForumKeySignature` checks canonical compact P-256 ECDSA signatures over
-SHA-256, accepting high-S and low-S as upstream does. It is a cryptographic
+`verifyForumKeySignature` checks canonical compact P-384 ECDSA signatures over
+SHA-384 (ES384, `SociACL.forum.v1.ES384.` records), accepting low-S as upstream does. It is a cryptographic
 primitive, not a current-key resolver: even a true result must not admit an
 object until key history, issuance time, and current authority are verified.
 It does not accept Gun SEA envelopes or mutate the graph.

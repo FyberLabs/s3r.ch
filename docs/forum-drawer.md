@@ -127,7 +127,7 @@ not part of the application.
 
 The named subscription/publication cases are in `lib/forum-drawer.test.ts`.
 Controlled verifiers are used for interleaving tests; the SEA case uses the real
-signature codec, and ACL evidence in those tests uses real P-256 signatures.
+signature codec, and ACL evidence in those tests uses real P-384 signatures.
 The copied decision cases test the child-write decision against upstream
 admission outcomes; they do not claim to retest upstream admission itself.
 Regenerate them with `scripts/fixtures/copy-forum-child-vectors.py`.

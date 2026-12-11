@@ -43,7 +43,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_MEASUREMENTS_CLIENT_ID` | when measurements enabled | unset | no | Separate Azure server-ingestion client UUID. |
 | `S3RCH_MEASUREMENTS_RELAY_ORIGIN` | when measurements enabled | unset | no | Private HTTPS relay origin; operation and target shape are compiled server-side. |
 | `S3RCH_MEASUREMENTS_SAMPLE_EVERY` | no | 100 | no | UUID-based sampling divisor 1 through 10000; unsampled calls use the existing direct path. |
-| `S3RCH_FORUM_ACCEPTANCE_POLICY` | optional | unset | no | JSON object with an `audience` and one to eight independent P-256 `observerKeys`. Install only after the owning ACL source supplies durable acceptance receipts for both grants and cancellations. This is public receipt trust, separate from owner-chain rotation. |
+| `S3RCH_FORUM_ACCEPTANCE_POLICY` | optional | unset | no | JSON object with an `audience` and one to eight independent P-384 `observerKeys`. Install only after the owning ACL source supplies durable acceptance receipts for both grants and cancellations. This is public receipt trust, separate from owner-chain rotation. |
 | `GUN_FILE` | no | `data/radata` under the process cwd; the image sets `/app/data/radata` | no | Directory for this process's Gun radisk. Create it on a persistent volume. |
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
 | `PANOPTICON_API_KEY` | no | unset | yes | `X-Api-Key` for the TURN, oracles, and payments hops. All three of this key, `PANOPTICON_TENANT_ID`, and that hop's base must be set or the hop stays unconfigured. |

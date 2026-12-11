@@ -17,7 +17,7 @@ From FyberLabs/SociACL (`docs/verbs.md`, `docs/gun.md`, `docs/s3rch-check.d.ts`,
 - **Mesh grant rows** are `MeshSeeGrant` / `GunAclEdge` nodes at `s3rch/acl/<aclPrincipalKey(owner)>/<aclKey(object)>/<aclPrincipalKey(accessor)>` (helpers `aclSoul`, `grantSoul`, `aclKey`, `aclPrincipalKey`). Each peer runs `checkSee` on its local HAM-merged graph.
 - **Hopcap is 1.** No friend-of-friend, no transitive or nested inheritance. Group and circle predicates (`same-group`, `named-circle`) exist in SociACL core but are **not** in the s3r.ch light contract yet.
 - **Delivery inbox.** A live grant makes the holder put the object onto `s3rch/granted/<accessor>/{items|rooms|users}/<encodeKey(id)>` (Granted tab).
-- **Keys.** After SIWE, each browser makes a SEA pair (`createSeaPair()` → `SEA.pair()`, P-256) and binds its `pub` to the wallet with a wallet signature (`docs/identity.md`). SociACL has no SEA integration and no key-wrapping primitive.
+- **Keys.** After SIWE, each browser makes a SEA pair (`createSeaPair()`: a P-384 signing key and a separate P-256 ECDH encryption key) and binds its `pub` to the wallet with a wallet signature (`docs/identity.md`). SociACL has no SEA integration and no key-wrapping primitive.
 - **`DISCOVER` and `ELECT` are not discovery.** They are succession verbs: they need a pre-written will and run only after the owner's authn is gone. `docs/gun.md` excludes Elect, wills and devices from the s3r.ch Gun surface. This design does not use them.
 
 ### Known issue: the access graph is public today

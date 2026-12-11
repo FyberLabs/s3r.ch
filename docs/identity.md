@@ -68,7 +68,7 @@ Components here are written so they can be extracted into a shared kit later. Th
 - Quiet connect / sign-in / sign-out on `/feed` (injected wallet by default).
 - **Coinbase Smart Wallet onramp** (wagmi `coinbaseWallet` with `preference.options: "smartWalletOnly"`). Ungated — no project id. Creates or opens a passkey smart account so someone not in crypto yet can get an address, then SIWE as today. Not a second IdP. Not email/phone login. Not `@coinbase/cdp-wagmi`.
 - **WalletConnect** (QR / mobile) as a wagmi connector, **gated** on `NEXT_PUBLIC_WC_PROJECT_ID` at **build time**. Empty / unset keeps injected + Smart Wallet (no WalletConnect). WalletConnect is a connector, not a new identity provider. Sign-in is still SIWE after a session address exists.
-- After the SIWE session is set: a **local Gun SEA P-256 pair** (different curve from Ethereum) plus a **wallet-signed link** (`pub` belongs to this checksummed address), persisted in **origin IndexedDB**.
+- After the SIWE session is set: a **local SEA pair**: a P-384 signing key (ES384) and a separate P-256 ECDH encryption key (different curves from Ethereum) plus a **wallet-signed link** (`pub` belongs to this checksummed address), persisted in **origin IndexedDB**.
 - **WebAuthn PRF wrap** of that local pair (recovery / device proof, **not** login). Envelope version 1 in IndexedDB, with ≥2 KEKs (PRF + secondary). Quiet `/feed` controls: wrap / unlock / paper backup / status.
 - After a SIWE session exists: a **mainnet ENS held claim** on `/feed` when reverse **and** forward match the checksummed session address. ENS is never login and never the session key.
 - After a SIWE session exists: a **Polygon UNS Unstoppable held claim** on `/feed` when reverse **and** forward checksum-match the session address. Unstoppable is never login and never the session key. SNS / Solana names are not this slice.
@@ -123,7 +123,7 @@ Components here are written so they can be extracted into a shared kit later. Th
 | ENS is a held claim after SIWE | Reverse + forward must checksum-match. Unverified reverse is never shown |
 | Unstoppable is a held claim after SIWE | Same bidirectional bar as ENS, on Polygon UNS. Never login. Empty `UNSTOPPABLE_API_KEY` is a quiet empty when on-chain misses, not a reason to drop ENS or other claims |
 | Farcaster / Lens / RSS3 are held claims after SIWE | Same bidirectional bar as ENS. Unverified one-way lookups are never shown. A GI miss is a quiet empty RSS3 claim, not a reason to drop the others |
-| Mesh identity is a **local Gun SEA P-256 pair**, not the Ethereum key | Different curves. Ethereum secp256k1 signs SIWE; SEA is for later mesh crypto |
+| Mesh identity is a **local SEA pair** with a P-384 signing key, not the Ethereum key | Different curves. Ethereum secp256k1 signs SIWE; the SEA P-384 key signs mesh records, and the pair also holds a separate P-256 ECDH encryption key |
 | Never call `user.recall({ sessionStorage: true })` | Gun would store the plaintext SEA pair. Never `sessionStorage` for this kit. |
 | Never put SIWE signatures, SEA `priv` / `epriv`, the envelope, DEK, KEKs on a Gun node | Session / device secrets stay in cookies and IndexedDB. Held claims go on `s3rch/users/<wallet>` only after explicit share. `fromGunUserNode` fails closed on those secret keys |
 | Nonce lives in a **signed cookie**, not an in-memory `Map` | Azure App Service is multi-instance; Redis is not in this slice |
@@ -175,7 +175,7 @@ WalletConnect is **gated**. Never commit a Reown project id to this repo or CI. 
 | `lib/identity/siwe.ts` | Parse, domain/nonce/expiry checks, EOA ecrecover then ERC-1271 / EIP-6492 |
 | `lib/identity/wrap.ts` | Envelope v1 + HKDF-then-AES-GCM wrap/unwrap of the SEA pair |
 | `lib/identity/webauthn-prf.ts` | Native WebAuthn PRF create/get. Refuses to fake a wrap |
-| `lib/identity/sea.ts` | `createSeaPair()` — local P-256 pair. Does not `recall()` |
+| `lib/identity/sea.ts` | `createSeaPair()` — local pair: P-384 signing key plus P-256 ECDH encryption key. Does not `recall()` |
 | `lib/identity/mesh-link.ts` | Domain-bound statement: this SEA `pub` belongs to this address |
 | `lib/identity/idb.ts` | Origin IndexedDB: plaintext **or** wrapped record. Rejects half-written rows |
 | `lib/identity/mesh.ts` | After SIWE: reuse or mint pair; persist wrap; unwrap for use |
@@ -459,7 +459,7 @@ After `POST /api/identity/verify` succeeds, the client:
 
 1. Looks up this checksummed address in origin IndexedDB (`s3rch-identity` / `mesh-keys`).
 2. **Reuses** the stored pair + wallet-signed link when present (plaintext or wrapped; does not mint a new pair every sign-in).
-3. Otherwise calls `createSeaPair()` (`gun/sea` `SEA.pair()`, P-256, not the Ethereum key), asks the connected wallet to sign a short domain-bound statement that this `pub` belongs to this address, and saves `{ address, seaPub, seaPair, walletSignature, signedPayload }` in IndexedDB.
+3. Otherwise calls `createSeaPair()` (WebCrypto: a P-384 signing key and a separate P-256 ECDH encryption key, not the Ethereum key), asks the connected wallet to sign a short domain-bound statement that this `pub` belongs to this address, and saves `{ address, seaPub, seaPair, walletSignature, signedPayload }` in IndexedDB.
 
 Legacy lab records may still be **plaintext in IndexedDB**. PRF wrap replaces that `seaPair` field when the user wraps.
 

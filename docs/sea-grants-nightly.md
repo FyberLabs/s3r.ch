@@ -14,7 +14,7 @@ and immediate revocation across both linked-login labels.
 
 The fixture substitutes an in-memory Gun transport and a viewer-principal selector
 for hosted peer transport and authenticated sessions. It generates two ephemeral
-P-256 public identities per run; no shared identity, wallet or OAuth provider is
+P-384 public identities per run; no shared identity, wallet or OAuth provider is
 contacted. The buttons substitute session principals; they are not real login actions.
 The selector tests continuity after session resolution, not linked-login issuance. `lib/forum-route.test.ts` independently exercises the existing SEA JWT
 reader and rejects wallet/OIDC-only and mixed delegated credentials.
