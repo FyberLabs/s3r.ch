@@ -8,7 +8,7 @@ import { configuredIdentityReplay } from "./spanopticon-replay-server";
 import { identitySessionNamespace } from "./replay-namespace";
 import { createIdentitySessions } from "./sea-session";
 import { createIdentityTokenVerifier } from "./sea-session-verifier";
-import { resolveCurrentSeaSession } from "./current-sea-session";
+import { resolveCurrentSeaSession, waitForAuthorityRetry } from "./current-sea-session";
 import { siteSeaSessionStatus } from "./site-sea-session-status";
 import { lookupSessionPrincipal } from "./resolve-session-principal";
 import { createSeaSessionHandlers, readSeaSessionCookie } from "./sea-session-http";
@@ -16,7 +16,6 @@ import { createSeaSessionHandlers, readSeaSessionCookie } from "./sea-session-ht
 const origins = new Set(OAUTH_REDIRECT_URIS.map(uri => new URL(uri).origin).filter(origin => origin.startsWith("https://")));
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Origin", "X-Content-Type-Options": "nosniff" };
 const reply = (status: number, body: unknown) => Response.json(body, { status, headers });
-const waitForAuthorityRetry = () => new Promise<void>(resolve => setTimeout(resolve, 1_000 - Date.now() % 1_000));
 
 /** Shared SEA proof routes and authority-resolved session status. */
 export async function siteSeaSession(request: Request, action: string, env: Readonly<Record<string, string | undefined>> = process.env,
@@ -43,7 +42,7 @@ export async function siteSeaSession(request: Request, action: string, env: Read
       if (!token) return reply(200, siteSeaSessionStatus(true));
       const claims = await createIdentityTokenVerifier({ origin, secret, clock }).claims(token, "s3rch-identity-session-v1", 300).catch(() => null);
       if (!claims) return reply(200, siteSeaSessionStatus(true));
-      const resolved = await resolveCurrentSeaSession({ ...claims, expiresAt: claims.expiresAt * 1000 }, clock, lookup, waitForAuthorityRetry);
+      const resolved = await resolveCurrentSeaSession({ ...claims, expiresAt: claims.expiresAt * 1000 }, clock, lookup);
       if (!resolved.ok) return resolved.reason === "unavailable"
         ? reply(503, { error: "identity-unavailable" }) : reply(200, siteSeaSessionStatus(true));
       return reply(200, siteSeaSessionStatus(true, resolved.session));
