@@ -146,6 +146,32 @@ describe("parseAllocateResponse fixtures", () => {
     assert.equal(isPublicIceUrl("stun:stun.l.google.com:19302"), true);
   });
 
+  it("admits Edge UDP and TLS/TCP URIs and normalizes their scheme and transport", () => {
+    const parsed = parseAllocateResponse({
+      ...ALLOCATE_OK_BODY,
+      iceServers: [{
+        ...ALLOCATE_OK_BODY.iceServers[0],
+        urls: ["turn:turn.example.com:3478?transport=udp", "TURNS:turn.example.com:443?Transport=TCP"],
+      }],
+    });
+    assert.deepEqual(parsed?.iceServers[0].urls, [
+      "turn:turn.example.com:3478?transport=udp",
+      "turns:turn.example.com:443?transport=tcp",
+    ]);
+  });
+
+  it("rejects invalid relay URIs before they can invalidate the browser ICE configuration", () => {
+    for (const url of [
+      "https://turn.example.com:443",
+      "stun:turn.example.com:3478?transport=udp",
+      "turns:turn.example.com:443?transport=udp",
+      "turns:turn.example.com:443?transport=tcp&extra=value",
+      "turns:turn.example.com:443 ",
+      "turn:127.1:3478",
+      "turn:[::ffff:127.0.0.1]:3478",
+    ]) assert.equal(isPublicIceUrl(url), false, url);
+  });
+
   it("rejects private relay, missing TURN creds, and bad expiresAt", () => {
     assert.equal(parseAllocateResponse(ALLOCATE_PRIVATE_TURN), null);
     assert.equal(parseAllocateResponse(ALLOCATE_MISSING_CREDENTIAL), null);

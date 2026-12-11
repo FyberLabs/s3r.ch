@@ -33,7 +33,10 @@ import { withoutTrailingSlashes } from "./url-path";
 
 import { isSeaPubkey } from "./identity/forum-check";
 import { createHmac, randomBytes } from "node:crypto";
-import { iceServerUrls } from "./gun-webrtc";
+import { admitIceServer, parseAllocateResponse, type TurnAllocateOk, type TurnIceServer } from "./turn-allocation-contract";
+
+export { iceServerHasTurn, isPublicIceUrl, parseAllocateResponse } from "./turn-allocation-contract";
+export type { TurnAllocateOk, TurnIceServer } from "./turn-allocation-contract";
 import { recordIntegrationHop } from "./dependency-health";
 
 export const PANOPTICON_ALLOCATE_PATH = "/api/v1/turn/allocate";
@@ -59,17 +62,6 @@ export type TurnAllocateEnv = {
   base: string;
   tenantId: string;
   apiKey: string;
-};
-
-export type TurnIceServer = {
-  urls: string | string[];
-  username?: string;
-  credential?: string;
-};
-
-export type TurnAllocateOk = {
-  iceServers: TurnIceServer[];
-  expiresAt: string;
 };
 
 export type AllocateRouteResult =
@@ -138,139 +130,6 @@ export function allocateRequestBody(clientHint?: string): {
     ttlSec: DEFAULT_ALLOCATE_TTL_SEC,
     clientHint: sanitizeClientHint(clientHint),
   };
-}
-
-function iceUrlHost(url: string): string | null {
-  const match = url.match(/^(stun|stuns|turn|turns):(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(?::(\d{1,5}))?(?:\?.*)?$/i);
-  if (!match) return null;
-  if (match[3] !== undefined) {
-    const port = Number(match[3]);
-    if (port < 1 || port > 65535) return null;
-  }
-  return match[2].replace(/^\[|\]$/g, "").toLowerCase();
-}
-
-function isBlockedRelayHost(host: string): boolean {
-  if (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".ts.net") ||
-    host === "::1"
-  ) {
-    return true;
-  }
-  if (host.includes(":")) return isBlockedIpv6(host);
-  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (!ipv4) return false;
-  const parts = ipv4.slice(1).map(Number);
-  if (parts.some((n) => n > 255)) return true;
-  const [a, b] = parts;
-  if (a === 10 || a === 127 || a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  return false;
-}
-
-/** Eight 16-bit words, or null when the text is not an IPv6 address. Browser-safe. */
-export function parseIpv6(host: string): number[] | null {
-  let text = host;
-  const tail: number[] = [];
-  const v4 = text.match(/^(.*:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (v4) {
-    const bytes = v4.slice(2).map(Number);
-    if (bytes.some((n) => n > 255)) return null;
-    tail.push((bytes[0] << 8) | bytes[1], (bytes[2] << 8) | bytes[3]);
-    text = v4[1].endsWith("::") ? v4[1] : v4[1].slice(0, -1);
-  }
-  const halves = text.split("::");
-  if (halves.length > 2) return null;
-  const parse = (part: string) => (part ? part.split(":") : []);
-  const head = parse(halves[0]);
-  const rest = halves.length === 2 ? parse(halves[1]) : [];
-  if (![...head, ...rest].every((word) => /^[0-9a-f]{1,4}$/i.test(word))) return null;
-  const known = head.length + rest.length + tail.length;
-  if (halves.length === 1 && known !== 8) return null;
-  if (halves.length === 2 && known > 7) return null;
-  const zeros = halves.length === 2 ? new Array(8 - known).fill(0) : [];
-  return [...head.map((w) => Number.parseInt(w, 16)), ...zeros, ...rest.map((w) => Number.parseInt(w, 16)), ...tail];
-}
-
-/** Unspecified, loopback, unique-local, link-local, and IPv4-mapped private ranges. */
-function isBlockedIpv6(host: string): boolean {
-  const words = parseIpv6(host);
-  if (!words) return true;
-  if (words.slice(0, 7).every((w) => w === 0) && (words[7] === 0 || words[7] === 1)) return true;
-  if ((words[0] & 0xfe00) === 0xfc00) return true; // fc00::/7
-  if ((words[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
-  if (words.slice(0, 5).every((w) => w === 0) && words[5] === 0xffff) {
-    const v4 = [words[6] >> 8, words[6] & 255, words[7] >> 8, words[7] & 255].join(".");
-    return isBlockedRelayHost(v4);
-  }
-  return false;
-}
-
-export function isPublicIceUrl(url: string): boolean {
-  if (typeof url !== "string" || url.length === 0) return false;
-  const host = iceUrlHost(url);
-  if (!host) return false;
-  return !isBlockedRelayHost(host);
-}
-
-export function iceServerHasTurn(server: {
-  urls?: string | string[];
-  url?: string;
-}): boolean {
-  return iceServerUrls(server).some(
-    (url) => url.startsWith("turn:") || url.startsWith("turns:"),
-  );
-}
-
-export function admitIceServer(raw: unknown): TurnIceServer | null {
-  if (!raw || typeof raw !== "object") return null;
-  const row = raw as {
-    urls?: unknown;
-    url?: unknown;
-    username?: unknown;
-    credential?: unknown;
-  };
-  const urls = iceServerUrls({
-    urls: row.urls as string | string[] | undefined,
-    url: typeof row.url === "string" ? row.url : undefined,
-  });
-  if (urls.length === 0) return null;
-  if (!urls.every(isPublicIceUrl)) return null;
-  const admitted: TurnIceServer = {
-    urls: urls.length === 1 ? urls[0] : urls,
-  };
-  if (typeof row.username === "string" && row.username) {
-    admitted.username = row.username;
-  }
-  if (typeof row.credential === "string" && row.credential) {
-    admitted.credential = row.credential;
-  }
-  if (iceServerHasTurn(admitted) && (!admitted.username || !admitted.credential)) {
-    return null;
-  }
-  return admitted;
-}
-
-export function parseAllocateResponse(body: unknown): TurnAllocateOk | null {
-  if (!body || typeof body !== "object") return null;
-  const row = body as { iceServers?: unknown; expiresAt?: unknown };
-  if (!Array.isArray(row.iceServers) || row.iceServers.length === 0) return null;
-  if (typeof row.expiresAt !== "string" || !Number.isFinite(Date.parse(row.expiresAt))) {
-    return null;
-  }
-  const iceServers: TurnIceServer[] = [];
-  for (const server of row.iceServers) {
-    const admitted = admitIceServer(server);
-    if (!admitted) return null;
-    iceServers.push(admitted);
-  }
-  return { iceServers, expiresAt: row.expiresAt };
 }
 
 export async function hopPanopticonAllocate(input: {
