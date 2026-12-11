@@ -32,6 +32,31 @@ test("TURN reads the existing issuer's SEA session without minting another token
   assert.equal(await reader.authenticate(h.challenge), null);
   assert.equal(await readSeaRequestSession(request(h.token), env, () => now + 300), null);
 });
+test("the shared request reader retries a slow authority lookup in a full evaluation second", async t => {
+  const { pair, token } = await setup();
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: now * 1_000 + 990 });
+  const clock = () => Math.floor(Date.now() / 1_000);
+  const lookupTimes: number[] = [];
+  const firstLookup = Promise.withResolvers<void>();
+  const incoming = new Request(origin + "/api/identity/session", { headers: request(token).headers });
+  const result = readSeaRequestSessionResult(incoming, env, clock, async (key, at) => {
+    lookupTimes.push(at);
+    // Starting each 800 ms read near the end of a second exhausts the retry budget.
+    t.mock.timers.tick(800);
+    if (lookupTimes.length === 1) firstLookup.resolve();
+    return clock() === at ? fixtureUnrotatedPrincipal(key) : { ok: false, reason: "unavailable" };
+  });
+
+  await Promise.race([firstLookup.promise, result]);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(lookupTimes, [now]);
+  t.mock.timers.tick(210);
+
+  assert.deepEqual(await result, { ok: true, session: {
+    principal: pair.pub, currentKey: pair.pub, expiresAt: (now + 300) * 1_000,
+  } });
+  assert.deepEqual(lookupTimes, [now, now + 2]);
+});
 test("issued sessions track current key authority without replacing their stable principal", async () => {
   const [owner, otherOwner, candidate, secondDevice] = await Promise.all([
     createSeaPair(), createSeaPair(), createSeaPair(), createSeaPair(),
