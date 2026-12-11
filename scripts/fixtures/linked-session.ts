@@ -3,7 +3,7 @@ import { witnessFixture } from "../../lib/identity/fixtures/witness";
  * source substitute for unavailable hosted authority; never deployed. */
 import { p384 } from "@noble/curves/nist.js";
 import { privateKeyToAccount } from "viem/accounts";
-import { decodeJwt, importJWK, SignJWT } from "jose";
+import { decodeJwt, generateKeyPair, SignJWT } from "jose";
 import { historyState, parsePrincipalId, type ResolutionContext } from "sociacl-ids";
 import { recoveryId, parseForumRecoveryRecord } from "../../lib/identity/forum-recovery-records";
 import { parseForumWalletLinkRecord } from "../../lib/identity/forum-wallet-link-record";
@@ -37,8 +37,7 @@ export async function linkedSessionFixture(kind: "wallet" | "oidc") {
     ...(kind === "wallet" ? { linkId: id } : { iss: issuer, tenant, sub: "person", nonce: "unitNonce123" }), iat: at, exp: 900 });
   let now = 200, available = true, stale = false, missingHistory = false, rotated = false;
   let links: unknown[] = [link], revocations: unknown[] = [];
-  const key = await importJWK({ kty: "EC", crv: "P-256", x, y, d: b64(scalar(7)) }, "ES256");
-  const verificationKey = await importJWK({ kty: "EC", crv: "P-256", x, y }, "ES256");
+  const { privateKey: key, publicKey: verificationKey } = await generateKeyPair("ES256");
   const context: Omit<ResolutionContext, "now"> = {
     jwks: { keys: [jwk] },
     links: new Map([[id, link]]), policy: { allowedDomains: ["s3r.ch"], allowedUris: [origin + "/identity/link"], allowedChainIds: ["1"] },
