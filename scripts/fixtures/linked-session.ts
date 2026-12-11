@@ -1,7 +1,7 @@
 import { witnessFixture } from "../../lib/identity/fixtures/witness";
 /** Isolated unit/nightly fixture. Synthetic signing keys and complete single-account
  * source substitute for unavailable hosted authority; never deployed. */
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { decodeJwt, importJWK, SignJWT } from "jose";
 import { historyState, parsePrincipalId, type ResolutionContext } from "sociacl-ids";
@@ -14,9 +14,9 @@ import type { SessionPrincipalLookup } from "../../lib/identity/resolve-session-
 import { createIdentitySessions } from "../../lib/identity/sea-session";
 const origin = "https://s3r.ch", issuer = "https://id.example/realms/site", tenant = "01234567-89ab-cdef-0123-456789abcdef";
 const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
-const scalar = (n: number) => { const bytes = new Uint8Array(32); bytes[31] = n; return bytes; };
-const pub = (n: number) => { const p = p256.getPublicKey(scalar(n), false); return b64(p.slice(1, 33)) + "." + b64(p.slice(33)); };
-const sign = (bytes: Uint8Array, n: number) => b64(p256.sign(bytes, scalar(n), { prehash: true, format: "compact" }));
+const scalar = (n: number) => { const bytes = new Uint8Array(48); bytes[47] = n; return bytes; };
+const pub = (n: number) => { const p = p384.getPublicKey(scalar(n), false); return b64(p.slice(1, 49)) + "." + b64(p.slice(49)); };
+const sign = (bytes: Uint8Array, n: number) => b64(p384.sign(bytes, scalar(n), { prehash: true, format: "compact" }));
 const {jwk, attest: witness} = witnessFixture(7, "unit", 0, 10000);
 const wallet = privateKeyToAccount(("0x" + "0".repeat(63) + "4") as `0x${string}`);
 async function siwe(bytes: Uint8Array, at: number, nonce: string, uri = origin + "/identity/link") {

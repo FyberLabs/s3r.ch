@@ -1,3 +1,4 @@
+import { isEncryptionPublicKey } from "./encryption-key";
 /** Self-authorized SEA rotation when no recovery authorizer link row is present. */
 export const FORUM_SEA_SELF_ROTATION_LINK = "0".repeat(64);
 
@@ -73,7 +74,7 @@ export function parseForumRotationRecord(input: unknown): Readonly<{
   if (!r || r.v !== 1 || r.kind !== "rotate" || !only(r, ["v", "kind", "principal", "issuedAt", "seq", "prevKey", "nextKey", "nextEpub", "nextSig", "attest", "retainedLinks", "authorizer"])) return null;
   if (!key(r.principal) || !key(r.prevKey) || !key(r.nextKey) || !integer(r.issuedAt) || !integer(r.seq) || r.seq === 0) return null;
   const hasEpub = Object.hasOwn(r, "nextEpub");
-  if (hasEpub && !key(r.nextEpub)) return null;
+  if (hasEpub && !isEncryptionPublicKey(r.nextEpub)) return null;
   if (!text(r.nextSig, 128) || !text(r.attest, 128 * 1024)) return null;
   const retainedLinks = retained(r.retainedLinks);
   const a = data(r.authorizer);
