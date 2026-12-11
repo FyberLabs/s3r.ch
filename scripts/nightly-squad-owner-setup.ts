@@ -255,11 +255,16 @@ export async function setupFreshDeviceTransferOwner(source: Page, receiver: Page
 }
 
 /** Record only a fixed phase or status from the signup receiver. */
-export async function squadRegistrationReceipt(method: "GET" | "POST", response: Pick<APIResponse, "ok" | "status" | "json">,
+export async function squadRegistrationReceipt(method: "GET" | "POST", response: Pick<APIResponse, "ok" | "status" | "json"> & Partial<Pick<APIResponse, "headers">>,
   tenant: string, fixture: string) {
   const read = method === "GET";
   const phase = read ? "sea-register-scope" : "sea-register-submit";
-  if (!response.ok()) return { forward: !read, stage: phase + "-http-" + response.status() };
+  if (!response.ok()) {
+    const status = response.status();
+    const upstream = !read && status === 503 ? response.headers?.()["x-s3rch-signup-upstream"] : undefined;
+    const suffix = upstream && /^(?:[1-5][0-9]{2}|no-response)$/.test(upstream) ? "-acl-" + upstream : "";
+    return { forward: !read, stage: phase + "-http-" + status + suffix };
+  }
   if (read) {
     const scope = parseTestSignupScope(await response.json().catch(() => null));
     if (!scope || scope.tenant !== tenant || !expectedFixture(scope, fixture, "owner")) {
