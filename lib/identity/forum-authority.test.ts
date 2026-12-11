@@ -1,10 +1,11 @@
+import { witnessFixture } from "./fixtures/witness";
 import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { offerForumHelp, acceptForumOffer, declineForumOffer, continueForumOfferCancellation } from "./forum-transitions";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ownerAcceptanceReceiptBytes } from "sociacl-ids/owner-chain";
 import { parsePrincipalId } from "sociacl-ids";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import {
   FORUM_AUTHORITY_CONFIG,
   FORUM_AUTHORITY_MAX_EVAL_AGE_SEC,
@@ -23,8 +24,8 @@ import { buildForumStatement } from "../forum-squad";
 import vectors from "./vectors/forum-authority.json";
 import type { ForumWitnessKey } from "./forum-witness-verification";
 const b64 = (x: Uint8Array | string) => Buffer.from(x).toString("base64url");
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
-const pub = (n: number) => { const b = p256.getPublicKey(secret(n), false); return b64(b.slice(1, 33)) + "." + b64(b.slice(33)); };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
+const pub = (n: number) => { const b = p384.getPublicKey(secret(n), false); return b64(b.slice(1, 49)) + "." + b64(b.slice(49)); };
 const owner = pub(1), helper = pub(2), outsider = pub(3);
 const id = (kind: string, n = 1, tail = "1") => `${kind}_${seaToPrincipalKey(pub(n))}_${tail.repeat(32)}`;
 const object = id("need"), forum = id("forum"), setId = id("set");
@@ -201,11 +202,10 @@ const rotatedSnapshot = (rows: ForumAuthoritySnapshot["rows"]): ForumAuthoritySn
 };
 async function attest(row: ForumAuthoritySnapshot["rows"][number], signingKey = 7) {
   const p = parseForumAuthority(row.kind, row.record)!;
-  const [x, y] = pub(signingKey).split(".");
-  const key = { kid: "test-witness", kty: "EC" as const, crv: "P-256" as const, x, y, notBefore: 0, notAfter: time + 1000 };
-  const input = b64(JSON.stringify({ alg: "ES256", kid: key.kid })) + "." + b64(JSON.stringify({ typ: "sociacl-acl-attest-v1", principal: p.signer,
+  const {jwk:key, signInput} = witnessFixture(signingKey, "test-witness", 0, time + 1000);
+  const input = b64(JSON.stringify({ alg: "ES384", kid: key.kid })) + "." + b64(JSON.stringify({ typ: "sociacl-acl-attest-v1", principal: p.signer,
     recordId: await recoveryId(p.bytes), iat: p.row.issuedAt, exp: p.row.issuedAt + 600 }));
-  const token = input + "." + b64(p256.sign(new TextEncoder().encode(input), secret(signingKey), { prehash: true, format: "compact" }));
+  const token = signInput(input);
   return { key, row: { ...row, record: { ...(row.record as object), attest: token } } };
 }
 
@@ -240,7 +240,7 @@ function observedAuthority(row: ForumAuthoritySnapshot["rows"][number], accepted
   const bytes = ownerAcceptanceReceiptBytes("s3rch-forum-test", signer.value,
     forumAuthorityRowPurpose(p.kind, p.bytes), p.bytes, p.row.sig, acceptedAt);
   assert.ok(bytes.ok);
-  const sig = b64(p256.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" }));
+  const sig = b64(p384.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" }));
   return { ...row, acceptance: { observerKey: pub(7), acceptedAt, sig } };
 }
 

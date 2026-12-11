@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
-const unitPublicKey = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).publicKey.export({ format: "jwk" });
+const unitPublicKey = generateKeyPairSync("ec", { namedCurve: "secp384r1" }).publicKey.export({ format: "jwk" });
 const identityPub = `${unitPublicKey.x}.${unitPublicKey.y}`;
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

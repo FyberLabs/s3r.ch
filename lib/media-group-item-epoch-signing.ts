@@ -7,7 +7,7 @@ import {parseMediaGroupScope,type MediaGroupScope} from "./media-group";
 /** Prepare one atomic command. Retaining it does not establish settlement or delivery. */
 export async function prepareGroupItemEpoch(object:string,scopeInput:MediaGroupScope,owner:string,
   deviceId:string,scalar:Uint8Array,fetcher:typeof fetch,clock:()=>number,signal:AbortSignal){
-  if(!(scalar instanceof Uint8Array)||scalar.length!==32||typeof deviceId!=="string"||!/^[\x21-\x7e]{1,128}$/.test(deviceId))
+  if(!(scalar instanceof Uint8Array)||scalar.length!==48||typeof deviceId!=="string"||!/^[\x21-\x7e]{1,128}$/.test(deviceId))
     throw Error("Group item signing unavailable");
   const scope=parseMediaGroupScope(scopeInput),key=new Uint8Array(scalar);
   const held=AbortSignal.any([signal,AbortSignal.timeout(4000)]);

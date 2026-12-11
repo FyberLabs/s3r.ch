@@ -14,7 +14,7 @@ import type { SeaPair } from "./identity/sea";
 import { forgetUnlockedMeshPair, rememberUnlockedMeshPair } from "./identity/unlocked-mesh";
 
 const time = 1700000060;
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = forumRotationTestPub;
 const pair = (n: number): SeaPair => ({
   pub: pub(n), priv: Buffer.from(secret(n)).toString("base64url"), epub: pub(n), epriv: Buffer.from(secret(n)).toString("base64url"),

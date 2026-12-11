@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {forumRotationTestPub} from './forum-rotation-test-helpers';
 import {deviceConfig} from './device-config';
 import {deviceServer} from './device-server';
 import {sameScope,publicRelayPayload,publicBinding} from './device-public';
@@ -39,7 +40,7 @@ test('wallet transfer forwards only the original proof bound to the browser chal
   S3RCH_DEVICE_WALLET_ACL_KEY: 'wallet-service-key',
   S3RCH_SESSION_SIGNING_KEY: env.S3RCH_SESSION_SIGNING_KEY,
  };
- const principal = 'a'.repeat(43)+'.'+'b'.repeat(43), session = 's'.repeat(43);
+ const principal = forumRotationTestPub(1), session = 's'.repeat(43);
  const wallet = '0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf';
  const signature = '0x'+'a'.repeat(130);
  const request = (action:string, body:unknown, cookie='') => new Request(origin+'/api/identity/device/'+action,{
@@ -58,7 +59,7 @@ test('wallet transfer forwards only the original proof bound to the browser chal
  assert.equal(initiated.status,200);
  const {challenge}=await initiated.json();
  const cookie=initiated.headers.getSetCookie()[0].split(';')[0];
- const binding={scope,session,transcript,expiresAt:Date.now()+30000,identity:{principal,pub:principal,epub:principal,rotationSeq:0}};
+ const binding={scope,session,transcript,expiresAt:Date.now()+30000,identity:{principal,pub:principal,epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",rotationSeq:0}};
  const body={nonce:challenge.nonce,signature,request:{binding}};
  assert.equal((await deviceServer(request('wallet-current',body),'wallet-current',walletEnv,fetcher)).status,401);
  assert.equal((await deviceServer(request('wallet-current',{...body,request:{binding:{...binding,session:'q'.repeat(43)}}},cookie),'wallet-current',walletEnv,fetcher)).status,403);

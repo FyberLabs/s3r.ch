@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { validateStartupBrowserFixture, loadStartupBrowserFixture, scheduledStartupBrowser, testMemberOtp } from "./startup-browser-fixture.mjs";
 const id = n => `11111111-1111-4111-8111-${String(n).padStart(12, "0")}`;
 function fixture() {
-  const pub = "A".repeat(43) + "." + "B".repeat(43);
+  const pub = "A".repeat(64) + "." + "B".repeat(64);
   return { version: 1, site_origin: "https://site.example", sea_record: {
     address: "0x" + "a".repeat(40), seaPub: pub,
-    seaPair: { pub, priv: "private-test-value", epub: pub, epriv: "private-test-value" },
+    seaPair: { pub, priv: "private-test-value", epub: "A".repeat(43) + "." + "B".repeat(43), epriv: "private-test-value" },
     walletSignature: "test-signature", signedPayload: "test-payload" },
     expected: { sea_public_key: pub, person_id: id(1), tenant_id: id(2), organization_ids: [id(3),id(4),id(5)], binding_sha256: "a".repeat(64), mapping_sha256: "b".repeat(64) },
     negative_organization_id: id(6), login: { driver: "form-v1", origins: ["https://login.example"], credentials: { username: "test-user" },

@@ -7,8 +7,8 @@ import { createRoomMeetingSignaling } from "./room-meeting-signaling-server";
 import type { MeetingLease } from "./meeting-signaling-contract";
 
 const origin = "https://test.s3r.ch";
-const room = "room_p_" + "a".repeat(128) + "_" + "b".repeat(32);
-const otherRoom = "room_p_" + "a".repeat(128) + "_" + "c".repeat(32);
+const room = "room_p_" + "a".repeat(192) + "_" + "b".repeat(32);
+const otherRoom = "room_p_" + "a".repeat(192) + "_" + "c".repeat(32);
 const first = vectors.seaPubkey;
 const second = vectors.secondPubkey;
 

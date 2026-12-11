@@ -80,8 +80,9 @@ export function parseStartupLoginConfig(raw: Uint8Array, env: Record<string, str
 
 function validSeaPoint(seaPublicKey: string): boolean {
   try {
+    if (!/^[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}$/.test(seaPublicKey)) return false;
     const [x, y] = seaPublicKey.split(".");
-    createPublicKey({ key: { kty: "EC", crv: "P-256", x, y }, format: "jwk" });
+    createPublicKey({ key: { kty: "EC", crv: "P-384", x, y }, format: "jwk" });
     return true;
   } catch { return false; }
 }

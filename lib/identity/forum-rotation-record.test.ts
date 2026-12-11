@@ -19,7 +19,7 @@ test("signed rotation fields bind retained links, sequence and epub version", ()
     { seq: 2 }, { issuedAt: base.issuedAt + 1 }, { prevKey: base.nextKey },
     { principal: base.nextKey }, { nextKey: base.prevKey },
     { retainedLinks: [] }, { retainedLinks: ["0".repeat(64)] },
-    { nextEpub: base.principal },
+    { nextEpub: "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU" },
     { authorizer: { kind: "oidc-fresh-login", link: base.authorizer.link } },
     { authorizer: { ...base.authorizer, link: "0".repeat(64) } },
   ]) {

@@ -1,3 +1,4 @@
+import { isForumSignature } from "sociacl-ids/forum-signatures";
 import { hasExactFields } from "./exact-fields";
 import { decodeJwt, decodeProtectedHeader } from "jose";
 import { signForumRecord } from "../forum-sign";
@@ -64,7 +65,7 @@ export function createSeaSessionClient(input: { base: string; origin: string; fe
           claims.iat! > now || claims.exp! <= now || claims.exp! - claims.iat! !== 60 || typeof claims.jti !== "string" || !/^[0-9a-f]{64}$/.test(claims.jti)) return false;
       signal?.throwIfAborted();
       const signature = await signChallenge(reply.challenge, signal);
-      if (typeof signature !== "string" || signature.length > 16384 || !signature.startsWith("SEA")) return false;
+      if (typeof signature !== "string" || signature.length > 16384 || !isForumSignature(signature)) return false;
       signal?.throwIfAborted();
       const result = await post("exchange", { challenge: reply.challenge, signature }, signal);
       return result?.ok === true && Object.keys(result).join() === "ok";

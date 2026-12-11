@@ -1,10 +1,11 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BlobForumStore, FORUM_BLOB, initializeForumStore } from './forum-blob';
 import { emptyForumFile, openForum, handleForumPost } from './forum';
 import { blobConflict, type IdentityBlobClient } from '../identity-blob.cjs';
-const owner = 'PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A';
-const other = 'dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM';
+const owner = forumRotationTestPub(1);
+const other = forumRotationTestPub(2);
 function fixture() {
   let text: string | null = null, version = 0;
   const client: IdentityBlobClient = {

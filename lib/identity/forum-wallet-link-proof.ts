@@ -1,5 +1,5 @@
 import { parseForumWalletLinkRecord, type UnverifiedForumWalletLink } from "./forum-wallet-link-record";
-import { verifyForumKeySignature } from "./forum-key-signature";
+import { verifyRecoveryKeySignature } from "./forum-key-signature";
 import { verifyForumSiwe, type ForumSiwePolicy } from "./forum-siwe";
 import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
 
@@ -35,7 +35,7 @@ export async function verifyForumWalletLinkProof(
   policy: ForumSiwePolicy, at: number,
 ): Promise<Readonly<{ record: UnverifiedForumWalletLink; linkId: string; signingKey: string }> | null> {
   const parsed = parseForumWalletLinkRecord(input);
-  if (!parsed || !verifyForumKeySignature(signingKey, parsed.record.keySig, parsed.bytes)) return null;
+  if (!parsed || !verifyRecoveryKeySignature(signingKey, parsed.record.keySig, parsed.bytes)) return null;
   const witness = await verifyForumWalletLinkWitness(parsed.record, trustedKeys, policy, at);
   return witness ? Object.freeze({ ...witness, signingKey }) : null;
 }

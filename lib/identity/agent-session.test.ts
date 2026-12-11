@@ -1,18 +1,18 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-import { p256 } from "@noble/curves/nist.js";
+
+import { p384 } from "@noble/curves/nist.js";
 import { decodeJwt, SignJWT } from "jose";
 import { agentDelegationBytes, agentRevocationBytes, parseAgentDelegation, parsePrincipalId, type ResolutionContext } from "sociacl-ids";
 import { createIdentitySessions, type AgentDelegationSource } from "./sea-session";
 import { signForumRecord } from "../forum-sign";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const secret = "s".repeat(32), origin = "https://s3r.ch";
-const sign = (bytes: Uint8Array, pair: SeaPair) => Buffer.from(p256.sign(bytes, Buffer.from(pair.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
+const sign = (bytes: Uint8Array, pair: SeaPair) => Buffer.from(p384.sign(bytes, Buffer.from(pair.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
 function principal(key: string) { const r = parsePrincipalId(key); assert.ok(r.ok); return r.value; }
 async function setup(lifetime = 600) {
-  const owner = await sea.pair(), agent = await sea.pair(), stranger = await sea.pair();
+  const owner = await createSeaPair(), agent = await createSeaPair(), stranger = await createSeaPair();
   let now = 1700000000, complete = true, available = true, slow = false;
   const raw = { v: 1 as const, principal: principal(owner.pub), agent: principal(agent.pub), audience: origin,
     scopes: ["forum:read", "forum:write", "turn:allocate"], nonce: "a".repeat(64), issuedAt: now - 1, expiresAt: now + lifetime };

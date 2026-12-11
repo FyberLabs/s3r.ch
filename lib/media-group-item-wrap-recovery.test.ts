@@ -6,7 +6,7 @@ import {applyItemWrap,pendingItemWrap,retireItemWrap} from "./media-group-item-w
 import {createShareJournal,shareDigest,decryptShareJournal,encryptShareJournal} from "./media-share-journal";
 import {owner,reader,object,scope} from "./media-group-item-epoch-fixture";
 import type {ItemWrapBundle} from "./media-group-item-wrap-client";
-const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",epub:owner,epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
+const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
 async function fixture(){
   const metadata={itemEpoch:2,itemRevisionId:'a'.repeat(64),itemDigest:'b'.repeat(64),groupEpoch:3,groupRevisionId:'c'.repeat(64),groupKeyCommitment:'d'.repeat(64)};
   const payload=btoa(JSON.stringify({wrap:{object,group:scope.set,epoch:2,revisionId:metadata.itemRevisionId,scope:'item-dek',target:'group-epoch',targetId:scope.set,wrappedKey:'00'.repeat(29)},reference:{sha256:metadata.itemDigest,length:100}}));

@@ -5,11 +5,11 @@ import { createPrivateMediaBrowser } from "./media-browser-session";
 import { rememberUnlockedMeshPair, forgetUnlockedMeshPair } from "./identity/unlocked-mesh";
 import { signPrivateMediaEpoch } from "sociacl-ids/private-media";
 import { sealMediaFile } from "./media-file";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const other="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
-const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const other="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
+const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",
   epub:"EMvdmXTv89JPyMx5n3blU3L_D70U-6JoVaVzTvSzgYg.B_b0CP3o9X3I7tWrxA_F1VhXpjeMuIJCtQWnOh7LN5c",epriv:"6EXhKuFCyTddo7uvYddNjXON5iKEMV7v8bCol7XOHt8"};
-const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const tenant="11111111-1111-4111-8111-111111111111";
 const view={at:100,fence:"a".repeat(64),snapshot:{entries:[]},objectVersion:0,owner,bindings:{[owner]:{pub:owner,epub:pair.epub,head:0}}};
 const grant={object,owner,accessor:owner,from:0,until:200000,stated:1,epoch:1,grantRevision:1,itemCiphertextDigest:"b".repeat(64)};
@@ -35,7 +35,7 @@ test("owner methods use the unlocked key without placing private fields on HTTP"
   });
   await browser.grant(object,owner,grant);
   const draft={object,previousEpoch:0,epoch:1,deviceId:"browser",keyCommitment:"c".repeat(64),settleWindowMs:3600000};
-  const scalar=new Uint8Array(32);scalar[31]=1;
+  const scalar=new Uint8Array(48);scalar[47]=1;
   const revisionId=signPrivateMediaEpoch(draft,view.snapshot,scalar,owner).manifest.revisionId;scalar.fill(0);
   await browser.epoch(object,owner,draft,{object,epoch:1,previousEpoch:0,revisionId,candidateRevisionIds:[revisionId],previousFinalizationId:""});
   await browser.status(object,owner);
@@ -53,7 +53,7 @@ test("lock, replacement, ambiguity and session change stop an in-flight write",a
   unlock();await assert.rejects(createPrivateMediaBrowser(()=>owner).grant(object,owner,grant,AbortSignal.abort()));
 });
 test("invalid scalar encodings refuse before transport and release subscriptions",async()=>{
-  for(const priv of ["bad",pair.priv.slice(0,-1)+"F"]){
+  for(const priv of ["bad",pair.priv+"="]){
     unlock();rememberUnlockedMeshPair("linked-credential",{...pair,priv});let calls=0;
     await assert.rejects(createPrivateMediaBrowser(()=>owner,async()=>{calls++;throw Error("unexpected");}).grant(object,owner,grant));
     assert.equal(calls,0);forgetUnlockedMeshPair();
@@ -224,11 +224,11 @@ const shareContext=(owner:string,reader:string,object:string)=>{
   const grants=[owner,reader].map(accessor=>({object,owner,accessor,from:100000,until:200000,stated:1,epoch:2,grantRevision:2,itemCiphertextDigest:"b".repeat(64)}));
   return {at:100,fence:"a".repeat(64),owner,ownerPub:owner,reader,previousEpoch:1,previousFinalizationId:"d".repeat(64),grants,
     snapshot:{entries:grants.map(g=>({accessor:g.accessor,grantRevision:g.grantRevision,stated:1,from:g.from,until:g.until,scope:"direct",setId:"",hamState:0}))},
-    bindings:{[owner]:{pub:owner,epub:owner,head:0},[reader]:{pub:reader,epub:reader,head:0}}};
+    bindings:{[owner]:{pub:owner,epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",head:0},[reader]:{pub:reader,epub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",head:0}}};
 };
 
 test("sharing preparation requires held identity throughout the request",async()=>{
-  unlock();const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  unlock();const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
   const context=shareContext(owner,reader,object);
   const browser=createPrivateMediaBrowser(()=>owner,async()=>Response.json(context));
   assert.equal((await browser.prepareShare(object,owner,reader)).grants.length,2);
@@ -382,7 +382,7 @@ test("group key browser operations share a lock and retain encrypted recovery ac
    assert.ok(!String(init?.body).includes(pair.priv));assert.ok(!String(init?.body).includes(pair.epriv));
    if(action==='allocate')return Response.json({...scope,accepted:true});
    if(action==='key-view')return Response.json({at,fence:view.fence,previousEpoch:0,previousFinalizationId:'',snapshot,
-    config:{owner,setId:scope.set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:'1'.repeat(128)}});
+    config:{owner,setId:scope.set,predicate:scope.predicate,settleWindowMs:3600000,configRevision:0,signature:'1'.repeat(192)}});
    if(action==='key-state')return Response.json({at,state:applied?'applied':'absent',fence:view.fence});
    if(action==='key-append'){command=body.command;applied=true;if(lose){lose=false;throw Error('lost');}return Response.json({accepted:true});}
    if(action==='wrap-view')return Response.json({at,fence:view.fence,snapshot,manifest:command.document.manifest});
@@ -556,7 +556,7 @@ test("foreign pending delivery preserves its draft without blocking another auth
   }}}});
   const journal=createShareJournal(undefined,'group-item-wrap'),signal=new AbortController().signal;
   const saved=await journal.write({tenant,object,encrypted:new Uint8Array([1]),sha256:'a'.repeat(64),wrap:{} as any},null,signal);
-  const privateBytes=new Uint8Array(32);privateBytes[31]=2;
+  const privateBytes=new Uint8Array(48);privateBytes[47]=2;
   const unlockOther=()=>{forgetUnlockedMeshPair();rememberUnlockedMeshPair('other-owner',{...pair,pub:other,priv:Buffer.from(privateBytes).toString('base64url')});};
   const otherObject='media_p_'+other.split('.').map(part=>Buffer.from(part,'base64url').toString('hex')).join('')+'_'+'2'.repeat(32);
   const scope={predicate:'same-group' as const,set:otherObject.replace('media_','set_')};

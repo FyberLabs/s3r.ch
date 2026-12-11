@@ -1,10 +1,11 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, chmodSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRequire } from "node:module";
+
 import test from "node:test";
 import {  FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
@@ -17,10 +18,9 @@ import { signForumRecord } from "./forum-sign";
 import { toGunNode } from "./feed-types";
 import { encodeBotMessage, parseBotMessage, type BotTaskMessage, type BotMessage } from "./forum-bot-protocol";
 import { openForumBotChannel, type SignedBotStatement } from "./forum-bot-channel";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 
 export async function forumBotFixture(t: test.TestContext) {
-  const [owner, a, b] = await Promise.all([sea.pair(), sea.pair(), sea.pair()]);
+  const [owner, a, b] = await Promise.all([createSeaPair(), createSeaPair(), createSeaPair()]);
   const tenant = randomUUID(), botA = randomUUID(), botB = randomUUID();
   const forum = `forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`;
   let at = 1700000060, consent = true, handles = true;

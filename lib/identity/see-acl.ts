@@ -89,7 +89,7 @@ function sanitizeInbox(value: unknown): InboxGrantHead[] {
     const { owner, accessor, kind, objectId, ts, proof, retracted, grant, objects } = row;
     if (![owner, accessor, objectId].every(s => typeof s === "string" && s.length > 0) ||
         !["item", "room", "user"].includes(kind) || !Number.isSafeInteger(ts) || ts < 0 ||
-        typeof proof !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(proof) || typeof retracted !== "boolean") continue;
+        typeof proof !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(proof) || typeof retracted !== "boolean") continue;
     const head: InboxGrantHead = { owner, accessor, kind, objectId, ts, proof, retracted };
     if (!retracted) {
       if (!isIdentitySeeGrant(grant) || grant.claimId !== objectId || grant.accessor !== accessor ||

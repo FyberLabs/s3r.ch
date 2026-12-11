@@ -4,18 +4,18 @@ import type { DrawerRecord } from "./forum-drawer";
 import { checkForumChildWrite } from "./identity/forum-child-write";
 import { drawerRecordBytes, DRAWER_OWNER_SIGNOFF_PREFIX, DRAWER_SIGNOFF_PURPOSE, readDrawerSignature, signDrawerOwnerSignOff } from "./forum-drawer-sign";
 
-export function seaPairP256Secret(pair: SeaPair): Uint8Array | null {
+export function seaPairSigningSecret(pair: SeaPair): Uint8Array | null {
   if (typeof pair.priv !== "string" || !pair.priv.length) return null;
   try {
     const secret = Buffer.from(pair.priv, "base64url");
-    return secret.length === 32 ? secret : null;
+    return secret.length === 48 ? secret : null;
   } catch {
     return null;
   }
 }
 
 export function signDrawerRecordBrowser(record: DrawerRecord, pair: SeaPair, currentKey: string): string | null {
-  const secret = seaPairP256Secret(pair);
+  const secret = seaPairSigningSecret(pair);
   if (!secret || pair.pub !== currentKey) return null;
   return signDrawerOwnerSignOff(secret, record, currentKey);
 }

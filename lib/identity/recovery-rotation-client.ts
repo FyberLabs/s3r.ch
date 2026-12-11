@@ -1,6 +1,6 @@
 import {importKeyring,exportKeyring,prepareKeyringRotation,activatePendingKeyring,closeKeyring,closePendingKeyring,type KeyringIdentity,type KeyringState} from 'sociacl-ids/keyring';
 import {sealPendingRecoveryKeyring,signRecoveryPendingPut,signPendingWalletRotation} from 'sociacl-ids/recovery';
-import {parseEip55,resolveWalletLinkNow,prepareRetainedLinksNow,linkId,signingBytes,checkRotationPublish,type PrincipalId} from 'sociacl-ids';
+import {parseEip55,parseEncryptionPublicKey,resolveWalletLinkNow,prepareRetainedLinksNow,linkId,signingBytes,checkRotationPublish,type PrincipalId} from 'sociacl-ids';
 import {savePendingRecoveryCopy,type RecoveryView} from './recovery-store-save';
 import {recoveryRowEnvelope,recoveryRowFile} from './recovery-file';
 import {publishRecoveryRotation} from './recovery-rotation-publish';
@@ -63,7 +63,8 @@ export async function prepareRecoveryRotation(material:Uint8Array,identity:Keyri
     const uri=origin.origin+'/identity/link',policy=snapshot.context.policy;
     if(!policy.allowedDomains.includes(origin.host)||!policy.allowedUris.includes(uri)||!policy.allowedChainIds.includes(selected.chainId))throw Error('Wallet policy unavailable');
     const {version:_,...draft}=pending!.draft;
-    const candidate={...draft,principal:draft.principal as PrincipalId,prevKey:draft.prevKey as PrincipalId,nextKey:draft.nextKey as PrincipalId,nextEpub:draft.nextEpub as PrincipalId,issuedAt:snapshot.context.now,retainedLinks:retained.value,authorizer:{kind:'wallet' as const,link,siwe:{message:'',signature:''}}};
+    const nextEpub=parseEncryptionPublicKey(draft.nextEpub);if(!nextEpub.ok)throw Error('Rotation wrapping key unavailable');
+    const candidate={...draft,principal:draft.principal as PrincipalId,prevKey:draft.prevKey as PrincipalId,nextKey:draft.nextKey as PrincipalId,nextEpub:nextEpub.value,issuedAt:snapshot.context.now,retainedLinks:retained.value,authorizer:{kind:'wallet' as const,link,siwe:{message:'',signature:''}}};
     const transcript=signingBytes(candidate);if(!transcript.ok)throw Error('Rotation transcript unavailable');
     const digest=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new Uint8Array(transcript.value))));check();
     const nonce=hex(crypto.getRandomValues(new Uint8Array(16)));

@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { IDBFactory } from "fake-indexeddb";
 import { scopedGrantClaim, signGrantNode, type GrantProofGraph } from "./grant-delivery-proof";
 import { legacyUserSoul } from "./identity/legacy-user-soul";
@@ -39,13 +40,13 @@ import { admitComposedUser, assembleMineUser, composeUser } from "./users";
 
 import { principalFromPubkey } from "./identity/session-keys";
 
-const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE = forumRotationTestPub(1);
 const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
-const BOB = "fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
-const CAROL = "F3yDeuCsSVphgF3y2F7i_HkuKEtl6tWKmOFdnUYHLAE.Y7tYzU6-pViiQJGttA9OcibuFMOh-03znEO74u_Hv9g";
+const BOB = forumRotationTestPub(2);
+const CAROL = forumRotationTestPub(3);
 const NOW = 1_700_000_000;
 const graph: GrantProofGraph = { writerKey: principal => principal === ALICE ? ALICE : null };
-const pair = { pub: ALICE, epub: ALICE, priv: Buffer.from([...Array(31).fill(0), 1]).toString("base64url"), epriv: "" };
+const pair = { pub: ALICE, epub: ALICE, priv: Buffer.from([...Array(47).fill(0), 1]).toString("base64url"), epriv: "" };
 
 function readSigned(acl: ReturnType<typeof createMemorySeeAcl>, target: GrantPutTarget, accessor: string, at: number) {
   const ownerProof = signGrantNode(target.node, pair, graph, target.node.ts);

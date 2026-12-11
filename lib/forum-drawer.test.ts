@@ -1,7 +1,7 @@
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { parsePrincipalId } from "sociacl-ids";
 import { ownerAcceptanceReceiptBytes } from "sociacl-ids/owner-chain";
 import { createForumDrawer, drawerSoul, parseDrawerRecord, DRAWER_LIMIT, DRAWER_PENDING_MS, type DrawerRecord, type DrawerAuthority } from "./forum-drawer";
@@ -15,8 +15,8 @@ import { drawerRecordBytes, DRAWER_OWNER_SIGNOFF_PREFIX, DRAWER_SIGNOFF_PURPOSE,
 import { verifyDrawerDisplay } from "./forum-drawer-browser";
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64url");
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
-const pub = (n: number) => { const b = p256.getPublicKey(secret(n), false); return b64(b.slice(1, 33)) + "." + b64(b.slice(33)); };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
+const pub = (n: number) => { const b = p384.getPublicKey(secret(n), false); return b64(b.slice(1, 49)) + "." + b64(b.slice(49)); };
 const owner = pub(1), writer = pub(2), outsider = pub(3), time = 1700000060;
 const id = (kind: string, key = 1, n = 1) => `${kind}_${seaToPrincipalKey(pub(key))}_${n.toString(16).padStart(32, "0")}`;
 const forum = id("forum"), child = id("update"), target = id("spec");
@@ -244,7 +244,7 @@ test("a late receipt keeps a verified drawer item visible when its writer rotate
   const bytes = ownerAcceptanceReceiptBytes(audience, principal.value, DRAWER_SIGNOFF_PURPOSE, drawerRecordBytes(row),
     sig.slice(DRAWER_OWNER_SIGNOFF_PREFIX.length), time);
   assert.ok(bytes.ok);
-  const receiptSig = b64(p256.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" }));
+  const receiptSig = b64(p384.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" }));
   const acceptance = { acceptedAt: time, observerKey: observer.value, sig: receiptSig };
   assert.equal(verifyDrawerDisplay(row, sig, h.authority.graph, time, { ...acceptance, sig: "invalid" }), false);
   await h.send(row);

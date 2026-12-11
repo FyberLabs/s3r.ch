@@ -4,7 +4,7 @@ import { getAddress } from "viem";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { RoomChatAdmission } from "./room-chat-admission";
 import { signedRoomMessageId } from "./room-message-id";
-import { composeChat, shortChatEntropy, type ChatMessage } from "./chat";
+import { composeChat, ROOM_TASK_BODY_MAX, shortChatEntropy, type ChatMessage } from "./chat";
 import { checkSee, roomSoul, type SeeAcl } from "./identity/check";
 
 const PREFIX = "s3rch-work:v1:";
@@ -17,7 +17,7 @@ export type RoomTask = Readonly<{ id: string; room: string; owner: string; kind:
   title: string; visibility: "mine" | "room"; status: TaskStatus; assignee: string | null; head: string; created: number;
   events: readonly Readonly<{ name: "room.object.created" | "room.object.updated"; messageId: string }>[] }>;
 const idOK = (value: unknown): value is string => typeof value === "string" &&
-  (/^s3rch:chat:(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}):[0-9]{1,16}:[A-Za-z0-9_-]{1,32}$/.test(value) || signedRoomMessageId(value));
+  (/^s3rch:chat:(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}):[0-9]{1,16}:[A-Za-z0-9_-]{1,32}$/.test(value) || signedRoomMessageId(value));
 const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 function taskPrincipal(value: string): string { return isSeaPubkey(value) ? value : getAddress(value); }
@@ -26,7 +26,7 @@ export function canUseRoomTasks(acl: SeeAcl, room: string, actor: string, now: n
   return checkSee(acl, roomSoul(room), actor, now).allowed;
 }
 export function parseTaskAction(body: unknown): TaskAction | null {
-  if (typeof body !== "string" || body.length > 512 || !body.startsWith(PREFIX)) return null;
+  if (typeof body !== "string" || body.length > ROOM_TASK_BODY_MAX || !body.startsWith(PREFIX)) return null;
   try {
     const row: unknown = JSON.parse(body.slice(PREFIX.length));
     if (!Array.isArray(row)) return null;

@@ -37,7 +37,7 @@ export function parseBriefDraft(value: unknown): Omit<SignedBriefDraft, "signatu
 }
 
 export function parseSignedBriefDraft(value: unknown): SignedBriefDraft | null {
-  if (!record(value) || typeof value.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(value.signature)) return null;
+  if (!record(value) || typeof value.signature !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(value.signature)) return null;
   const { signature, ...unsigned } = value;
   const draft = parseBriefDraft(unsigned);
   return draft ? { ...draft, signature } : null;

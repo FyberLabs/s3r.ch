@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createDelegationInventory, type InventoryStore } from "./delegation-inventory";
-const destination = (n: number) => `need_p_${"1".repeat(128)}_${n.toString(16).padStart(32, "0")}`;
+const destination = (n: number) => `need_p_${"1".repeat(192)}_${n.toString(16).padStart(32, "0")}`;
 const op = "a".repeat(32);
 function backend() {
   let current: { text: string; etag: string } | null = null, revision = 0;

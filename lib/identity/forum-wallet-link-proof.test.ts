@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import wallet from "./vectors/forum-wallet-link.json";
 import witnesses from "./vectors/forum-witness.json";
 import { verifyForumWalletLinkProof } from "./forum-wallet-link-proof";
@@ -37,14 +37,14 @@ test('historical evaluation is explicit and does not imply present freshness', a
 });
 
 test('valid witness signatures cannot substitute unrelated link claims', async () => {
-  const secret = new Uint8Array(32); secret[31] = 7;
-  const pub = p256.getPublicKey(secret, false);
+  const secret = new Uint8Array(48); secret[47] = 7;
+  const pub = p384.getPublicKey(secret, false);
   const b64 = (v: string | Uint8Array) => Buffer.from(v).toString('base64url');
-  const key: ForumWitnessKey = { kid: 'test', kty: 'EC', crv: 'P-256', x: b64(pub.slice(1,33)), y: b64(pub.slice(33)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
+  const key: ForumWitnessKey = { kid: 'test', kty: 'EC', crv: 'P-384', x: b64(pub.slice(1,49)), y: b64(pub.slice(49)), notBefore: 0, notAfter: Number.MAX_SAFE_INTEGER };
   const claims = { typ: 'sociacl-wallet-attest-v1', principal: base.principal, linkId: wallet.wallet.linkId, iat: base.issuedAt, exp: base.issuedAt + 600 };
   for (const patch of [{}, { typ: 'sociacl-rotate-attest-v2' }, { principal: 'other' }, { linkId: '0'.repeat(64) }, { iat: base.issuedAt - 1 }, { extra: true }]) {
-    const msg = b64(JSON.stringify({ alg: 'ES256', kid: 'test' })) + '.' + b64(JSON.stringify({ ...claims, ...patch }));
-    const attest = msg + '.' + b64(p256.sign(new TextEncoder().encode(msg), secret, { prehash: true, format: 'compact' }));
+    const msg = b64(JSON.stringify({ alg: 'ES384', kid: 'test' })) + '.' + b64(JSON.stringify({ ...claims, ...patch }));
+    const attest = msg + '.' + b64(p384.sign(new TextEncoder().encode(msg), secret, { prehash: true, format: 'compact' }));
     const result = await verifyForumWalletLinkProof({ ...base, attest }, base.principal, [key], policy, base.issuedAt);
     assert.equal(result !== null, Object.keys(patch).length === 0);
   }

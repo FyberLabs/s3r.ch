@@ -38,7 +38,7 @@ export async function admitBrowserStatement(input: {
     .filter(principal => principal !== item.author && authority.graph.checkForumSee(squad.forumId, principal, at).allowed);
   if (readers.length > 64) throw Error("Statement audience too large");
   const [x, y] = pair.pub.split(".");
-  const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x, y, d: pair.priv, ext: false, key_ops: ["sign"] }, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-384", x, y, d: pair.priv, ext: false, key_ops: ["sign"] }, { name: "ECDSA", namedCurve: "P-384" }, false, ["sign"]);
   const sign = async (kind: AuthorityKind, fields: Record<string, unknown>) => {
     current();
     const parsed = parseForumAuthority(kind, { ...fields, sig: "pending" });

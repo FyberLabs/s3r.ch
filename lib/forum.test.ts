@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,8 +13,8 @@ import {
   type Forum,
 } from "./forum";
 
-const ALICE = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-const BOB = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
+const ALICE = forumRotationTestPub(1);
+const BOB = forumRotationTestPub(2);
 const NOW = 1_700_000_000;
 
 function tempFile(): { dir: string; file: string } {
@@ -341,7 +342,7 @@ describe("AI forum ledger", () => {
 });
 
 describe("forum invites and groups", () => {
-  const CAROL = "F3yDeuCsSVphgF3y2F7i_HkuKEtl6tWKmOFdnUYHLAE.Y7tYzU6-pViiQJGttA9OcibuFMOh-03znEO74u_Hv9g";
+  const CAROL = forumRotationTestPub(3);
 
   function register(chat: Forum, owner: string, entropy: string) {
     const registered = chat.registerBot({
@@ -553,7 +554,7 @@ describe("forum invites and groups", () => {
 });
 
 describe("forum desktop feed", () => {
-  const CAROL = "F3yDeuCsSVphgF3y2F7i_HkuKEtl6tWKmOFdnUYHLAE.Y7tYzU6-pViiQJGttA9OcibuFMOh-03znEO74u_Hv9g";
+  const CAROL = forumRotationTestPub(3);
   const SESSION = "11111111-1111-4111-8111-111111111111";
   const HANDLE = "abc123def0";
   const MARKER = "VISORPNGMARKER";

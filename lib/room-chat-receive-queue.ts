@@ -53,7 +53,7 @@ export function createRoomChatReceiveQueue(admission: RoomChatAdmission, room: s
         if (ready()) await start();
       }
       // Even cheap malformed rows yield rather than monopolizing a microtask
-      // chain. P-256 work itself runs in asynchronous WebCrypto, one at a time.
+      // chain. P-384 work itself runs in asynchronous WebCrypto, one at a time.
       if (++batch % 16 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
   }

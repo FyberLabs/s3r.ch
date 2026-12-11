@@ -19,7 +19,7 @@ export type RoomGame = Readonly<{
   outcome: "X" | "O" | "draw" | null; startedAt: number;
 }>;
 const idOK = (value: unknown): value is string => typeof value === "string" &&
-  (signedRoomMessageId(value) || /^s3rch:chat:(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}):[0-9]{1,16}:[A-Za-z0-9_-]{1,32}$/.test(value));
+  (signedRoomMessageId(value) || /^s3rch:chat:(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{64}\.[A-Za-z0-9_-]{64}):[0-9]{1,16}:[A-Za-z0-9_-]{1,32}$/.test(value));
 const order = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 export function canPlayRoomGame(acl: SeeAcl, room: string, actor: string, now: number): boolean {

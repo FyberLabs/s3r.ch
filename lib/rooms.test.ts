@@ -27,10 +27,10 @@ import {
 } from "./rooms";
 import { principalFromPubkey } from "./identity/session-keys";
 
-const ALICE = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const ALICE = "qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
 const ALICE_PRINCIPAL = principalFromPubkey(ALICE)!;
-const BOB = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
-const SEA = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const BOB = "lSp6NJvUkomrOsQh3PaD0Iwu1eQfbQ4hZIryaRpIFAbaSl4i2oF8tGbaLqd9KnAi.oDIPr4S1vAVjBS3q5vZvLgn7gDbOGKDruQKLCWGWtQ0DGqZFiXQ-Ip72usziG9Fu";
+const SEA = "qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
 const NOW = 1_700_000_000;
 
 function room(overrides: Partial<ComposeRoomLike> = {}): Room {

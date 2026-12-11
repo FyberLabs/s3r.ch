@@ -17,8 +17,8 @@ function validDeclaration(row: DeclaredOperator): boolean {
     !url.username && !url.password && getAddress(row.wallet) === row.wallet && !!seaToPrincipalKey(row.sea_public_key);
 }
 
-/** Exact UTF-8 bytes signed with EIP-191 (wallet) or SociACL compact P-256
- * SHA-256 r||s (existing SEA signing key). No Gun envelope or JSON reserialization.
+/** Exact UTF-8 bytes signed with EIP-191 (wallet) or SociACL compact ES384
+ * r||s (SEA signing key). No Gun envelope or JSON reserialization.
  * Timestamp is a durable binding event, not a short-lived login challenge. */
 export function operatorBindingStatement(row: Pick<OperatorBinding, "domain" | "wallet" | "sea_public_key" | "timestamp">,
   role: "wallet-to-sea" | "sea-to-wallet"): string {
@@ -47,7 +47,7 @@ export async function verifyOperatorBinding(input: unknown, declared: DeclaredOp
         row.wallet !== expected.wallet || row.sea_public_key !== expected.sea_public_key ||
         typeof row.timestamp !== "number" || !Number.isSafeInteger(row.timestamp) || row.timestamp < 0 ||
         typeof row.wallet_signature !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(row.wallet_signature) ||
-        typeof row.sea_signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(row.sea_signature)) return null;
+        typeof row.sea_signature !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(row.sea_signature)) return null;
     const binding = row as unknown as OperatorBinding;
     if (!await verifyMessage({address: getAddress(binding.wallet),
       message: operatorBindingStatement(binding, "wallet-to-sea"), signature: binding.wallet_signature as Hex})) return null;

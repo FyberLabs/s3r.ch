@@ -1,6 +1,7 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { loadStartupExistingKey, proveStartupKey } from "./startup-existing-key";
 import { selectMeshKeyBySea, type PlaintextMeshKeyRecord } from "./idb";
 import type { SeaPair } from "./sea";
@@ -50,8 +51,7 @@ test("key proof failure and a lock during proof never import the disk key", asyn
 });
 
  test("local proof verifies possession rather than trusting the stored public label", async () => {
-  const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
-  const saved = await sea.pair(), other = await sea.pair();
+  const saved = await createSeaPair(), other = await createSeaPair();
   assert.equal(await proveStartupKey(saved), true);
   assert.equal(await proveStartupKey({ ...other, pub: saved.pub }), false);
   assert.equal(await proveStartupKey({ ...saved, priv: "invalid" }), false);

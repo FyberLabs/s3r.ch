@@ -28,8 +28,8 @@ async function ownership(object:string,owner:string,issuedAt:number,pair:SeaPair
   const draft={object,owner,issuedAt,sig:"pending"},parsed=parseForumObjectRecord(draft);
   if(!parsed)throw Error("Invalid media ownership");
   const [x,y]=pair.pub.split(".");
-  const key=await crypto.subtle.importKey("jwk",{kty:"EC",crv:"P-256",x,y,d:pair.priv,ext:false,key_ops:["sign"]},
-    {name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+  const key=await crypto.subtle.importKey("jwk",{kty:"EC",crv:"P-384",x,y,d:pair.priv,ext:false,key_ops:["sign"]},
+    {name:"ECDSA",namedCurve:"P-384"},false,["sign"]);
   const sig=await signForumAuthorityRowWebCrypto("object",draft,key,pair.pub);
   return {...draft,sig};
 }
@@ -91,8 +91,8 @@ export async function uploadMedia(input:{tenant:string;pair:SeaPair;fetcher:type
     }
     const d=draft,object=d.record.object;
     if(await uploadDigest(entry!.ciphertext)!==d.reference.sha256)throw Error("Recovery ciphertext changed");
-    if(!/^[A-Za-z0-9_-]{43}$/.test(pair.priv))throw Error("Invalid signing key");
-    scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")+"="),c=>c.charCodeAt(0));
+    if(!/^[A-Za-z0-9_-]{64}$/.test(pair.priv))throw Error("Invalid signing key");
+    scalar=Uint8Array.from(atob(pair.priv.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
     progress("Confirming private allocation…");
     try {await ownerClient.confirmAllocation(object,d.owner,signal);}
     catch {signal.throwIfAborted();await ownerClient.allocate(d.record,signal);}

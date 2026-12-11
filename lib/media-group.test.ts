@@ -1,12 +1,13 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 // HTTP and protected projection contracts run in CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseMediaGroupWriteState, parseMediaGroupAuthority, parseMediaGroupPolicyView, parseMediaGroupPolicy, parseMediaGroupScope, parseMediaGroupView, parseMediaGroupAppend } from "./media-group";
 import { createPrivateMediaOwner, PrivateMediaConflict } from "./media-owner-client";
 import { createMediaOwnerService } from "./media-owner-service";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
-const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const reader=forumRotationTestPub(15);
+const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const set=object.replace("media_","set_");
 const edge={predicate:"same-group",setId:set,stated:1,hamState:3};
 const member={...edge,accessor:reader,hamState:2};
@@ -105,7 +106,7 @@ test("BFF refuses malformed group requests, projections, session changes and con
 });
 
 const policyScope={predicate:"same-group" as const,set};
-const policy={owner,setId:set,predicate:"same-group" as const,settleWindowMs:3600000,configRevision:1,signature:"b".repeat(128)};
+const policy={owner,setId:set,predicate:"same-group" as const,settleWindowMs:3600000,configRevision:1,signature:"b".repeat(192)};
 const policyView={at:100,fence:view.fence,context:{owner,ownerPub:owner,setId:set,predicate:"same-group"},config:policy};
 test("group policy parsers bind canonical scope and independently resolved set owner",()=>{
   assert.deepEqual(parseMediaGroupPolicyView(policyView,policyScope),policyView);
@@ -120,12 +121,12 @@ test("group policy parsers bind canonical scope and independently resolved set o
     assert.throws(()=>parseMediaGroupPolicyView(bad,policyScope));
 });
 test("group policy signer uses packed shared producer and holds only a key copy",async()=>{
-  const key=new Uint8Array(32);key[31]=1;
+  const key=new Uint8Array(48);key[47]=1;
   const client=createPrivateMediaOwner(async()=>{key.fill(0);return Response.json(policyView);},()=>100);
   const signed=await client.prepareGroupPolicy(object,policyScope,7200000,owner,key);
   assert.equal(signed.configRevision,2);assert.equal(signed.settleWindowMs,7200000);
-  assert.equal(signed.owner,owner);assert.match(signed.signature,/^[a-f0-9]{128}$/);
-  const scalar=()=>{const key=new Uint8Array(32);key[31]=1;return key;};
+  assert.equal(signed.owner,owner);assert.match(signed.signature,/^[a-f0-9]{192}$/);
+  const scalar=()=>{const key=new Uint8Array(48);key[47]=1;return key;};
   const bad=createPrivateMediaOwner(async()=>Response.json({...policyView,context:{...policyView.context,ownerPub:reader}}),()=>100);
   await assert.rejects(bad.prepareGroupPolicy(object,policyScope,3600000,owner,scalar()));
   await assert.rejects(client.prepareGroupPolicy(object,policyScope,3600000,reader,scalar()));
@@ -138,7 +139,7 @@ test("group policy signer uses packed shared producer and holds only a key copy"
 test("group policy append detaches signed material and never retries lost or stale writes",async()=>{
   const signed={...policy};let sent:unknown;
   const client=createPrivateMediaOwner(async(url,init)=>{
-    if(String(url).endsWith("group-policy-view")){signed.signature="c".repeat(128);return Response.json(policyView);}
+    if(String(url).endsWith("group-policy-view")){signed.signature="c".repeat(192);return Response.json(policyView);}
     sent=JSON.parse(String(init?.body));return Response.json({accepted:true});
   },()=>100);
   assert.deepEqual(await client.groupPolicyView(object,policyScope),policyView);
@@ -177,7 +178,7 @@ test("group policy BFF validates fixed-session requests and returned signing con
 
 const directEntry={accessor:reader,grantRevision:2,stated:0,from:0,until:200000,scope:"direct",setId:"",hamState:0};
 const authority={...view,owner,direct:{entries:[directEntry]},policy:{context:policyView.context,config:policy},
-  bindings:{[owner]:{pub:owner,epub:owner,head:0},[reader]:{pub:reader,epub:reader,head:0}}};
+  bindings:{[owner]:{pub:owner,epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",head:0},[reader]:{pub:reader,epub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",head:0}}};
 test("atomic group authority preserves independent cancellation and exact named keys",()=>{
   const held=parseMediaGroupAuthority(authority,object,owner);assert.deepEqual(held,authority);
   assert.equal(held.direct.entries[0].stated,0);assert.deepEqual(held.projection!.members,[reader]);

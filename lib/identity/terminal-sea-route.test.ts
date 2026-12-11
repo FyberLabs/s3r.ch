@@ -1,13 +1,13 @@
+import { createSeaPair } from "@/lib/identity/sea";
 // Native SEA signing, HTTP handlers and registry/replay transport substitutions: CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+
 import { createTerminalSeaRoute } from "./terminal-sea-route";
 import { createSeaSessionClient } from "./sea-session-client";
 import { applySessionPrincipalAclEnv, installAclSnapshotFetch, stablePrincipalSnapshot,
   withPinnedWallClockSeconds } from "./session-principal-acl.test-helpers";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", tenant = "22222222-2222-2222-2222-222222222222";
 const env = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
   S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant, S3RCH_SERVICE_CREDENTIAL: "dedicated-replay" };
@@ -22,7 +22,7 @@ test("replay storage is not implied by service credential alone", () => {
 
 test("native browser client exchanges admitted challenges through the site endpoint", async t => {
   for (const path of ["/api/identity/sea"]) {
-    const pair = await sea.pair(), scope = { suite: "flags-s3rch-browser", subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane",
+    const pair = await createSeaPair(), scope = { suite: "flags-s3rch-browser", subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane",
       issuer: "https://auth.test.hyperme.sh/realms/controlplane", clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
     const state = { run: "1-1-flags-s3rch-browser", active: true, completed: 0, replays: 0, loseReplay: false };
     const cookies = new Map<string, string>([["__Host-nightly-run-grant", "b".repeat(64)]]), used = new Set<string>();

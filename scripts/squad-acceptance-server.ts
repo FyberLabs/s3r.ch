@@ -2,13 +2,14 @@
  * Fresh synthetic keys, private durable SQLite storage and loopback binding.
  * This source knows the complete isolated history because no external writer is
  * admitted. It is not a claim of production Gun/Panopticon completeness. */
-import { createServer } from "node:http";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { build } from "esbuild";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createAssignmentJournal } from "../lib/delegation-journal";
 import { createDelegationRuntime } from "../lib/delegation-runtime";
 import { parseForumAuthority, type AuthorityKind } from "../lib/identity/forum-authority-records";
@@ -26,8 +27,8 @@ async function main() {
   const requestedDirectory = process.argv[2]; if (!requestedDirectory) throw Error("Private state directory required");
   const { directory, credentials: { identities, entropy }, fresh } = loadSquadAcceptanceCredentials(requestedDirectory, () => {
     const identities = Array.from({ length: 4 }, () => {
-      const secret = p256.utils.randomSecretKey(), key = p256.getPublicKey(secret, false);
-      return { pub: Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url"),
+      const secret = p384.utils.randomSecretKey(), key = p384.getPublicKey(secret, false);
+      return { pub: Buffer.from(key.slice(1, 49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url"),
         secret: Buffer.from(secret).toString("hex"), token: randomBytes(32).toString("hex") };
     });
     return { identities, entropy: randomBytes(16).toString("hex") };
@@ -73,22 +74,26 @@ async function main() {
     signatures++;
     return { kind, soul: parsed.soul, record };
   }
-  const journal = createAssignmentJournal(store("journal"));
+  const wallClock = () => Math.floor(Date.now() / 1000);
+  // Keep the isolated harness's evaluation instant stable within each HTTP operation.
+  const evaluation = new AsyncLocalStorage<number>();
+  const clock = () => evaluation.getStore() ?? wallClock();
+  const journal = createAssignmentJournal(store("journal"), clock);
   if (!await store("journal").read()) {
     if (!fresh) throw Error("Missing live synthetic journal; refusing to reset assignments");
-    const at = Math.floor(Date.now() / 1000);
+    const at = clock();
     await journal.initialize({ forum, owner, assignee: agents[0], destinations: [child], rows: [
       ...[forum, child].map(object => sign("object", { owner, object, issuedAt: at })),
       ...(["see", "post"] as const).map(kind => sign(kind, { owner, object: child, accessor: agents[0], stated: 1, hamState: 1, issuedAt: at, from: at, until: at + 86400 })),
     ] });
   }
-  const runtime = createDelegationRuntime({ journal, config, history,
+  const runtime = createDelegationRuntime({ journal, config, history, clock,
     operationStores(id) { if (!/^[0-9a-f]{32}$/.test(id)) throw Error("invalid operation"); return {
       inventory: store(`inventory/${id}`), cancellations: immutable("cancellations"), grants: immutable("grants"),
     }; }, async sign(kind, fields) { return sign(kind, fields); } });
   const bundle = await build({ entryPoints: [resolve("scripts/fixtures/squad-acceptance-client.tsx")], bundle: true, write: false,
     platform: "browser", format: "iife", jsx: "automatic", define: { "process.env.NODE_ENV": '"development"' } });
-  const server = createServer(async (req, res) => {
+  async function handle(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Cache-Control", "no-store"); res.setHeader("X-Content-Type-Options", "nosniff");
     const reply = (code: number, body: unknown) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
     if (req.url === "/favicon.ico") { res.writeHead(204); res.end(); return; }
@@ -110,10 +115,10 @@ async function main() {
       else if (action === "access") {
         let answered = false;
         for (let attempt = 0; attempt < 3; attempt++) {
-          const state = await journal.load(), at = Math.floor(Date.now() / 1000);
+          const state = await journal.load(), at = clock();
           const authority = getProductionForumAuthority(config, () => at);
           const admitted = await authority.refresh({ completeThrough: at, history: await history(at), rows: state.rows }, at);
-          if (Math.floor(Date.now() / 1000) !== at) continue;
+          if (clock() !== at) continue;
           if (!admitted.ok || admitted.diagnostics.length) throw Error("unverified access evidence");
           reply(200, { canRead: authority.graph.checkDirectSee(body.destination ?? child, identity.pub, at).allowed,
             canPost: authority.graph.checkPost(body.destination ?? child, identity.pub, at).allowed, owner: authority.graph.ownerOf(body.destination ?? child, at), child });
@@ -124,7 +129,7 @@ async function main() {
       else if (action === "child") {
         await runtime.publishChild(identity.pub, (await journal.load()).revision, body.record, body.signature); reply(200, { ok: true });
       } else if (action === "synthetic-write") {
-        const at = Math.floor(Date.now() / 1000), state = await journal.load();
+        const at = clock(), state = await journal.load();
         const record: DrawerRecord = { domain: "s3rch-forum-child-v1", kind: "update", forumId: forum, agent: owner, writer: identity.pub,
           id: body.destination ?? child, rev: (state.children[body.destination ?? child]?.record.rev ?? -1) + 1, issuedAt: at, stated: 1, body: body.body ?? "Synthetic update", target: "", state: "" };
         const signature = signDrawerOwnerSignOff(Buffer.from(identity.secret, "hex"), record, identity.pub);
@@ -135,14 +140,15 @@ async function main() {
         fault = body.kind; reply(200, { ok: true });
       } else if (action === "inspect" && identity.pub === owner) reply(200, { state: await journal.load(), signatures, armedFault: fault });
       else if (action === "register" && identity.pub === owner) {
-        const state = await journal.load(), at = Math.floor(Date.now() / 1000);
+        const state = await journal.load(), at = clock();
         const object = `update_${seaToPrincipalKey(owner)}_${body.id}`;
         const rows = [sign("object", { owner, object, issuedAt: at }), ...(["see", "post"] as const).map(kind =>
           sign(kind, { owner, object, accessor: state.assignee, stated: 1, hamState: 1, issuedAt: at, from: at, until: at + 86400 }))];
         await runtime.admit(identity.pub, body.revision, object, rows); reply(200, { object });
       } else reply(404, { error: "unknown action" });
     } catch (error) { reply(error instanceof Error && /owner required|denied/.test(error.message) ? 403 : 409, { error: error instanceof Error ? error.message : "request failed" }); }
-  });
+  }
+  const server = createServer((req, res) => evaluation.run(wallClock(), () => void handle(req, res)));
   server.listen(Number(process.argv[3] ?? 0), "127.0.0.1", () => {
     const address = server.address(); if (!address || typeof address === "string") throw Error("no listen address");
     writeFileSync(resolve(directory, "ready.json"), JSON.stringify({ url: `http://127.0.0.1:${address.port}`, forum, owner, agents, child }), { mode: 0o600 });  // NOSONAR: test/operator tooling; the path is the caller's own argument

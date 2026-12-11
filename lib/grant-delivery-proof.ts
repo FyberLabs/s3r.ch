@@ -55,8 +55,8 @@ export function signGrantNode(node: Delivery, pair: SeaPair, graph: GrantProofGr
   const principal = expectedGrantPrincipal(node.kind, node.objectId);
   if (!principal || principal !== node.owner || graph.writerKey(principal, node.ts, now) !== pair.pub) return null;
   try {
-    if (!/^[A-Za-z0-9_-]{43}$/.test(pair.priv)) return null;
-    const scalar = Uint8Array.from(atob(pair.priv.replaceAll("-", "+").replaceAll("_", "/") + "="), c => c.charCodeAt(0));
+    if (!/^[A-Za-z0-9_-]{64}$/.test(pair.priv)) return null;
+    const scalar = Uint8Array.from(atob(pair.priv.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
     try { return ownerSignRow(scalar, principal, purpose, proofBytes(node), pair.pub); }
     finally { scalar.fill(0); }
   } catch { return null; }

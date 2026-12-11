@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createMediaHttpClient, MediaQuotaExceeded } from "./media-client";
 import { seaToPrincipalKey } from "./identity/forum-check";
-const point = p256.getPublicKey(new Uint8Array(32).fill(53), false);
-const owner = Buffer.from(point.slice(1, 33)).toString("base64url") + "." + Buffer.from(point.slice(33)).toString("base64url");
+const point = p384.getPublicKey(new Uint8Array(48).fill(53), false);
+const owner = Buffer.from(point.slice(1, 49)).toString("base64url") + "." + Buffer.from(point.slice(49)).toString("base64url");
 const object = `media_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`;
 const bytes = new Uint8Array(40); bytes.set([0x73, 0x33, 0x6d, 1]);
 const reference = { sha256: createHash("sha256").update(bytes).digest("hex"), length: bytes.length };

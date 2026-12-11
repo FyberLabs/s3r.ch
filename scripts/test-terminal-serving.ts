@@ -1,3 +1,4 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { compareStrings } from "../lib/compare-strings";
 // Built Next HTTP/native signing contracts: CI only. Remote owners are explicit substitutes.
 import { fixtureUnrotatedPrincipal } from "../lib/identity/sea-session.test-helpers";
@@ -6,7 +7,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
-import { createRequire } from "node:module";
+
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createHash, generateKeyPairSync } from "node:crypto";
@@ -18,9 +19,8 @@ import { signForumRecord } from "../lib/forum-sign";
 import { seaSessionCookieNames } from "../lib/identity/sea-session-http";
 import type { SeaPair } from "../lib/identity/sea";
 async function main() {
-const sea = createRequire(path.resolve("package.json"))("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane", tenant = "22222222-2222-2222-2222-222222222222";
-const pair = await sea.pair(), other = await sea.pair(), unrelated = await sea.pair(), signing = generateKeyPairSync("ed25519");
+const pair = await createSeaPair(), other = await createSeaPair(), unrelated = await createSeaPair(), signing = generateKeyPairSync("ed25519");
   const common = { subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane", issuer, clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
   const scopes = { "flags-s3rch-browser": { ...common, suite: "flags-s3rch-browser" }, "s3rch-device-transfer": { ...common, suite: "s3rch-device-transfer", tenant: "33333333-3333-3333-3333-333333333333", subject: "44444444-4444-4444-4444-444444444444" } };
   const config = { version: 1, owner: "s3rch", origin, authOrigin: "https://api.test.hyperme.sh", controllerKey: "a".repeat(64), ownerKey: "b".repeat(64), scopes };
@@ -38,8 +38,8 @@ const oldFixture = await legacy(pair), oldUnrelated = await legacy(unrelated);
 const { forumRotationTestPub, mintOwnerForumRotation, ownerRotateChainTip } = await import("../lib/identity/forum-rotation-test-helpers");
 const floorCasAt = Math.floor(Date.now() / 1000);
 const floorCasOwner = forumRotationTestPub(42);
-const floorCasSecret = Buffer.alloc(32);
-floorCasSecret[31] = 43;
+const floorCasSecret = Buffer.alloc(48);
+floorCasSecret[47] = 43;
 const floorCasSigner = { ...pair, pub: forumRotationTestPub(43), priv: floorCasSecret.toString("base64url") };
 const floorCasRotation = mintOwnerForumRotation({
   principal: floorCasOwner,

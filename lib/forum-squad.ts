@@ -1,3 +1,6 @@
+import { parseForumCollection } from "./forum-collections";
+import { parseLedgerEntry } from "./forum-ledger";
+import { isForumSignature } from "sociacl-ids/forum-signatures";
 /**
  * Squad forum view model. Souls and Check stay in `lib/identity/check.ts`.
  * Chat items are tagged `s3rch/items`. Role tokens are not predicates.
@@ -211,7 +214,7 @@ export function buildForumStatement(input: {
   extras?: readonly string[];
 }): FeedItem | null {
   const body = input.body.trim();
-  if (!body || body.length > 280) return null;
+  if (!body || (body.length > 280 && !parseForumCollection(body) && !parseLedgerEntry(body))) return null;
   if (!isSeaPubkey(input.author)) return null;
   const entropy = input.entropy.trim().toLowerCase();
   const authorKey = seaToPrincipalKey(input.author);
@@ -625,7 +628,7 @@ export type ForumNeedClosure = {
 export function ownerAdmitSig(payload: unknown): string | null {
   if (!payload || typeof payload !== "object") return null;
   const admit = (payload as { admit?: unknown }).admit;
-  return typeof admit === "string" && admit.startsWith("SEA") ? admit : null;
+  return typeof admit === "string" && isForumSignature(admit) ? admit : null;
 }
 
 /** Close record with the owner's open-need signature inside the signed payload. */
@@ -1159,11 +1162,13 @@ export const OFFER_TAIL_WATCH_CAP = 128;
 export const OFFER_TAIL_WATCH_PER_NEED = 16;
 export const OFFER_TAIL_WATCH_TTL_MS = 12 * 60 * 60 * 1000;
 
-/** A child of `offers` may be read only when the key is an offer id with a SEA signature. */
+function validOfferTailIds(needId: string, offerId: string): boolean {
+  return isForumObjectId(needId, "need") && isForumObjectId(offerId, "offer");
+}
+
+/** Route only recognized offer envelopes to signature verification. */
 export function offerTailCandidate(needId: string, key: string, data: unknown): boolean {
-  if (!isForumObjectId(needId, "need") || !isForumObjectId(key, "offer")) return false;
-  if (key.length > 200 || key.includes("/") || key.includes("\0")) return false;
-  return !!signatureOf(data);
+  return validOfferTailIds(needId, key) && !!signatureOf(data);
 }
 
 export function takeExpiredOfferTailWatches(watches: Map<string, number>, now: number): string[] {
@@ -1184,7 +1189,7 @@ export function grantOfferTailWatch(input: {
   verified: boolean;
   now: number;
 }): boolean {
-  if (!input.verified || !offerTailCandidate(input.needId, input.offerId, { sig: "SEA" })) return false;
+  if (!input.verified || !validOfferTailIds(input.needId, input.offerId)) return false;
   const id = `${input.needId}:${input.offerId}`;
   if (input.watches.has(id)) {
     input.watches.set(id, input.now);
@@ -1204,7 +1209,8 @@ export const CHAT_REMOVAL_WATCH_CAP = 256;
 export const CHAT_REMOVAL_WATCH_TTL_MS = 12 * 60 * 60 * 1000;
 
 function chatRemovalKeyBounded(key: string): boolean {
-  if (key.length < 1 || key.length > 200) return false;
+  // A statement ID contains 192 hex digits for the P-384 signer and 32 for the nonce.
+  if (key.length < 1 || key.length > 232) return false;
   if (key.includes("/") || key.includes("\0")) return false;
   return true;
 }

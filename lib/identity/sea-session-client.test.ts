@@ -1,12 +1,12 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
+
 import { createSeaSessionClient } from "./sea-session-client";
 import { createIdentitySessions } from "./sea-session";
 import type { SeaPair } from "./sea";
 import { signForumRecord } from "../forum-sign";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const origin = "https://s3r.ch";
 
 test("site client validates endpoint scope before any request", () => {
@@ -16,7 +16,7 @@ test("site client validates endpoint scope before any request", () => {
 });
 
 test("site client rejects failed, malformed and oversized challenge responses", async () => {
-  const pair = await sea.pair();
+  const pair = await createSeaPair();
   for (const response of [() => new Response(null,{status:503}), () => new Response("plain",{headers:{"content-type":"text/plain"}}),
     () => new Response(null,{headers:{"content-type":"application/json"}}), () => Response.json({}),
     () => Response.json({challenge:3}), () => Response.json({challenge:"x".repeat(4097)}),
@@ -34,7 +34,7 @@ test("site client rejects failed, malformed and oversized challenge responses", 
 });
 
 test("site client serializes sign-in/logout and snapshots the signing key", async () => {
-  const pair = await sea.pair(), original = { ...pair }, other = await sea.pair();
+  const pair = await createSeaPair(), original = { ...pair }, other = await createSeaPair();
   const sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal,origin,secret:"s".repeat(32),consume:async()=>true});
   let release!: () => void, entered!: () => void;
   const held = new Promise<void>(resolve=>{release=resolve;}), started = new Promise<void>(resolve=>{entered=resolve;});
@@ -53,14 +53,14 @@ test("site client serializes sign-in/logout and snapshots the signing key", asyn
 });
 
 test("site client refuses an invalid private half", async () => {
-  const pair = await sea.pair();
+  const pair = await createSeaPair();
   const sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal,origin,secret:"s".repeat(32),consume:async()=>true});
   const client = createSeaSessionClient({base:"/session",origin,fetch:async () => Response.json({challenge:await sessions.challenge(pair.pub)})});
   assert.equal(await client.signIn({...pair,priv:"bad"}),false);
 });
 
 test("site client honors cancellation while reading and never exchanges an interrupted proof", async () => {
-  const pair = await sea.pair(), abort = new AbortController(); let exchanges = 0;
+  const pair = await createSeaPair(), abort = new AbortController(); let exchanges = 0;
   const client = createSeaSessionClient({base:"/session",origin,fetch:async url => {
     if(String(url).endsWith("exchange")) exchanges++;
     return new Response(new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode('{'));abort.abort();controller.close();}}),
@@ -70,7 +70,7 @@ test("site client honors cancellation while reading and never exchanges an inter
 });
 
 test("malformed terminal hints cannot broaden the browser signing intent", async () => {
-  const pair = await sea.pair(), sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal, origin, secret: "s".repeat(32), consume: async () => true });
+  const pair = await createSeaPair(), sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal, origin, secret: "s".repeat(32), consume: async () => true });
   const challenge = await sessions.challenge(pair.pub), parts = challenge.split("."), claims = JSON.parse(Buffer.from(parts[1], "base64url").toString());
   for (const nightly_run of [null, [], "run", {}, { run: "bad run", generation: "a".repeat(64) },
     { run: "valid", generation: "short" }, { run: "valid", generation: "a".repeat(64), extra: true }]) {
@@ -82,7 +82,7 @@ test("malformed terminal hints cannot broaden the browser signing intent", async
 });
 
 test("a key holder signs only a validated challenge and uses the existing exchange", async () => {
-  const pair = await sea.pair(), other = await sea.pair();
+  const pair = await createSeaPair(), other = await createSeaPair();
   const sessions = createIdentitySessions({principalAuthority:fixtureUnrotatedPrincipal, origin,
     secret:"s".repeat(32), consume:async()=>true});
   for (const issuedFor of [other.pub, pair.pub]) {

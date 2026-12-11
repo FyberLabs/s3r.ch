@@ -1,3 +1,4 @@
+import { parsePrincipalId } from "sociacl-ids";
 import { createHash, randomBytes } from "node:crypto";
 import { EncryptJWT, jwtDecrypt } from "jose";
 import { parseEip55 } from "sociacl-ids";
@@ -13,7 +14,6 @@ const kind = "s3rch-device-wallet-v1";
 const ttl = 120;
 const randomToken = () => randomBytes(32).toString("base64url");
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
-const principalPattern = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/;
 const privateHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 const reply = (status: number, value: unknown) => Response.json(value, { status, headers: privateHeaders });
 
@@ -40,7 +40,7 @@ export function deviceWalletConfiguration(origin: string, env: Readonly<Record<s
 }
 
 function challengeFields(value: unknown) {
-  return exact(value, "principal role session transcript wallet") && typeof value.principal === "string" && principalPattern.test(value.principal) &&
+  return exact(value, "principal role session transcript wallet") && typeof value.principal === "string" && parsePrincipalId(value.principal).ok &&
     typeof value.session === "string" && tokenPattern.test(value.session) && (value.role === "sender" || value.role === "receiver") &&
     typeof value.transcript === "string" && (value.role === "sender" ? value.transcript === "" : tokenPattern.test(value.transcript)) &&
     typeof value.wallet === "string" && parseEip55(value.wallet).ok ? value : null;

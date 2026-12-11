@@ -1,3 +1,4 @@
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import {parsePrincipalId,resolveCurrentKey,linkId,type UnsignedRecord} from 'sociacl-ids';
 import type {Descriptor,Row} from 'sociacl-ids/first-contact-store';
 import {parseFirstContactRequest,type VerifiedFirstContact,type FirstContactRequest} from 'sociacl-ids/first-contact';
@@ -29,7 +30,7 @@ export function parseContactVault(input:unknown,owner:string):ContactVault{
     !Array.isArray(v.seen)||v.seen.length>512||!Array.isArray(v.outbox)||v.outbox.length>32||!Array.isArray(v.sent)||v.sent.length>32)return fail();
   if(new Set(v.contacts.map(p=>p.principal)).size!==v.contacts.length||v.contacts.some(p=>!parsePrincipalId(p.principal).ok||typeof p.blocked!=='boolean'||(p.grant!==undefined&&!/^(?:[0-9a-f]{2}){94,4096}$/.test(p.grant))))return fail();
   const d=v.journal.descriptor;
-  if(d!==null&&(!d||!hex.test(d.channelId)||!integer(d.revision)||d.revision<1||d.revision!==v.journal.revision||!principal(d.encryptionEpub)||!integer(d.expiresAt)||
+  if(d!==null&&(!d||!hex.test(d.channelId)||!integer(d.revision)||d.revision<1||d.revision!==v.journal.revision||!isSeaEncryptionKey(d.encryptionEpub)||!integer(d.expiresAt)||
     !integer(d.maxLifetimeSeconds)||d.maxLifetimeSeconds<1||d.maxLifetimeSeconds>604800||!integer(d.maxMessageBytes)||d.maxMessageBytes<1||d.maxMessageBytes>4096))return fail();
   if(v.journal.enabled&&!d)return fail();
   if(new Set(v.journal.rows.map(r=>r.replayKey)).size!==v.journal.rows.length)return fail();

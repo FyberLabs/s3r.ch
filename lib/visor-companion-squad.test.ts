@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
@@ -109,10 +110,10 @@ test("slice done check: Visor companion binding contract (#551)", async t => {
 });
 
 test("parser rejects client roster forgery fields and tokenized destinations", () => {
-  const helper = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+  const helper = forumRotationTestPub(1);
   assert.equal(parseVisorCompanionResolveRequest(null), null);
   assert.equal(parseVisorCompanionResolveRequest({ version: 1 }), null);
-  const forum = `forum_p_${"a".repeat(128)}_${"b".repeat(32)}`;
+  const forum = `forum_p_${"a".repeat(192)}_${"b".repeat(32)}`;
   assert.throws(() => squadForumDestination("http://insecure.example", forum));
   assert.throws(() => squadForumDestination("https://pilot.example.test", forum + "&token=x"));
   assert.equal(squadForumDestination("https://pilot.example.test", forum), `https://pilot.example.test/feed/squad?forum=${forum}`);

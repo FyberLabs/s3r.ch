@@ -1,8 +1,9 @@
+import { createSeaPair } from "@/lib/identity/sea";
 // Native SEA/Check cryptography; protected HTTP and replay persistence are unit doubles.
 import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { generateKeyPairSync, verify, createPrivateKey, createHmac, sign } from "node:crypto";
 import { createStreamAuthority, streamCanonical } from "./stream-authority-server";
 import { createIdentitySessions } from "./identity/sea-session";
@@ -12,10 +13,9 @@ import { parseForumAuthority, type AuthorityKind } from "./identity/forum-author
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import type { SeaPair } from "./identity/sea";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./identity/forum-authority";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const tenant="11111111-1111-4111-8111-111111111111";
 async function setup() {
-  const owner=await sea.pair(), viewer=await sea.pair(), outsider=await sea.pair();
+  const owner=await createSeaPair(), viewer=await createSeaPair(), outsider=await createSeaPair();
   let now=1700000060, stale=false, reads=0;
   let beforeRead: (() => Promise<void>) | undefined;
   const forum=`forum_${seaToPrincipalKey(owner.pub)}_${"a".repeat(32)}`;
@@ -82,8 +82,8 @@ test("forged, cross-tenant, stale, ungranted and unauthenticated requests deny",
   assert.equal((await h.call("check",{scope:{...scope,subject:{tenant:"22222222-2222-4222-8222-222222222222",principal}}})).status,403);
   assert.equal((await h.call("check",{scope},undefined,"wrong")).status,403);
   await assert.rejects(h.subject(h.outsider));
-  const payload=`s1.${h.owner.pub}.1700000360.${"a".repeat(64)}`;
-  const forged=payload+"."+createHmac("sha256","c".repeat(32)).update("s3rch-stream-subject-v1\0"+tenant+"\0"+payload).digest("base64url");
+  const payload=principal.slice(0,principal.lastIndexOf("."));
+  const forged=payload+"."+createHmac("sha256","c".repeat(32)).update("s3rch-stream-subject-v2\0"+tenant+"\0"+payload).digest("base64url").padEnd(86,"A");
   assert.equal((await h.call("check",{scope:h.scope(forged,"publish")})).status,403);
   h.stale();assert.equal((await h.call("check",{scope})).status,403);
 });
@@ -123,7 +123,7 @@ test("requests arriving after a snapshot starts require another read",async()=>{
   let started!:()=>void; const entered=new Promise<void>(resolve=>{started=resolve;});
   h.beforeRead(async()=>{started();await new Promise(resolve=>setTimeout(resolve,20));});
   const before=h.reads(), first=h.call("check",{scope});
-  await entered;
+  await Promise.race([entered, first.then(() => assert.fail("Check returned before reading authority"))]);
   const second=h.call("check",{scope});
   assert.deepEqual((await Promise.all([first,second])).map(response=>response.status),[200,200]);
   assert.equal(h.reads()-before,2);

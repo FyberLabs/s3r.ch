@@ -20,19 +20,19 @@ async function runCase(name, exercise) {
   catch { row.status = "failed"; throw Error("sea-grants-browser-case-failed"); }
 }
 async function main() {
-const p256Key = () => {
-  const key = createECDH("prime256v1");
+const fixtureKey = (curve, width) => {
+  const key = createECDH(curve);
   key.generateKeys();
   const pub = key.getPublicKey();
   const scalar = key.getPrivateKey();
   return {
-    pub: `${pub.subarray(1, 33).toString("base64url")}.${pub.subarray(33).toString("base64url")}`,
-    priv: Buffer.concat([Buffer.alloc(32 - scalar.length), scalar]).toString("base64url"),
+    pub: `${pub.subarray(1, width + 1).toString("base64url")}.${pub.subarray(width + 1).toString("base64url")}`,
+    priv: Buffer.concat([Buffer.alloc(width - scalar.length), scalar]).toString("base64url"),
   };
 };
-const signature = p256Key(), encryption = p256Key();
+const signature = fixtureKey("secp384r1", 48), encryption = fixtureKey("prime256v1", 32);
 const ownerPair = { ...signature, epub: encryption.pub, epriv: encryption.priv };
-const owner = ownerPair.pub, accessor = p256Key().pub;
+const owner = ownerPair.pub, accessor = fixtureKey("secp384r1", 48).pub;
 const bundle = await build({ stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
 import React, {useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';

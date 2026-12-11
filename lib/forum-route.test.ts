@@ -3,20 +3,14 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createECDH } from "node:crypto";
 import { SignJWT } from "jose";
 import { GET, POST } from "../app/api/forum/route";
 import { FileForumStore, openForum } from "./forum";
-import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
+import { mintOwnerForumRotation, forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { signSessionToken } from "./identity/session";
 import { signBackupSession } from "./identity/oauth";
 import { applySessionPrincipalAclEnv, installAclSnapshotFetch, stablePrincipalsSnapshot } from "./identity/session-principal-acl.test-helpers";
-function principal(scalar: number) {
-  const ecdh = createECDH("prime256v1"), bytes = Buffer.alloc(32); bytes[31] = scalar;
-  ecdh.setPrivateKey(bytes); const pub = ecdh.getPublicKey();
-  return `${pub.subarray(1, 33).toString("base64url")}.${pub.subarray(33).toString("base64url")}`;
-}
-const ALICE = principal(121), BOB = principal(122), CURRENT_ALICE = principal(123);
+const ALICE = forumRotationTestPub(121), BOB = forumRotationTestPub(122), CURRENT_ALICE = forumRotationTestPub(123);
 const secret = "forum-route-unit-secret-".repeat(3);
 const origin = "https://s3r.ch";
 async function cookie(principal: string, credential: string) {

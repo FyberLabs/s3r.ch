@@ -1,13 +1,14 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sealMediaFile, openMediaFile, mediaFileDescription } from "./media-file";
 import { MEDIA_PLAIN_MAX } from "./media-crypto";
 import { sealMediaForReaders } from "./media-reader-wraps";
 // Public SociACL encrypted-discovery/sea-fixture.json test keys, never credentials.
-const pub = "YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y.eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk";
+const pub = forumRotationTestPub(1);
 const epub = "EMvdmXTv89JPyMx5n3blU3L_D70U-6JoVaVzTvSzgYg.B_b0CP3o9X3I7tWrxA_F1VhXpjeMuIJCtQWnOh7LN5c";
 const epriv = "6EXhKuFCyTddo7uvYddNjXON5iKEMV7v8bCol7XOHt8";
-const object = "item_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const object = "item_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const binding = { tenant: "11111111-1111-4111-8111-111111111111", object };
 const expected = { epoch: 3, object, revisionId: "a".repeat(64) };
 const reader = { account: pub, pub, identityPub: pub, epub };

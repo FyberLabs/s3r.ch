@@ -34,7 +34,7 @@ export function parseManagedArtifactPublication(value: unknown): ManagedArtifact
       !isForumObjectId(fields.forum_id, "forum") || typeof fields.principal !== "string" ||
       !isSeaPubkey(fields.principal) || !isPublicationDigest(fields.delegation_id) || !isPublicationDigest(fields.digest) ||
       (fields.artifact_kind !== "brief" && fields.artifact_kind !== "workbook" && fields.artifact_kind !== "preview") ||
-      typeof fields.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(fields.signature)) return null;
+      typeof fields.signature !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(fields.signature)) return null;
   return fields as ManagedArtifactPublication;
 }
 

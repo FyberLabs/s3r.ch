@@ -29,7 +29,7 @@ export type ParsedAuthority = AuthorityRecord & { soul: string; bytes: Uint8Arra
 
 export function objectPrincipal(object: unknown): string | null {
   if (typeof object !== "string") return null;
-  const m = /^([a-z][a-z0-9]{1,15})_(p_[0-9a-f]{128})_[0-9a-f]{32}$/.exec(object);
+  const m = /^([a-z][a-z0-9]{1,15})_(p_[0-9a-f]{192})_[0-9a-f]{32}$/.exec(object);
   return m && !["claim", "ext", "post", "member", "objset"].includes(m[1]) ? seaFromPrincipalKey(m[2]) : null;
 }
 

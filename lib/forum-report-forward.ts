@@ -1,3 +1,4 @@
+import { isForumSignature } from "sociacl-ids/forum-signatures";
 import { sha256, stringToHex } from "viem";
 import { toGunNode, type FeedItem } from "./feed-types";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
@@ -59,7 +60,7 @@ export function forwardFields(data: unknown) {
     try {
       const envelope = JSON.parse(value);
       if (Array.isArray(envelope) && envelope.length === 2 && typeof envelope[0] === "string" &&
-          isSeaPubkey(envelope[0]) && typeof envelope[1] === "string" && envelope[1].startsWith("SEA"))
+          isSeaPubkey(envelope[0]) && typeof envelope[1] === "string" && isForumSignature(envelope[1]))
         return { signer: envelope[0] as string, sig: envelope[1] as string };
     } catch { /* Unknown peer fields carry no authority. */ }
     return null;

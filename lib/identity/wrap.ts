@@ -13,6 +13,8 @@
  * - Native WebAuthn only (see webauthn-prf.ts). No SimpleWebAuthn.
  */
 
+import { bytesToBase64Url, base64UrlToBytes } from "./base64url";
+export { bytesToBase64Url, base64UrlToBytes } from "./base64url";
 import { getAddress, hexToBytes } from "viem";
 import { SECONDARY_WRAP_STATEMENT } from "./config";
 import { assertMeshLinkBinding } from "./mesh-link";
@@ -108,23 +110,6 @@ export function resolveRpId(host: string): SeaWrapRpId {
   if (hostname === "localhost") return "localhost";
   if (hostname === "127.0.0.1") return "127.0.0.1";
   throw new Error("WebAuthn rp.id is not allowed for this host.");
-}
-
-export function bytesToBase64Url(bytes: Uint8Array): string {
-  const bin = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
-  return globalThis.btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replaceAll("=", "");
-}
-
-export function base64UrlToBytes(value: string): Uint8Array {
-  if (!value || !/^[A-Za-z0-9_-]+$/.test(value)) {
-    throw new Error("Invalid base64url.");
-  }
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/");
-  const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
-  const bin = globalThis.atob(padded + pad);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
-  return out;
 }
 
 export function encodePaperBackup(secondaryKey: Uint8Array): string {

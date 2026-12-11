@@ -6,15 +6,16 @@ import { commitForumAlarm, parseForumAlarmUpdate, createMeshEventVersions,
   parseForumAgentStatus, forumStatusAdmission,
   retainForumRemoval, cacheForumStatus, type ForumAlarmUpdate } from "./forum-squad";
 import { PILOT_AGENTS, PILOT_OWNER, PILOT_FORUM_ID, PILOT_NEEDS } from "./forum-coordination-test-vectors";
+import { mockForumSignature, readMockForumSignature } from "./forum-signature-test-fixture";
 import { readForumSignature, signForumRecord } from "./forum-sign";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 function setup() {
   const keys = new Map([["owner", "key1"], ["subject", "key2"]]); let ready = true;
   const proofs = createForumReceiveProofs({ key: p => keys.get(p) ?? null, ready: () => ready,
-    verify: async (sig, key) => { const [row, signer] = JSON.parse(sig.slice(3)); return signer === key ? row : null; } });
-  const sig = (row: object, key = "key1") => "SEA" + JSON.stringify([row, key]);
+    verify: readMockForumSignature });
+  const sig = (row: object, key = "key1") => mockForumSignature(row, key);
   return { keys, proofs, sig, ready: (value: boolean) => { ready = value; } };
 }
 test("receive receipts deny clones, restored cache rows, mutations and stale keys", async () => {
@@ -36,10 +37,10 @@ test("late verification cannot cross a rotation or reset and bounded in-flight w
   const barrier = new Promise<void>(resolve => { release = resolve; });
   const p = createForumReceiveProofs({ key: () => key, ready: () => true, verify: async () => { await barrier; return { rev: 1 }; } });
   const scopes = Array.from({ length: 32 }, () => p.begin());
-  const pending = scopes.map(s => s.read("SEAsig", "owner"));
-  assert.equal(await p.begin().read("SEAsig", "owner"), null);
+  const pending = scopes.map(s => s.read(mockForumSignature({}, key), "owner"));
+  assert.equal(await p.begin().read(mockForumSignature({}, key), "owner"), null);
   key = "new"; p.reset(); release(); assert.deepEqual(await Promise.all(pending), Array(32).fill(null));
-  assert.ok(await p.begin().read("SEAsig", "owner"));
+  assert.ok(await p.begin().read(mockForumSignature({}, key), "owner"));
 });
 test("subject records inherit owner admission keys and current ownership checks", async () => {
   const h = setup(); let ownerAllowed = true;
@@ -62,21 +63,21 @@ test("roster enrollment is private, current-key checked and bounded", async () =
 });
 test("retry hints are detached, bounded, nonrenewable and keep removal channels separate", async () => {
   let now = 0; const q = createForumReceiveRetry(() => now), seen: unknown[] = [];
-  const raw = { sig: "SEAproof", body: "original", tags: ["help"] };
+  const raw = { sig: mockForumSignature({kind: "proof"}, "key1"), body: "original", tags: ["help"] };
   assert.ok(q.remember("live:a", raw, row => seen.push(row)));
   raw.body = "mutated"; raw.tags.push("injected");
-  assert.ok(q.remember("remove:a", { sig: "SEAremove" }, row => seen.push(row)));
-  q.retry(); await flush(); assert.deepEqual(JSON.parse(JSON.stringify(seen[0])), { sig: "SEAproof", body: "original", tags: ["help"] });
-  now = 29_999; assert.ok(q.remember("live:a", { sig: "SEAreplay" }, () => {}));
+  assert.ok(q.remember("remove:a", { sig: mockForumSignature({kind: "remove"}, "key1") }, row => seen.push(row)));
+  q.retry(); await flush(); assert.deepEqual(JSON.parse(JSON.stringify(seen[0])), { sig: mockForumSignature({kind: "proof"}, "key1"), body: "original", tags: ["help"] });
+  now = 29_999; assert.ok(q.remember("live:a", { sig: mockForumSignature({kind: "replay"}, "key1") }, () => {}));
   now = 30_000; assert.equal(q.size(), 0);
   for (let n = 0; n < 256; n++) assert.ok(q.remember(String(n), raw, () => {}));
   assert.equal(q.remember("overflow", raw, () => {}), false); q.clear(); assert.equal(q.size(), 0);
 });
 test("retry admission rejects accessors, oversized and unsigned inputs without executing getters", () => {
   const q = createForumReceiveRetry(); let reads = 0;
-  assert.equal(q.remember("a", { get sig() { reads++; return "SEAproof"; } }, () => {}), false);
+  assert.equal(q.remember("a", { get sig() { reads++; return mockForumSignature({kind: "proof"}, "key1"); } }, () => {}), false);
   const tags = ["safe"]; Object.defineProperty(tags, "0", { get() { reads++; return "evil"; } });
-  assert.ok(q.remember("a", { sig: "SEAproof", tags }, () => {}));
+  assert.ok(q.remember("a", { sig: mockForumSignature({kind: "proof"}, "key1"), tags }, () => {}));
   assert.equal(reads, 0);
   for (const row of [null, {}, { sig: "unsigned" }, { sig: "SEA" + "x".repeat(32768) }]) assert.equal(q.remember("b", row, () => {}), false);
 });
@@ -100,9 +101,9 @@ test("alarm replay floors only rehydrate identical newly verified updates and ne
   assert.equal(parseForumAlarmUpdate({ forumId: "wrong", pinned: 0, rev: 6 }, PILOT_FORUM_ID), null);
 });
 test("real SEA owner admission and subject status compose through receive proof receipts", async () => {
-  const secret = new Uint8Array(32); secret[31] = 1;
-  const point = p256.getPublicKey(secret, false), b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
-  const pair = { epub: "", epriv: "", pub: `${b64(point.slice(1, 33))}.${b64(point.slice(33))}`, priv: b64(secret) };
+  const secret = new Uint8Array(48); secret[47] = 1;
+  const point = p384.getPublicKey(secret, false), b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
+  const pair = { epub: "", epriv: "", pub: `${b64(point.slice(1, 49))}.${b64(point.slice(49))}`, priv: b64(secret) };
   const status = { ...PILOT_AGENTS[0].status, lastUpdate: 10 };
   const p = createForumReceiveProofs({ key: principal => principal === PILOT_OWNER ? pair.pub : null, ready: () => true, verify: readForumSignature });
   const sig = await signForumRecord(status, pair); assert.ok(sig);

@@ -1,3 +1,4 @@
+import { p384 } from "@noble/curves/nist.js";
 import { hasExactFields } from "./identity/exact-fields";
 import { compareStrings } from "./compare-strings";
 /** Private backend binding only. No Next route, UI or default activation. */
@@ -35,19 +36,29 @@ export function createStreamAuthority(input: {
   // expiry. Each Check resolves its current canonical principal from history;
   // rotation, expired proof and cross-tenant reuse cannot preserve admission.
   const subjectKey = createPublicKey(signingKey);
-  const subjectBytes = (value: string) => Buffer.from("s3rch-stream-subject-v1\0" + tenant + "\0" + value);
+  const subjectBytes = (value: string) => Buffer.from("s3rch-stream-subject-v2\0" + tenant + "\0" + value);
   const seal = (proof: { key: string; id: string; expiresAt: number }) => {
-    const value = `s1.${proof.key}.${proof.expiresAt}.${proof.id}`;
+    const [x, y] = proof.key.split(".").map(part => Buffer.from(part, "base64url"));
+    const point = p384.Point.fromBytes(Buffer.concat([Buffer.of(4), x, y]));
+    const compressed = Buffer.from(point.toBytes(true)).toString("base64url");
+    const session = Buffer.from(proof.id, "hex").toString("base64url");
+    const value = `s2.${compressed}.${proof.expiresAt}.${session}`;
     return value + "." + sign(null,subjectBytes(value),signingKey).toString("base64url");
   };
   const unseal = (value: unknown, at: number) => {
     if (typeof value !== "string" || value.length > 256) throw Error();
-    const parts = value.split("."), payload = parts.slice(0, -1).join(".");
-    if (parts.length !== 6 || parts[0] !== "s1" || !/^[0-9a-f]{64}$/.test(parts[4]) ||
-        !/^[1-9][0-9]{0,15}$/.test(parts[3]) || (!/^[A-Za-z0-9_-]{86}$/.test(parts[5]) || !verify(null,subjectBytes(payload),subjectKey,Buffer.from(parts[5],"base64url")))) throw Error();
-    const expiresAt = Number(parts[3]);
+    const parts = value.split(".");
+    const [version, key, expiry, session, signature] = parts;
+    if (parts.length !== 5 || version !== "s2" || !/^[A-Za-z0-9_-]{66}$/.test(key) ||
+        !/^[1-9][0-9]{0,15}$/.test(expiry) || !/^[A-Za-z0-9_-]{43}$/.test(session) ||
+        !/^[A-Za-z0-9_-]{86}$/.test(signature)) throw Error();
+    const sig = Buffer.from(signature, "base64url");
+    if (sig.toString("base64url") !== signature ||
+        !verify(null, subjectBytes(parts.slice(0, -1).join(".")), subjectKey, sig)) throw Error();
+    const expiresAt = Number(expiry);
     if (!Number.isSafeInteger(expiresAt) || expiresAt <= at || expiresAt > at + 300) throw Error();
-    return { key: parts[1] + "." + parts[2], expiresAt };
+    const point = Buffer.from(p384.Point.fromBytes(Buffer.from(key, "base64url")).toBytes(false));
+    return { key: point.subarray(1, 49).toString("base64url") + "." + point.subarray(49).toString("base64url"), expiresAt };
   };
   // Only requests queued before a read begins share that read. Later arrivals
   // get a new snapshot: neither completed snapshots nor allow decisions persist.

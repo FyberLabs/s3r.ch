@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { forumUpdateTranscript } from "./forum-plane-update";
 import { forumBotFixture } from "./forum-bot.test-fixture";
 import { createBotStatementAdmission } from "./forum-bot-statement-admission";
@@ -153,7 +153,7 @@ test("Plane update admission verifies the bot and signed body and uses only the 
     deliveryId: randomUUID(), sequence: 1, signature: signed.signature };
   const unsigned = { ...fields, tenant: f.tenant, forumId: f.forum,
     principal: f.b.pub, statementId: signed.id, status: "completed" as const };
-  const sign = (bytes: Uint8Array) => Buffer.from(p256.sign(bytes,
+  const sign = (bytes: Uint8Array) => Buffer.from(p384.sign(bytes,
     Buffer.from(f.b.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
   const proof = { ...fields, attestation: sign(forumUpdateTranscript(unsigned)) };
   const request = (update?: object, brief?: object) => new Request(origin + "/api/squad/statement", { method: "POST",

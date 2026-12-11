@@ -236,7 +236,7 @@ export function SquadProjectPanel({ forum }: { forum: string }) {
             </>}
             {(task.owner === board.viewer || board.canAssign) && <form className="grid gap-2"
               onSubmit={event => { event.preventDefault(); transition(task.owner === board.viewer ? "handoff" : "assign", recipient.trim()); }}>
-              <label>Contributor public key <input className={field} required value={recipient} maxLength={87}
+              <label>Contributor public key <input className={field} required value={recipient} maxLength={129}
                 onChange={event => setRecipient(event.currentTarget.value)} /></label>
               <button type="submit" className={btnSecondary} disabled={busy}>{task.owner === board.viewer ? "Hand off" : "Assign task"}</button>
             </form>}

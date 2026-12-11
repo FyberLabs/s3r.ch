@@ -27,7 +27,7 @@ test('rotation replies and promotion signatures exclude private or ambiguous fie
  for(const value of [{...state,present:1},{...state,secret:'x'},{...state,head:{}},
   {...state,head:{...state.head,sequence:-1}},{...state,head:{...state.head,currentKey:'bad'}},
   {...state,head:{...state.head,currentEpub:null}}])assert.equal(rotationState(value),false);
- assert.ok(recoveryCommit({action:'commit',signature:'00'.repeat(64)}));
- for(const value of [{action:'put',signature:'00'.repeat(64)},{action:'commit',signature:'bad'},
-  {action:'commit',signature:'00'.repeat(64),priv:'secret'}])assert.equal(recoveryCommit(value),false);
+ assert.ok(recoveryCommit({action:'commit',signature:'00'.repeat(96)}));
+ for(const value of [{action:'put',signature:'00'.repeat(96)},{action:'commit',signature:'bad'},
+  {action:'commit',signature:'00'.repeat(96),priv:'secret'}])assert.equal(recoveryCommit(value),false);
 });

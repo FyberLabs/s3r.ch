@@ -7,22 +7,22 @@ import {owner,reader,object,scope,plan as fixture} from "./media-group-item-epoc
 import {createShareJournal,decryptShareJournal,encryptShareJournal,shareDigest} from "./media-share-journal";
 import {applyEpochDelivery,pendingEpochDelivery,discardEpochDelivery} from "./media-group-item-epoch-delivery";
 import {createMediaGroupService} from "./media-group-service";
-const tenant="11111111-1111-4111-8111-111111111111",pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE",epub:owner,epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
+const tenant="11111111-1111-4111-8111-111111111111",pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"};
 const target={object,...scope};
 async function setup(){
   const dek=new Uint8Array(32).fill(7),context={object,epoch:1,revisionId:"a".repeat(64)};
-  const wrapped=await wrapItemDekToReaders(dek,context,[{account:owner,pub:owner,identityPub:owner,epub:owner}],[owner]);assert.ok(wrapped.ok);
+  const wrapped=await wrapItemDekToReaders(dek,context,[{account:owner,pub:owner,identityPub:owner,epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU"}],[owner]);assert.ok(wrapped.ok);
   const reference={sha256:"a".repeat(64),length:100},payload=Buffer.from(JSON.stringify({wrap:wrapped.value[0],reference})).toString("base64");
   const plan=structuredClone(fixture);plan.keyCommitment=await shareDigest(dek);plan.grants.push({...plan.grants[0],accessor:reader});
   plan.groupReaders=[];plan.snapshot.entries[1]={...plan.snapshot.entries[0],accessor:reader};
-  Object.assign(plan.bindings,{[reader]:{pub:reader,epub:reader,head:0}});
+  Object.assign(plan.bindings,{[reader]:{pub:reader,epub:"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E",head:0}});
   let at=100,applied=false,lost=false,delay=false,deny=false,views=0,writes=0;
   const published=new Map<string,unknown>(),journal=createShareJournal(new IDBFactory(),"group-item-epoch-delivery"),signal=new AbortController().signal;
   const fetcher:typeof fetch=async(url,init)=>{
     const action=String(url).split('/').at(-1),body=JSON.parse(String(init?.body));
     if(deny)return new Response(null,{status:503});
     if(action==='item-owner-wrap-read')return Response.json({object,...{predicate:scope.predicate,set_id:scope.set},epoch:1,revision_id:context.revisionId,
-      reader_epub:owner,key_commitment:plan.keyCommitment,item_digest:reference.sha256,expires_at:at+2,payload});
+      reader_epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",key_commitment:plan.keyCommitment,item_digest:reference.sha256,expires_at:at+2,payload});
     if(action==='item-epoch-view'){views++;return Response.json({...plan,at});}
     if(action==='item-epoch-state')return Response.json({at,state:applied?'applied':'absent'});
     if(action==='item-epoch-append'){
@@ -39,7 +39,7 @@ async function setup(){
       grantRevision:2,stated:1,signedAt:at*1000,maxAgeMs:60000,zookie:{object,objectVersion:5,snapshotHash:'e'.repeat(64)}}});
     assert.equal(action,'mutate');assert.equal(body.operation,'status');return Response.json({accepted:true});
   };
-  const scalar=new Uint8Array(32);scalar[31]=1;
+  const scalar=new Uint8Array(48);scalar[47]=1;
   const input={tenant,principal:owner,pair,scalar,fetcher,signal,journal,clock:()=>at};
   return {input,published,dek,time:(v:number)=>{at=v;},lose:()=>{lost=true;},delay:(v:boolean)=>{delay=v;},deny:(v:boolean)=>{deny=v;},views:()=>views,writes:()=>writes};
 }

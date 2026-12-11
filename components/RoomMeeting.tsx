@@ -106,7 +106,7 @@ function RoomMeetingCall({ tenant, roomId, session }: {
       <form onSubmit={join} className="space-y-3">
         <div className="space-y-1">
           <label htmlFor={inputId} className="block text-sm">Other participant’s identity</label>
-          <input id={inputId} value={target} maxLength={128} disabled={active}
+          <input id={inputId} value={target} maxLength={129} disabled={active}
             autoComplete="off" spellCheck={false} onChange={event => setTarget(event.target.value)}
             className="w-full rounded border border-rule bg-ground px-2 py-1.5 text-sm text-ink" />
         </div>

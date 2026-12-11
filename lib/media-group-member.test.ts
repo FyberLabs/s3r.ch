@@ -6,11 +6,11 @@ import {parseMediaGroupConsent} from "./media-group-consent";
 import {createMediaWrapService} from "./media-wrap-service";
 import {parseForumAuthority} from "./identity/forum-authority-records";
 import {verifyForumKeySignature} from "./identity/forum-key-signature";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const other="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
-const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const other="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
+const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const scope={predicate:"same-group" as const,set:object.replace("media_","set_")};
-const scalar=()=>{const key=new Uint8Array(32);key[31]=1;return key;};
+const scalar=()=>{const key=new Uint8Array(48);key[47]=1;return key;};
 const view={at:100,fence:"a".repeat(64),consent:{memberPub:owner,
  state:{...scope,member:owner,setOwner:owner,memberAssent:null as null|{stated:number;hamState:number;cancels:string[]},setAssent:{stated:1,hamState:1,cancels:[]} as null|{stated:number;hamState:number;cancels:string[]},cancels:[] as string[],stated:0},
  draft:{role:"member",...scope,member:owner,setOwner:owner,hamState:2,issuedAt:100,cancels:[] as string[]}}};
@@ -21,7 +21,7 @@ test("member signing uses the protected key and a pre-await scalar copy",async()
  const key=scalar();const row=await client(async()=>{key.fill(0);return Response.json(view);}).prepare(object,scope,owner,1,key);
  const parsed=parseForumAuthority("membership",row.record);assert.ok(parsed);assert.equal(verifyForumKeySignature(owner,row.record.sig,parsed.bytes),true);
  assert.equal(row.record.role,"member");assert.deepEqual(parseMemberGroupRow(row,scope,owner),row);
- const wrong=scalar();wrong[31]=2;await assert.rejects(client(async()=>Response.json(view)).prepare(object,scope,owner,1,wrong));
+ const wrong=scalar();wrong[47]=2;await assert.rejects(client(async()=>Response.json(view)).prepare(object,scope,owner,1,wrong));
  for(const args of [[2,scalar()],[1,new Uint8Array(1)]] as const)await assert.rejects(client(async()=>{throw Error("must not fetch");}).prepare(object,scope,owner,args[0] as 1,args[1]));
  await assert.rejects(client(async()=>Response.json(view)).prepare(object,scope,owner,1,scalar(),AbortSignal.abort()));
  let now=100;await assert.rejects(client(async()=>{now=106;return Response.json(view);},()=>now).prepare(object,scope,owner,1,scalar()));

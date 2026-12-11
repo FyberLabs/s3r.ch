@@ -5,7 +5,7 @@ declare const signingKeyBrand: unique symbol;
 
 /** Stable Sociacl account identity for ACL ownership and grants. */
 export type Principal = string & { readonly [principalBrand]: true };
-/** Unlocked P-256 key material used to sign rows at the current epoch. */
+/** Unlocked P-384 key material used to sign rows at the current epoch. */
 export type SigningKey = string & { readonly [signingKeyBrand]: true };
 
 export function principalFromPubkey(value: string): Principal | null {

@@ -6,6 +6,7 @@ import * as business from "./forum-business-roles";
 import * as squad from "./forum-squad";
 import * as check from "./identity/check";
 import * as fixture from "./forum-coordination-test-vectors";
+import { mockForumSignature, readMockForumSignature } from "./forum-signature-test-fixture";
 import { signatureOf } from "./forum-sign";
 import { soulKeyMatches } from "./unshare";
 import { createForumReceiveProofs } from "./forum-receive-proofs";
@@ -46,8 +47,8 @@ function handlers(names: string[], bindings: Record<string, unknown>) {
   return new Function(...Object.keys(env), `${body}\nreturn { ${names.join(",")} };`)(...Object.values(env));
 }
 const flush = async () => { for (let n = 0; n < 4; n++) await new Promise<void>(resolve => setImmediate(resolve)); };
-const envelope = (row: object, key: string) => ({ ...row, sig: "SEA" + JSON.stringify([row, key]) });
-const verifyEnvelope = async (sig: string, key: string) => { const [row, signedKey] = JSON.parse(sig.slice(3)); return signedKey === key ? row : null; };
+const envelope = (row: object, key: string) => ({ ...row, sig: mockForumSignature(row, key) });
+const verifyEnvelope = readMockForumSignature;
 function proofSetup(verify = verifyEnvelope) {
   const keys = new Map(fixture.PILOT_AGENTS.map(a => [a.status.seaPubkey, a.status.seaPubkey]));
   keys.set(fixture.PILOT_OWNER, fixture.PILOT_OWNER);
@@ -179,12 +180,12 @@ for (const reverse of [false, true]) test(`concurrent template modes retain the 
   const bothStarted = new Promise<void>(resolve => { started = resolve; });
   const h = businessHandlers(async (sig, key) => {
     const row = await verifyEnvelope(sig, key);
-    await new Promise<void>(resolve => { release.set(row.mode, resolve); if (release.size === 2) started(); });
+    await new Promise<void>(resolve => { release.set((row as { mode: string }).mode, resolve); if (release.size === 2) started(); });
     return row;
   });
   const modes = ["role-labels", "distinct-principals"];
   const tasks = modes.map(mode => h.template(envelope({ forumId: fixture.PILOT_FORUM_ID, mode }, h.owner)));
-  await bothStarted;
+  await Promise.race([bothStarted, ...tasks.map(async task => { await task; assert.fail("Template returned before verification started"); })]);
   const first = reverse ? 1 : 0;
   release.get(modes[first])!(); await tasks[first];
   assert.equal(h.businessRoles.view().state, "ready");
@@ -210,7 +211,7 @@ for (const change of ["rotation", "owner", "cleanup", "disconnect"] as const)
       return verifyEnvelope(sig, key);
     });
     const pending = h.template(envelope({ forumId: fixture.PILOT_FORUM_ID, mode: "role-labels" }, h.owner));
-    await verifying;
+    await Promise.race([verifying, pending.then(() => assert.fail("Template returned before verification started"))]);
     if (change === "rotation") h.keys.set(h.owner, "new-key");
     if (change === "owner") h.graph.putObject(fixture.PILOT_FORUM_ID, fixture.PILOT_AGENTS[1].status.seaPubkey);
     if (change === "cleanup") h.proofs.reset();

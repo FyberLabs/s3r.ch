@@ -2,14 +2,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseItemGrantCommand as command,parseItemGrantResult as result,parseItemGrantClaims} from "./media-group-item-grant";
-const owner="axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
-const reader="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
-const object="media_p_6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5_11111111111111111111111111111111";
+const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
+const reader="CNmZBXuj0tlpJgBFxVuX8IkCWVmm9DTWUdIH0Z-5bp5P4Ohuvg5k-FuWqcdSld9h.joDx-lsbPO23v-jf_W26dLJ12HW8bMQ-kE5QXyVqtCVf_UPpTTniLWFQHnAKlA6A";
+const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const scope={predicate:"same-group" as const,set:object.replace("media_","set_")},fence="a".repeat(64);
 const draft={object,...scope,reader,withdraw:false};
 const claims={object,owner,accessor:reader,from:100000,until:7400000,stated:1 as const,epoch:2,grantRevision:1,itemCiphertextDigest:fence};
 
-const payload={claims,proof:{grantBytes:"ab",signature:"a".repeat(128)}};
+const payload={claims,proof:{grantBytes:"ab",signature:"a".repeat(192)}};
 const append={object,...scope,at:100,fence,payload};
 const view={at:100,fence,ownerPub:owner,grant:claims};
 test("grant parsing detaches exact owner and recipient context",()=>{
@@ -33,8 +33,8 @@ test("commands reject ownership, proof and transport shape mismatches",()=>{
     assert.throws(()=>command("item-grant-view",bad,owner));
   assert.throws(()=>command("item-grant-view",draft,reader));assert.throws(()=>command("item-grant-view",draft,"bad"));
   for(const bad of [{...append,at:-1},{...append,fence:"bad"},{...append,payload:null},
-    ...[{grantBytes:"a",signature:"a".repeat(128)},{grantBytes:"AB",signature:"a".repeat(128)},
-      {grantBytes:"ab",signature:"a"},{grantBytes:"ab".repeat(2200),signature:"a".repeat(128)},null].map(proof=>({...append,payload:{claims,proof}}))])
+    ...[{grantBytes:"a",signature:"a".repeat(192)},{grantBytes:"AB",signature:"a".repeat(192)},
+      {grantBytes:"ab",signature:"a"},{grantBytes:"ab".repeat(2200),signature:"a".repeat(192)},null].map(proof=>({...append,payload:{claims,proof}}))])
     assert.throws(()=>command("item-grant-append",bad,owner));
 });
 test("responses reject stale and mismatched signing drafts",()=>{

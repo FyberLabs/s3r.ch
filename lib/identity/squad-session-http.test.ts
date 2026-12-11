@@ -1,18 +1,18 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
+
 import { createIdentitySessions } from "./sea-session";
 import { createSquadSessionHandlers } from "./squad-session-http";
 import { signForumRecord } from "../forum-sign";
 import { seaToPrincipalKey } from "./forum-check";
 import { FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import type { SeaPair } from "./sea";
-const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<SeaPair> };
 const req = (body: unknown, cookie = "", origin = "https://s3r.ch") => new Request("https://s3r.ch/api/squad/session", {
   method: "POST", headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie }, body: JSON.stringify(body) });
 async function setup() {
-  const pair = await sea.pair(); const used = new Set<string>();
+  const pair = await createSeaPair(); const used = new Set<string>();
   const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin: "https://s3r.ch", secret: "s".repeat(32),
     consume: async id => { if (used.has(id)) return false; used.add(id); return true; } });
   return { pair, handlers: createSquadSessionHandlers({ origin: "https://s3r.ch", sessions }) };
@@ -50,7 +50,7 @@ test("composed service admits the proven cookie key and still denies missing for
   const { createSquadHttpServices } = await import("../squad-http-services");
   const { parseForumAuthority } = await import("./forum-authority-records");
   const { ownerSignRow } = await import("./forum-owner-chain");
-  const pair = await sea.pair(), at = 1700000060;
+  const pair = await createSeaPair(), at = 1700000060;
   const squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"b".repeat(32)}`, label: "Integrated" };
   const record = { object: squad.forumId, owner: pair.pub, issuedAt: at - 1, sig: "pending" };
   const parsed = parseForumAuthority("object", record)!;

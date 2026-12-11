@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { createCancellationOutbox } from "./delegation-outbox";
 import { createInventoryBoundOutbox } from "./delegation-bound-outbox";
 import { type InventoryState } from "./delegation-inventory";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
-const secret = new Uint8Array(32); secret[31] = 1;
-const key = p256.getPublicKey(secret, false);
-const agent = Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
+const secret = new Uint8Array(48); secret[47] = 1;
+const key = p384.getPublicKey(secret, false);
+const agent = Buffer.from(key.slice(1, 49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
 const forum = `forum_${seaToPrincipalKey(agent)}_${"1".repeat(32)}`, id = "a".repeat(32);
 function harness() {
   let state: InventoryState = { version: 1, operation: id, destinations: [forum] };
@@ -64,9 +64,9 @@ test("lost outbox acknowledgement reconciles through the bound recovery path", a
 });
 
 function assignee(n: number) {
-  const secret = new Uint8Array(32); secret[31] = n;
-  const key = p256.getPublicKey(secret, false);
-  return Buffer.from(key.slice(1, 33)).toString("base64url") + "." + Buffer.from(key.slice(33)).toString("base64url");
+  const secret = new Uint8Array(48); secret[47] = n;
+  const key = p384.getPublicKey(secret, false);
+  return Buffer.from(key.slice(1, 49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
 }
 test("reassignment recovery preserves the recipient and exact cancellation bytes", async () => {
   const h = harness(), replacement = assignee(2);

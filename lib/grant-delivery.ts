@@ -702,7 +702,7 @@ export function createGrantInboxReader(signal: AbortSignal) {
   return (value: unknown, accessor: string, kind: GrantInboxKind, key: string) => {
     const parsed = isGrantTombstone(value) ? value : fromGrantDeliveryNode(value);
     const signature = value && typeof value === "object" ? Object.getOwnPropertyDescriptor(value, "ownerProof")?.value : null;
-    if (signal.aborted || !parsed || typeof signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(signature) ||
+    if (signal.aborted || !parsed || typeof signature !== "string" || !/^[A-Za-z0-9_-]{128}$/.test(signature) ||
         (!parsed.retracted && parsed.payload.length > 128 * 1024) || !sameAccessor(parsed.accessor, accessor) ||
         kind !== grantKindKey(parsed.kind) || key !== encodeKey(parsed.objectId)) return Promise.resolve(null);
     const owner = expectedGrantPrincipal(parsed.kind, parsed.objectId);

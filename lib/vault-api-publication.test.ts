@@ -10,7 +10,7 @@ import { createVaultApiTransport } from './vault-api-client';
 import { createVaultApiService } from './vault-api-service';
 import { createVaultScopedStore } from './vault-scoped-store-server';
 const parsed=parsePrincipalId(fixture.request.sender);if(!parsed.ok)throw Error(parsed.reason);
-const owner=parsed.value,vaultId='ab'.repeat(32),origin='https://vault.example',key=new Uint8Array(32);key[31]=1;
+const owner=parsed.value,vaultId='ab'.repeat(32),origin='https://vault.example',key=new Uint8Array(48);key[47]=1;
 const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 const encode=(value:unknown)=>new TextEncoder().encode(JSON.stringify(value));
 const sign=(bytes:Uint8Array)=>{const result=signWithKeyring(key,bytes,owner);if(!result.ok)throw Error(result.reason);return result.value;};
@@ -20,7 +20,7 @@ const context:ResolutionContext={now:20,jwks:{keys:[]},links:new Map(),pinnedIss
  history:(p,at,until)=>({ok:true,value:historyState(p,[],at,until)})};
 const current=()=>({rotations:[],context});
 function signed(patch:Partial<VaultSyncHead>={}):VaultSyncHead{
- const value:VaultSyncHead={v:1,owner,vaultId,revision:1,previousDigest:'00'.repeat(32),keybagDigest:hash(keybag),indexDigest:hash(index),minimumProfile:1,issuedAt:10,sig:'A'.repeat(86),...patch};
+ const value:VaultSyncHead={v:1,owner,vaultId,revision:1,previousDigest:'00'.repeat(32),keybagDigest:hash(keybag),indexDigest:hash(index),minimumProfile:1,issuedAt:10,sig:'A'.repeat(128),...patch};
  return {...value,sig:sign(vaultSyncHeadSigningBytes(value))};
 }
 test('signed vault publication crosses authenticated API and scoped storage before retaining its head',async()=>{

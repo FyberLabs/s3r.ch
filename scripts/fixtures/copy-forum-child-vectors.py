@@ -6,11 +6,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-PIN = "b7f9bc59e800fef8420c9ced8040c925ef7ceac7"
+PIN = "ids-v0.12.0"
 cases = []
 for family in ("post", "group"):
     path = f"vectors/mesh/v2/{family}.json"
-    doc = json.loads(subprocess.check_output(["git", "-C", sys.argv[1], "show", f"{PIN}:{path}"]))  # NOSONAR: fixed git argv without a shell; the repo path is the operator's own checkout
+    doc = json.loads(subprocess.check_output(["git", "-C", sys.argv[1], "show", f"refs/tags/{PIN}:{path}"]))  # NOSONAR: fixed git argv without a shell; the repo path is the operator's own checkout
     cases.extend(dict(case, source=path) for case in doc["accept"]
                  if any(step["op"] == "check-drawer-write" for step in case["steps"]))
 Path("lib/identity/vectors/forum-child.json").write_text(

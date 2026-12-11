@@ -5,12 +5,12 @@ import { FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import { parseForumAuthority, forumAuthorityRowPurpose, type AuthorityKind } from "./forum-authority-records";
 import { ownerSignRow } from "./forum-owner-chain";
 import { seaToPrincipalKey } from "./forum-check";
-import { p256 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 
 const time = 1_700_000_100;
 const b64 = (x: Uint8Array | string) => Buffer.from(x).toString("base64url");
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
-const pub = (n: number) => { const b = p256.getPublicKey(secret(n), false); return b64(b.slice(1, 33)) + "." + b64(b.slice(33)); };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
+const pub = (n: number) => { const b = p384.getPublicKey(secret(n), false); return b64(b.slice(1, 49)) + "." + b64(b.slice(49)); };
 const owner = pub(1);
 const object = `need_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`;
 const sign = (kind: AuthorityKind, row: Record<string, unknown>, key = 1) => {

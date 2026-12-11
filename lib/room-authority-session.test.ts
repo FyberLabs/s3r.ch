@@ -1,3 +1,4 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { roomAuthorityFromIdentity } from "./room-authority-session";
@@ -17,10 +18,9 @@ test("unresolved session keeps principal undefined and clears signing key", () =
 });
 
 test("same-identity refresh does not reset admission or drop Mine-only chat", async () => {
-  const { createRequire } = await import("node:module");
-  const sea = createRequire(import.meta.url)("gun/sea") as { pair(): Promise<{ pub: string }> };
+
   const f = await (async () => {
-    const alice = await sea.pair();
+    const alice = await createSeaPair();
     const graph = {
       writerKey: (key: string) => (key === alice.pub ? key : null),
       principalForKey: (key: string) => (key === alice.pub ? key : null),

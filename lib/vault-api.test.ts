@@ -7,7 +7,7 @@ import { createVaultApiService } from './vault-api-service';
 import { createVaultApiTransport } from './vault-api-client';
 import { vaultOperationBytes, type VaultOperation } from './vault-api-contract';
 const parsed=parsePrincipalId(fixture.request.sender);if(!parsed.ok)throw Error(parsed.reason);
-const owner=parsed.value,vaultId='ab'.repeat(32),origin='https://vault.example',key=new Uint8Array(32);key[31]=1;
+const owner=parsed.value,vaultId='ab'.repeat(32),origin='https://vault.example',key=new Uint8Array(48);key[47]=1;
 const sign=async(bytes:Uint8Array)=>{const s=signWithKeyring(key,bytes,owner);if(!s.ok)throw Error(s.reason);return s.value;};
 const hash=(b:Uint8Array)=>createHash('sha256').update(b).digest('hex');
 function setup(){

@@ -1,6 +1,6 @@
 {
   "name": "s3rch-website",
-  "version": "0.1.496",
+  "version": "0.1.497",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -37,7 +37,7 @@
     "sea-device-link": "file:vendor/pairing/sea-device-link-0.0.0.tgz",
     "sea-device-link-ui": "file:vendor/pairing/sea-device-link-ui-0.0.0.tgz",
     "siwe": "^3.0.0",
-    "sociacl-ids": "file:vendor/pairing/sociacl-ids-0.11.7.tgz",
+    "sociacl-ids": "file:vendor/pairing/sociacl-ids-0.12.0.tgz",
     "undici": "8.14.0",
     "viem": "^2.58.8",
     "wagmi": "^3.7.12",

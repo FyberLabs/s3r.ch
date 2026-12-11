@@ -14,6 +14,7 @@ const port = process.env.STATIC_FEED_TEST_PORT || "3927";
 const origin = "http://127.0.0.1:" + port;
 const body = "A cached public feed row";
 const liveBody = "A delayed revision from the mesh";
+const principal = "qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
 let server;
 let browser;
 try {
@@ -53,8 +54,8 @@ try {
     ? route.fulfill({ json: {
       address: "0x0000000000000000000000000000000000000735", chainId: 1,
       expiresAt: Date.now() + 3_600_000,
-      principal: "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
-      currentKey: "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",
+      principal,
+      currentKey: principal,
     } })
     : route.fulfill({ status: 401, json: {} }));
   await page.route("**/api/identity/logout", route => {

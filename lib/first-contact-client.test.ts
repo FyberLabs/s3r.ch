@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
-import { historyState, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
+import { historyState, parseEncryptionPublicKey, parsePrincipalId, signWithKeyring, type ResolutionContext } from 'sociacl-ids';
 import { firstContactRequestBytes, firstContactDescriptorBytes, firstContactDescriptorFloor } from 'sociacl-ids/first-contact';
 import { openFirstContactFloor } from 'sociacl-ids/first-contact-floor';
 import { openFirstContactStore } from 'sociacl-ids/first-contact-store';
@@ -20,12 +20,12 @@ test('installed SociACL sender and recipient compose through configured Spanopti
   const state = () => ({ rotations: [], context });
   let store = await openFirstContactStore({ name: 'consumer', owner, now: () => now, indexedDB, create: true });
   const descriptor = await store.activate({ ...fixture.descriptor, encryptionEpub: fixture.request.replyEpub });
-  const key = new Uint8Array(32); key[31] = 1;
+  const key = new Uint8Array(48); key[47] = 1;
   const sign = (bytes: Uint8Array) => { const result = signWithKeyring(key, bytes, owner); if (!result.ok) throw Error(result.reason); return result.value; };
   const advertisement = { v: 1 as const, owner, issuedAt: now, descriptor, sig: '' };
   advertisement.sig = sign(firstContactDescriptorBytes(advertisement));
   const floor = await openFirstContactFloor({ name: 'consumer-floor', owner, anchor: firstContactDescriptorFloor(advertisement), now: () => now, indexedDB, create: true });
-  const reply = parsePrincipalId(fixture.request.replyEpub); if (!reply.ok) throw Error(reply.reason);
+  const reply = parseEncryptionPublicKey(fixture.request.replyEpub); if (!reply.ok) throw Error(reply.reason);
   const request = { ...fixture.request, v: 1 as const, sender: owner, replyEpub: reply.value,
     channelId: descriptor.channelId, descriptorRevision: descriptor.revision, sig: '' };
   request.sig = sign(firstContactRequestBytes(request));

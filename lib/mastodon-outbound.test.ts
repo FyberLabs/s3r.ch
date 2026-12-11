@@ -1,10 +1,10 @@
+import { createSeaPair } from "@/lib/identity/sea";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createRequire} from "node:module";
+
 import {MastodonOutbound} from "./mastodon-outbound";
-const sea = createRequire(import.meta.url)("gun/sea") as {pair():Promise<{pub:string}>};
 async function fixture() {
- const {pub:owner} = await sea.pair();
+ const {pub:owner} = await createSeaPair();
  return {owner,env:{MASTODON_OUTBOUND_OWNER:owner,MASTODON_OUTBOUND_ACCOUNT_ID:"123",MASTODON_ACCESS_TOKEN:"fixture-token",MASTODON_OUTBOUND_ORIGIN:"https://social.example"}};
 }
 const status = {id:"456",account:{id:"123"},visibility:"public",url:"https://social.example/@owner/456"};
@@ -24,7 +24,7 @@ test("Mastodon verifies the configured account before explicitly publishing only
 });
 test("missing, leaked, wrong-owner and malformed configuration cannot use a token",async()=>{
  const f = await fixture();
- for(const options of [{...f,owner:undefined},{...f,owner:(await sea.pair()).pub},{...f,env:{}},
+ for(const options of [{...f,owner:undefined},{...f,owner:(await createSeaPair()).pub},{...f,env:{}},
  {...f,env:{...f.env,NEXT_PUBLIC_MASTODON_ACCESS_TOKEN:"leaked"}},
  {...f,env:{...f.env,MASTODON_OUTBOUND_ACCOUNT_ID:"bad"}},
  ...["http://social.example","https://social.example/path","https://user:password@social.example"].map(origin=>({...f,env:{...f.env,MASTODON_OUTBOUND_ORIGIN:origin}}))]) {

@@ -49,23 +49,23 @@ export async function signForumAuthorityRowWebCrypto(
   if (!pubX || !pubY) throw new Error("bad writer key");
   const x = base64UrlToBytes(pubX);
   const y = base64UrlToBytes(pubY);
-  const sec1 = new Uint8Array(65);
+  const sec1 = new Uint8Array(97);
   sec1[0] = 0x04;
   sec1.set(x, 1);
-  sec1.set(y, 33);
+  sec1.set(y, 49);
   const derived = principalFromSec1(sec1);
   if (!derived.ok || derived.value !== writer.value) throw new Error("signing key does not match currentKey");
   const built = ownerSignOffBytes(principal.value, forumAuthorityRowPurpose(kind, parsed.bytes), parsed.bytes);
   if (!built.ok) throw new Error(built.reason);
-  const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, built.value));
+  const raw = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-384" }, key, built.value));
   const pubKey = await crypto.subtle.importKey(
     "jwk",
-    { kty: "EC", crv: "P-256", x: pubX, y: pubY },
-    { name: "ECDSA", namedCurve: "P-256" },
+    { kty: "EC", crv: "P-384", x: pubX, y: pubY },
+    { name: "ECDSA", namedCurve: "P-384" },
     false,
     ["verify"],
   );
-  if (!await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pubKey, raw, built.value)) {
+  if (!await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, pubKey, raw, built.value)) {
     throw new Error("signing key does not match currentKey");
   }
   const low = normalizeLowS(bytesToBase64Url(raw));
