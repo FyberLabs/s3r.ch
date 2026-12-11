@@ -1,6 +1,6 @@
 import { isSeaEncryptionKey } from "./encryption-key";
 import { seaToPrincipalKey } from "./forum-check";
-import { verifyForumKeySignature } from "./forum-key-signature";
+import { verifyRecoveryKeySignature } from "./forum-key-signature";
 import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
 
 // Consumer contracts copied/retyped from SociACL b7f9bc59 records.js/ids.js.
@@ -72,7 +72,7 @@ export function verifyForumRecoveryWitness(record: ForumOidcLink | ForumGenesisE
   if (record.kind === "genesis-epub") {
     const parsed = parseForumRecoveryRecord(record)!;
     return Object.keys(c).every(k => ["typ", "principal", "epub", "iat", "exp"].includes(k)) && c.typ === "sociacl-genesis-epub-attest-v1" && c.epub === record.epub &&
-      verifyForumKeySignature(record.principal, record.keySig, parsed.bytes);
+      verifyRecoveryKeySignature(record.principal, record.keySig, parsed.bytes);
   }
   if (pinnedOidcIssuers !== undefined && !pinnedOidcIssuers.includes(record.cred.iss)) return false;
   return c.iss === record.cred.iss && Object.keys(c).every(k => ["typ", "iss", "tenant", "sub", "principal", "iat", "exp", "nonce"].includes(k)) &&

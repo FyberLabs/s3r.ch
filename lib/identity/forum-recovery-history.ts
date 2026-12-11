@@ -6,7 +6,7 @@ import { parseForumWalletLinkRecord, type UnverifiedForumWalletLink } from "./fo
 import { verifyForumWalletLinkWitness } from "./forum-wallet-link-proof";
 import { parseForumRevoke } from "./forum-revocation";
 import { checkForumLinkRevocations } from "./forum-link-revocations";
-import { verifyForumKeySignature } from "./forum-key-signature";
+import { verifyRecoveryKeySignature } from "./forum-key-signature";
 import { resolveOwnerChain, OWNER_CHAIN_GENESIS_PREV_ID } from "./forum-owner-chain";
 import { parsePrincipalId } from "sociacl-ids";
 import { verifyForumSiwe, type ForumSiwePolicy } from "./forum-siwe";
@@ -126,7 +126,7 @@ export async function resolveForumRecoveryHistory(
       const projection = r.principal === owner ? project(owner, horizon, history) : (await resolve(r.principal, horizon)).history;
       const state = createForumLinkKeyResolver(() => projection)(r.principal, r.issuedAt, horizon);
       if (!state) return fail("missing-history");
-      if (!verifyForumKeySignature(state.keyAtIssuedAt, r.keySig, link.bytes) || (state.retainedLinks !== null && !state.retainedLinks.includes(link.id))) {
+      if (!verifyRecoveryKeySignature(state.keyAtIssuedAt, r.keySig, link.bytes) || (state.retainedLinks !== null && !state.retainedLinks.includes(link.id))) {
         report(r.principal, "link", link.index, "bad-proof-or-retention"); return "invalid";
       }
       const a = accounts.get(r.principal) ?? fail("missing-history");

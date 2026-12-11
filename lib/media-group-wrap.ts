@@ -1,3 +1,4 @@
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import {parseMediaGroupScope,type MediaGroupScope} from "./media-group";
 import {parseGroupKeySnapshot} from "./media-group-key";
 import {objectPrincipal} from "./identity/forum-authority-records";
@@ -22,7 +23,7 @@ export function parseGroupWrapCommand(action:GroupWrapAction,input:unknown,princ
   if(action==="wrap-publish"){
     const m=body.metadata;
     if(!integer(body.at)||!digest(body.fence)||!exact(m,["reader","readerEpub","epoch","revisionId","digest"])||
-        !pub(m.reader)||!pub(m.readerEpub)||!integer(m.epoch)||m.epoch<1||!digest(m.revisionId)||!digest(m.digest))return fail();
+        !pub(m.reader)||!isSeaEncryptionKey(m.readerEpub)||!integer(m.epoch)||m.epoch<1||!digest(m.revisionId)||!digest(m.digest))return fail();
     payload(body.payload);
   }
   return body;
@@ -46,7 +47,7 @@ export function parseGroupWrapResult(action:GroupWrapAction,input:unknown,body:R
   }else{
     if(!exact(value,["payload","predicate","set_id","epoch","revision_id","reader_epub","key_commitment","expires_at"])||
         value.predicate!==scope.predicate||value.set_id!==scope.set||!integer(value.epoch)||value.epoch<1||
-        !digest(value.revision_id)||!pub(value.reader_epub)||!digest(value.key_commitment)||
+        !digest(value.revision_id)||!isSeaEncryptionKey(value.reader_epub)||!digest(value.key_commitment)||
         !integer(value.expires_at)||value.expires_at<=now||value.expires_at>now+2)return fail();
     payload(value.payload);
   }

@@ -1,3 +1,4 @@
+import { parsePrincipalId, verifyKeySignature } from "sociacl-ids";
 import { verifyForumBytes } from "sociacl-ids/forum-signatures";
 
 /** Cryptographic validity only. Current-key authority and issuance time are
@@ -11,4 +12,11 @@ export function verifyForumKeySignature(key: unknown, signature: unknown, bytes:
   } catch {
     return false;
   }
+}
+
+// Recovery IDs bind the transcript independently of the signature. The
+// released recovery protocol validates both ES384 S encodings.
+export function verifyRecoveryKeySignature(key: unknown, signature: unknown, bytes: Uint8Array): boolean {
+  const principal = parsePrincipalId(key);
+  return principal.ok && typeof signature === "string" && verifyKeySignature(principal.value, signature, bytes).ok;
 }

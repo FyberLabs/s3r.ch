@@ -85,7 +85,7 @@ export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = (
           typeof wrap.wrappedKey!=="string" || wrap.wrappedKey.length>60000 || !/^(?:[a-f0-9]{2})+$/.test(wrap.wrappedKey) ||
           !Number.isSafeInteger(wrap.epoch) || wrap.epoch<1 || !digest(wrap.revisionId))throw Error("Invalid private media wrap material");
       const material=structuredClone({wrap,reference});
-      if(!objectOK(object) || !isSeaPubkey(reader) || material.wrap.object!==object || !isSeaPubkey(material.wrap.targetId) ||
+      if(!objectOK(object) || !isSeaPubkey(reader) || material.wrap.object!==object || !isSeaEncryptionKey(material.wrap.targetId) ||
           !digest(material.reference.sha256) || !Number.isSafeInteger(material.reference.length) || material.reference.length<33 || material.reference.length>MEDIA_STORED_MAX)
         throw Error("Invalid private media wrap material");
       const bytes=new TextEncoder().encode(JSON.stringify(material));

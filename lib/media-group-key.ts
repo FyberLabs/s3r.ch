@@ -1,3 +1,4 @@
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import {parseMediaGroupPolicy,type MediaGroupScope} from "./media-group";
 import {objectPrincipal} from "./identity/forum-authority-records";
 import {isSeaPubkey} from "./identity/forum-check";
@@ -14,12 +15,12 @@ export function parseGroupKeySnapshot(input:unknown,scope:MediaGroupScope) {
   const s=structuredClone(input);
   if(!exact(s,["predicate","setId","setOwner","ownerSigningPub","ownerEncryptionPub","ownerIdentityHead","members"])||
       s.predicate!==scope.predicate||s.setId!==scope.set||s.setOwner!==objectPrincipal(scope.set)||
-      !pub(s.ownerSigningPub)||!pub(s.ownerEncryptionPub)||!integer(s.ownerIdentityHead)||!Array.isArray(s.members)||s.members.length>64)return fail();
+      !pub(s.ownerSigningPub)||!isSeaEncryptionKey(s.ownerEncryptionPub)||!integer(s.ownerIdentityHead)||!Array.isArray(s.members)||s.members.length>64)return fail();
   let previous="";
   for(const member of s.members){
     if(!exact(member,["accessor","stated","hamState","signingPub","encryptionPub","identityHead"])||
         !pub(member.accessor)||member.accessor<=previous||(member.stated!==0&&member.stated!==1)||
-        !integer(member.hamState)||!pub(member.signingPub)||!pub(member.encryptionPub)||!integer(member.identityHead))return fail();
+        !integer(member.hamState)||!pub(member.signingPub)||!isSeaEncryptionKey(member.encryptionPub)||!integer(member.identityHead))return fail();
     if(member.accessor===s.setOwner&&(member.signingPub!==s.ownerSigningPub||member.encryptionPub!==s.ownerEncryptionPub||member.identityHead!==s.ownerIdentityHead))return fail();
     previous=member.accessor;
   }

@@ -1,3 +1,4 @@
+import { isSeaEncryptionKey } from "./identity/encryption-key";
 import {isSeaPubkey} from "./identity/forum-check";
 import {isCanonicalObjectId} from "./identity/object-id";
 import {objectPrincipal} from "./identity/forum-authority-records";
@@ -35,7 +36,7 @@ export function parseGroupItemEpochPlan(input:unknown,object:string,owner:string
     prior=g.accessor;itemDigest=g.itemCiphertextDigest;drafts.set(g.accessor,g);
     if(g.stated===1){
       const b=bindings[g.accessor];
-      if(g.from>v.at*1000||g.until<=v.at*1000+v.settleWindowMs||!exact(b,["pub","epub","head"])||!pub(b.pub)||!pub(b.epub)||!integer(b.head))return fail();
+      if(g.from>v.at*1000||g.until<=v.at*1000+v.settleWindowMs||!exact(b,["pub","epub","head"])||!pub(b.pub)||!isSeaEncryptionKey(b.epub)||!integer(b.head))return fail();
       active.add(g.accessor);
     }
   }
