@@ -10,7 +10,7 @@ import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { mintOwnerForumRotation } from "./identity/forum-rotation-test-helpers";
 import type { DrawerRecord } from "./forum-drawer";
-import { signDrawerRecordBrowser, verifyDrawerDisplay, verifyDrawerRecordMesh, seaPairP256Secret } from "./forum-drawer-browser";
+import { signDrawerRecordBrowser, verifyDrawerDisplay, verifyDrawerRecordMesh, seaPairSigningSecret } from "./forum-drawer-browser";
 import type { SeaPair } from "./identity/sea";
 import { createDelegationRuntime } from "./delegation-runtime";
 import { createAssignmentJournal } from "./delegation-journal";
@@ -106,7 +106,7 @@ test("rotated browser writer uses new key; old key signature is rejected", async
   assert.ok(stale);
   assert.ok(verifyDrawerRecordMesh(record, good, authority.graph, at, current));
   assert.equal(verifyDrawerRecordMesh(record, stale!, authority.graph, at, current), null);
-  assert.equal(seaPairP256Secret(pair(3))?.[47], 3);
+  assert.equal(seaPairSigningSecret(pair(3))?.[47], 3);
 });
 
 test("historical drawer display requires a receipt and current authority on the child", async () => {

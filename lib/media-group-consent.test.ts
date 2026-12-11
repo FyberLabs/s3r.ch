@@ -1,10 +1,11 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 // Protected consent and HTTP contracts execute in CI.
 import test from "node:test";
 import assert from "node:assert/strict";
 import {parseMediaGroupConsent,readMediaGroupConsent} from "./media-group-consent";
 import {createMediaWrapService} from "./media-wrap-service";
 const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
-const member="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+const member=forumRotationTestPub(2);
 const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const scope={predicate:"same-group" as const,set:object.replace("media_","set_")};
 const value={at:100,fence:"a".repeat(64),consent:{memberPub:member,

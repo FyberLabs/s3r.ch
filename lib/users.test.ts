@@ -450,9 +450,9 @@ describe("merge and provenance", () => {
     const built = user();
     assert.equal(
       userProvenanceLine(built),
-      "axfR8u…_UfU · ens:vitalik.eth, farcaster:dwr",
+      "qofKIr…6g5f · ens:vitalik.eth, farcaster:dwr",
     );
-    assert.equal(userProvenanceLine({ id: ALICE, indicators: [] }), "axfR8u…_UfU");
+    assert.equal(userProvenanceLine({ id: ALICE, indicators: [] }), "qofKIr…6g5f");
   });
 
   it("legacyUserSoul checksums a lowercase wallet", () => {

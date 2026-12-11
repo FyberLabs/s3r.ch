@@ -1,14 +1,15 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMediaAgentRead, type MediaAgent } from "./media-agent-read";
 const principal="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
-const agent="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+const agent=forumRotationTestPub(2);
 const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const identity={principal,agent,delegationId:"declared-delegation"};
 const config={origin:"https://gateway.example",tenant:"11111111-1111-4111-8111-111111111111",
   readers:[{principal,apiKey:"owner-only"},{principal:agent,apiKey:"agent-only"}]};
 const payload=(key:string)=>({context:{object,epoch:1,revisionId:"a".repeat(64)},
-  readerEpub:key==="agent-only"?agent:principal,expiresAt:102,wrapBase64:key==="agent-only"?"YWdlbnQ=":"b3duZXI="});
+  readerEpub:key==="agent-only"?"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E":"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",expiresAt:102,wrapBase64:key==="agent-only"?"YWdlbnQ=":"b3duZXI="});
 const request=(body:unknown={object})=>new Request("https://s3r.ch/api/media/read-wrap",{method:"POST",
   headers:{origin:"https://s3r.ch","content-type":"application/json",authorization:"Bearer private"},body:JSON.stringify(body)});
 

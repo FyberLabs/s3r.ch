@@ -329,7 +329,7 @@ describe("browse catalog", () => {
     const ownForum = sources.find((source) => source.ref.kind === "forum" && source.ref.source === "c1");
     const rss = sources.find((source) => source.ref.network === "rss" && source.ref.source.endsWith("/feed.xml"));
     assert.equal(room && labelFor(room.ref, sources), "# ops");
-    assert.equal(ownForum?.label, "Forum · PtETt4g7TFkGODedsMIc2hZ…");
+    assert.equal(ownForum?.label, "Forum · qofKIr6LBTeOscce8yCtdG4…");
     assert.equal(rss?.label, "blog.ethereum.org");
     assert.equal(rss?.ref.owner, "https://blog.ethereum.org");
     assert.ok(sources.some((source) => source.ref.network === "farcaster" && source.ref.owner === "3" && source.label === "dwr"));
