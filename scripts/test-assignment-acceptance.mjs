@@ -23,8 +23,12 @@ async function call(action, actor = 0, body = {}, expected = 200) {
   const value = await response.json(); assert.equal(response.status, expected, JSON.stringify(value)); return value;
 }
 async function finish(id, replacement) {
-  for (let i = 0; i < 8; i++) { const result = await call("resume", 0, { operationId: id, replacement }); if (result.status === "complete") return result; }
-  throw Error("assignment did not complete");
+  let result;
+  for (let i = 0; i < 8; i++) {
+    result = await call("resume", 0, { operationId: id, replacement });
+    if (result.status === "complete") return result;
+  }
+  throw Error("assignment did not complete: " + JSON.stringify(result));
 }
 // A resume can return pending before publication (for example when its
 // evaluation second expires). Stop driving it as soon as the fault fires.
