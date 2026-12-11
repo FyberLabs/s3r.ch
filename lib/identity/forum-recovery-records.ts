@@ -1,4 +1,4 @@
-import { isEncryptionPublicKey } from "./encryption-key";
+import { isSeaEncryptionKey } from "./encryption-key";
 import { seaToPrincipalKey } from "./forum-check";
 import { verifyForumKeySignature } from "./forum-key-signature";
 import { verifyForumWitness, type ForumWitnessKey } from "./forum-witness-verification";
@@ -53,7 +53,7 @@ export function parseForumRecoveryRecord(input: unknown): Readonly<{ record: For
     !scalar(r.keySig, 128) || !scalar(r.attest, 16384)) return null;
   const common = ["v", "kind", "principal", "issuedAt", "keySig", "attest"];
   if (r.kind === "genesis-epub") {
-    if (Object.keys(r).some(k => ![...common, "epub"].includes(k)) || typeof r.epub !== "string" || !isEncryptionPublicKey(r.epub) || r.epub === r.principal) return null;
+    if (Object.keys(r).some(k => ![...common, "epub"].includes(k)) || typeof r.epub !== "string" || !isSeaEncryptionKey(r.epub) || r.epub === r.principal) return null;
     const record: ForumGenesisEpub = Object.freeze({ v: 1, kind: r.kind, principal: r.principal, issuedAt: r.issuedAt, epub: r.epub, keySig: r.keySig, attest: r.attest });
     return { record, bytes: recoveryBytes(["sociacl-genesis-epub-v1", record.principal, record.epub, String(record.issuedAt)]) };
   }
