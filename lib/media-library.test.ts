@@ -416,7 +416,7 @@ test("group invitations and withdrawals use durable member-only commands",async(
 });
 
 test("group owners create empty groups and sign only their invitation role",async()=>{
- const member="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+ const member=forumRotationTestPub(2);
  const entry={predicate:"same-group" as const,set:"set_test",owner:key,owned:true,invited:false,active:false};
  const calls:unknown[][]=[];let saved=false,fail=false,owned=true;
  const command={kind:"create",body:{}};

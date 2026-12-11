@@ -29,7 +29,7 @@ test("creation signs current context and exact retry never signs or writes again
   const server=backend(),client=createGroupCommandClient(owner,server.fetcher,server.clock);
   const scalar=key(),command=await client.prepareCreate(object,scope,3600000,scalar);
   assert.equal(scalar[47],1);assert.equal(command.kind,"create");
-  assert.equal((command.body.config as {signature:string}).signature.length,128);
+  assert.equal((command.body.config as {signature:string}).signature.length,192);
   await client.apply(command);assert.equal((await client.state(command)).state,"applied");
   await client.apply(command);assert.equal(server.requests.filter(row=>row.action==="create").length,1);
   assert.deepEqual(server.requests.find(row=>row.action==="create")!.body.config,command.body.config);

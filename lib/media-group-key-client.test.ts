@@ -27,8 +27,8 @@ test("fresh preparation signs one group snapshot without sending secret bytes",a
   assert.equal(command.document.manifest.aclSnapshot,groupKeySnapshotId(snapshot));
   assert.deepEqual(command.document.snapshot,snapshot);
   assert.match(command.document.manifest.keyCommitment,/^[a-f0-9]{64}$/);
-  assert.match(command.document.manifest.signature,/^[a-f0-9]{128}$/);
-  assert.match(command.finalization.signature,/^[a-f0-9]{128}$/);
+  assert.match(command.document.manifest.signature,/^[a-f0-9]{192}$/);
+  assert.match(command.finalization.signature,/^[a-f0-9]{192}$/);
   assert.throws(()=>parseSignedGroupKeyCommand(result,other));
 });
 

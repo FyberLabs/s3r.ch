@@ -80,7 +80,7 @@ test("private publication hashes the encrypted record and preserves the referenc
     calls++;if(action(url)==="view")return Response.json(view);
     assert.equal(action(url),"publish-wrap");const body=JSON.parse(String(init?.body));
     assert.deepEqual(JSON.parse(atob(body.wrapBase64)),{wrap,reference});
-    assert.equal(body.metadata.reader,owner);assert.equal(body.metadata.readerEpub,owner);
+    assert.equal(body.metadata.reader,owner);assert.equal(body.metadata.readerEpub,wrap.targetId);
     assert.equal(body.metadata.itemDigest,reference.sha256);
     return Response.json({record:body.metadata.digest,digest:body.metadata.digest});
   },()=>100);
@@ -226,7 +226,7 @@ test("deletion preparation signs once and explicit retry sends the identical pro
   await assert.rejects(client.submitDeletion(intent));
   assert.deepEqual(await client.submitDeletion(intent),{command:"f".repeat(64),cleanup:"pending"});
   assert.equal(drafts,1);assert.deepEqual(writes[0],writes[1]);
-  assert.equal((writes[0] as {proof:{signature:string}}).proof.signature.length,128);
+  assert.equal((writes[0] as {proof:{signature:string}}).proof.signature.length,192);
 });
 test("deletion refuses stale or foreign drafts and never treats pending cleanup as completed",async()=>{
   const tenant="11111111-1111-4111-8111-111111111111";

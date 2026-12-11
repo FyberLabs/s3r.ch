@@ -53,7 +53,7 @@ test("lock, replacement, ambiguity and session change stop an in-flight write",a
   unlock();await assert.rejects(createPrivateMediaBrowser(()=>owner).grant(object,owner,grant,AbortSignal.abort()));
 });
 test("invalid scalar encodings refuse before transport and release subscriptions",async()=>{
-  for(const priv of ["bad",pair.priv.slice(0,-1)+"F"]){
+  for(const priv of ["bad",pair.priv+"="]){
     unlock();rememberUnlockedMeshPair("linked-credential",{...pair,priv});let calls=0;
     await assert.rejects(createPrivateMediaBrowser(()=>owner,async()=>{calls++;throw Error("unexpected");}).grant(object,owner,grant));
     assert.equal(calls,0);forgetUnlockedMeshPair();
