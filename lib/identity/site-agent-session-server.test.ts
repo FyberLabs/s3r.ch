@@ -10,7 +10,7 @@ import { signForumRecord } from "../forum-sign";
 import { squadAgentNoncePrefix } from "../squad-agent-scope";
 import { mintSquadForumId } from "../squad-forum-mint";
 import { approveSquadAgent, LOCAL_SQUAD_ARTIFACT_SCOPES, revokeSquadAgent, VISOR_COMPANION_AGENT_SCOPE } from "../squad-agent-enrollment";
-const foreignForum = `forum_p_${"a".repeat(128)}_${"1".repeat(32)}`;
+const foreignForum = `forum_p_${"a".repeat(192)}_${"1".repeat(32)}`;
 const origin="https://s3r.ch";
 const request=(action:string,body:unknown,headers:Record<string,string>={})=>new Request(origin+"/api/identity/agent/"+action,
   {method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body)});

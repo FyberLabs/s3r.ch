@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { privateKeyToAccount } from "viem/accounts";
@@ -5,7 +6,7 @@ import { exportOwnerLinkEvidence } from "./owner-link-evidence";
 import { buildMeshLinkStatement } from "./mesh-link";
 
 const account = privateKeyToAccount(`0x${"0".repeat(63)}1`);
-const pub = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU";
+const pub = forumRotationTestPub(1);
 const origin = "https://s3r.ch";
 async function record() {
   const signedPayload = buildMeshLinkStatement({domain: "s3r.ch", uri: origin, address: account.address, seaPub: pub});

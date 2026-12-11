@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 // Native PKCE/JWT, private configuration and HTTP contracts: CI only.
 // Registry, provider token endpoint and Auth identity transports are substitutes.
 import test from "node:test";
@@ -10,7 +11,7 @@ import { createTerminalStartupRoute } from "./terminal-startup-route";
 import { startupPendingName, startupCredentialName } from "./startup-login-cookies";
 const origin = "https://test.s3r.ch", issuer = "https://auth.test.hyperme.sh/realms/controlplane";
 const subject = "11111111-1111-1111-1111-111111111111", generation = "a".repeat(64), grant = "b".repeat(64);
-const pub = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.sBy9HAHlgGVxGBS1g_Bh6dQxzKmUzqExNEm_l8hArgo";
+const pub = forumRotationTestPub(1);
 const env = { NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_STARTUP_LOGIN_PROVIDER: "panopticon",
   S3RCH_STARTUP_AUTH_URL: "https://api.test.hyperme.sh/auth/startup/identity", S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web" };
 function canonical(value: unknown): string {

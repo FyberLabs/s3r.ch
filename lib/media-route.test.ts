@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { POST as catalogPost } from "../app/api/media/catalog/route";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,7 +7,7 @@ import { SignJWT } from "jose";
 import { configuredTestMediaBinding, createTestMediaReader } from "./media-wrap-server";
 import { seaSessionCookieNames } from "./identity/sea-session-http";
 
-const principal = "axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.sBy9HAHlgGVxGBS1g_Bh6dQxzKmUzqExNEm_l8hArgo";
+const principal = forumRotationTestPub(1);
 test("the allocated TEST deployment binds exactly one synthetic media caller", () => {
   const apiKey = "synthetic-unit-key";
   const tenant = "afee9b29-1706-5590-bbbf-e58df8945ac0", origin = "https://api.test.hyperme.sh";
