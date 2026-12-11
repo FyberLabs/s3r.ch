@@ -1283,8 +1283,9 @@ describe("squad view", () => {
       authorizeForumNeed(closed, need.subject, PILOT_OWNER, PILOT_FORUM_ID, undefined, closure, need),
       true,
     );
-    const carried = withOwnerAdmission(closed, "SEAopen-row");
-    assert.equal(ownerAdmitSig(carried), "SEAopen-row");
+    const openSignature = mockForumSignature(need, PILOT_OWNER);
+    const carried = withOwnerAdmission(closed, openSignature);
+    assert.equal(ownerAdmitSig(carried), openSignature);
     assert.equal(ownerAdmitSig(closed), null);
     assert.equal(carried.subject, need.subject);
   });

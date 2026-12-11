@@ -19,7 +19,7 @@ import type { ForumAuthoritySnapshot } from "./forum-authority";
 import { seaToPrincipalKey } from "./forum-check";
 
 const time = 1700000060;
-const secret = (n: number) => { const b = new Uint8Array(32); b[31] = n; return b; };
+const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = forumRotationTestPub;
 const owner = pub(1);
 

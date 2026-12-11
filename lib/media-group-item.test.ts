@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 // Pure shape units: no HTTP, browser, signing or native authority execution.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -41,7 +42,7 @@ test("current item authority takes only an owned object and allows a rotated sig
     assert.throws(()=>parseGroupCommand("item-authority-view",bad,owner));
   assert.throws(()=>parseGroupCommand("item-authority-view",{object},"bad"));
   const parsed=parseAuthority(authority);assert.deepEqual(parsed,authority);assert.notEqual(parsed,authority);
-  const rotated="fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E";
+  const rotated=forumRotationTestPub(2);
   assert.deepEqual(parseAuthority({...authority,ownerPub:rotated}),{...authority,ownerPub:rotated});
 });
 test("current item authority refuses stale, foreign or inconsistent projections",()=>{

@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 // Pure configuration decoding; no signing, HTTP, persistence or browser work.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +7,7 @@ import { uniqueJson } from "./forum-witness-json";
 import { parseTerminalOwnerConfig, terminalOwnerConfigName } from "./terminal-owner-config";
 const scope = { suite: "flags-s3rch-browser", subject: "11111111-1111-1111-1111-111111111111", tenant: "22222222-2222-2222-2222-222222222222", organization: "", realm: "controlplane",
   issuer: "https://auth.test.hyperme.sh/realms/controlplane", clients: ["s3rch"], origins: ["https://test.s3r.ch"], identities: { sea: [] as string[] } };
-const device = { ...scope, suite: "s3rch-device-transfer", identities: { sea: ["axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.sBy9HAHlgGVxGBS1g_Bh6dQxzKmUzqExNEm_l8hArgo"] } };
+const device = { ...scope, suite: "s3rch-device-transfer", identities: { sea: [forumRotationTestPub(1)] } };
 const config = { version: 1, owner: "s3rch", origin: "https://test.s3r.ch", authOrigin: "https://api.test.hyperme.sh",
   controllerKey: "c".repeat(64), ownerKey: "d".repeat(64), scopes: { "flags-s3rch-browser": scope, "s3rch-device-transfer": device } };
 const parse = (value: unknown) => parseTerminalOwnerConfig(JSON.stringify(value));

@@ -306,9 +306,9 @@ describe("TTL and merge", () => {
   });
 
   it("presenceDisplayName prefers a local held claim, else short address", () => {
-    assert.equal(shortPresenceAddress(ALICE), "PtETt4…qN0A");
-    assert.equal(presenceDisplayName(ALICE), "PtETt4…qN0A");
+    assert.equal(shortPresenceAddress(ALICE), "qofKIr…6g5f");
+    assert.equal(presenceDisplayName(ALICE), "qofKIr…6g5f");
     assert.equal(presenceDisplayName(ALICE, "vitalik.eth"), "vitalik.eth");
-    assert.equal(presenceDisplayName(ALICE, "  "), "PtETt4…qN0A");
+    assert.equal(presenceDisplayName(ALICE, "  "), "qofKIr…6g5f");
   });
 });

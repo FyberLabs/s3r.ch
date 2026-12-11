@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { canPlayRoomGame, composeRoomGame, parseRoomGameAction, roomGameChatText, roomGames, type RoomGameAction } from "./room-game";
@@ -6,9 +7,9 @@ import { applySeeGrant, roomSoul } from "./identity/check";
 import { createMemorySeeAcl } from "./identity/see-acl";
 import { composeRoom } from "./rooms";
 
-const X = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-const O = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
-const OTHER = "F3yDeuCsSVphgF3y2F7i_HkuKEtl6tWKmOFdnUYHLAE.Y7tYzU6-pViiQJGttA9OcibuFMOh-03znEO74u_Hv9g";
+const X = forumRotationTestPub(1);
+const O = forumRotationTestPub(2);
+const OTHER = forumRotationTestPub(3);
 const room = composeRoom({title:"Game room",address:X,nowSeconds:100,entropy:"aabb"})!.id;
 function event(author: string, action: RoomGameAction, at=100): ChatMessage {
   const message=composeRoomGame(room,author,action,at); assert.ok(message); return message;
