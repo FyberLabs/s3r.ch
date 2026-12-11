@@ -81,7 +81,8 @@ export default function SecurityFeaturePage() {
         <p>
           Every pull request goes through dependency review, dependencies are
           updated weekly, and security updates are turned on for the repository.
-          A full test suite runs on each change before it ships.
+          A full test suite runs on each change before it ships. Every change is
+          also scanned with CodeQL and SonarCloud static analysis.
         </p>
       </FeatureSection>
 
