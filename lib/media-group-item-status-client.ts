@@ -31,7 +31,7 @@ export function createItemStatusClient(principal:string,fetcher:typeof fetch=fet
   return Object.freeze({
     async prepare(input:Record<string,unknown>,scalar:Uint8Array,signal?:AbortSignal):Promise<SignedItemStatus> {
       const body=parseItemStatusCommand("item-status-view",input,principal);
-      if(!(scalar instanceof Uint8Array)||scalar.length!==32)return fail();
+      if(!(scalar instanceof Uint8Array)||scalar.length!==48)return fail();
       const key=new Uint8Array(scalar),held=deadline(signal);
       try {
         const view=await request("item-status-view",body,held);

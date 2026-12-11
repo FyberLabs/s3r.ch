@@ -39,7 +39,7 @@ async function setup(){
       grantRevision:2,stated:1,signedAt:at*1000,maxAgeMs:60000,zookie:{object,objectVersion:5,snapshotHash:'e'.repeat(64)}}});
     assert.equal(action,'mutate');assert.equal(body.operation,'status');return Response.json({accepted:true});
   };
-  const scalar=new Uint8Array(32);scalar[31]=1;
+  const scalar=new Uint8Array(48);scalar[47]=1;
   const input={tenant,principal:owner,pair,scalar,fetcher,signal,journal,clock:()=>at};
   return {input,published,dek,time:(v:number)=>{at=v;},lose:()=>{lost=true;},delay:(v:boolean)=>{delay=v;},deny:(v:boolean)=>{deny=v;},views:()=>views,writes:()=>writes};
 }

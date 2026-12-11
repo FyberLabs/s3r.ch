@@ -35,7 +35,7 @@ test("owner methods use the unlocked key without placing private fields on HTTP"
   });
   await browser.grant(object,owner,grant);
   const draft={object,previousEpoch:0,epoch:1,deviceId:"browser",keyCommitment:"c".repeat(64),settleWindowMs:3600000};
-  const scalar=new Uint8Array(32);scalar[31]=1;
+  const scalar=new Uint8Array(48);scalar[47]=1;
   const revisionId=signPrivateMediaEpoch(draft,view.snapshot,scalar,owner).manifest.revisionId;scalar.fill(0);
   await browser.epoch(object,owner,draft,{object,epoch:1,previousEpoch:0,revisionId,candidateRevisionIds:[revisionId],previousFinalizationId:""});
   await browser.status(object,owner);
@@ -556,7 +556,7 @@ test("foreign pending delivery preserves its draft without blocking another auth
   }}}});
   const journal=createShareJournal(undefined,'group-item-wrap'),signal=new AbortController().signal;
   const saved=await journal.write({tenant,object,encrypted:new Uint8Array([1]),sha256:'a'.repeat(64),wrap:{} as any},null,signal);
-  const privateBytes=new Uint8Array(32);privateBytes[31]=2;
+  const privateBytes=new Uint8Array(48);privateBytes[47]=2;
   const unlockOther=()=>{forgetUnlockedMeshPair();rememberUnlockedMeshPair('other-owner',{...pair,pub:other,priv:Buffer.from(privateBytes).toString('base64url')});};
   const otherObject='media_p_'+other.split('.').map(part=>Buffer.from(part,'base64url').toString('hex')).join('')+'_'+'2'.repeat(32);
   const scope={predicate:'same-group' as const,set:otherObject.replace('media_','set_')};

@@ -23,7 +23,7 @@ function backend(){
   return {fetcher,calls,clock:()=>at,time:(v:number)=>{at=v;},lose:()=>{lost=true;},offline:(v=true)=>{offline=v;},applied:()=>{applied=true;}};
 }
 const prepare=(b:ReturnType<typeof backend>)=>{
-  const scalar=new Uint8Array(32);scalar[31]=1;
+  const scalar=new Uint8Array(48);scalar[47]=1;
   return prepareGroupItemEpoch(object,scope,owner,"browser",scalar,b.fetcher,b.clock,new AbortController().signal);
 };
 const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",epub:"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",epriv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE"} as SeaPair;

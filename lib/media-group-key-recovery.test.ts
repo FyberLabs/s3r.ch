@@ -9,7 +9,7 @@ const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.Nh
 const pair={pub:owner,priv:"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",epub:"EMvdmXTv89JPyMx5n3blU3L_D70U-6JoVaVzTvSzgYg.B_b0CP3o9X3I7tWrxA_F1VhXpjeMuIJCtQWnOh7LN5c",epriv:"6EXhKuFCyTddo7uvYddNjXON5iKEMV7v8bCol7XOHt8"};
 const set="set_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const tenant="11111111-1111-4111-8111-111111111111",scope={predicate:"same-group" as const,set},signal=new AbortController().signal;
-const scalar=new Uint8Array(32);scalar[31]=1;
+const scalar=new Uint8Array(48);scalar[47]=1;
 const secret=new Uint8Array(32);secret[31]=9;
 function fixture(){
  const journal=createShareJournal(new IDBFactory(),"group-key");let now=100,applied=false,mode="ok",writes=0;
@@ -44,7 +44,7 @@ test("lost reply retains encrypted secret, and exact recovery keeps it after adm
  assert.deepEqual(await applyGroupKey({...f.input,expected:admitted}),admitted);
  await assert.rejects(discardGroupKey({...f.input,expected:admitted}));
  f.reset();await assert.rejects(applyGroupKey({...f.input,expected:admitted}));assert.equal(f.writes(),1);
- assert.equal(secret[31],9);assert.equal(scalar[31],1);
+ assert.equal(secret[31],9);assert.equal(scalar[47],1);
 });
 test("discard requires absence and expiration of every attempted fence",async()=>{
  const f=fixture(),command=await f.prepare();f.mode("uncommitted");

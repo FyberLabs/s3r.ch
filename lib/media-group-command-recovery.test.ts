@@ -25,7 +25,7 @@ function fixture(){
   if(mode!=="ok")throw Error("lost response");return Response.json({accepted:true});
  };
  const input={tenant,principal:owner,pair,fetcher,signal,journal,clock:()=>now};
- const client=createGroupCommandClient(owner,fetcher,input.clock),key=new Uint8Array(32);key[31]=1;
+ const client=createGroupCommandClient(owner,fetcher,input.clock),key=new Uint8Array(48);key[47]=1;
  return {input,prepare:(kind:"create"|"member")=>kind==="create"?client.prepareCreate(object,scope,3600000,key):client.prepareMember(scope,owner,"member",1,key),
   mode:(value:string)=>{mode=value;},time:(value:number)=>{now=value;},writes:()=>writes};
 }

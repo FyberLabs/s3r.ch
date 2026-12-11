@@ -32,7 +32,7 @@ export function createGroupCommandClient(principal:string,fetcher:typeof fetch=f
   }
   function deadline(signal?:AbortSignal){return AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);}
   async function withKey<T>(scalar:Uint8Array,signal:AbortSignal|undefined,work:(key:Uint8Array,signal:AbortSignal)=>Promise<T>) {
-    if(!(scalar instanceof Uint8Array)||scalar.length!==32)return fail();
+    if(!(scalar instanceof Uint8Array)||scalar.length!==48)return fail();
     const key=new Uint8Array(scalar),held=deadline(signal);
     try{held.throwIfAborted();const result=await work(key,held);held.throwIfAborted();return result;}finally{key.fill(0);}
   }

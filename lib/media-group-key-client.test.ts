@@ -61,7 +61,7 @@ test("invalid keys, changed current signer, stale views and interruption refuse"
     await assert.rejects(client(async()=>Response.json(changed)).prepare(scope,"device",groupKey,scalar));
   const controller=new AbortController();controller.abort();let fetched=false;
   await assert.rejects(client(async()=>{fetched=true;return Response.json(view);}).prepare(scope,"device",groupKey,scalar,controller.signal));
-  assert.equal(fetched,false);assert.equal(groupKey[31],7);assert.equal(scalar[31],1);
+  assert.equal(fetched,false);assert.equal(groupKey[31],7);assert.equal(scalar[47],1);
   const prepared=await api.prepare(scope,"device",groupKey,scalar);let appended=false;
   const interrupted=new AbortController();
   await assert.rejects(client(async url=>{

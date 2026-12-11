@@ -23,7 +23,7 @@ test("signs one complete command under the original protected fence without publ
     calls++;assert.equal(url,"/api/media/groups/item-epoch-view");
     assert.deepEqual(JSON.parse(String(init?.body)),{object,...scope});key.fill(0);return Response.json(plan);
   },()=>100,key);
-  assert.equal(calls,1);assert.deepEqual(key,new Uint8Array(32));
+  assert.equal(calls,1);assert.deepEqual(key,new Uint8Array(48));
   assert.equal(command.ownerPub,owner);assert.equal(command.body.at,100);assert.equal(command.body.fence,plan.fence);
   const {grants,document,finalization}=command.body.payload as {grants:{claims:unknown;proof:{signature:string;grantBytes:string}}[];document:{snapshot:unknown;manifest:Record<string,unknown>};finalization:Record<string,unknown>};
   assert.deepEqual(grants.map(g=>g.claims),plan.grants);assert.deepEqual(document.snapshot,plan.snapshot);

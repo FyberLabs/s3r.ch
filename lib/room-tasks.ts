@@ -4,7 +4,7 @@ import { getAddress } from "viem";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { RoomChatAdmission } from "./room-chat-admission";
 import { signedRoomMessageId } from "./room-message-id";
-import { composeChat, shortChatEntropy, type ChatMessage } from "./chat";
+import { composeChat, ROOM_TASK_BODY_MAX, shortChatEntropy, type ChatMessage } from "./chat";
 import { checkSee, roomSoul, type SeeAcl } from "./identity/check";
 
 const PREFIX = "s3rch-work:v1:";
@@ -26,7 +26,7 @@ export function canUseRoomTasks(acl: SeeAcl, room: string, actor: string, now: n
   return checkSee(acl, roomSoul(room), actor, now).allowed;
 }
 export function parseTaskAction(body: unknown): TaskAction | null {
-  if (typeof body !== "string" || body.length > 512 || !body.startsWith(PREFIX)) return null;
+  if (typeof body !== "string" || body.length > ROOM_TASK_BODY_MAX || !body.startsWith(PREFIX)) return null;
   try {
     const row: unknown = JSON.parse(body.slice(PREFIX.length));
     if (!Array.isArray(row)) return null;

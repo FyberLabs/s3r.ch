@@ -26,7 +26,7 @@ test("grant signs the protected current key and exact fence without sending secr
     assert.deepEqual(JSON.parse(String(init?.body)),{object,at:100,fence:view.fence,operation:"grant",payload:expected});
     return Response.json({accepted:true});
   },()=>100);
-  await client.grant(object,owner,grant,scalar);assert.equal(calls,2);assert.deepEqual(scalar,new Uint8Array(32));
+  await client.grant(object,owner,grant,scalar);assert.equal(calls,2);assert.deepEqual(scalar,new Uint8Array(48));
 });
 test("epoch and status use shared producers with current protected state",async()=>{
   const document=signPrivateMediaEpoch(epoch,view.snapshot,key(),owner);

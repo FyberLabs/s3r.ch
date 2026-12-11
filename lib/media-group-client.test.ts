@@ -28,7 +28,7 @@ function backend() {
 test("creation signs current context and exact retry never signs or writes again",async()=>{
   const server=backend(),client=createGroupCommandClient(owner,server.fetcher,server.clock);
   const scalar=key(),command=await client.prepareCreate(object,scope,3600000,scalar);
-  assert.equal(scalar[31],1);assert.equal(command.kind,"create");
+  assert.equal(scalar[47],1);assert.equal(command.kind,"create");
   assert.equal((command.body.config as {signature:string}).signature.length,128);
   await client.apply(command);assert.equal((await client.state(command)).state,"applied");
   await client.apply(command);assert.equal(server.requests.filter(row=>row.action==="create").length,1);
@@ -65,7 +65,7 @@ test("malformed keys, commands, contexts and failed transport refuse",async()=>{
   await assert.rejects(client.prepareCreate(object,scope,1,key()));
   await assert.rejects(client.prepareCreate(object,scope,3600000,new Uint8Array(1)));
   await assert.rejects(client.prepareMember(scope,other,"member",1,key()));
-  const wrong=new Uint8Array(32);wrong[31]=2;
+  const wrong=new Uint8Array(48);wrong[47]=2;
   await assert.rejects(client.prepareCreate(object,scope,3600000,wrong));
   const abort=new AbortController();abort.abort();await assert.rejects(client.prepareCreate(object,scope,3600000,key(),abort.signal));
   server.setFailure(true);await assert.rejects(client.prepareCreate(object,scope,3600000,key()));

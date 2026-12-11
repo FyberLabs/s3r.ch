@@ -14,7 +14,7 @@ const scope={predicate:"same-group" as const,set:object.replace("media_","set_")
 const draft={object,...scope,reader,withdraw:false};
 const claims={object,owner,accessor:reader,from:100000,until:7400000,stated:1 as const,epoch:2,grantRevision:1,itemCiphertextDigest:fence};
 
-const key=()=>{const k=new Uint8Array(32);k[31]=1;return k;};
+const key=()=>{const k=new Uint8Array(48);k[47]=1;return k;};
 function backend(){
   let at=100,applied=false,frozen=false,lost=false,bad=false;const calls:{action:string;body:Record<string,unknown>}[]=[];
   const fetcher:typeof fetch=async(url,init)=>{
@@ -29,7 +29,7 @@ function backend(){
 }
 test("sign current draft and reconcile exact retained command without refreshing",async()=>{
   const b=backend(),c=createItemGrantClient(owner,b.fetcher,b.clock),scalar=key(),command=await c.prepare(draft,scalar);
-  assert.equal(scalar[31],1);assert.equal(command.ownerPub,owner);
+  assert.equal(scalar[47],1);assert.equal(command.ownerPub,owner);
   assert.equal((await c.apply(command)).state,"applied");b.time(1000);b.freeze();
   assert.equal((await c.apply(command)).frozen,true);
   assert.equal(b.calls.filter(r=>r.action==="item-grant-view").length,1);
@@ -48,7 +48,7 @@ test("invalid inputs and failed transport never sign replacement commands",async
   for(const v of [null,{},[],{ownerPub:"bad",body:{}},{ownerPub:owner,body:{},extra:1}])assert.throws(()=>parseSignedItemGrant(v,owner));
   const b=backend(),c=createItemGrantClient(owner,b.fetcher,b.clock);
   await assert.rejects(c.prepare(draft,new Uint8Array(1)));
-  const wrong=key();wrong[31]=2;await assert.rejects(c.prepare(draft,wrong));
+  const wrong=key();wrong[47]=2;await assert.rejects(c.prepare(draft,wrong));
   const aborted=new AbortController();aborted.abort();await assert.rejects(c.prepare(draft,key(),aborted.signal));
   b.fail();await assert.rejects(c.prepare(draft,key()));
 });

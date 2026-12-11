@@ -31,7 +31,7 @@ export function createItemGrantClient(principal:string,fetcher:typeof fetch=fetc
   return Object.freeze({
     async prepare(input:Record<string,unknown>,scalar:Uint8Array,signal?:AbortSignal):Promise<SignedItemGrant> {
       const body=parseItemGrantCommand("item-grant-view",input,principal);
-      if(!(scalar instanceof Uint8Array)||scalar.length!==32)return fail();
+      if(!(scalar instanceof Uint8Array)||scalar.length!==48)return fail();
       const key=new Uint8Array(scalar),held=deadline(signal);
       try {
         const view=await request("item-grant-view",body,held);

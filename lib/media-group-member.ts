@@ -40,7 +40,7 @@ export function createMediaGroupMember(fetcher:typeof fetch=fetch,clock=()=>Date
   return Object.freeze({
     async prepare(object:string,scope:MediaGroupScope,member:string,stated:0|1,scalar:Uint8Array,signal?:AbortSignal) {
       objectOK(object);const held=parseMediaGroupScope(scope);
-      if((!Object.is(stated,0)&&!Object.is(stated,1))||!(scalar instanceof Uint8Array)||scalar.length!==32)return fail();
+      if((!Object.is(stated,0)&&!Object.is(stated,1))||!(scalar instanceof Uint8Array)||scalar.length!==48)return fail();
       const key=new Uint8Array(scalar),deadline=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);
       try {
         deadline.throwIfAborted();

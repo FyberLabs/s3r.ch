@@ -120,12 +120,12 @@ test("group policy parsers bind canonical scope and independently resolved set o
     assert.throws(()=>parseMediaGroupPolicyView(bad,policyScope));
 });
 test("group policy signer uses packed shared producer and holds only a key copy",async()=>{
-  const key=new Uint8Array(32);key[31]=1;
+  const key=new Uint8Array(48);key[47]=1;
   const client=createPrivateMediaOwner(async()=>{key.fill(0);return Response.json(policyView);},()=>100);
   const signed=await client.prepareGroupPolicy(object,policyScope,7200000,owner,key);
   assert.equal(signed.configRevision,2);assert.equal(signed.settleWindowMs,7200000);
   assert.equal(signed.owner,owner);assert.match(signed.signature,/^[a-f0-9]{128}$/);
-  const scalar=()=>{const key=new Uint8Array(32);key[31]=1;return key;};
+  const scalar=()=>{const key=new Uint8Array(48);key[47]=1;return key;};
   const bad=createPrivateMediaOwner(async()=>Response.json({...policyView,context:{...policyView.context,ownerPub:reader}}),()=>100);
   await assert.rejects(bad.prepareGroupPolicy(object,policyScope,3600000,owner,scalar()));
   await assert.rejects(client.prepareGroupPolicy(object,policyScope,3600000,reader,scalar()));

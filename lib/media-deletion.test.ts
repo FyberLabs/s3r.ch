@@ -7,7 +7,7 @@ const owner="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.Nh
 const object="media_p_aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f_11111111111111111111111111111111";
 const claims={tenant,object,owner,objectVersion:1,fence:"a".repeat(64),issuedAt:100000,expiresAt:160000};
 const draft={at:100,ownerPub:owner,claims};
-function intent(){const key=new Uint8Array(32);key[31]=1;return {tenant,object,owner,ownerPub:owner,at:100,proof:signPrivateMediaDeletion(claims,key,owner).proof};}
+function intent(){const key=new Uint8Array(48);key[47]=1;return {tenant,object,owner,ownerPub:owner,at:100,proof:signPrivateMediaDeletion(claims,key,owner).proof};}
 test("deletion intent is a copied immutable public transcript bound to its draft",()=>{
   assert.deepEqual(parseMediaDeletionDraft(draft,tenant,object,owner),draft);
   const input=intent(),parsed=parseMediaDeletionIntent(input);
