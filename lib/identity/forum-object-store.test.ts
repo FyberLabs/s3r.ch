@@ -13,9 +13,6 @@ function signed(issuedAt: number, scalar = 1) {
   const record = { object, owner, issuedAt, sig: 'placeholder' };
   const secret = new Uint8Array(48); secret[47] = scalar;
   const parsed = parseForumObjectRecord(record)!;
-  const key = p384.getPublicKey(secret, false);
-  const signingKey = principals.accept[scalar === 1 ? 0 : 1].input;
-  void signingKey;
   const sig = p384.sign(parsed.bytes, secret, { prehash: true, format: "compact" });
   return { ...record, sig: Buffer.from(sig).toString("base64url") };
 }
