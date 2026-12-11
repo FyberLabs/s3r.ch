@@ -57,6 +57,10 @@ Posts, rooms, and claims stored in Gun are SociACL objects. s3r.ch runs light Ch
 - **See-grant.** You let one address read something you hold, for a time window you set. They receive it on Granted. A see-grant is not a share. Revoke ends that grant immediately. The first delivery can wait until peers sync.
 - **Unshare.** You take a published post, room, user node, or claim off the public graph. Readers drop it when they sync the removal. That can take time. Revoke is how you end a see-grant.
 
+## Open source and self-hosting
+
+s3r.ch is open source under the [Apache License 2.0](LICENSE). [SociACL](https://github.com/FyberLabs/SociACL), the access-control layer s3r.ch is built around, is open source under the MIT license. Run your own copy with [docs/install-minimal.md](docs/install-minimal.md) (a single node) or [docs/deployment.md](docs/deployment.md) (a production node, and an enterprise shape with directory sign-in).
+
 ## Run a release copy yourself
 
 A running service follows a version tag and picks up patches on that line. TEST uses `ghcr.io/fyberlabs/s3r.ch:test`, which advances when a new build is published. A production copy uses a minor tag such as `ghcr.io/fyberlabs/s3r.ch:1.4`. Services are patch-compatible within a minor version. Each code change is a new patch version, and a downloadable package uses that version. A digest may be recorded to verify which image a tag resolved to. It is not how you deploy. See [docs/release.md](docs/release.md).
@@ -201,3 +205,7 @@ through preparation. This adapter does not implement share publication or recove
 a caller must retain the exact signed intent before a later fenced write.
 
 See [site release verification](docs/verify-site-release.md) for TEST records and production promotion.
+
+## License
+
+Copyright 2026 Fyber Labs Inc. Licensed under the [Apache License 2.0](LICENSE).
