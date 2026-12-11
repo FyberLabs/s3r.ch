@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { p256, p384 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import rotations from "./vectors/forum-rotation-record.json";
 import witnesses from "./vectors/forum-witness.json";
 import { parseForumRotationRecord } from "./forum-rotation-record";
@@ -53,8 +53,8 @@ test("v3 records select wallet v4 or OIDC v3 witnesses without version downgrade
   }
   const oidc = { ...v3, authorizer: { kind: "oidc-fresh-login", link: v3.authorizer.link } };
   const parsed = parseForumRotationRecord(oidc)!;
-  const nextSecret = new Uint8Array(32); nextSecret[31] = 2;
-  const signed = { ...oidc, nextSig: b64(p256.sign(parsed.bytes, nextSecret, { prehash: true, format: "compact" })) };
+  const nextSecret = new Uint8Array(48); nextSecret[47] = 2;
+  const signed = { ...oidc, nextSig: b64(p384.sign(parsed.bytes, nextSecret, { prehash: true, format: "compact" })) };
   const oc = { ...claims(), typ: "sociacl-rotate-attest-v3", auth: "oidc-fresh-login", nextEpub: v3.nextEpub };
   assert.ok(verifyForumRotationWitness({ ...signed, attest: attest(oc) }, [key], v3.issuedAt));
   assert.equal(verifyForumRotationWitness({ ...signed, attest: attest({ ...oc, siweHash: "a".repeat(64) }) }, [key], v3.issuedAt), null);

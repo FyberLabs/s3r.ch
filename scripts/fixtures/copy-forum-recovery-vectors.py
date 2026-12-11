@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PIN = "4f976e39ec42878050f28bcf33ce9d672521ba04"
+PIN = "d752ad377b8ea0e8bb2aa201f3be9034b9d58b43"
 source = json.loads(subprocess.check_output([  # NOSONAR: fixed git argv without a shell; the repo path is the operator's own checkout
     "git", "-C", sys.argv[1], "show", f"{PIN}:vectors/ids/records.json"
 ]))

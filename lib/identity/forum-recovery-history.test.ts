@@ -51,7 +51,7 @@ for (const v of cases) test(`upstream recovery: ${v.name}`, async () => {
   } else assert.equal(result.reason, override ?? (v.reason === "too-long" ? "bad-input" : v.reason));
 });
 
-import { p256 } from "@noble/curves/nist.js";
+import { p256, p384 } from "@noble/curves/nist.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { parseForumWalletLinkRecord } from "./forum-wallet-link-record";
 import { parseForumRotationCandidate } from "./forum-rotation-record";
@@ -60,9 +60,10 @@ import { recoveryBytes, recoveryId, parseForumRecoveryRecord } from "./forum-rec
 import { checkForumWalletLinkEligibility } from "./forum-wallet-eligibility";
 import { createForumKeyResolver } from "./forum-history-adapter";
 const b64 = (v: string | Uint8Array) => Buffer.from(v).toString("base64url");
-const secret = (n: number) => { const v = new Uint8Array(32); v[31] = n; return v; };
-const pub = (n: number) => { const p = p256.getPublicKey(secret(n), false); return b64(p.slice(1, 33)) + "." + b64(p.slice(33)); };
-const sign = (bytes: Uint8Array, n: number) => b64(p256.sign(bytes, secret(n), { prehash: true, format: "compact" }));
+const secret = (n: number) => { const v = new Uint8Array(48); v[47] = n; return v; };
+const pub = (n: number) => { const p = p384.getPublicKey(secret(n), false); return b64(p.slice(1, 49)) + "." + b64(p.slice(49)); };
+const encryptionPub = (n: number) => { const p = p256.getPublicKey(secret(n).slice(16), false); return b64(p.slice(1, 33)) + "." + b64(p.slice(33)); };
+const sign = (bytes: Uint8Array, n: number) => b64(p384.sign(bytes, secret(n), { prehash: true, format: "compact" }));
 const {jwk, attest:witness} = witnessFixture(7, "test", 0, 10000);
 const trust: ForumWitnessKey[] = [jwk];
 const wallet = privateKeyToAccount(("0x" + "0".repeat(63) + "4") as `0x${string}`);
@@ -88,7 +89,7 @@ async function mintOidc(owner = 1, at = 100, key = owner) {
 }
 async function mintRotation(link: string, options: { owner?: number; prev?: number; next?: number; at?: number; seq?: number; retained?: string[]; epub?: number; oidc?: boolean } = {}) {
   const { owner = 1, prev = 1, next = 2, at = 120, seq = 1, retained = [link], epub = 9, oidc = false } = options;
-  const row = { v: 1 as const, kind: "rotate" as const, principal: pub(owner), prevKey: pub(prev), nextKey: pub(next), nextEpub: pub(epub), issuedAt: at, seq,
+  const row = { v: 1 as const, kind: "rotate" as const, principal: pub(owner), prevKey: pub(prev), nextKey: pub(next), nextEpub: encryptionPub(epub), issuedAt: at, seq,
     retainedLinks: retained.slice().sort(), nextSig: "pending", attest: "pending",
     authorizer: oidc ? { kind: "oidc-fresh-login" as const, link } : { kind: "wallet" as const, link, siwe: { message: "", signature: "0x" + "00".repeat(65) } } };
   const bytes = parseForumRotationCandidate(row)!.bytes;

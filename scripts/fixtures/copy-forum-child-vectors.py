@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PIN = "4f976e39ec42878050f28bcf33ce9d672521ba04"
+PIN = "d752ad377b8ea0e8bb2aa201f3be9034b9d58b43"
 cases = []
 for family in ("post", "group"):
     path = f"vectors/mesh/v2/{family}.json"
