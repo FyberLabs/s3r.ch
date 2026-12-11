@@ -429,7 +429,7 @@ export async function verifyBackupIdToken(
   const { payload } = await jwtVerify(idToken, input.key, {
     issuer: input.issuer,
     audience: input.clientId ?? OAUTH_CLIENT_ID,
-    algorithms: ["RS256", "PS256", "ES256"],
+    algorithms: ["RS256", "PS256", "ES256", "ES384"],
   });
   await verifyTerminalToken(payload, { kind: "provider-id-token", subject: rawProviderSub(payload.sub) });
   return {

@@ -40,7 +40,7 @@ export async function devicePersonOAuth(request:Request,action:'authorize'|'call
   const p=await open(request,devicePendingCookie,'s3rch-device-pkce-v1',config,origin,env,now),q=new URL(request.url).searchParams;
   if(q.has('error')||!q.get('code')||q.get('code')!.length>2048||q.get('state')!==p.state||typeof p.verifier!=='string'||typeof p.nonce!=='string')throw Error();
   const exchanged=await exchangeCode({issuer:provider.issuer,clientId:provider.clientId,tokenEndpoint:provider.tokenEndpoint,code:q.get('code')!,verifier:p.verifier,redirectUri:callback},deps.fetch);
-  const {payload}=await jwtVerify(exchanged.idToken,deps.verifyKey??createRemoteJWKSet(new URL(provider.jwksUri)),{issuer:provider.issuer,audience:provider.clientId,algorithms:['RS256','PS256','ES256'],currentDate:new Date(now*1000),requiredClaims:['sub','iat','exp','nonce']});
+  const {payload}=await jwtVerify(exchanged.idToken,deps.verifyKey??createRemoteJWKSet(new URL(provider.jwksUri)),{issuer:provider.issuer,audience:provider.clientId,algorithms:['RS256','PS256','ES256','ES384'],currentDate:new Date(now*1000),requiredClaims:['sub','iat','exp','nonce']});
   if(payload.nonce!==p.nonce||typeof payload.sub!=='string'||payload.sub.length>255||!Number.isSafeInteger(payload.iat)||payload.iat!>now||!Number.isSafeInteger(payload.exp)||(payload.azp!==undefined&&payload.azp!==provider.clientId)||!exchanged.accessToken)throw Error();
   await verifyTerminalToken(payload,{kind:'provider-id-token',subject:payload.sub});
   const finished=(deps.now??(()=>Math.floor(Date.now()/1000)))();if(p.exp!<=finished||payload.exp!<=finished)throw Error();

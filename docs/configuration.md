@@ -60,6 +60,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_FORUM` | no | `data/forum-v2.json` under the cwd (`/app/data/forum-v2.json` in the image) | no | A configured file base path gets the suffix `.v2`. The principal store starts empty. |
 | `S3RCH_IDENTITY_BLOB_ACCOUNT` | no for boot; required for production identity writes | unset | no | Azure Storage account name (3–24 lowercase letters and digits). |
 | `S3RCH_IDENTITY_BLOB_CONTAINER` | no for boot; required for production identity writes | unset | no | Private blob container that already exists. The blob name is `identity-links.json`. |
+| `S3RCH_TEST_SQUAD_SCHEDULER_JWK` | no | unset | no | Server-only P-384 public JWK from the Infra TEST Key Vault. The API requires its versioned key ID and ES384 signatures for Squad scheduler assertions. |
 | `S3RCH_TEST_MEDIA_OWNER_WALLET` | no | blank | no | Synthetic media fixture wallet on the canonical TEST App Service. Requires normal wallet sign-in from `https://test.s3r.ch` and uses no human age confirmation. |
 | `S3RCH_TEST_MEDIA_OWNER_PRINCIPAL` | no | blank | no | Declared SEA principal for the single allocated TEST media owner on `test.s3r.ch`. Requires the dedicated ACL credential. |
 | `S3RCH_TEST_MEDIA_ACL_API_KEY` | no | blank | yes | Server-only Key Vault reference to the synthetic TEST ACL caller key. The paired principal must match the protected ACL binding. |

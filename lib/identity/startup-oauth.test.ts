@@ -15,16 +15,16 @@ function cookie(response: Response, name: string) {
   const row = response.headers.getSetCookie().filter(row => row.startsWith(name + "=")).at(-1);
   assert.ok(row); return row.split(";")[0];
 }
-async function setup() {
+async function setup(algorithm: "ES256" | "ES384" = "ES256") {
   const config = parseStartupLoginConfig(await readFile(new URL("./vectors/startup-deployment.json", import.meta.url)), env);
-  const keys = await generateKeyPair("ES256");
+  const keys = await generateKeyPair(algorithm);
   const start = await beginStartupOAuth(new Request(base + "/api/identity/startup/start"), env, { config: async () => config, now });
   const authorize = new URL(start.headers.get("location")!);
   const pending = cookie(start, startupPendingName(false));
   const identity = { ...config.binding, schema_version: 1, status: "resolved", permissions: [],
     person_id: "00000000-0000-4000-8000-000000000999", broker_subject: "broker-person" };
   const token = async (overrides: Record<string, unknown> = {}) => new SignJWT({ nonce: authorize.searchParams.get("nonce"), ...overrides })
-    .setProtectedHeader({ alg: "ES256" }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId)
+    .setProtectedHeader({ alg: algorithm }).setIssuer(config.provider.issuer).setAudience(config.provider.clientId)
     .setSubject("broker-person").setIssuedAt(now / 1000).setExpirationTime(now / 1000 + 300).sign(keys.privateKey);
   const request = (state = authorize.searchParams.get("state")) => new Request(`${base}/api/identity/oauth/callback?code=one-time&state=${state}`, { headers: { cookie: pending } });
   return { config, keys, start, authorize, pending, identity, token, request };
@@ -66,6 +66,20 @@ test("startup PKCE/nonce exchange returns only a bounded linked-credential cooki
 
   assert.equal(await readStartupCredential(new Request(base + "/api/identity/startup/session", { headers: { cookie: credential } }), env,
     { config: async () => h.config, now: now + 300000 }), null);
+});
+
+test("startup also accepts a provider ID token signed with ES384", async () => {
+  const h = await setup("ES384");
+  const idToken = await h.token();
+  const response = await finishStartupOAuth(h.request(), env, { config: async () => h.config, now,
+    key: h.keys.publicKey, fetch: async url => {
+      if (String(url) === h.config.provider.tokenEndpoint) {
+        return Response.json({ id_token: idToken, access_token: "fixture-access" });
+      }
+      assert.equal(url, h.config.endpoint);
+      return Response.json(h.identity);
+    } });
+  assert.equal(response.headers.get("location"), "/feed?startup=linked");
 });
 
 test("the TEST GitHub linked sign-in requests a fresh broker challenge", async () => {
