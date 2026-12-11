@@ -8,7 +8,7 @@ import { preparePublishRoomChat, type ChatMessage } from "./chat";
 import { applySeeGrant, roomSoul } from "./identity/check";
 import { createMemorySeeAcl } from "./identity/see-acl";
 import { composeRoom } from "./rooms";
-const owner = forumRotationTestPub(1), other = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
+const owner = forumRotationTestPub(1), other = forumRotationTestPub(2);
 const room = composeRoom({ title: "Work room", address: owner, nowSeconds: 100, entropy: "work" })!.id;
 function event(action: TaskAction, author = owner, at = 100): ChatMessage {
   const row = composeRoomTask(room, author, action, at); assert.ok(row); return row;

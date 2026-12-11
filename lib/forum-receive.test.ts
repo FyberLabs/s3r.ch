@@ -63,21 +63,21 @@ test("roster enrollment is private, current-key checked and bounded", async () =
 });
 test("retry hints are detached, bounded, nonrenewable and keep removal channels separate", async () => {
   let now = 0; const q = createForumReceiveRetry(() => now), seen: unknown[] = [];
-  const raw = { sig: "SEAproof", body: "original", tags: ["help"] };
+  const raw = { sig: mockForumSignature({kind: "proof"}, "key1"), body: "original", tags: ["help"] };
   assert.ok(q.remember("live:a", raw, row => seen.push(row)));
   raw.body = "mutated"; raw.tags.push("injected");
-  assert.ok(q.remember("remove:a", { sig: "SEAremove" }, row => seen.push(row)));
-  q.retry(); await flush(); assert.deepEqual(JSON.parse(JSON.stringify(seen[0])), { sig: "SEAproof", body: "original", tags: ["help"] });
-  now = 29_999; assert.ok(q.remember("live:a", { sig: "SEAreplay" }, () => {}));
+  assert.ok(q.remember("remove:a", { sig: mockForumSignature({kind: "remove"}, "key1") }, row => seen.push(row)));
+  q.retry(); await flush(); assert.deepEqual(JSON.parse(JSON.stringify(seen[0])), { sig: mockForumSignature({kind: "proof"}, "key1"), body: "original", tags: ["help"] });
+  now = 29_999; assert.ok(q.remember("live:a", { sig: mockForumSignature({kind: "replay"}, "key1") }, () => {}));
   now = 30_000; assert.equal(q.size(), 0);
   for (let n = 0; n < 256; n++) assert.ok(q.remember(String(n), raw, () => {}));
   assert.equal(q.remember("overflow", raw, () => {}), false); q.clear(); assert.equal(q.size(), 0);
 });
 test("retry admission rejects accessors, oversized and unsigned inputs without executing getters", () => {
   const q = createForumReceiveRetry(); let reads = 0;
-  assert.equal(q.remember("a", { get sig() { reads++; return "SEAproof"; } }, () => {}), false);
+  assert.equal(q.remember("a", { get sig() { reads++; return mockForumSignature({kind: "proof"}, "key1"); } }, () => {}), false);
   const tags = ["safe"]; Object.defineProperty(tags, "0", { get() { reads++; return "evil"; } });
-  assert.ok(q.remember("a", { sig: "SEAproof", tags }, () => {}));
+  assert.ok(q.remember("a", { sig: mockForumSignature({kind: "proof"}, "key1"), tags }, () => {}));
   assert.equal(reads, 0);
   for (const row of [null, {}, { sig: "unsigned" }, { sig: "SEA" + "x".repeat(32768) }]) assert.equal(q.remember("b", row, () => {}), false);
 });

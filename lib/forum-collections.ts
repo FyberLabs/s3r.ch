@@ -8,10 +8,10 @@ export function encodeForumCollection(input:ForumCollection){
   if(typeof input.label!=='string'||!input.label.trim()||input.label!==input.label.trim()||input.label.length>40||
     !input.label.isWellFormed()||/[\u0000-\u001f\u007f]/u.test(input.label))throw Error('Invalid collection label');
   const body=COLLECTION_PREFIX+JSON.stringify([scope.predicate,scope.set,input.label]);
-  if(body.length>280)throw Error('Collection reference too long');return body;
+  if(body.length>512)throw Error('Collection reference too long');return body;
 }
 export function parseForumCollection(body:string):ForumCollection|null{
-  if(typeof body!=='string'||body.length>280||!body.startsWith(COLLECTION_PREFIX))return null;
+  if(typeof body!=='string'||body.length>512||!body.startsWith(COLLECTION_PREFIX))return null;
   try{const value=JSON.parse(body.slice(COLLECTION_PREFIX.length));if(!Array.isArray(value)||value.length!==3)return null;
     const result={predicate:value[0],set:value[1],label:value[2]};return encodeForumCollection(result)===body?result:null;
   }catch{return null;}

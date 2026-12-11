@@ -46,7 +46,7 @@ const BOB = forumRotationTestPub(2);
 const CAROL = forumRotationTestPub(3);
 const NOW = 1_700_000_000;
 const graph: GrantProofGraph = { writerKey: principal => principal === ALICE ? ALICE : null };
-const pair = { pub: ALICE, epub: ALICE, priv: Buffer.from([...Array(31).fill(0), 1]).toString("base64url"), epriv: "" };
+const pair = { pub: ALICE, epub: ALICE, priv: Buffer.from([...Array(47).fill(0), 1]).toString("base64url"), epriv: "" };
 
 function readSigned(acl: ReturnType<typeof createMemorySeeAcl>, target: GrantPutTarget, accessor: string, at: number) {
   const ownerProof = signGrantNode(target.node, pair, graph, target.node.ts);

@@ -1,8 +1,9 @@
+import {buildForumStatement} from './forum-squad';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createForumMemory,type ForumMemoryState} from './forum-memory';
 import {encodeForumCollection,parseForumCollection,forumCollections} from './forum-collections';
-import {PILOT_CHAT} from './forum-coordination-test-vectors';
+import {PILOT_CHAT,PILOT_FORUM_ID} from './forum-coordination-test-vectors';
 import {seaToPrincipalKey} from './identity/forum-check';
 import type {createPrivateMediaBrowser} from './media-browser-session';
 const key=PILOT_CHAT[0].author;
@@ -10,6 +11,8 @@ const scope={predicate:'same-group' as const,set:`set_${seaToPrincipalKey(key)}_
 const entry={...scope,object:`media_${seaToPrincipalKey(key)}_${'b'.repeat(32)}`};
 test('collection references are bounded canonical navigation, not authority',()=>{
   const body=encodeForumCollection(scope);assert.deepEqual(parseForumCollection(body),scope);
+  const statement = buildForumStatement({forumId:PILOT_FORUM_ID,author:key,body,now:100,entropy:'a'.repeat(32)});
+  assert.equal(statement?.body,body);
   for(const patch of [{label:''},{label:' x'},{label:'x'.repeat(41)},{label:'\ud800'},{set:'bad'},{predicate:'direct'}])assert.throws(()=>encodeForumCollection({...scope,...patch} as any));
   assert.equal(parseForumCollection(body+' '),null);assert.equal(parseForumCollection('ordinary chat'),null);
   assert.deepEqual(forumCollections([{...PILOT_CHAT[0],body},{...PILOT_CHAT[0],body}]),[scope]);

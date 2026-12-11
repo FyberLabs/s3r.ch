@@ -5,7 +5,7 @@ import { BlobForumStore, FORUM_BLOB, initializeForumStore } from './forum-blob';
 import { emptyForumFile, openForum, handleForumPost } from './forum';
 import { blobConflict, type IdentityBlobClient } from '../identity-blob.cjs';
 const owner = forumRotationTestPub(1);
-const other = 'dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM';
+const other = forumRotationTestPub(2);
 function fixture() {
   let text: string | null = null, version = 0;
   const client: IdentityBlobClient = {

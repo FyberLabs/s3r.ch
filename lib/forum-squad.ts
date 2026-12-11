@@ -1,3 +1,5 @@
+import { parseForumCollection } from "./forum-collections";
+import { parseLedgerEntry } from "./forum-ledger";
 import { isForumSignature } from "sociacl-ids/forum-signatures";
 /**
  * Squad forum view model. Souls and Check stay in `lib/identity/check.ts`.
@@ -212,7 +214,7 @@ export function buildForumStatement(input: {
   extras?: readonly string[];
 }): FeedItem | null {
   const body = input.body.trim();
-  if (!body || body.length > 280) return null;
+  if (!body || (body.length > 280 && !parseForumCollection(body) && !parseLedgerEntry(body))) return null;
   if (!isSeaPubkey(input.author)) return null;
   const entropy = input.entropy.trim().toLowerCase();
   const authorKey = seaToPrincipalKey(input.author);

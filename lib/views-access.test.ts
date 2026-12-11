@@ -1,3 +1,4 @@
+import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { roomSoul, type SeeGraph } from "./identity/check";
@@ -6,8 +7,8 @@ import { applyPick, type PickerSource } from "./views-picker";
 import { formatCanonical, type SourceKind, type SourceRef } from "./views-source-ref";
 import { validateWindow, type View, type ViewWindow } from "./views-window";
 
-const ME = "PtETt4g7TFkGODedsMIc2hZ0LtAlUEi_QzOR03S8IdE.kJkgmszEyKIkyEOvpPTGigkNBNpemIna4vju_OgqN0A";
-const ORG = "dB3VvagX2V5GJlNzIOXVUXmYMCiy-CyZ1QDF7oYk48Q.B3C0apw4X9xWc4NVSIexVI7rkSw1ulynGZX_Is1EgdM";
+const ME = forumRotationTestPub(1);
+const ORG = forumRotationTestPub(2);
 const NET = `s3rch:https://s3r.ch:443;key=${"a".repeat(64)}`;
 const LAB = `s3rch:https://lab.fyberlabs.com:443;key=${"b".repeat(64)}`;
 
