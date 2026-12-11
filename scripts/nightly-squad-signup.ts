@@ -67,7 +67,7 @@ async function run() {
   } catch (error) {
     enrollmentFailed = true;
     // The enrollment step reports only a fixed stage. Browser failures can contain private data.
-    if (error instanceof Error && /^Squad TEST (signup|enrollment) check failed at [a-z-]{1,40}(?:-http-[1-5][0-9]{2})?$/.test(error.message)) {
+    if (error instanceof Error && /^Squad TEST (signup|enrollment) check failed at (?:[a-z-]{1,40}(?:-http-[1-5][0-9]{2})?|sea-register-submit-http-503-acl-(?:[1-5][0-9]{2}|no-response))$/.test(error.message)) {
       console.error(error.message);
     }
   }
