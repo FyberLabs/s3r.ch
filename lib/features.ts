@@ -15,6 +15,11 @@ export const FEATURES = [
     copy: "Your identity is a public key you hold. A wallet or a sign-in is a linked credential. Share, grant see, then revoke.",
   },
   {
+    href: "/features/security",
+    title: "Security",
+    copy: "P-384 signatures, keys you hold, and see-grants you can revoke. Run your own copy and report a vulnerability.",
+  },
+  {
     href: "/features/gun",
     title: "Gun graph",
     copy: "Shared posts, rooms, and chat live on a peer graph. Peers keep what they still need.",

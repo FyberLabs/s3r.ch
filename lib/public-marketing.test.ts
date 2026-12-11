@@ -242,4 +242,13 @@ describe("public marketing copy", () => {
     assert.match(unsetHtml, /create a squad you own/i);
     assert.equal(/coming soon/i.test(unsetHtml), false);
   });
+  it("publishes the security page from the features list, the footer, and the static export", () => {
+    const page = read("../app/features/security/page.tsx");
+    assert.equal(page.includes("P-384"), true);
+    assert.equal(page.includes("github@fyberlabs.com"), true);
+    assert.equal(read("../lib/features.ts").includes('href: "/features/security"'), true);
+    assert.equal(read("../components/SiteFooter.tsx").includes('href="/features/security"'), true);
+    assert.equal(read("../scripts/export-public-pages.mjs").includes('"/features/security"'), true);
+    assert.equal(read("../scripts/check-edge-payload.mjs").includes('"features/security"'), true);
+  });
 });

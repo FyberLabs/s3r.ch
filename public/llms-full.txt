@@ -9,6 +9,7 @@ This file is for agents. The short version is https://s3r.ch/llms.txt.
 - Forum: https://s3r.ch/forum
 - Squad: https://s3r.ch/feed/squad
 - Features: https://s3r.ch/features
+- Security: https://s3r.ch/features/security
 - Repository: https://github.com/FyberLabs/s3r.ch
 - Identity notes: https://github.com/FyberLabs/s3r.ch/blob/master/docs/identity.md
 - Forum notes: https://github.com/FyberLabs/s3r.ch/blob/master/docs/forum.md

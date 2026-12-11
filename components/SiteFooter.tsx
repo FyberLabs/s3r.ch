@@ -33,6 +33,7 @@ export function SiteFooter() {
         </a>
         <a href="/privacy" className="underline hover:text-ink">Privacy Policy</a>
         <a href="/terms" className="underline hover:text-ink">Terms of Use</a>
+        <a href="/features/security" className="underline hover:text-ink">Security</a>
         <a href="mailto:legal@s3r.ch" className="underline hover:text-ink">Contact</a>
       </p>
       <p className="mt-2">Version {appPackage.version}{revision && ` · Build ${revision.slice(0, 12)}`}</p>
