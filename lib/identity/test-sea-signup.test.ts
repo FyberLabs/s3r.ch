@@ -154,6 +154,14 @@ test("successor signup forwards the signed role bound to the reservation and wal
   const created = await siteTestSeaSignup(signup("POST", "successor-agent", proof), env, fetcher);
   assert.deepEqual(await created.json(), { created: true });
   assert.deepEqual(calls, [{ ...proof, wallet, fixture: binding }]);
+  const unavailable = await siteTestSeaSignup(signup("POST", "successor-agent", proof), env,
+    async () => Response.json({ detail: "private upstream diagnostic" }, { status: 403 }));
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get("x-s3rch-signup-upstream"), "403");
+  assert.deepEqual(await unavailable.json(), { error: "signup-unavailable" });
+  const disconnected = await siteTestSeaSignup(signup("POST", "successor-agent", proof), env,
+    async () => { throw Error("private connection diagnostic"); });
+  assert.equal(disconnected.headers.get("x-s3rch-signup-upstream"), "no-response");
 });
 
 test("controller waits to retire the exact pending Squad fixture and recovers its predecessor", async () => {
@@ -343,6 +351,12 @@ test("Squad registration records bounded phase and HTTP status while preserving 
     { forward: false, stage: "sea-register-scope-mismatch" });
   assert.deepEqual(await squadRegistrationReceipt("POST", reply(409), tenant, fixture),
     { forward: true, stage: "sea-register-submit-http-409" });
+  assert.deepEqual(await squadRegistrationReceipt("POST", {
+    ...reply(503), headers: () => ({ "x-s3rch-signup-upstream": "403" }),
+  }, tenant, fixture), { forward: true, stage: "sea-register-submit-http-503-acl-403" });
+  assert.deepEqual(await squadRegistrationReceipt("POST", {
+    ...reply(503), headers: () => ({ "x-s3rch-signup-upstream": "unexpected-text" }),
+  }, tenant, fixture), { forward: true, stage: "sea-register-submit-http-503" });
   assert.deepEqual(await squadRegistrationReceipt("POST", reply(200), tenant, fixture),
     { forward: true, stage: "sea-register-confirm" });
 });

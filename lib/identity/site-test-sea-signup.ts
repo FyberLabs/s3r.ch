@@ -13,13 +13,17 @@ const origin = new URL(TEST_SIGNUP_ORIGIN);
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Origin", "X-Content-Type-Options": "nosniff" };
 const reply = (status: number, value: object) => Response.json(value, { status, headers });
 
-function signupTransport(env: Record<string, string | undefined>, fetcher: typeof fetch) {
+function signupTransport(
+  env: Record<string, string | undefined>, fetcher: typeof fetch, observeStatus?: (status: number) => void,
+) {
   const config = aclStatementConfig(env, fetcher);
   if (!config) return null;
   return createAclGraphTransport(config, "statements", async (url, init) => {
     const forwarded = new Headers(init?.headers);
     for (const [name, value] of Object.entries(await terminalSignupHeaders(String(url)))) forwarded.set(name, value);
-    return fetcher(url, { ...init, headers: forwarded });
+    const response = await fetcher(url, { ...init, headers: forwarded });
+    observeStatus?.(response.status);
+    return response;
   });
 }
 
@@ -54,14 +58,24 @@ export async function siteTestSeaSignup(
 
   const cookie = readCookie(request.headers.get("cookie"), [fixture ? squadWalletCookie : sessionCookieName(true)]);
   if (!cookie) return reply(401, { error: "wallet-session-required" });
+  let authenticatedFixture = false;
+  let upstreamStatus: number | undefined;
+  const unavailable = () => {
+    const failure = reply(503, { error: "signup-unavailable" });
+    if (authenticatedFixture && write) {
+      failure.headers.set("X-S3RCH-Signup-Upstream", upstreamStatus === undefined ? "no-response" : String(upstreamStatus));
+    }
+    return failure;
+  };
   try {
     const secret = getIdentitySecret({ ...env, NODE_ENV: "production" });
     const wallet = fixture ? await readSquadWalletSession(cookie, fixture, secret).catch(() => null) :
       await readSessionToken(cookie, secret).then(session => session.address.toLowerCase()).catch(() => null);
     if (!wallet) return reply(401, { error: "wallet-session-required" });
 
+    authenticatedFixture = !!fixture;
     const config = aclStatementConfig(env, fetcher);
-    if (!config) return reply(503, { error: "signup-unavailable" });
+    if (!config) return unavailable();
     if (!write) return reply(200, { tenant: config.tenant, scope: config.scope, wallet, ...signup });
 
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
@@ -72,15 +86,15 @@ export async function siteTestSeaSignup(
     }
     // Account, destination and service credential come only from verified
     // server state. ACL independently verifies the bound possession proof.
-    const call = signupTransport(env, fetcher);
-    if (!call) return reply(503, { error: "signup-unavailable" });
+    const call = signupTransport(env, fetcher, status => { upstreamStatus = status; });
+    if (!call) return unavailable();
     const result = await call("test-signup", { ...body, wallet, ...signup }, signal);
     if (!result || Object.keys(result).join() !== "created" || typeof result.created !== "boolean") {
-      return reply(503, { error: "signup-unavailable" });
+      return unavailable();
     }
     return reply(200, { created: result.created });
   } catch (error) {
     return error instanceof StatementSourceConflict ? reply(409, { error: "signup-conflict" })
-      : reply(503, { error: "signup-unavailable" });
+      : unavailable();
   }
 }
