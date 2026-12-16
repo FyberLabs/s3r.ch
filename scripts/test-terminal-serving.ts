@@ -1,4 +1,4 @@
-import { withSecretFiles } from "./secret-file-fixtures";
+import { withSecretFiles, childSecretPaths } from "./secret-file-fixtures";
 import { createSeaPair } from "@/lib/identity/sea";
 import { compareStrings } from "../lib/compare-strings";
 // Built Next HTTP/native signing contracts: CI only. Remote owners are explicit substitutes.
@@ -92,7 +92,7 @@ async function boot(raw?: string) {
     "--require", path.resolve("scripts/terminal-owner-fixture.cjs"),
     "server.js",
   ], {
-    cwd: path.resolve(".next/standalone"), env: childEnv, stdio: ["ignore", "pipe", "pipe"] });
+    cwd: path.resolve(".next/standalone"), env: childSecretPaths(childEnv), stdio: ["ignore", "pipe", "pipe"] });
   let log = ""; child.stdout.on("data", value => log += value); child.stderr.on("data", value => { log += value; process.stderr.write(value); });
   const stop = async () => {
     if (child.exitCode !== null || child.signalCode !== null) return;

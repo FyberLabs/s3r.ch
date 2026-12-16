@@ -3,7 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
-const names = new Set(["IDENTITY_SESSION_SECRET","PANOPTICON_API_KEY","S3RCH_FEED_STORAGE_API_KEY","S3RCH_IDENTITY_REPLAY_API_KEY","S3RCH_MEDIA_SIGNING_KEY","S3RCH_MEDIA_STORAGE_API_KEY","S3RCH_SERVICE_CREDENTIAL","S3RCH_SESSION_SIGNING_KEY","S3RCH_SQUAD_PILOT","S3RCH_SQUAD_ROSTER_CREDENTIAL","S3RCH_STARTUP_GITHUB_MEMBER_CONFIG","S3RCH_TEST_MEDIA_ACL_API_KEY","S3RCH_TEST_ORIGIN_ID","S3RCH_TEST_SQUAD_SCHEDULER_JWK","SEED_SECRET"]);
+const names = new Set([
+  "PANOPTICON_API_KEY",
+  "S3RCH_FEED_STORAGE_API_KEY",
+  "S3RCH_MEDIA_SIGNING_KEY",
+  "S3RCH_MEDIA_STORAGE_API_KEY",
+  "S3RCH_SERVICE_CREDENTIAL",
+  "S3RCH_SESSION_SIGNING_KEY",
+  "S3RCH_SQUAD_ROSTER_CREDENTIAL",
+  "S3RCH_STARTUP_GITHUB_MEMBER_CONFIG",
+  "S3RCH_TEST_MEDIA_ACL_API_KEY",
+  "S3RCH_TEST_ORIGIN_ID",
+  "S3RCH_TEST_SQUAD_SCHEDULER_JWK",
+  "SEED_SECRET",
+]);
+
 const dir = mkdtempSync(join(tmpdir(), "s3rch-unit-secrets-"));
 process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
 
@@ -13,10 +27,10 @@ function fixtureFile(value: string) {
   return path;
 }
 
-export function withSecretFiles<T extends object>(values: T): T & Record<string, string | undefined> {
-  const files: Record<string, string | undefined> = {};
+export function withSecretFiles<T extends object>(values: T): T & Record<string, string> {
+  const files: Record<string, string> = {};
   for (const [name, value] of Object.entries(values)) {
-    if (names.has(name)) files[name + "_FILE"] = typeof value === "string" && value ? fixtureFile(value) : undefined;
+    if (names.has(name) && typeof value === "string" && value) files[name + "_FILE"] = fixtureFile(value);
   }
   return { ...values, ...files };
 }
@@ -37,3 +51,7 @@ export const fixtureEnvironment = new Proxy(process.env, {
     return delete target[names.has(name) ? name + "_FILE" : name];
   },
 });
+
+export function childSecretPaths(env: NodeJS.ProcessEnv) {
+  return Object.fromEntries(Object.entries(env).filter(([key]) => !names.has(key)));
+}
