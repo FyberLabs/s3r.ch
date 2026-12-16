@@ -124,7 +124,7 @@ Standalone Next and the Gun preload, on one HTTP server:
 
 ```bash
 npm run build
-S3RCH_SESSION_SIGNING_KEY='replace-with-32-or-more-characters' \
+S3RCH_SESSION_SIGNING_KEY_FILE=/run/secrets/session-signing-key \
   PORT=8080 HOSTNAME=0.0.0.0 npm start
 ```
 

@@ -8,12 +8,13 @@ Panopticon is optional at runtime. With every `PANOPTICON_*` name unset, the pro
 
 Identity in the browser is a Gun SEA public key. Wallet addresses and OAuth subjects are linked credentials on the identity document. They are not that key. The document format is in [install-minimal.md](install-minimal.md#identity-storage).
 
-Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and the outbound and confirm names) are in the install guide. Production requires `S3RCH_SESSION_SIGNING_KEY` (32 characters or more) for session routes and `S3RCH_MEDIA_SIGNING_KEY` for public feed media admission. The image sets `PORT=8080`, `HOSTNAME=0.0.0.0`, and `NODE_ENV=production`.
+Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and the outbound and confirm names) are in the install guide. Production reads a key of at least 32 characters from `S3RCH_SESSION_SIGNING_KEY_FILE` for session routes and uses `S3RCH_MEDIA_SIGNING_KEY_FILE` for public feed media admission. The image sets `PORT=8080`, `HOSTNAME=0.0.0.0`, and `NODE_ENV=production`.
 
 | Setting | Required | Default | Secret | What it does |
 | --- | --- | --- | --- | --- |
 | `S3RCH_NIGHTLY_RUN_CONFIG` | no | unset | yes | Private TEST owner JSON with separate controller/owner keys and both declared suite scopes. Enables guarded Next entry routing when explicitly configured; absent preserves native handlers, malformed or changed configuration refuses. No credentials or reader cases are installed by source wiring. |
 | `S3RCH_MEDIA_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only media signing key. |
+| `S3RCH_SERVICE_CREDENTIAL_FILE` | for ACL and replay | unset | no | Path to the mounted service credential. |
 | `S3RCH_FEED_STORAGE_API_KEY_FILE` | peer | unset | no | Path to the read-only feed credential. |
 | `S3RCH_SESSION_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only session signing key. |
 | `S3RCH_WALLET_JOURNAL_KEY_FILE` | for wallet journal verification | unset | no | Path to the verifier key mounted read-only by the deployment. The signed request supplies run scope and expiry. |
