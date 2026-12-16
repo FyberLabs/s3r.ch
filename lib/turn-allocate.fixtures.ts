@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 /**
  * Panopticon allocate JSON fixtures. Shape matches
  * `products/turn/docs/turn-allocate-v0.md` (Panopticon TURN allocate). No live secret.
@@ -61,8 +62,8 @@ export const ALLOCATE_BAD_EXPIRES = {
   expiresAt: "not-a-date",
 };
 
-export const HOP_ENV = {
+export const HOP_ENV = withSecretFiles({
   PANOPTICON_TURN_BASE: "https://api.test.hyperme.sh",
   PANOPTICON_TENANT_ID: "11111111-2222-4333-8444-555555555555",
   PANOPTICON_API_KEY: "s3rch.lab-not-a-real-key",
-};
+});

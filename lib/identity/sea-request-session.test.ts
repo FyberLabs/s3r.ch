@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import { createSeaPair } from "@/lib/identity/sea";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ import { signForumRecord } from "../forum-sign";
 import { sessionGatedAllocate } from "../turn-allocate";
 import type { SeaPair } from "./sea";
 const secret = "s".repeat(40), now = 1800000000, origin = "https://s3r.ch";
-const env = { NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: secret };
+const env = withSecretFiles({ NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: secret });
 const request = (token: string, url = origin, name = "__Host-s3rch-squad-session") =>
   new Request(url + "/api/turn/allocate", { headers: { cookie: `${name}=${token}` } });
 async function setup() {
@@ -121,7 +122,7 @@ test("wallet, linked metadata, duplicate cookie, wrong origin and invalid secret
   for (const url of ["https://foreign.invalid", "https://test.s3r.ch", "http://s3r.ch"])
     assert.equal(await readSeaRequestSession(request(h.token, url), env, () => now), null);
   assert.equal(await readSeaRequestSession(request(h.token), { NODE_ENV: "production" }, () => now), null);
-  assert.equal(await readSeaRequestSession(request(h.token), { ...env, S3RCH_SESSION_SIGNING_KEY: "x".repeat(40) }, () => now), null);
+  assert.equal(await readSeaRequestSession(request(h.token), withSecretFiles({ ...env, S3RCH_SESSION_SIGNING_KEY: "x".repeat(40) }), () => now), null);
   assert.equal(await readSeaRequestSession(new Request(origin, { headers: { cookie: `__Host-s3rch-squad-session=${h.token}; __Host-s3rch-squad-session=${h.token}` } }), env, () => now), null);
   assert.equal(await readSeaRequestSession(new Request(origin), env, () => now), null);
 });

@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { panopticonHealth, recordIntegrationHop } from "./dependency-health";
@@ -6,13 +7,13 @@ import { ATTEST_SUBJECT } from "./oracles-attest.fixtures";
 import { sessionGatedAttest } from "./oracles-attest";
 import { sessionGatedIntent } from "./payments-access";
 
-const FULL_ENV = {
+const FULL_ENV = withSecretFiles({
   PANOPTICON_TENANT_ID: "00000000-0000-4000-8000-000000000001",
   PANOPTICON_API_KEY: "key",
   PANOPTICON_PAYMENTS_BASE: "https://plane.example.org",
   PANOPTICON_ORACLES_BASE: "https://plane.example.org",
   PANOPTICON_TURN_BASE: "https://plane.example.org",
-};
+});
 const ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 
 afterEach(() => resetIntegrationHopsForTests());

@@ -13,6 +13,8 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | Setting | Required | Default | Secret | What it does |
 | --- | --- | --- | --- | --- |
 | `S3RCH_NIGHTLY_RUN_CONFIG` | no | unset | yes | Private TEST owner JSON with separate controller/owner keys and both declared suite scopes. Enables guarded Next entry routing when explicitly configured; absent preserves native handlers, malformed or changed configuration refuses. No credentials or reader cases are installed by source wiring. |
+| `S3RCH_MEDIA_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only media signing key. |
+| `S3RCH_FEED_STORAGE_API_KEY_FILE` | peer | unset | no | Path to the read-only feed credential. |
 | `S3RCH_SESSION_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only session signing key. |
 | `S3RCH_WALLET_JOURNAL_KEY_FILE` | for wallet journal verification | unset | no | Path to the verifier key mounted read-only by the deployment. The signed request supplies run scope and expiry. |
 | `S3RCH_DEVICE_TRANSFER_CONFIG` | for device transfer | unset | no | Exact scope, Auth/ACL routes and existing OIDC provider; see below. |

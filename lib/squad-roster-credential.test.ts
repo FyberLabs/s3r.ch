@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { forumBotFixture } from "./forum-bot.test-fixture";
@@ -20,8 +21,8 @@ test("the authenticated roster reports adoption only after using the dedicated c
       })) },
     }) },
   };
-  const env = { S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: f.tenant,
-    S3RCH_STATEMENT_SOURCE_TENANT_ID: f.tenant, S3RCH_SERVICE_CREDENTIAL: "signup-fixture" };
+  const env = withSecretFiles({ S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: f.tenant,
+    S3RCH_STATEMENT_SOURCE_TENANT_ID: f.tenant, S3RCH_SERVICE_CREDENTIAL: "signup-fixture" });
   const keys: (string | null)[] = [];
   let denied = false;
   const transport: typeof fetch = async (url, init) => {
@@ -33,7 +34,7 @@ test("the authenticated roster reports adoption only after using the dedicated c
   };
   const read = (dedicated?: string, cookie = "session=fixture") => serveVisorSquadRoster(
     new Request(`${origin}/api/squad/${f.forum}/visor-roster`, { headers: { cookie } }), f.forum, server,
-    { ...env, S3RCH_SQUAD_ROSTER_CREDENTIAL: dedicated }, transport,
+    withSecretFiles({ ...env, S3RCH_SQUAD_ROSTER_CREDENTIAL: dedicated }), transport,
   );
   const legacy = await read();
   assert.equal(legacy.status, 200);

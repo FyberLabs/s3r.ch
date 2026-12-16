@@ -1,3 +1,4 @@
+import { fixtureEnvironment } from "../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SignJWT } from "jose";
@@ -29,7 +30,7 @@ test("an enrolled reader resolves one current owner key with no Squad rows", asy
   try {
     const token = await new SignJWT({ sub: reader, iss: origin, aud: origin, iat: at, exp: at + 300, jti: "a".repeat(64) })
       .setProtectedHeader({ alg: "HS256", typ: "s3rch-identity-session-v1" })
-      .sign(new TextEncoder().encode(process.env.S3RCH_SESSION_SIGNING_KEY));
+      .sign(new TextEncoder().encode(fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY));
     assert.equal((await GET(request(owner, at))).status, 401);
     const [valid, other] = await Promise.all([GET(request(owner, at, token)), GET(request(reader, at, token))]);
     assert.equal(valid.status, 200);

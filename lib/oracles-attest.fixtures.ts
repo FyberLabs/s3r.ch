@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 /**
  * Panopticon attest JSON fixtures. Shape matches
  * `products/oracles/docs/oracles-attest-v0.md`. No live secret.
@@ -53,8 +54,8 @@ export const ATTEST_OK_WITHOUT_DIGEST = {
   digest: null,
 };
 
-export const ATTEST_HOP_ENV = {
+export const ATTEST_HOP_ENV = withSecretFiles({
   PANOPTICON_ORACLES_BASE: "https://api.test.hyperme.sh",
   PANOPTICON_TENANT_ID: "11111111-2222-4333-8444-555555555555",
   PANOPTICON_API_KEY: "s3rch.lab-not-a-real-key",
-};
+});

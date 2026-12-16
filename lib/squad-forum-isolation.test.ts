@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 import { createSeaPair } from "@/lib/identity/sea";
 import { serveSquadProject } from "./squad-project-runtime";
 import { createTestForumAuthority } from "./identity/forum-authority.test-helpers";
@@ -107,9 +108,9 @@ test("project records and task ownership stay inside the requested Squad", async
   ], [ownerA.pub, ownerB.pub]);
   const origin = "https://s3r.ch";
   const tenant = "11111111-1111-4111-8111-111111111111";
-  const env = { S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant,
+  const env = withSecretFiles({ S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant,
     S3RCH_STATEMENT_SOURCE_TENANT_ID: tenant, S3RCH_SERVICE_CREDENTIAL: "signup-fixture",
-    S3RCH_SQUAD_ROSTER_CREDENTIAL: "squad-fixture" };
+    S3RCH_SQUAD_ROSTER_CREDENTIAL: "squad-fixture" });
   const rows = new Map<string, { bytes: Uint8Array; etag: string }>();
   let writes = 0;
   let reads = 0;
