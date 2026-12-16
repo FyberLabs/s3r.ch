@@ -19,8 +19,31 @@ export function nextTag(line, tags, revisionTags) {
   return 'v' + line + '.' + (patch + 1n);
 }
 
+export function validateLineChange(previous, line, previousPackage, currentPackage) {
+  if (!linePattern.test(previous) || !linePattern.test(line)) throw Error('Expected MAJOR.MINOR');
+  const [oldMajor, oldMinor] = previous.split('.').map(BigInt);
+  const [major, minor] = line.split('.').map(BigInt);
+  if (major < oldMajor || (major === oldMajor && minor < oldMinor)) {
+    throw Error('The release line may only increase');
+  }
+  if (currentPackage !== previousPackage && (line === previous || currentPackage !== line + '.0')) {
+    throw Error('Only change the package version to MAJOR.MINOR.0 with a new release line');
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const line = readFileSync(new URL('../VERSION', import.meta.url), 'utf8').trim();
-  const tags = (...args) => execFileSync('git', ['tag', '--list', ...args], { encoding: 'utf8' }).trim().split('\n');
-  console.log(nextTag(line, tags(), tags('--points-at', 'HEAD')));
+  if (process.argv[2] === '--check-pr') {
+    const base = process.env.BASE_SHA;
+    if (!/^[0-9a-f]{40}$/.test(base ?? '')) throw Error('Expected the PR base commit');
+    const baseFile = path => execFileSync('git', ['show', base + ':' + path], { encoding: 'utf8' });
+    const previousPackage = JSON.parse(baseFile('package.json')).version;
+    // The first PR to introduce VERSION inherits the base package's release line.
+    const tracked = execFileSync('git', ['ls-tree', '--name-only', base, 'VERSION'], { encoding: 'utf8' });
+    const previous = tracked.trim() ? baseFile('VERSION').trim() : previousPackage.split('.').slice(0, 2).join('.');
+    validateLineChange(previous, line, previousPackage, JSON.parse(readFileSync('package.json')).version);
+  } else {
+    const tags = (...args) => execFileSync('git', ['tag', '--list', ...args], { encoding: 'utf8' }).trim().split('\n');
+    console.log(nextTag(line, tags(), tags('--points-at', 'HEAD')));
+  }
 }
