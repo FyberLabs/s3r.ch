@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readWalletJournalKey } from "./wallet-journal-key";
 import { channel } from "node:diagnostics_channel";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { terminalRuntimeConfig } from "./terminal-runtime-config";
@@ -8,18 +8,11 @@ type Router = Awaited<ReturnType<typeof createTerminalServingRouter>>;
 const key = Symbol.for("s3rch.terminal.router.v1");
 const shared = globalThis as typeof globalThis & { [key]?: { native: AsyncLocalStorage<Native>; router: Promise<Router> } };
 const refused = () => Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
-async function walletJournalKey(request: Request) {
-  const file = process.env.S3RCH_WALLET_JOURNAL_KEY_FILE;
-  if (!file) return undefined;
-  const key = (await readFile(file, { encoding: "utf8", signal: request.signal })).trimEnd();
-  if (!/^[\x21-\x7e]{1,4096}$/.test(key)) return undefined;
-  return key;
-}
 /** Every route bundle shares only immutable configuration and request-local ALS. */
 export async function configuredTerminalRequest(request: Request, native: Native): Promise<Response> {
   try {
     if (request.headers.has("x-infra-wallet-run") || request.headers.has("x-infra-wallet-acl")) {
-      const controllerKey = await walletJournalKey(request);
+      const controllerKey = await readWalletJournalKey(process.env.S3RCH_WALLET_JOURNAL_KEY_FILE, request.signal);
       const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
       if (!controllerKey || !tenant) return refused();
       const { createWalletJournalAuthority } = await import("./wallet-journal-authority");
