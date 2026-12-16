@@ -53,5 +53,7 @@ export const fixtureEnvironment = new Proxy(process.env, {
 });
 
 export function childSecretPaths(env: NodeJS.ProcessEnv) {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !names.has(key)));
+  const child = { ...env };
+  for (const key of names) delete child[key];
+  return child;
 }

@@ -9,7 +9,7 @@ import { terminalWorkBinding } from "./identity/terminal-run";
 let cached: { raw: string; site: unknown; service: ReturnType<typeof createContactService> } | undefined;
 
 export function getContactService() {
-  const raw = process.env.S3RCH_CONTACT_READER_BINDINGS;
+  const raw = serviceSecret(process.env, "S3RCH_CONTACT_READER_BINDINGS");
   if (raw === undefined) { cached = undefined; return null; }
   const site = getSquadForumServer();
   if (!site) throw Error("Contact identity unavailable");
