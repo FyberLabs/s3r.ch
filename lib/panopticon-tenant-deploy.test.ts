@@ -88,6 +88,7 @@ describe("merge deployment is isolated from production tenant settings", () => {
     assert.match(deploy, /dispatch-static-publish\.mjs refresh/);
     assert.doesNotMatch(deploy, /az webapp/);
     assert.doesNotMatch(deploy, /appsettings set|PANOPTICON_TENANT_ID|(?:app|web|peer)=s3rch-fyberlabs-prod/);
-    assert.doesNotMatch(workflow, /environment: prod|S3RCH_PANOPTICON_TENANT_ID/);
+    assert.doesNotMatch(workflow, /environment: prod\b|S3RCH_PANOPTICON_TENANT_ID/);
+    assert.match(workflow, /publish-acr:[\s\S]*environment: production/);
   });
 });
