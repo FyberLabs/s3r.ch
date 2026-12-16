@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { nextTag } from './test-version.mjs';
+
+test('increment only published numeric patches on the checked-in line', () => {
+  const tags = ['v0.1.10', 'v0.1.9', 'v0.11.99', 'v0.1.099', 'v0.1.11-rc1', 'test-sha'];
+  assert.equal(nextTag('0.1', tags, []), 'v0.1.11');
+  assert.equal(nextTag('0.2', tags, []), 'v0.2.0');
+});
+
+test('retry the assigned version and reject ambiguous assignments', () => {
+  assert.equal(nextTag('1.0', ['v1.0.99'], ['test-sha', 'v1.0.1']), 'v1.0.1');
+  assert.throws(() => nextTag('1.0', [], ['v1.0.1', 'v1.0.2']));
+  assert.throws(() => nextTag('1.0.0', [], []));
+});
