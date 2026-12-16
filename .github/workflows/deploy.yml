@@ -212,48 +212,6 @@ jobs:
           REFRESH_TOKEN: ${{ steps.refresh-dispatch.outputs.token }}
         run: bash scripts/deploy-test.sh
 
-  publish:
-    needs: build-image
-    if: github.ref == 'refs/heads/master'
-    # Public repository: a fresh hosted VM isolates the reusable key from all
-    # checked-out deployment code and persistent self-hosted runner state.
-    runs-on: ubuntu-latest
-    environment: test
-    permissions:
-      contents: read
-      attestations: write
-      id-token: write
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      VERSION_TAG: ${{ needs.build-image.outputs.tag }}
-      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
-    steps:
-      - name: Fetch independently pinned publication helper
-        run: |
-          gh api repos/FyberLabs/s3r.ch/contents/scripts/release-channels.mjs?ref=f3ab07956ae5b916d280dace5e01b29c1ce83592 --jq .content | base64 --decode > "$RUNNER_TEMP/trusted-release-channels.mjs"
-          printf '%s  %s\n' 7715ce6b885510533ebe0d37d02879621cdea2154068640f3530ab75cf7779f1 "$RUNNER_TEMP/trusted-release-channels.mjs" | sha256sum --check --status
-      # A queued merge may differ from master's workflow files. GITHUB_TOKEN
-      # cannot acquire workflows:write, which GitHub requires for that target.
-      - name: Mint repository-scoped TEST publication token
-        id: test-publication
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        with:
-          app-id: ${{ vars.S3RCH_TEST_PUBLICATION_APP_ID }}
-          private-key: ${{ secrets.S3RCH_TEST_PUBLICATION_APP_PRIVATE_KEY }}
-          owner: FyberLabs
-          repositories: s3r.ch
-          permission-contents: write
-          permission-workflows: write
-      - name: Record TEST publication
-        env:
-          GH_TOKEN: ${{ steps.test-publication.outputs.token }}
-        run: node "$RUNNER_TEMP/trusted-release-channels.mjs" test
-      - name: Attest the TEST publication manifest
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/tested-release-manifest.json
-          github-token: ${{ github.token }}
-
   static:
     needs: build-image
     if: github.ref == 'refs/heads/master'

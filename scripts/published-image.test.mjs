@@ -77,17 +77,15 @@ for (const mode of ["pull-fails", "package-missing", "boot-fails", "wrong-revisi
 for (const value of ["", "sha256:bad", `sha256:${"ab".repeat(32)};echo injected`]) test(`rejects invalid digest ${JSON.stringify(value)}`, () => {
   const r = run("ok", { DIGEST: value }); assert.notEqual(r.status, 0); assert.equal(r.calls.length, 0);
 });
-test("image smoke reports independently of TEST deploy; promotion does not rebuild", () => {
+test("image smoke reports independently of TEST deploy; merge publication has no release-record job", () => {
   const testWorkflow = readFileSync(".github/workflows/deploy.yml", "utf8");
-  const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
   const job = name => testWorkflow.split(new RegExp('^  ' + name + ':\\r?$', 'm'))[1]?.split(/^  [\w-]+:/m)[0];
   assert.match(job('smoke'), /needs: build-image/);
   assert.match(job('smoke'), /scripts\/smoke-image.sh/);
   assert.match(job('deploy'), /needs: build-image/);
   assert.doesNotMatch(job('deploy'), /needs:.*smoke/);
-  assert.doesNotMatch(releaseWorkflow, /build-push-action|docker build|npm run build/);
-  assert.match(releaseWorkflow, /site-release\.mjs publish-version/);
-  assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/release-channels.mjs"));
+  assert.equal(job('publish'), undefined);
+  assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/ghcr-image-version.mjs"));
 });
 
 test("TEST waits for storage after the target revision appears, within a fixed deadline", () => {

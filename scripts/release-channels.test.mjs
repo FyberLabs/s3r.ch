@@ -64,8 +64,8 @@ test('stable tag must resolve remotely to the tested revision, including annotat
 });
 
 
-test('legacy tag-driven promotion exits before any registry or release writes', () => {
+test('release channel CLI exits before any registry or release writes', () => {
   const source = readFileSync(new URL('./release-channels.mjs', import.meta.url), 'utf8');
-  assert.match(source, /throw Error\('Legacy tag-driven production is disabled/);
+  assert.match(source, /Per-merge GitHub release records were removed/);
   assert.doesNotMatch(source, /release', 'edit'|imagetools', 'create'/);
 });
