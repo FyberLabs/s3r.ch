@@ -73,8 +73,22 @@ jobs:
           token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
           echo "::add-mask::$token"
           printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+      - name: Recover an attested plan from an earlier attempt
+        if: github.run_attempt > 1
+        continue-on-error: true
+        uses: actions/download-artifact@1c45b87f14df570b06925220aa3922af893b4b15 # v7.0.0
+        with:
+          name: promotion-plan
+          path: ${{ runner.temp }}
       - name: Prepare the verified promotion plan
         run: node scripts/site-release.mjs plan-promotion
+      - name: Retain the promotion plan across retries
+        uses: actions/upload-artifact@bc26d7b2ef72a39c149ad0b41c679f2226eb0f0b # v6.0.0
+        with:
+          name: promotion-plan
+          path: ${{ runner.temp }}/promotion-plan.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Attest the promotion plan
         id: attest-plan
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

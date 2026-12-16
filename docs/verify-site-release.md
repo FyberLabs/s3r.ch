@@ -22,8 +22,8 @@ version=${tag#v}
 repo=FyberLabs/s3r.ch
 ghcr=ghcr.io/fyberlabs/s3r.ch
 acr=<acr-login-server>/s3rch
-expected=$(docker buildx imagetools inspect "$ghcr:$version" --format '{{json .Manifest}}' | jq -er .digest)
-source=$(docker buildx imagetools inspect "$ghcr:$version" --format '{{json .Image}}' \
+expected=$(docker buildx imagetools inspect "$ghcr:$tag" --format '{{json .Manifest}}' | jq -er .digest)
+source=$(docker buildx imagetools inspect "$ghcr:$tag" --format '{{json .Image}}' \
   | jq -er '."linux/amd64".config.Labels["org.opencontainers.image.revision"] // .config.Labels["org.opencontainers.image.revision"]')
 
 for image in "$ghcr" "$acr"; do

@@ -68,8 +68,8 @@ function workflowFixture(action, options = {}) {
   const statePath = join(dir, 'state.json');
   const artifacts = {
     [`${image}@${digest}`]: digest, [`${acr}@${digest}`]: digest,
-    ...(!options.noVersionTags && { [`${image}:${version}`]: digest, [`${acr}:${version}`]: digest }),
-    ...(options.badVersionTag && { [`${acr}:${version}`]: 'sha256:' + 'e'.repeat(64) }),
+    ...(!options.noVersionTags && { [`${image}:${tag}`]: digest }),
+    ...(options.badVersionTag && { [`${acr}:${tag}`]: 'sha256:' + 'e'.repeat(64) }),
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
   const priorVersion = options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';

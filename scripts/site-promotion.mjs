@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -107,8 +107,16 @@ function qualifyDeployRun(config, revision) {
   return String(run.id);
 }
 
-function imageRevision(image, version) {
-  const raw = command('docker', ['buildx', 'imagetools', 'inspect', `${image}:${version}`, '--format', '{{json .Image}}']);
+function versionRegistryTag(version) {
+  return `v${releaseVersion(version)}`;
+}
+
+function versionImageRef(image, version) {
+  return `${image}:${versionRegistryTag(version)}`;
+}
+
+function imageRevision(image, ref) {
+  const raw = command('docker', ['buildx', 'imagetools', 'inspect', `${image}:${ref}`, '--format', '{{json .Image}}']);
   const platform = JSON.parse(raw);
   const labels = (platform?.['linux/amd64'] ?? platform)?.config?.Labels ?? {};
   const revision = String(labels['org.opencontainers.image.revision'] ?? '');
@@ -117,10 +125,10 @@ function imageRevision(image, version) {
 }
 
 function manifestFromVersion(config, version, revision) {
-  const tag = `v${version}`;
-  const digest = artifactDigest(`${config.image}:${version}`);
+  const tag = versionRegistryTag(version);
+  const digest = artifactDigest(versionImageRef(config.image, version));
   if (!digest) throw Error('Version image is missing from GHCR');
-  if (imageRevision(config.image, version) !== revision) throw Error('Version image revision mismatch');
+  if (imageRevision(config.image, versionRegistryTag(version)) !== revision) throw Error('Version image revision mismatch');
   const test_run_id = qualifyDeployRun(config, revision);
   return verifyManifest({
     schema: 1, repository: config.repository, channel: 'prod', tag, revision, image: config.image, digest, test_run_id,
@@ -155,8 +163,14 @@ function main(config) {
     const manifest = manifestFromVersion(config, version, revision);
     if (!['plan-promotion', 'apply-promotion', 'complete-promotion'].includes(action) && (action !== 'verify-version' || !config.legacyVersionDeploy)) throw Error('Unknown release channel operation');
     const registries = [config.image, env.ACR_IMAGE];
-    if (!env.ACR_IMAGE || registries.some(image => artifactDigest(`${image}:${version}`) !== manifest.digest)) {
-      throw Error('Version tags do not match the qualified TEST digest in both registries');
+    if (artifactDigest(versionImageRef(config.image, version)) !== manifest.digest) {
+      throw Error('GHCR version tag does not match the qualified digest');
+    }
+    if (env.ACR_IMAGE) {
+      for (const ref of [versionRegistryTag(version), version]) {
+        const tagged = artifactDigest(`${env.ACR_IMAGE}:${ref}`, true);
+        if (tagged && tagged !== manifest.digest) throw Error('ACR version tag disagrees with the qualified digest');
+      }
     }
     if (action === 'verify-version') {
       writeFileSync(join(env.RUNNER_TEMP, 'verified-version.env'),
@@ -244,6 +258,13 @@ function promote(action, config, env, registries, manifest, version) {
   const acr = registries[1];
   const channels = aliases.filter(alias => alias !== 'latest');
   if (action === 'plan-promotion') {
+    if (existsSync(planPath)) {
+      try {
+        const existing = readPromotionState(planPath, PLAN_FILE);
+        if (existing.pointer === pointer && existing.to === version && existing.digest === manifest.digest &&
+            existing.run_url === runUrl) return;
+      } catch { /* re-plan below */ }
+    }
     requirePromotionFloor(acr, channels, version);
     const previous = priorVersion(config, registries, pointer, version, manifest.digest);
     if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
@@ -338,7 +359,11 @@ function priorVersion(config, registries, pointer, version, targetDigest) {
     current = incumbent;
   }
   if (!current) return { version, digest: null };
-  const matchesDigest = candidate => registries.some(image => artifactDigest(`${image}:${candidate}`, true) === current);
+  const matchesDigest = candidate => registries.some(image => {
+    const bare = artifactDigest(`${image}:${candidate}`, true);
+    const tagged = artifactDigest(`${image}:v${candidate}`, true);
+    return bare === current || tagged === current;
+  });
   const tags = command('gh', ['api', '--paginate', `repos/${config.repository}/git/refs/tags?per_page=100`,
     '--jq', '.[] | select(.ref | startswith("refs/tags/v")) | .ref'])
     .trim().split('\n').filter(Boolean).map(ref => ref.slice('refs/tags/'.length));
