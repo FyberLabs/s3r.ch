@@ -67,7 +67,7 @@ function workflowFixture(action, options = {}) {
   const statePath = join(dir, 'state.json');
   const artifacts = {
     [`${image}@${digest}`]: digest, [`${acr}@${digest}`]: digest,
-    ...(!options.noVersionTags && { [`${image}:${tag}`]: digest }),
+    ...(!options.noVersionTags && { [`${image}:${tag}`]: digest, [`${acr}:${tag}`]: digest }),
     ...(options.badVersionTag && { [`${acr}:${tag}`]: 'sha256:' + 'e'.repeat(64) }),
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);

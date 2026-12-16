@@ -14,6 +14,11 @@ test('retry the assigned version and reject ambiguous assignments', () => {
   assert.throws(() => nextTag('1.0.0', [], []));
 });
 
+test('hotfix tags are not auto-selected for TEST allocation', () => {
+  assert.equal(nextTag('0.1', ['v0.1.8', 'v0.1.9-hotfix.1'], []), 'v0.1.9');
+  assert.equal(nextTag('0.1', ['v0.1.8'], ['v0.1.9-hotfix.1']), 'v0.1.9');
+});
+
 test('PRs can advance the release line while CI owns patches', () => {
   validateLineChange('0.1', '0.1', '0.1.505', '0.1.505');
   validateLineChange('0.1', '1.0', '0.1.505', '1.0.0');

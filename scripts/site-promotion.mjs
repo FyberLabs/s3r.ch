@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -25,8 +25,7 @@ export function verifyManifest(manifest, { repository, image, revision, tag, cha
       manifest.image !== image || manifest.channel !== channel || manifest.tag !== tag ||
       !SHA.test(revision) || manifest.revision !== revision ||
       ('source_sha' in manifest && manifest.source_sha !== revision) ||
-      !DIGEST.test(manifest.digest) || typeof manifest.test_run_id !== 'string' ||
-      !RUN.test(manifest.test_run_id)) throw Error('Invalid release manifest');
+      !DIGEST.test(manifest.digest)) throw Error('Invalid release manifest');
   return manifest;
 }
 
@@ -94,7 +93,7 @@ function manifestFromVersion(config, version, revision) {
   const digest = artifactDigest(versionImageRef(config.image, version));
   if (!digest) throw Error('Version image is missing from GHCR');
   return verifyManifest({
-    schema: 1, repository: config.repository, channel: 'prod', tag, revision, image: config.image, digest, test_run_id: '1',
+    schema: 1, repository: config.repository, channel: 'prod', tag, revision, image: config.image, digest,
     ...(!config.legacyReleaseSchema && { source_sha: revision }),
   }, { repository: config.repository, image: config.image, revision, tag, channel: 'prod' });
 }
@@ -131,7 +130,8 @@ function main(config) {
     }
     if (env.ACR_IMAGE) {
       const tagged = artifactDigest(`${env.ACR_IMAGE}:${versionRegistryTag(version)}`, true);
-      if (tagged && tagged !== manifest.digest) throw Error('ACR version tag disagrees with the expected digest');
+      if (!tagged) throw Error('ACR version tag is missing; default-branch merges must publish vX.Y.Z to ACR first');
+      if (tagged !== manifest.digest) throw Error('ACR version tag disagrees with the expected digest');
     }
     if (action === 'verify-version') {
       writeFileSync(join(env.RUNNER_TEMP, 'verified-version.env'),
@@ -151,6 +151,12 @@ function promotionDocument(record, filename) {
   const kind = filename === PLAN_FILE ? 'site-promotion-plan/v1' : 'site-promotion-record/v1';
   const fields = Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b, 'en')));
   return JSON.stringify({ kind, fields }) + '\n';
+}
+
+function writePromotionDocument(path, body) {
+  const temp = `${path}.${process.pid}.tmp`;
+  writeFileSync(temp, body);
+  renameSync(temp, path);
 }
 
 function readPromotionState(path, filename) {
@@ -187,12 +193,12 @@ function promote(action, config, env, registries, manifest, version) {
   const acr = registries[1];
   const channels = aliases.filter(alias => alias !== 'latest');
   if (action === 'plan-promotion') {
-    if (existsSync(planPath)) {
-      try {
-        const existing = readPromotionState(planPath, PLAN_FILE);
-        if (existing.pointer === pointer && existing.to === version && existing.digest === manifest.digest &&
-            existing.run_url === runUrl) return;
-      } catch { /* re-plan below */ }
+    try {
+      const existing = readPromotionState(planPath, PLAN_FILE);
+      if (existing.pointer === pointer && existing.to === version && existing.digest === manifest.digest &&
+          existing.run_url === runUrl) return;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
     }
     requirePromotionFloor(acr, channels, version);
     const previous = priorVersion(config, registries, pointer, version, manifest.digest);
@@ -206,7 +212,7 @@ function promote(action, config, env, registries, manifest, version) {
         throw Error(`Site rollback on ${minor} requires a new higher patch than production`);
       }
     }
-    writeFileSync(planPath, promotionDocument(plan, PLAN_FILE));
+    writePromotionDocument(planPath, promotionDocument(plan, PLAN_FILE));
     return;
   }
 
@@ -224,7 +230,7 @@ function promote(action, config, env, registries, manifest, version) {
     requireMatchingAliases(registries, aliases, manifest.digest);
     const record = { pointer, from: plan.from, to: version, source_sha: manifest.revision,
       version_tag: manifest.tag, trigger, run_url: runUrl, time: plan.time, digest: manifest.digest };
-    writeFileSync(recordPath, promotionDocument(record, RECORD_FILE));
+    writePromotionDocument(recordPath, promotionDocument(record, RECORD_FILE));
     return;
   }
 

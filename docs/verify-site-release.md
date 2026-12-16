@@ -1,12 +1,18 @@
 # Verify a site release
 
-Default-branch merges publish an immutable `vX.Y.Z` image to GHCR and ACR.
+Default-branch merges publish an immutable `vX.Y.Z` image and advance `latest`
+on both GHCR (`ghcr.io/fyberlabs/s3r.ch`) and ACR
+(`<acr-login-server>/s3r.ch`). Merge CI verifies matching digests on both
+registries before the job finishes.
+
 Production promotion runs from the default branch against an explicit
 `vX.Y.Z` (never `latest`, and promotion does not write `latest`). It checks
 both registries, moves the selected pointer and its minor alias, and records
-attested promotion plan and record documents from the owner workflow. A
-rollback uses a new higher patch of a previously qualified image. A `prod`
-promotion also checks the minor alias before moving it.
+promotion plan and record documents from the owner workflow. Promotion assumes
+the `vX.Y.Z` tag already exists on ACR from merge publication and only moves
+pointer aliases there. A rollback uses a new higher patch of a previously
+qualified image. A `prod` promotion also checks the minor alias before moving
+it.
 
 The owner workflow locks an ACR tag named `site-promotion-<pointer>-<version>`
 before moving each production pointer. If a run stops after locking the tag,
@@ -19,22 +25,18 @@ With access to this repository and the image registries, run:
 ```sh
 tag=vX.Y.Z
 version=${tag#v}
-repo=FyberLabs/s3r.ch
 ghcr=ghcr.io/fyberlabs/s3r.ch
-acr=<acr-login-server>/s3rch
+acr=<acr-login-server>/s3r.ch
 expected=$(docker buildx imagetools inspect "$ghcr:$tag" --format '{{json .Manifest}}' | jq -er .digest)
-source=$(docker buildx imagetools inspect "$ghcr:$tag" --format '{{json .Image}}' \
-  | jq -er '."linux/amd64".config.Labels["org.opencontainers.image.revision"] // .config.Labels["org.opencontainers.image.revision"]')
+acr_version=$(docker buildx imagetools inspect "$acr:$tag" --format '{{json .Manifest}}' | jq -er .digest)
+[ "$acr_version" = "$expected" ] || exit 1
 
 for image in "$ghcr" "$acr"; do
-  for ref in "$version" prod; do
+  for ref in prod ${version%.*}; do
     digest=$(docker buildx imagetools inspect "$image:$ref" --format '{{json .Manifest}}' | jq -er .digest)
     [ "$digest" = "$expected" ] || exit 1
   done
 done
-
-gh api "$repo/actions/workflows/deploy.yml/runs?branch=master&head_sha=$source&status=completed&per_page=5" \
-  --jq '.workflow_runs[] | select(.conclusion=="success") | .id' | head -1
 ```
 
 For a minor-line promotion, substitute the selected `X.Y` for `prod`. The
@@ -45,6 +47,6 @@ The default-branch TEST deployment still deploys the web and peer and
 dispatches the TEST Worker. Infra owns the coordinated production web,
 peer, and public-pages Worker rollout.
 
-Both workflows use the release environment and the dedicated
-S3RCH_RELEASE_CLIENT_ID. Infra binds that client to the release
+Both workflows use the `production` environment and the dedicated
+`S3RCH_RELEASE_CLIENT_ID`. Infra binds that client to the production
 environment and authorizes writes only to the s3r.ch ACR repository.

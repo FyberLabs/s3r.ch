@@ -150,8 +150,57 @@ jobs:
             test "$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$IMAGE_DIGEST"
           fi
 
+  publish-acr:
+    needs: [version, build-image]
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64]
+    environment: production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION_TAG: ${{ needs.version.outputs.tag }}
+      IMAGE: ghcr.io/fyberlabs/s3r.ch
+      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
+      ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3r.ch
+    steps:
+      - name: Isolate credentials
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker-config" "$RUNNER_TEMP/site-azure"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+          echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.S3RCH_RELEASE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+      - name: Authenticate to the existing ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR server}"
+          token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
+          echo "::add-mask::$token"
+          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+      - name: Mirror vX.Y.Z and latest to ACR
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$ACR_IMAGE:$VERSION_TAG" \
+            --tag "$ACR_IMAGE:latest" \
+            "$IMAGE@$IMAGE_DIGEST"
+          ghcr_digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
+          acr_digest=$(docker buildx imagetools inspect "$ACR_IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
+          test "$ghcr_digest" = "$IMAGE_DIGEST"
+          test "$acr_digest" = "$IMAGE_DIGEST"
+
   smoke:
-    needs: build-image
+    needs: [build-image, publish-acr]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -170,7 +219,7 @@ jobs:
           bash scripts/smoke-image.sh "$IMAGE@$IMAGE_DIGEST"
 
   deploy:
-    needs: build-image
+    needs: [build-image, publish-acr]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -213,7 +262,7 @@ jobs:
         run: bash scripts/deploy-test.sh
 
   static:
-    needs: build-image
+    needs: [build-image, publish-acr]
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 45

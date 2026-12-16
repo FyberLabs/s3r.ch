@@ -4,15 +4,20 @@ import { pathToFileURL } from 'node:url';
 
 const linePattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const tagPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const hotfixPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-hotfix\.(0|[1-9]\d*)$/;
+
+export function autoSelectableTag(tag) {
+  return tagPattern.test(tag);
+}
 
 export function nextTag(line, tags, revisionTags) {
   if (!linePattern.test(line)) throw Error('Expected a MAJOR.MINOR release line');
   const onLine = tag => tagPattern.test(tag) && tag.startsWith('v' + line + '.');
-  const assigned = revisionTags.filter(onLine);
+  const assigned = revisionTags.filter(onLine).filter(tag => !hotfixPattern.test(tag));
   if (assigned.length > 1) throw Error('Multiple TEST versions assigned to this revision');
   if (assigned.length) return assigned[0];
   let patch = -1n;
-  for (const tag of tags.filter(onLine)) {
+  for (const tag of tags.filter(onLine).filter(tag => !hotfixPattern.test(tag))) {
     const number = BigInt(tag.split('.')[2]);
     if (number > patch) patch = number;
   }
