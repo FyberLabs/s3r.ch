@@ -5,17 +5,17 @@ stable SEA principal. See [outbound publisher ownership](configuration.md#outbou
 
 Each merge to `master` reserves an immutable Git tag on the checked-in MAJOR.MINOR line and publishes its linux/amd64 image to `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z`. The publisher advances `:latest` to that manifest. TEST selects the version tag that matches its digest. Smoke, readiness and static checks report independently of image publication. A failed readiness check leaves the published image in place.
 
-The TEST publication manifest records the source and digest. For an authorized production version, run the Release workflow on the selected Git tag. It verifies the signed TEST evidence before publishing the production version. Production rollout uses the explicit version. Only default-branch merge publication advances the registry's `latest` tag.
+Production consumes the explicitly selected semver image. Infra checks the registry digest and the image revision against the Git tag before rollout. Merge publication advances the registry's `latest` tag.
 
 A digest may be stored on the release record so someone can verify which image a tag resolved to. It is not the image reference a running service uses.
 
-Infra reconciles **https://s3r.ch** to the minor line of the highest stable release after a successful Terraform apply and every 15 minutes. It verifies the manifest, tag commit and successful test run, and verifies the deployed revision and dependencies. There is no per-release credential setup, rebuild, or manual digest pin. Infra preserves production app settings, including the existing Panopticon tenant. Failed deployment remains a failure until a subsequent reconciliation succeeds; it is never recorded as accepted production.
+Infra reconciles production to its selected semver and checks the serving revision and health. The deployment workflow owns rollback after a readiness timeout.
 
 The GitHub `release` environment has no required reviewer. Publication does not require branch protection. Default-branch ancestry and trusted release scripts remain enforced. Configure package visibility as Public once; the merge pipeline checks anonymous pulling. WalletConnect's build setting is taken from `NEXT_PUBLIC_WC_PROJECT_ID` on the test build and remains identical in production.
 
 ## Initial infrastructure migration
 
-Merge and apply the companion infra change first. It creates the separate test App Service, identity container, generated Key Vault session/seed secrets, scoped Azure deployment identity and public DNS. Infra config maps the output to the `test` environment variable `S3RCH_TEST_DEPLOY_CLIENT_ID`; restrict that environment to `master` without adding reviewers. Production stays on its existing deployment until the first stable release with a promotion manifest. Legacy releases without that manifest are not reinterpreted as tested artifacts.
+Merge and apply the companion infra change first. It creates the separate test App Service, identity container, generated Key Vault session/seed secrets, scoped Azure deployment identity and public DNS. Infra config maps the output to the `test` environment variable `S3RCH_TEST_DEPLOY_CLIENT_ID`; restrict that environment to `master` without adding reviewers. Production stays on its existing deployment until its selected version rolls out.
 
 The test app has its own credentials and identity storage, and does not inherit production Panopticon API credentials. Optional authenticated Panopticon services require separately scoped test credentials. Test OAuth redirects must be registered in the identity provider. Existing production tenant/configuration remains provisioned independently of releases.
 

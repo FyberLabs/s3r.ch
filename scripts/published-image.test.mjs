@@ -4,7 +4,6 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "no
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { TRUSTED_RELEASE_FILES } from "./require-release-gates.mjs";
 
 const image = "ghcr.io/fyberlabs/s3r.ch", digest = `sha256:${"ab".repeat(32)}`;
 function run(mode = "ok", override = {}) {
@@ -79,15 +78,12 @@ for (const value of ["", "sha256:bad", `sha256:${"ab".repeat(32)};echo injected`
 });
 test("image smoke reports independently of TEST deploy; promotion does not rebuild", () => {
   const testWorkflow = readFileSync(".github/workflows/deploy.yml", "utf8");
-  const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
   const job = name => testWorkflow.split(new RegExp('^  ' + name + ':\\r?$', 'm'))[1]?.split(/^  [\w-]+:/m)[0];
   assert.match(job('smoke'), /needs: build-image/);
   assert.match(job('smoke'), /scripts\/smoke-image.sh/);
   assert.match(job('deploy'), /needs: build-image/);
   assert.doesNotMatch(job('deploy'), /needs:.*smoke/);
-  assert.doesNotMatch(releaseWorkflow, /build-push-action|docker build|npm run build/);
-  assert.match(releaseWorkflow, /site-release\.mjs publish-version/);
-  assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/release-channels.mjs"));
+  assert.doesNotMatch(testWorkflow, /attest-build-provenance|trusted-release-channels|^  publish:/m);
 });
 
 test("TEST waits for storage after the target revision appears, within a fixed deadline", () => {
