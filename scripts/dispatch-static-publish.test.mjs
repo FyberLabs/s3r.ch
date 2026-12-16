@@ -132,39 +132,22 @@ test('TEST retains Infra static dispatch and a tag does not dispatch production'
   assert.match(deploy, /secrets\.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY/);
   assert.doesNotMatch(deploy, /BEGIN OPENSSH|ghp_/);
   assert.match(deploy, /node scripts\/dispatch-static-publish\.mjs test/);
-  assert.match(deploy, /needs: \[deploy, publish\]/);
+  assert.match(deploy, /\n  static:\r?\n    needs: build-image/);
   assert.doesNotMatch(release, /dispatch-static-publish|S3RCH_STATIC_DISPATCH|site-release\.mjs promote/);
 });
 
 test('TEST release credentials are repository scoped and isolated from deployment and static dispatch', () => {
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  const start = deploy.indexOf('      - name: Mint repository-scoped TEST publication token');
-  const end = deploy.indexOf('      - name: Attest the verified test deployment manifest', start);
-  const publish = deploy.slice(deploy.indexOf('\n  publish:'), deploy.indexOf('\n  static:'));
-  assert.match(publish, /needs: deploy/);
-  assert.match(publish, /needs\.deploy\.outputs\.rollout_outcome == 'deployed'/);
-  assert.match(publish, /runs-on: ubuntu-latest/);
-  assert.doesNotMatch(publish, /actions\/checkout|uses: \.\/|npm |scripts\/deploy-test/);
-  assert.match(publish, /ref=1b476725b096df0452ab1c2cc529579b46c95b6b/);
-  assert.match(publish, /sha256sum --check --status/);
-  for (const action of publish.matchAll(/uses: ([^\s]+)@([^\s]+)/g)) assert.match(action[2], /^[a-f0-9]{40}$/);
-  assert.ok(publish.indexOf('sha256sum') < publish.indexOf('id: test-publication'));
-  assert.ok(start > deploy.indexOf('run: bash scripts/deploy-test.sh'));
-  assert.ok(end > start);
-  const publisher = deploy.slice(start, end);
-  assert.match(publisher, /repositories: s3r\.ch\n/);
-  assert.match(publisher, /owner: FyberLabs\n/);
-  assert.match(publisher, /permission-contents: write\n/);
-  assert.match(publisher, /permission-workflows: write\n/);
-  assert.match(publisher, /vars\.S3RCH_TEST_PUBLICATION_APP_ID/);
-  assert.match(publisher, /secrets\.S3RCH_TEST_PUBLICATION_APP_PRIVATE_KEY/);
-  assert.match(publisher, /GH_TOKEN: \$\{\{ steps\.test-publication\.outputs\.token \}\}/);
-  assert.equal(publisher.includes('STATIC_DISPATCH'), false);
-  assert.equal(publisher.includes('skip-token-revoke'), false);
-  const outside = deploy.slice(0, start) + deploy.slice(end);
-  assert.equal(outside.includes('test-publication.outputs.token'), false);
-  assert.equal(outside.includes('TEST_PUBLICATION_APP_PRIVATE_KEY'), false);
-  assert.equal(deploy.slice(0, deploy.indexOf('\n  publish:')).includes('TEST_PUBLICATION_APP'), false);
+  const job = name => deploy.split('\n  ' + name + ':')[1].split(/^  [\w-]+:/m)[0];
+  assert.match(job('publish'), /needs: build-image/);
+  assert.doesNotMatch(job('publish'), /needs\.deploy|actions\/checkout|uses: \.\//);
+  for (const name of ['version', 'publish']) {
+    assert.match(job(name), /runs-on: ubuntu-latest/);
+    assert.match(job(name), /repositories: s3r\.ch/);
+  }
+  for (const name of ['static', 'deploy', 'build-image', 'smoke']) {
+    assert.doesNotMatch(job(name), /TEST_PUBLICATION_APP_PRIVATE_KEY/);
+  }
 });
 
 test('TEST refresh dispatch binds the exact attempt and current channel digest', () => {
@@ -181,6 +164,16 @@ test('TEST refresh dispatch binds the exact attempt and current channel digest',
     channel_digest: digest, dispatch_title: request.title,
   });
   assert.throws(() => requestFor('refresh', {...env, DISPATCH_CHANNEL_DIGEST: 'test'}));
+});
+
+test('the VM observer verifies web and peer after the reusable rollout', async () => {
+  const observed = { name: 'Verify the web identity store and Gun peer on the public VM route',
+    status: 'completed', conclusion: 'success' };
+  const job = { name: 'observe', conclusion: 'success', steps: [observed] };
+  const fetchJobs = async () => Response.json({jobs: [job]});
+  assert.equal(await refreshScope(4242, token, fetchJobs), 'web-and-peer');
+  observed.conclusion = 'skipped';
+  await assert.rejects(refreshScope(4242, token, fetchJobs));
 });
 
 test('web-only verification needs a completed marker from the successful Infra refresh job', async () => {

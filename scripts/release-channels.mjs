@@ -40,7 +40,7 @@ export function minorLine(stableTag) {
   return `${major}.${minor}`;
 }
 /** Tags a promotion of vX.Y.Z publishes. The patch tag is always included.
- * X.Y moves when this patch is the newest on that line. prod and latest move
+ * X.Y moves when this patch is the newest on that line. prod moves
  * only when no newer stable release exists. */
 export function promotionAliases(stableTag, releaseTags) {
   if (!STABLE.test(stableTag)) throw Error('Stable release tags required');
@@ -49,7 +49,7 @@ export function promotionAliases(stableTag, releaseTags) {
   const newerPatch = releaseTags.some((tag) => STABLE.test(tag) && minorLine(tag) === line && compareTags(tag, stableTag) > 0);
   if (!newerPatch) names.push(line);
   const newerRelease = releaseTags.some((tag) => STABLE.test(tag) && compareTags(tag, stableTag) > 0);
-  if (!newerRelease) names.push('prod', 'latest');
+  if (!newerRelease) names.push('prod');
   return names;
 }
 const run = (program, args) => execFileSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 4 * 1024 * 1024 });
@@ -127,7 +127,8 @@ async function main() {
     const m = validateManifest({ schema: 1, repository, channel: 'test', tag, revision, image, digest,
       test_run_id: held?.test_run_id ?? process.env.GITHUB_RUN_ID }, repository, 'test', revision, tag);
     if (registryDigest(`${image}@${digest}`) !== digest) throw Error('Candidate unavailable');
-    if (registryDigest(`${image}:test`) !== digest) throw Error('Verified TEST channel changed');
+    const version = process.env.VERSION_TAG;
+    if (!STABLE.test(version) || registryDigest(`${image}:${version}`) !== digest) throw Error('TEST version digest mismatch');
     writeFileSync(join(process.env.RUNNER_TEMP, 'tested-release-manifest.json'), JSON.stringify(m, null, 2) + '\n');
     publish(m); return;
   }
