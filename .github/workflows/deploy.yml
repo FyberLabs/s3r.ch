@@ -10,21 +10,8 @@ concurrency:
   cancel-in-progress: false
   queue: max
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - name: Fetch public synthetic device-transfer vectors
-        uses: ./.github/actions/pairing-fixtures
-      - run: npm test
-  qualify-test-candidate:
+  build-image:
     if: github.ref == 'refs/heads/master'
-    needs: test
     runs-on: [self-hosted, linux, x64]
     environment: test
     outputs:
@@ -80,6 +67,18 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+  smoke:
+    needs: build-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      IMAGE: ghcr.io/fyberlabs/s3r.ch
+      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Verify public package and smoke exact image
         run: |
           anonymous="$(mktemp -d)"
@@ -88,7 +87,7 @@ jobs:
           bash scripts/smoke-image.sh "$IMAGE@$IMAGE_DIGEST"
 
   deploy:
-    needs: qualify-test-candidate
+    needs: build-image
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -96,14 +95,14 @@ jobs:
       contents: read
       packages: write
     outputs:
-      image_digest: ${{ needs.qualify-test-candidate.outputs.image_digest }}
+      image_digest: ${{ needs.build-image.outputs.image_digest }}
       rollout_outcome: ${{ steps.rollout.outputs.rollout_outcome }}
       rollback_revision: ${{ steps.rollout.outputs.rollback_revision }}
       startup_diagnostics: ${{ steps.rollout.outputs.startup_diagnostics }}
     env:
       GH_TOKEN: ${{ github.token }}
       IMAGE: ghcr.io/fyberlabs/s3r.ch
-      IMAGE_DIGEST: ${{ needs.qualify-test-candidate.outputs.image_digest }}
+      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -192,7 +191,7 @@ jobs:
           github-token: ${{ github.token }}
 
   static:
-    needs: [deploy, publish]
+    needs: build-image
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 45

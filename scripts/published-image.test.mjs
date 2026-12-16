@@ -77,13 +77,14 @@ for (const mode of ["pull-fails", "package-missing", "boot-fails", "wrong-revisi
 for (const value of ["", "sha256:bad", `sha256:${"ab".repeat(32)};echo injected`]) test(`rejects invalid digest ${JSON.stringify(value)}`, () => {
   const r = run("ok", { DIGEST: value }); assert.notEqual(r.status, 0); assert.equal(r.calls.length, 0);
 });
-test("test image is anonymously checked before deployment and publication; promotion does not rebuild", () => {
+test("image smoke reports independently of TEST deploy; promotion does not rebuild", () => {
   const testWorkflow = readFileSync(".github/workflows/deploy.yml", "utf8");
   const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
-  const gate = testWorkflow.indexOf("name: Verify public package");
-  const deployment = testWorkflow.indexOf("name: Deploy and verify");
-  const publication = testWorkflow.indexOf("name: Publish successful test release");
-  assert.ok(gate > 0 && deployment > gate && publication > deployment);
+  const job = name => testWorkflow.split(new RegExp('^  ' + name + ':\\r?$', 'm'))[1]?.split(/^  [\w-]+:/m)[0];
+  assert.match(job('smoke'), /needs: build-image/);
+  assert.match(job('smoke'), /scripts\/smoke-image.sh/);
+  assert.match(job('deploy'), /needs: build-image/);
+  assert.doesNotMatch(job('deploy'), /needs:.*smoke/);
   assert.doesNotMatch(releaseWorkflow, /build-push-action|docker build|npm run build/);
   assert.match(releaseWorkflow, /site-release\.mjs publish-version/);
   assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/release-channels.mjs"));

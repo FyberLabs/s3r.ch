@@ -132,7 +132,7 @@ test('TEST retains Infra static dispatch and a tag does not dispatch production'
   assert.match(deploy, /secrets\.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY/);
   assert.doesNotMatch(deploy, /BEGIN OPENSSH|ghp_/);
   assert.match(deploy, /node scripts\/dispatch-static-publish\.mjs test/);
-  assert.match(deploy, /needs: \[deploy, publish\]/);
+  assert.match(deploy, /\n  static:\r?\n    needs: build-image/);
   assert.doesNotMatch(release, /dispatch-static-publish|S3RCH_STATIC_DISPATCH|site-release\.mjs promote/);
 });
 
