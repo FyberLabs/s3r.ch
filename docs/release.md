@@ -3,23 +3,9 @@
 Before upgrading an outbound publisher, confirm its owner setting uses the
 stable SEA principal. See [outbound publisher ownership](configuration.md#outbound-publisher-ownership).
 
-Every merge to `master` (this repository's default branch) builds one linux/amd64 image, anonymously pulls and smoke-tests its digest, and advances the public `:test` channel. The web app and Gun peer restart on that channel. The job checks each running revision and its own dependencies before publishing the `test-<full SHA>` prerelease. A failed rollout restores the previous channel image.
+Each merge to `master` reserves an immutable Git tag on the checked-in MAJOR.MINOR line and publishes its linux/amd64 image to `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z`. The publisher advances `:latest` to that manifest. TEST selects the version tag that matches its digest. Smoke, readiness and static checks report independently of image publication. A failed readiness check leaves the published image in place.
 
-The successful test job signs its deployment manifest with GitHub artifact attestation. Promotion and infra verify that signature against the exact source, workflow and successful run before accepting the image. The manifest may include a digest so that image can be verified. The attestation persists after CI artifacts expire.
-
-A stable `vX.Y.Z` tag names one patch. Every code change gets a new patch version. The release job waits for that commit's successful test deployment, publishes `release-manifest.json`, and publishes the patch as `:X.Y.Z` in GHCR and ACR. A downloadable package uses that version, not a hash.
-
-Running services follow a tag and pick up later patches on that line. They are patch-compatible within a minor version.
-
-- TEST runs `ghcr.io/fyberlabs/s3r.ch:test`.
-- A production service runs the minor line, for example `ghcr.io/fyberlabs/s3r.ch:1.4`. Only the default-branch promotion workflow advances the line to a selected TEST-passed patch. A new minor line is an explicit choice.
-- `:prod` and `:latest` name the current production line. An older minor line is not replaced by a newer one on its own.
-
-```text
-ghcr.io/fyberlabs/s3r.ch:test
-ghcr.io/fyberlabs/s3r.ch:1.4
-ghcr.io/fyberlabs/s3r.ch:1.4.2
-```
+The TEST publication manifest records the source and digest. For an authorized production version, run the Release workflow on the selected Git tag. It verifies the signed TEST evidence before publishing the production version. Production rollout uses the explicit version. Only default-branch merge publication advances the registry's `latest` tag.
 
 A digest may be stored on the release record so someone can verify which image a tag resolved to. It is not the image reference a running service uses.
 
@@ -47,7 +33,7 @@ docker run --rm -p 8080:8080 \
   ghcr.io/fyberlabs/s3r.ch:1.4
 ```
 
-Use `:test` instead of `:1.4` for a test installation. The Gun peer is a second process from the same tag. See [deployment.md](deployment.md).
+Use the current TEST semver tag for a test installation. The Gun peer is a second process from the same tag. See [deployment.md](deployment.md).
 
 `GET /api/health` returns HTTP 200. `dependencies.panopticon.status` is `not-configured`. The web process reports Gun as `external`. The peer reports Gun as `ok`. With the blob settings unset, `dependencies.identity.status` becomes `unavailable` and wallet sign-in answers 503. The feed and the forum still serve. `/gun` is the peer. See the install guide for Azure Blob, a local file when `NODE_ENV` is not production, TURN, and backup.
 

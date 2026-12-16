@@ -5,27 +5,84 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: merge-to-test
-  cancel-in-progress: false
-  queue: max
 jobs:
+  version:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: test
+    concurrency:
+      group: s3rch-test-version
+      cancel-in-progress: false
+      queue: max
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Allocate or reuse the revision's patch
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/test-version.mjs?ref=f3ab07956ae5b916d280dace5e01b29c1ce83592" --jq .content | base64 -d > "$RUNNER_TEMP/test-version.mjs"
+          echo "a90c502e9baa4057a681aebf3470d60cd301c2c4de50fc719cd0f513674af878  $RUNNER_TEMP/test-version.mjs" | sha256sum --check --status
+          export ALLOCATOR="$RUNNER_TEMP/test-version.mjs"
+          tag=$(node --input-type=module <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          const { nextTag } = await import(process.env.ALLOCATOR);
+          const tags = (...args) => execFileSync('git', ['tag', '--list', ...args], { encoding: 'utf8' }).trim().split('\n');
+          console.log(nextTag(readFileSync('VERSION','utf8').trim(), tags(), tags('--points-at', 'HEAD')));
+          JS
+          )
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Mint repository-scoped TEST publication token
+        id: test-publication
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ vars.S3RCH_TEST_PUBLICATION_APP_ID }}
+          private-key: ${{ secrets.S3RCH_TEST_PUBLICATION_APP_PRIVATE_KEY }}
+          owner: FyberLabs
+          repositories: s3r.ch
+          permission-contents: write
+          permission-workflows: write
+      - name: Reserve the version for this merge
+        env:
+          GH_TOKEN: ${{ steps.test-publication.outputs.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            test "$(git rev-list -n 1 "$TAG")" = "$GITHUB_SHA"
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+
   build-image:
+    needs: version
+    concurrency:
+      group: s3rch-test-image
+      cancel-in-progress: false
+      queue: max
     if: github.ref == 'refs/heads/master'
     runs-on: [self-hosted, linux, x64]
     environment: test
     outputs:
+      tag: ${{ needs.version.outputs.tag }}
       image_digest: ${{ steps.selected.outputs.digest }}
     permissions:
       contents: read
       packages: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION_TAG: ${{ needs.version.outputs.tag }}
       IMAGE: ghcr.io/fyberlabs/s3r.ch
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: '24'
@@ -42,7 +99,17 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Reuse an already released candidate
         id: candidate
-        run: node scripts/release-channels.mjs candidate
+        run: |
+          node --input-type=module <<'JS'
+          import { appendFileSync } from 'node:fs';
+          import { fetchTagRelease } from './scripts/ghcr-image-version.mjs';
+          const { IMAGE, VERSION_TAG, GH_TOKEN, GITHUB_ACTOR, GITHUB_OUTPUT } = process.env;
+          const existing = await fetchTagRelease(IMAGE, VERSION_TAG, {githubToken: GH_TOKEN, actor: GITHUB_ACTOR});
+          if (existing && existing.versionLabel !== VERSION_TAG.slice(1)) throw Error('Version label mismatch');
+          appendFileSync(GITHUB_OUTPUT, 'reuse=' + Boolean(existing) + '\ndigest=' + (existing?.digest ?? '') + '\n');
+          JS
+      - id: label
+        run: echo "version=${VERSION_TAG#v}" >> "$GITHUB_OUTPUT"
       - name: Build merge candidate
         id: build
         if: steps.candidate.outputs.reuse != 'true'
@@ -51,9 +118,9 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/fyberlabs/s3r.ch:sha-${{ github.sha }}
+          tags: ghcr.io/fyberlabs/s3r.ch:${{ needs.version.outputs.tag }}
           build-args: |
-            VERSION=test-${{ github.sha }}
+            VERSION=${{ steps.label.outputs.version }}
             SOURCE_REVISION=${{ github.sha }}
             NEXT_PUBLIC_SEED_PEER_URL=${{ vars.NEXT_PUBLIC_SEED_PEER_URL }}
             NEXT_PUBLIC_WC_PROJECT_ID=${{ vars.NEXT_PUBLIC_WC_PROJECT_ID }}
@@ -67,6 +134,22 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Advance latest to the published merge
+        run: |
+          revision() {
+            docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
+              jq -er '(.["linux/amd64"] // .).config.Labels["org.opencontainers.image.revision"] | select(test("^[a-f0-9]{40}$"))'
+          }
+          test "$(revision "$IMAGE@$IMAGE_DIGEST")" = "$GITHUB_SHA"
+          current=$(revision "$IMAGE:latest")
+          git fetch --no-tags origin master
+          if [[ "$current" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$GITHUB_SHA" "$current"; then
+            echo 'A newer merge already owns latest.'
+          else
+            docker buildx imagetools create --prefer-index=false --tag "$IMAGE:latest" "$IMAGE@$IMAGE_DIGEST"
+            test "$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$IMAGE_DIGEST"
+          fi
+
   smoke:
     needs: build-image
     runs-on: ubuntu-latest
@@ -130,8 +213,8 @@ jobs:
         run: bash scripts/deploy-test.sh
 
   publish:
-    needs: deploy
-    if: github.ref == 'refs/heads/master' && needs.deploy.outputs.rollout_outcome == 'deployed'
+    needs: build-image
+    if: github.ref == 'refs/heads/master'
     # Public repository: a fresh hosted VM isolates the reusable key from all
     # checked-out deployment code and persistent self-hosted runner state.
     runs-on: ubuntu-latest
@@ -142,12 +225,13 @@ jobs:
       id-token: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      IMAGE_DIGEST: ${{ needs.deploy.outputs.image_digest }}
+      VERSION_TAG: ${{ needs.build-image.outputs.tag }}
+      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
     steps:
       - name: Fetch independently pinned publication helper
         run: |
-          gh api repos/FyberLabs/s3r.ch/contents/scripts/release-channels.mjs?ref=1b476725b096df0452ab1c2cc529579b46c95b6b --jq .content | base64 --decode > "$RUNNER_TEMP/trusted-release-channels.mjs"
-          printf '%s  %s\n' 8ca0708ab96c340cd24feb2208486d4b8eda6da39e523b22bccf103e72a4da03 "$RUNNER_TEMP/trusted-release-channels.mjs" | sha256sum --check --status
+          gh api repos/FyberLabs/s3r.ch/contents/scripts/release-channels.mjs?ref=f3ab07956ae5b916d280dace5e01b29c1ce83592 --jq .content | base64 --decode > "$RUNNER_TEMP/trusted-release-channels.mjs"
+          printf '%s  %s\n' 7715ce6b885510533ebe0d37d02879621cdea2154068640f3530ab75cf7779f1 "$RUNNER_TEMP/trusted-release-channels.mjs" | sha256sum --check --status
       # A queued merge may differ from master's workflow files. GITHUB_TOKEN
       # cannot acquire workflows:write, which GitHub requires for that target.
       - name: Mint repository-scoped TEST publication token
@@ -160,11 +244,11 @@ jobs:
           repositories: s3r.ch
           permission-contents: write
           permission-workflows: write
-      - name: Publish successful test release
+      - name: Record TEST publication
         env:
           GH_TOKEN: ${{ steps.test-publication.outputs.token }}
         run: node "$RUNNER_TEMP/trusted-release-channels.mjs" test
-      - name: Attest the verified test deployment manifest
+      - name: Attest the TEST publication manifest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/tested-release-manifest.json

@@ -51,10 +51,10 @@ test('the tag workflow publishes versions only, and promotion dispatch is defaul
   const release = readFileSync(new URL('.github/workflows/release.yml', base), 'utf8');
   const promotePath = repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
   const promote = readFileSync(new URL('.github/workflows/' + promotePath, base), 'utf8');
-  assert.match(release, /push:\n\s+tags:/);
+  assert.match(release, /workflow_dispatch:/);
   assert.match(release, /site-release\.mjs publish-version/);
   assert.doesNotMatch(release.split('\n  publish:')[0], /packages: write|contents: write/);
-  assert.doesNotMatch(release, /workflow_dispatch|site-release\.mjs promote|dispatch-static-publish/);
+  assert.doesNotMatch(release, /\n  push:|site-release\.mjs promote|dispatch-static-publish/);
   assert.match(promote, /workflow_dispatch:\n\s+inputs:\n\s+version:/);
   assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
   const admit = release.split('\n  sign:')[0];
