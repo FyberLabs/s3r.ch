@@ -131,7 +131,8 @@ test('TEST retains Infra static dispatch without a manual Release workflow', () 
   assert.match(deploy, /secrets\.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY/);
   assert.doesNotMatch(deploy, /BEGIN OPENSSH|ghp_/);
   assert.match(deploy, /node scripts\/dispatch-static-publish\.mjs test/);
-  assert.match(deploy, /\n  static:\r?\n    needs: build-image/);
+  assert.match(deploy, /\n  static:\r?\n    needs:.*publish-acr/);
+  assert.match(deploy, /\n  static:\r?\n    needs:.*build-image/);
   assert.doesNotMatch(deploy, /^  publish:/m);
 });
 
