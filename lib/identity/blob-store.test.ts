@@ -84,6 +84,22 @@ describe("identity blob configuration", () => {
     assert.equal(JSON.stringify(config).includes("/home"), false);
   });
 
+  it("uses an explicit TEST emulator without exposing its key in the configuration", () => {
+    const settings = {
+      S3RCH_RELEASE_COLOR: "test",
+      S3RCH_IDENTITY_BLOB_ACCOUNT: "s3rchtest",
+      S3RCH_IDENTITY_BLOB_CONTAINER: "identity",
+      S3RCH_IDENTITY_BLOB_ENDPOINT: "http://azurite:10000/s3rchtest",
+      S3RCH_IDENTITY_BLOB_EMULATOR_KEY: "fixture",
+    };
+    assert.deepEqual(readBlobConfig(settings), {
+      account: "s3rchtest", container: "identity", url: settings.S3RCH_IDENTITY_BLOB_ENDPOINT, emulator: true,
+    });
+    assert.throws(() => readBlobConfig({ ...settings, S3RCH_RELEASE_COLOR: "prod" }));
+    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_ENDPOINT: "https://example.com/s3rchtest" }));
+    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_EMULATOR_KEY: "" }));
+  });
+
   it("the owner deploy delegates storage preflight and uses no home mount", () => {
     const workflow = readFileSync(new URL("../../scripts/deploy-test.sh", import.meta.url), "utf8");
     assert.equal(workflow.includes("WEBSITES_ENABLE_APP_SERVICE_STORAGE"), false);
