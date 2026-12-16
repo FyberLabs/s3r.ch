@@ -56,7 +56,7 @@ function getMediaServices() {
   const siteOrigin = testBinding?.siteOrigin ?? site?.origin;
   if (!siteOrigin) throw Error("Private media identity unavailable");
   const secret = testBinding ? getIdentitySecret({
-    S3RCH_SESSION_SIGNING_KEY: serviceSecret(process.env, "S3RCH_SESSION_SIGNING_KEY"), NODE_ENV: "production",
+    S3RCH_SESSION_SIGNING_KEY_FILE: process.env.S3RCH_SESSION_SIGNING_KEY_FILE, NODE_ENV: "production",
   }) : undefined;
   const identity = secret ?? site;
   if (cached?.raw === raw && cached.identity === identity) return cached;

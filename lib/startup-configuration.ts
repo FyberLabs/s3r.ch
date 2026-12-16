@@ -21,7 +21,7 @@ export function startupConfiguration(env: Environment) {
   const color = env.S3RCH_RELEASE_COLOR === "staging" ? "staging" : releaseColor(env.S3RCH_RELEASE_COLOR);
   if (!color) return;
   const revision = env.APP_BUILD_REVISION ?? "";
-  const missing = required.filter(name => !present(name.startsWith("S3RCH_IDENTITY_BLOB_") ? env[name] : serviceSecret(env, name)));
+  const missing = required.filter(name => !present(["S3RCH_IDENTITY_BLOB_ACCOUNT", "S3RCH_IDENTITY_BLOB_CONTAINER"].includes(name) ? env[name] : serviceSecret(env, name)));
   if (!/^[a-f0-9]{40}$/.test(revision)) missing.push("APP_BUILD_REVISION");
 
   if (env.S3RCH_STARTUP_LOGIN_ENABLED === "1") {

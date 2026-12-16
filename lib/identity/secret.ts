@@ -9,6 +9,7 @@ export class IdentitySecretError extends Error {
 }
 
 type EnvLike = {
+  S3RCH_SESSION_SIGNING_KEY_FILE?: string;
   S3RCH_SESSION_SIGNING_KEY?: string;
   NODE_ENV?: string;
 };

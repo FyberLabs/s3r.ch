@@ -51,7 +51,7 @@ export function createSquadForumServer(
   statements: BotStatementSource,
   replay: IdentityReplay | undefined,
   clock = () => Math.floor(Date.now() / 1000),
-  identitySecret = getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: serviceSecret(process.env, "S3RCH_SESSION_SIGNING_KEY"), NODE_ENV: "production" }),
+  identitySecret = getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY_FILE: process.env.S3RCH_SESSION_SIGNING_KEY_FILE, NODE_ENV: "production" }),
   tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
 ): SquadForumServer {
   if (!statements) throw Error("ACL statement source is required");
