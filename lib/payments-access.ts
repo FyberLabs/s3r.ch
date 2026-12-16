@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { withoutTrailingSlashes } from "./url-path";
 /**
  * Server hop: s3r.ch SIWE session → Panopticon payments access v0.
@@ -113,7 +114,7 @@ export function readPaymentsAccessEnv(
   env: EnvLike = process.env,
 ): PaymentsAccessEnv | null {
   const tenantId = trimEnv(env[ENV_TENANT_ID]);
-  const apiKey = trimEnv(env[ENV_API_KEY]);
+  const apiKey = trimEnv(serviceSecret(env, ENV_API_KEY));
   const rawBase = trimEnv(env[ENV_PAYMENTS_BASE]);
   if (!tenantId || !apiKey || !rawBase) return null;
   const base = normalizePaymentsBase(rawBase);

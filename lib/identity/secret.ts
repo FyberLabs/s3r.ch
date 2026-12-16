@@ -1,3 +1,4 @@
+import { serviceSecret } from "../service-secret";
 import { LOCAL_SESSION_SECRET, MIN_SECRET_LENGTH } from "./config";
 
 export class IdentitySecretError extends Error {
@@ -8,6 +9,7 @@ export class IdentitySecretError extends Error {
 }
 
 type EnvLike = {
+  S3RCH_SESSION_SIGNING_KEY_FILE?: string;
   S3RCH_SESSION_SIGNING_KEY?: string;
   NODE_ENV?: string;
 };
@@ -19,7 +21,7 @@ type EnvLike = {
  * secret is always rejected.
  */
 export function getIdentitySecret(env: EnvLike = process.env): string {
-  const secret = env.S3RCH_SESSION_SIGNING_KEY;
+  const secret = serviceSecret(env, "S3RCH_SESSION_SIGNING_KEY");
   if (secret && secret.length >= MIN_SECRET_LENGTH) {
     return secret;
   }
@@ -33,6 +35,7 @@ export function getIdentitySecret(env: EnvLike = process.env): string {
       "S3RCH_SESSION_SIGNING_KEY is required in production (min 32 characters).",
     );
   }
+  if (Object.hasOwn(env, "S3RCH_SESSION_SIGNING_KEY")) throw new Error("Configure S3RCH_SESSION_SIGNING_KEY_FILE with a mounted key file.");
   return LOCAL_SESSION_SECRET;
 }
 

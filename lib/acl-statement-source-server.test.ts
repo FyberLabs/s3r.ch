@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 import { ManagedIdentityCredential } from "@azure/identity";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -103,8 +104,8 @@ test("configuration is explicit and rejects unsafe endpoints and partial activat
     assert.throws(() => createAclStatementSource({ ...config, ...bad }));
   for (const key of ["origin", "tenant", "scope", "apiKey"])
     assert.throws(() => createAclStatementSource({ ...config, [key]: undefined } as any));
-  assert.ok(configuredAclStatementSource({ S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: config.origin,
-    S3RCH_STATEMENT_SOURCE_TENANT_ID: config.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: config.scope, S3RCH_SERVICE_CREDENTIAL: config.apiKey }));
+  assert.ok(configuredAclStatementSource(withSecretFiles({ S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: config.origin,
+    S3RCH_STATEMENT_SOURCE_TENANT_ID: config.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: config.scope, S3RCH_SERVICE_CREDENTIAL: config.apiKey })));
 });
 test("changed or unavailable source never triggers a retry or legacy fallback", async () => {
   let calls = 0;
@@ -240,12 +241,12 @@ test("Vault-backed statement reads coexist with the shared service credential", 
     if (String(url).startsWith(secretUri)) return Response.json({ value: config.apiKey });
     return answer();
   });
-  const env = {
+  const env = withSecretFiles({
     S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: config.origin,
     S3RCH_STATEMENT_SOURCE_TENANT_ID: config.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: config.scope,
     S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI: secretUri, AZURE_CLIENT_ID: "managed-client",
     S3RCH_SERVICE_CREDENTIAL: "shared-replay-credential",
-  };
+  });
   const source = configuredAclStatementSource(env, fetcher)!;
   assert.deepEqual((await source.read(100, signal())).snapshot, snapshot);
   assert.equal(token.mock.callCount(), 1);

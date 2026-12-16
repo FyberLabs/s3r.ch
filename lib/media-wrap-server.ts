@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { getSquadForumServer } from "./squad-forum-server";
 import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { createMediaWrapService, parseMediaReaderConfig } from "./media-wrap-service";
@@ -20,7 +21,7 @@ const testMediaSite = new URL("https://test.s3r.ch");
 
 export function configuredTestMediaBinding(env: Record<string, string | undefined>) {
   const principal = env.S3RCH_TEST_MEDIA_OWNER_PRINCIPAL;
-  const apiKey = env.S3RCH_TEST_MEDIA_ACL_API_KEY;
+  const apiKey = serviceSecret(env, "S3RCH_TEST_MEDIA_ACL_API_KEY");
   if (principal === undefined && apiKey === undefined) return undefined;
   if (env.S3RCH_MEDIA_READER_BINDINGS !== undefined || env.WEBSITE_SITE_NAME !== "s3rch-fyberlabs-test" ||
       env.S3RCH_MEDIA_STORAGE_MODE !== "allocated-v1" || env.S3RCH_MEDIA_STORAGE_ORIGIN !== testMediaGateway ||
@@ -55,7 +56,7 @@ function getMediaServices() {
   const siteOrigin = testBinding?.siteOrigin ?? site?.origin;
   if (!siteOrigin) throw Error("Private media identity unavailable");
   const secret = testBinding ? getIdentitySecret({
-    S3RCH_SESSION_SIGNING_KEY: process.env.S3RCH_SESSION_SIGNING_KEY, NODE_ENV: "production",
+    S3RCH_SESSION_SIGNING_KEY_FILE: process.env.S3RCH_SESSION_SIGNING_KEY_FILE, NODE_ENV: "production",
   }) : undefined;
   const identity = secret ?? site;
   if (cached?.raw === raw && cached.identity === identity) return cached;

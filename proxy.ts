@@ -1,3 +1,4 @@
+import { serviceSecret } from "./lib/service-secret";
 import { channel } from "node:diagnostics_channel";
 import { NextResponse, type NextRequest } from "next/server";
 import { terminalRuntimeConfig } from "./lib/identity/terminal-runtime-config";
@@ -6,7 +7,7 @@ import { matchesRequestOrigin } from "./lib/request-origin";
 import { testOriginAllowed, testWorkerOriginHeaders } from "./lib/test-origin-guard";
 /** Proxy rejects untrusted ingress and normalizes its authenticated routing metadata. */
 export function proxy(request: NextRequest) {
-  const testOriginId = process.env.S3RCH_TEST_ORIGIN_ID;
+  const testOriginId = serviceSecret(process.env, "S3RCH_TEST_ORIGIN_ID");
   if (!testOriginAllowed(testOriginId, request.headers.get("x-azure-fdid"), {
     method: request.method, pathname: request.nextUrl.pathname,
   })) return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });

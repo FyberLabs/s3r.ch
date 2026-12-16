@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile, mkdtemp, writeFile, chmod, symlink, link, rm } from "node:fs/promises";
@@ -63,8 +64,8 @@ test("a TEST GitHub member resolves the existing key without organization or pla
   const sea_public_key = JSON.parse((await fixture()).toString()).binding.sea_public_key;
   const mapping = { broker: { audience: "s3rch-web", issuer, provider: "github", subject }, environment: "test",
     network_id: "hyperme.sh", sea_public_key, tenant_id: "00000000-0000-4000-8000-000000000123", version: 1 };
-  const memberEnv = { ...env, S3RCH_OAUTH_ISSUER: issuer, S3RCH_STARTUP_AUTH_URL: TEST_GITHUB_MEMBER_ENDPOINT,
-    S3RCH_STARTUP_GITHUB_MEMBER_CONFIG: JSON.stringify(mapping) + "\n" };
+  const memberEnv = withSecretFiles({ ...env, S3RCH_OAUTH_ISSUER: issuer, S3RCH_STARTUP_AUTH_URL: TEST_GITHUB_MEMBER_ENDPOINT,
+    S3RCH_STARTUP_GITHUB_MEMBER_CONFIG: JSON.stringify(mapping) + "\n" });
   const config = await readStartupLoginConfig(memberEnv);
   assert.ok(config);
   assert.equal(config.alias, "github");

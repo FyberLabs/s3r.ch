@@ -8,12 +8,16 @@ Panopticon is optional at runtime. With every `PANOPTICON_*` name unset, the pro
 
 Identity in the browser is a Gun SEA public key. Wallet addresses and OAuth subjects are linked credentials on the identity document. They are not that key. The document format is in [install-minimal.md](install-minimal.md#identity-storage).
 
-Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and the outbound and confirm names) are in the install guide. Production requires `S3RCH_SESSION_SIGNING_KEY` (32 characters or more) for session routes and `S3RCH_MEDIA_SIGNING_KEY` for public feed media admission. The image sets `PORT=8080`, `HOSTNAME=0.0.0.0`, and `NODE_ENV=production`.
+Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and the outbound and confirm names) are in the install guide. Production reads a key of at least 32 characters from `S3RCH_SESSION_SIGNING_KEY_FILE` for session routes and uses `S3RCH_MEDIA_SIGNING_KEY_FILE` for public feed media admission. The image sets `PORT=8080`, `HOSTNAME=0.0.0.0`, and `NODE_ENV=production`.
 
 | Setting | Required | Default | Secret | What it does |
 | --- | --- | --- | --- | --- |
 | `S3RCH_NIGHTLY_RUN_CONFIG` | no | unset | yes | Private TEST owner JSON with separate controller/owner keys and both declared suite scopes. Enables guarded Next entry routing when explicitly configured; absent preserves native handlers, malformed or changed configuration refuses. No credentials or reader cases are installed by source wiring. |
-| `S3RCH_WALLET_JOURNAL_KEY_VAULT_URI` | for the scheduled TEST wallet transfer case | unset | no | Versionless TEST vault URI for the Infra browser-owner verification key. The web app reads the key with its managed identity. The signed request supplies run scope and expiry. |
+| `S3RCH_MEDIA_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only media signing key. |
+| `S3RCH_SERVICE_CREDENTIAL_FILE` | for ACL and replay | unset | no | Path to the mounted service credential. |
+| `S3RCH_FEED_STORAGE_API_KEY_FILE` | peer | unset | no | Path to the read-only feed credential. |
+| `S3RCH_SESSION_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only session signing key. |
+| `S3RCH_WALLET_JOURNAL_KEY_FILE` | for wallet journal verification | unset | no | Path to the verifier key mounted read-only by the deployment. The signed request supplies run scope and expiry. |
 | `S3RCH_DEVICE_TRANSFER_CONFIG` | for device transfer | unset | no | Exact scope, Auth/ACL routes and existing OIDC provider; see below. |
 | `S3RCH_DEVICE_WALLET_CONFIG` | for wallet-backed device transfer | unset | no | Exact site scope and HTTPS ACL device-authority URL. |
 | `S3RCH_DEVICE_WALLET_ACL_KEY` | for wallet-backed device transfer | unset | yes | ACL service credential with an explicit wallet transfer binding. |
@@ -60,6 +64,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_FORUM` | no | `data/forum-v2.json` under the cwd (`/app/data/forum-v2.json` in the image) | no | A configured file base path gets the suffix `.v2`. The principal store starts empty. |
 | `S3RCH_IDENTITY_BLOB_ACCOUNT` | no for boot; required for production identity writes | unset | no | Azure Storage account name (3–24 lowercase letters and digits). |
 | `S3RCH_IDENTITY_BLOB_CONTAINER` | no for boot; required for production identity writes | unset | no | Private blob container that already exists. The blob name is `identity-links.json`. |
+| `S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING` | TEST emulator | unset | no | Public Azurite development account on the isolated Compose network. |
 | `S3RCH_TEST_SQUAD_SCHEDULER_JWK` | no | unset | no | Server-only P-384 public JWK from the Infra TEST Key Vault. The API requires its versioned key ID and ES384 signatures for Squad scheduler assertions. |
 | `S3RCH_TEST_MEDIA_OWNER_WALLET` | no | blank | no | Synthetic media fixture wallet on the canonical TEST App Service. Requires normal wallet sign-in from `https://test.s3r.ch` and uses no human age confirmation. |
 | `S3RCH_TEST_MEDIA_OWNER_PRINCIPAL` | no | blank | no | Declared SEA principal for the single allocated TEST media owner on `test.s3r.ch`. Requires the dedicated ACL credential. |

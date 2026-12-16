@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { createHash } from "node:crypto";
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { configuredAclStatementSource, StatementSourceConflict } from "./acl-statement-source-server";
@@ -18,6 +19,7 @@ import { selectSquadForum, squadForForum, squadForumIds, type SquadForumSessionR
 import type { LiveSquadSpec } from "./squad-view";
 
 let squadIdentityDigest: string | null = null;
+let credentialDigest: string | null = null;
 let squadServer: SquadForumServer | null = null;
 
 type GrantKeyLookup =
@@ -50,7 +52,7 @@ export function createSquadForumServer(
   statements: BotStatementSource,
   replay: IdentityReplay | undefined,
   clock = () => Math.floor(Date.now() / 1000),
-  identitySecret = getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: process.env.S3RCH_SESSION_SIGNING_KEY, NODE_ENV: "production" }),
+  identitySecret = getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY_FILE: process.env.S3RCH_SESSION_SIGNING_KEY_FILE, NODE_ENV: "production" }),
   tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
 ): SquadForumServer {
   if (!statements) throw Error("ACL statement source is required");
@@ -215,7 +217,7 @@ type SquadServerRegistryCell = {
 
 const registryCell: SquadServerRegistryCell = {
   get identityDigest() { return squadIdentityDigest; },
-  get server() { return squadServer; },
+  get server() { return currentSquadServer(); },
 };
 
 function serverCellWellFormed(cell: unknown): cell is SquadServerRegistryCell {
@@ -235,12 +237,10 @@ function squadServerCell(): SquadServerRegistryCell {
 
 function squadRuntimeIdentityDigest(): string {
   const tuple = [
-    process.env.S3RCH_SESSION_SIGNING_KEY,
     process.env.S3RCH_SITE_ORIGIN,
     process.env.S3RCH_IDENTITY_REPLAY_BACKEND,
     process.env.S3RCH_IDENTITY_REPLAY_ORIGIN,
     process.env.S3RCH_IDENTITY_REPLAY_TENANT_ID,
-    process.env.S3RCH_SERVICE_CREDENTIAL,
     process.env.S3RCH_AUTHORITY_BACKEND,
     process.env.S3RCH_STATEMENT_SOURCE_ORIGIN,
     process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
@@ -255,12 +255,19 @@ function squadRuntimeIdentityDigest(): string {
 /** Lazy squad forum runtime. Never enables a site-wide witness policy from deployment env. */
 export function getSquadForumServer(): SquadForumServer | null {
   if (process.env.S3RCH_AUTHORITY_BACKEND !== "acl") return null;
+  return squadServerCell().server;
+}
+
+// Every bundle uses the first registry owner's getter. A credential replacement
+// rebuilds clients only within the tenant and authority first bound.
+function currentSquadServer(): SquadForumServer | null {
   const digest = squadRuntimeIdentityDigest();
-  const cell = squadServerCell();
-  if (cell.server) {
-    if (cell.identityDigest !== digest) return null;
-    return cell.server;
-  }
+  if (squadIdentityDigest !== null && squadIdentityDigest !== digest) return null;
+  const credentials = createHash("sha256").update(JSON.stringify([
+    serviceSecret(process.env, "S3RCH_SESSION_SIGNING_KEY"),
+    process.env.S3RCH_SERVICE_CREDENTIAL_FILE ? serviceSecret(process.env, "S3RCH_SERVICE_CREDENTIAL") : undefined,
+  ])).digest("hex");
+  if (squadServer && credentials === credentialDigest) return squadServer;
   const origin = resolveSiteOrigin(process.env);
   if (!origin) return null;
   const statements = configuredAclStatementSource();
@@ -273,11 +280,9 @@ export function getSquadForumServer(): SquadForumServer | null {
   const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
   if (!tenant) throw Error("Squad forum tenant binding required");
   const server = createSquadForumServer(origin, statements, replay, undefined, undefined, tenant);
-  if (!squadServer) {
-    squadIdentityDigest = digest;
-    squadServer = server;
-    if (!Object.isFrozen(cell)) sealRegistryCell(cell);
-  }
+  squadIdentityDigest = digest;
+  credentialDigest = credentials;
+  squadServer = server;
   return squadServer;
 }
 

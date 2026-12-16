@@ -1,3 +1,4 @@
+import { serviceSecret } from "../service-secret";
 import { hasExactFields } from "./exact-fields";
 import { compareStrings } from "../compare-strings";
 import { createHash, createPublicKey } from "node:crypto";
@@ -125,7 +126,7 @@ export async function readStartupLoginConfig(env: Record<string, string | undefi
     const setting = input.endsWith("\n") ? input : input + "\n";
     return parseStartupLoginConfig(new TextEncoder().encode(setting), env, true);
   }
-  const githubMember = env.S3RCH_STARTUP_GITHUB_MEMBER_CONFIG;
+  const githubMember = serviceSecret(env, "S3RCH_STARTUP_GITHUB_MEMBER_CONFIG", true);
   if (githubMember !== undefined) {
     if (env.STARTUP_IDENTITY_CONFIG_FILE || githubMember.length > 16384 ||
         env.S3RCH_STARTUP_AUTH_URL !== TEST_GITHUB_MEMBER_ENDPOINT) throw Error("Startup identity configuration unavailable");

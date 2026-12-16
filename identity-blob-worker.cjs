@@ -101,9 +101,15 @@ parentPort.on("message", async (msg) => {
         reply({ ok: false, reason: "load-failed", detail: String(loadError && loadError.message).slice(0, 300) });
         return;
       }
-      const credential = new DefaultAzureCredential();
-      const service = new BlobServiceClient(`https://${msg.account}.blob.core.windows.net`, credential);
+      let service;
+      if (msg.emulator) {
+        if (process.env.S3RCH_RELEASE_COLOR !== "test") throw new Error("Invalid emulator configuration");
+        service = BlobServiceClient.fromConnectionString(process.env.S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING, { allowInsecureConnection: true });
+      } else {
+        service = new BlobServiceClient(`https://${msg.account}.blob.core.windows.net`, new DefaultAzureCredential());
+      }
       container = service.getContainerClient(msg.container);
+      if (msg.emulator) await container.createIfNotExists({ abortSignal: AbortSignal.timeout(15000) });
       reply({ ok: true });
       return;
     }

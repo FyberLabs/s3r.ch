@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -64,10 +65,10 @@ describe("readOraclesAttestEnv", () => {
       null,
     );
     assert.equal(
-      readOraclesAttestEnv({
+      readOraclesAttestEnv(withSecretFiles({
         ...ATTEST_HOP_ENV,
         PANOPTICON_API_KEY: "  ",
-      }),
+      })),
       null,
     );
     assert.equal(
@@ -78,11 +79,11 @@ describe("readOraclesAttestEnv", () => {
       null,
     );
     assert.equal(
-      readOraclesAttestEnv({
+      readOraclesAttestEnv(withSecretFiles({
         PANOPTICON_TURN_BASE: "https://api.test.hyperme.sh",
         PANOPTICON_TENANT_ID: ATTEST_HOP_ENV.PANOPTICON_TENANT_ID,
         PANOPTICON_API_KEY: ATTEST_HOP_ENV.PANOPTICON_API_KEY,
-      }),
+      })),
       null,
     );
   });
