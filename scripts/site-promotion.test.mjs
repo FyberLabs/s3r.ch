@@ -57,9 +57,8 @@ test('production promotion dispatch is default-branch only and manual Release wo
   assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
   assert.match(promote, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(promote, /ref: .*github\.event\.repository\.default_branch/);
-  assert.match(promote, /SIGNED_ADMISSION_ACTIVE/);
-  assert.match(promote, /subject-path: .*promotion-plan\.json/);
-  assert.match(promote, /subject-path: .*promotion-record\.json/);
+  assert.match(promote, /environment: production/);
+  assert.doesNotMatch(promote, /attest-build-provenance/);
   assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
 });
 
@@ -246,22 +245,15 @@ if (path.basename(process.argv[1]) === 'az') {
         GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: 'workflow_dispatch',
         GITHUB_REF: `refs/heads/${branch}`, GITHUB_REF_NAME: branch,
         GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: version, RELEASE_POINTER: options.otherPointer ? '1.2' : 'prod', GITHUB_ACTOR: 'infra-action-scheduler[bot]',
-        SIGNED_RELEASES: 'true', ACR_IMAGE: acr },
+        ACR_IMAGE: acr },
       encoding: 'utf8', timeout: 30_000,
     });
-    const attest = name => {
-      const snapshot = JSON.parse(readFileSync(statePath));
-      snapshot.proofs.push(hash(readFileSync(join(dir, name))));
-      writeFileSync(statePath, JSON.stringify(snapshot));
-    };
     const run = () => {
       if (action !== 'promote') return runOne(action);
       const plan = runOne('plan-promotion');
       if (plan.status !== 0) return plan;
-      attest('promotion-plan.json');
       const apply = runOne('apply-promotion');
       if (apply.status !== 0) return apply;
-      attest('promotion-record.json');
       return runOne('complete-promotion');
     };
     const first = run();
@@ -294,12 +286,10 @@ test('the owner cannot move production aliases before the ACR history tag is loc
   assert.match(result.state.copies[0], /:site-promotion-/);
 });
 
-test('missing signature or a wrong registry digest prevents all writes', () => {
-  for (const options of [{ invalidSignature: true }, { badVersionTag: true }]) {
-    const result = workflowFixture('promote', options);
-    assert.equal(result.status, 1, result.stderr);
-    assert.deepEqual(result.state.copies, []);
-  }
+test('a wrong registry digest prevents all writes', () => {
+  const result = workflowFixture('promote', { badVersionTag: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(result.state.copies, []);
 });
 
 

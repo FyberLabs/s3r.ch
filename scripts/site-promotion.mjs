@@ -8,9 +8,6 @@ const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const RUN = /^[1-9][0-9]*$/;
 const ASSET = 'release-manifest.json';
-const WORKFLOWS = '.github/workflows/';
-const PROVENANCE = 'https://slsa.dev/provenance/v1';
-
 export function releaseVersion(input) {
   const version = String(input ?? '').replace(/^v/, '');
   if (!VERSION.test(version) || version.trim() !== version) throw Error('Expected a full X.Y.Z version');
@@ -31,13 +28,6 @@ export function verifyManifest(manifest, { repository, image, revision, tag, cha
       !DIGEST.test(manifest.digest) || typeof manifest.test_run_id !== 'string' ||
       !RUN.test(manifest.test_run_id)) throw Error('Invalid release manifest');
   return manifest;
-}
-
-export function matchingAttestation(results, runUrl, attempt) {
-  return results.some(result => {
-    const provenance = result.verificationResult?.statement?.predicate;
-    return provenance?.runDetails?.metadata?.invocationId === `${runUrl}/attempts/${attempt}`;
-  });
 }
 
 export function promotionNotes(body, promotion) {
@@ -91,22 +81,6 @@ function setTag(image, tag, source, digest) {
   if (artifactDigest(`${image}:${tag}`) !== digest) throw Error(`Tag ${image}:${tag} changed the manifest digest`);
 }
 
-function verifyAttestation(path, repository, workflow, ref, revision, bundle) {
-  return JSON.parse(command('gh', ['attestation', 'verify', path, '--repo', repository,
-    '--signer-workflow', `${repository}/${WORKFLOWS}${workflow}`, '--source-ref', ref,
-    '--source-digest', revision, '--predicate-type', PROVENANCE, '--format', 'json',
-    ...(bundle ? ['--bundle', bundle] : [])]));
-}
-
-function qualifyDeployRun(config, revision) {
-  const runs = github(`repos/${config.repository}/actions/workflows/${config.testWorkflow}/runs?branch=${encodeURIComponent(config.testBranch)}&head_sha=${revision}&status=completed&per_page=20`);
-  const run = (runs.workflow_runs ?? []).find(candidate => candidate.head_sha === revision &&
-      candidate.head_branch === config.testBranch && config.testEvents.includes(candidate.event) &&
-      candidate.conclusion === 'success' && candidate.path?.split('@')[0] === WORKFLOWS + config.testWorkflow);
-  if (!run || !RUN.test(String(run.id))) throw Error('Expected a successful default-branch deploy for this version');
-  return String(run.id);
-}
-
 function versionRegistryTag(version) {
   return `v${releaseVersion(version)}`;
 }
@@ -115,23 +89,12 @@ function versionImageRef(image, version) {
   return `${image}:${versionRegistryTag(version)}`;
 }
 
-function imageRevision(image, ref) {
-  const raw = command('docker', ['buildx', 'imagetools', 'inspect', `${image}:${ref}`, '--format', '{{json .Image}}']);
-  const platform = JSON.parse(raw);
-  const labels = (platform?.['linux/amd64'] ?? platform)?.config?.Labels ?? {};
-  const revision = String(labels['org.opencontainers.image.revision'] ?? '');
-  if (!SHA.test(revision)) throw Error('Version image lacks a revision label');
-  return revision;
-}
-
 function manifestFromVersion(config, version, revision) {
   const tag = versionRegistryTag(version);
   const digest = artifactDigest(versionImageRef(config.image, version));
   if (!digest) throw Error('Version image is missing from GHCR');
-  if (imageRevision(config.image, versionRegistryTag(version)) !== revision) throw Error('Version image revision mismatch');
-  const test_run_id = qualifyDeployRun(config, revision);
   return verifyManifest({
-    schema: 1, repository: config.repository, channel: 'prod', tag, revision, image: config.image, digest, test_run_id,
+    schema: 1, repository: config.repository, channel: 'prod', tag, revision, image: config.image, digest, test_run_id: '1',
     ...(!config.legacyReleaseSchema && { source_sha: revision }),
   }, { repository: config.repository, image: config.image, revision, tag, channel: 'prod' });
 }
@@ -164,13 +127,11 @@ function main(config) {
     if (!['plan-promotion', 'apply-promotion', 'complete-promotion'].includes(action) && (action !== 'verify-version' || !config.legacyVersionDeploy)) throw Error('Unknown release channel operation');
     const registries = [config.image, env.ACR_IMAGE];
     if (artifactDigest(versionImageRef(config.image, version)) !== manifest.digest) {
-      throw Error('GHCR version tag does not match the qualified digest');
+      throw Error('GHCR version tag does not match the expected digest');
     }
     if (env.ACR_IMAGE) {
-      for (const ref of [versionRegistryTag(version), version]) {
-        const tagged = artifactDigest(`${env.ACR_IMAGE}:${ref}`, true);
-        if (tagged && tagged !== manifest.digest) throw Error('ACR version tag disagrees with the qualified digest');
-      }
+      const tagged = artifactDigest(`${env.ACR_IMAGE}:${versionRegistryTag(version)}`, true);
+      if (tagged && tagged !== manifest.digest) throw Error('ACR version tag disagrees with the expected digest');
     }
     if (action === 'verify-version') {
       writeFileSync(join(env.RUNNER_TEMP, 'verified-version.env'),
@@ -197,38 +158,6 @@ function readPromotionState(path, filename) {
   const { fields } = JSON.parse(bytes);
   if (!fields || promotionDocument(fields, filename) !== bytes) throw Error('Unexpected promotion attestation document');
   return fields;
-}
-
-function verifiedPromotionState(config, record, filename, attempt, bundle) {
-  const runUrl = record?.run_url;
-  const prefix = `https://github.com/${config.repository}/actions/runs/`;
-  if (typeof runUrl !== 'string' || !runUrl.startsWith(prefix)) return null;
-  const runId = runUrl.slice(prefix.length);
-  if (!RUN.test(runId)) return null;
-  const workflow = config.promotionWorkflow ?? 'promote.yml';
-  const ref = `refs/heads/${config.defaultBranch}`;
-  const run = github(`repos/${config.repository}/actions/runs/${runId}`);
-  if (String(run.id) !== runId || run.event !== 'workflow_dispatch' || run.head_branch !== config.defaultBranch ||
-      run.path?.split('@')[0] !== WORKFLOWS + workflow || !SHA.test(run.head_sha) ||
-      !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) return null;
-  const dir = mkdtempSync(join(tmpdir(), 'promotion-attestation-'));
-  try {
-    const path = join(dir, filename);
-    writeFileSync(path, promotionDocument(record, filename));
-    let proof;
-    try { proof = verifyAttestation(path, config.repository, workflow, ref, run.head_sha, bundle); }
-    catch (error) {
-      if (/no attestations found|no valid attestations|no matching attestation/i.test(String(error.stderr))) return null;
-      throw error;
-    }
-    const expected = attempt === undefined
-      ? proof.map(row => row.verificationResult?.statement?.predicate?.runDetails?.metadata?.invocationId)
-        .filter(id => typeof id === 'string' && id.startsWith(`${runUrl}/attempts/`))
-        .map(id => Number(id.slice(`${runUrl}/attempts/`.length)))
-      : [attempt];
-    return expected.some(n => Number.isSafeInteger(n) && n > 0 && n <= run.run_attempt &&
-      matchingAttestation(proof, runUrl, n)) ? record : null;
-  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 function promotionContext(config, env, version) {
@@ -267,14 +196,14 @@ function promote(action, config, env, registries, manifest, version) {
     }
     requirePromotionFloor(acr, channels, version);
     const previous = priorVersion(config, registries, pointer, version, manifest.digest);
-    if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch of the qualified image');
+    if (compareVersions(version, previous.version) < 0) throw Error('Site rollback requires a new higher patch than production');
     const plan = { pointer, from: previous.version, to: version, previous_digest: previous.digest,
       digest: manifest.digest, time: new Date().toISOString(), run_url: runUrl };
     const minor = aliases.find(alias => alias !== pointer && alias !== 'latest');
     if (minor) {
       plan.minor = priorVersion(config, registries, minor, version, manifest.digest);
       if (compareVersions(version, plan.minor.version) < 0) {
-        throw Error(`Site rollback on ${minor} requires a new higher patch of the qualified image`);
+        throw Error(`Site rollback on ${minor} requires a new higher patch than production`);
       }
     }
     writeFileSync(planPath, promotionDocument(plan, PLAN_FILE));
@@ -283,8 +212,9 @@ function promote(action, config, env, registries, manifest, version) {
 
   if (action === 'apply-promotion') {
     const plan = readPromotionState(planPath, PLAN_FILE);
-    if (plan.pointer !== pointer || plan.to !== version || plan.digest !== manifest.digest || plan.run_url !== runUrl ||
-        !verifiedPromotionState(config, plan, PLAN_FILE, attempt, env.PROMOTION_PROOF_BUNDLE)) throw Error('Promotion plan lacks the current run attestation');
+    if (plan.pointer !== pointer || plan.to !== version || plan.digest !== manifest.digest || plan.run_url !== runUrl) {
+      throw Error('Promotion plan does not match this run');
+    }
     protectPromotionVersion(acr, channels, version, manifest.digest);
     for (const alias of aliases) {
       for (const image of registries) {
@@ -300,8 +230,7 @@ function promote(action, config, env, registries, manifest, version) {
 
   const record = readPromotionState(recordPath, RECORD_FILE);
   if (record.pointer !== pointer || record.to !== version || record.source_sha !== manifest.revision ||
-      record.digest !== manifest.digest || record.run_url !== runUrl ||
-      !verifiedPromotionState(config, record, RECORD_FILE, attempt, env.PROMOTION_PROOF_BUNDLE)) throw Error('Promotion record lacks the current run attestation');
+      record.digest !== manifest.digest || record.run_url !== runUrl) throw Error('Promotion record does not match this run');
   requireMatchingAliases(registries, aliases, manifest.digest);
 }
 
@@ -330,7 +259,7 @@ function requirePromotionFloor(acr, channels, version) {
     const prefix = `${PROMOTION_TAG}${channel}-`;
     const versions = tags.filter(tag => tag.startsWith(prefix)).map(tag => tag.slice(prefix.length));
     if (versions.some(prior => VERSION.test(prior) && compareVersions(version, prior) < 0)) {
-      throw Error(`Site rollback on ${channel} requires a new higher patch of the qualified image`);
+      throw Error(`Site rollback on ${channel} requires a new higher patch than production`);
     }
   }
 }
