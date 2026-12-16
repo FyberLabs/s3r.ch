@@ -31,17 +31,13 @@ function readBlobConfig(env = process.env) {
       "s3r.ch: configure S3RCH_IDENTITY_BLOB_ACCOUNT and S3RCH_IDENTITY_BLOB_CONTAINER for durable identity storage",
     );
   }
-  const endpoint = env.S3RCH_IDENTITY_BLOB_ENDPOINT;
-  if (endpoint || env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE) {
-    if (env.S3RCH_RELEASE_COLOR !== "test" || !endpoint || !env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE) {
-      throw new Error("s3r.ch: the TEST Blob emulator requires its endpoint and account key");
+  const connection = env.S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING;
+  if (connection) {
+    const match = /^DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=[A-Za-z0-9+/]+=*;BlobEndpoint=(http:\/\/(?:azurite|localhost|127\.0\.0\.1):10000\/devstoreaccount1);?$/.exec(connection);
+    if (env.S3RCH_RELEASE_COLOR !== "test" || account !== "devstoreaccount1" || !match) {
+      throw new Error("s3r.ch: invalid TEST Blob emulator configuration");
     }
-    const url = URL.parse(endpoint);
-    if (!url || url.protocol !== "http:" || !["azurite", "localhost", "127.0.0.1"].includes(url.hostname) ||
-        url.pathname !== `/${account}` || url.username || url.password || url.search || url.hash) {
-      throw new Error("s3r.ch: invalid TEST Blob emulator endpoint");
-    }
-    return { account, container, url: url.href, emulator: true };
+    return { account, container, url: match[1], emulator: true };
   }
   return { account, container, url: blobServiceUrl(account) };
 }

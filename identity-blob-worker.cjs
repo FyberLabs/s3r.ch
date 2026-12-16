@@ -5,11 +5,10 @@ const { parentPort } = require("node:worker_threads");
 // Report a load failure in the init reply instead.
 let DefaultAzureCredential;
 let BlobServiceClient;
-let StorageSharedKeyCredential;
 let loadError = null;
 try {
   ({ DefaultAzureCredential } = require("@azure/identity"));
-  ({ BlobServiceClient, StorageSharedKeyCredential } = require("@azure/storage-blob"));
+  ({ BlobServiceClient } = require("@azure/storage-blob"));
 } catch (error) {
   loadError = error;
 }
@@ -105,8 +104,7 @@ parentPort.on("message", async (msg) => {
       let service;
       if (msg.emulator) {
         if (process.env.S3RCH_RELEASE_COLOR !== "test") throw new Error("Invalid emulator configuration");
-        const key = new StorageSharedKeyCredential(msg.account, require("node:fs").readFileSync(process.env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE, "utf8").trimEnd());
-        service = new BlobServiceClient(msg.url, key, { allowInsecureConnection: true });
+        service = BlobServiceClient.fromConnectionString(process.env.S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING, { allowInsecureConnection: true });
       } else {
         service = new BlobServiceClient(`https://${msg.account}.blob.core.windows.net`, new DefaultAzureCredential());
       }

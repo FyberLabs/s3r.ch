@@ -85,19 +85,16 @@ describe("identity blob configuration", () => {
   });
 
   it("uses an explicit TEST emulator without exposing its key in the configuration", () => {
+    const url = "http://azurite:10000/devstoreaccount1";
     const settings = {
       S3RCH_RELEASE_COLOR: "test",
-      S3RCH_IDENTITY_BLOB_ACCOUNT: "s3rchtest",
+      S3RCH_IDENTITY_BLOB_ACCOUNT: "devstoreaccount1",
       S3RCH_IDENTITY_BLOB_CONTAINER: "identity",
-      S3RCH_IDENTITY_BLOB_ENDPOINT: "http://azurite:10000/s3rchtest",
-      S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE: "fixture",
+      S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING: `DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Zml4dHVyZQ==;BlobEndpoint=${url};`,
     };
-    assert.deepEqual(readBlobConfig(settings), {
-      account: "s3rchtest", container: "identity", url: settings.S3RCH_IDENTITY_BLOB_ENDPOINT, emulator: true,
-    });
+    assert.deepEqual(readBlobConfig(settings), { account: "devstoreaccount1", container: "identity", url, emulator: true });
     assert.throws(() => readBlobConfig({ ...settings, S3RCH_RELEASE_COLOR: "prod" }));
-    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_ENDPOINT: "https://example.com/s3rchtest" }));
-    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE: "" }));
+    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING: settings.S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING.replace(url, "https://example.com/") }));
   });
 
   it("the owner deploy delegates storage preflight and uses no home mount", () => {
