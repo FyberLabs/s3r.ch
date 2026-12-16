@@ -166,6 +166,16 @@ test('TEST refresh dispatch binds the exact attempt and current channel digest',
   assert.throws(() => requestFor('refresh', {...env, DISPATCH_CHANNEL_DIGEST: 'test'}));
 });
 
+test('the VM observer verifies web and peer after the reusable rollout', async () => {
+  const observed = { name: 'Verify the web identity store and Gun peer on the public VM route',
+    status: 'completed', conclusion: 'success' };
+  const job = { name: 'observe', conclusion: 'success', steps: [observed] };
+  const fetchJobs = async () => Response.json({jobs: [job]});
+  assert.equal(await refreshScope(4242, token, fetchJobs), 'web-and-peer');
+  observed.conclusion = 'skipped';
+  await assert.rejects(refreshScope(4242, token, fetchJobs));
+});
+
 test('web-only verification needs a completed marker from the successful Infra refresh job', async () => {
   const marker = { name: 'Confirm declared web-only TEST routing', status: 'completed', conclusion: 'success' };
   const jobs = (steps, conclusion = 'success') => async (url) => {

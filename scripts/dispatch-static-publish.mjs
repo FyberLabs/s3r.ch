@@ -121,6 +121,10 @@ export async function dispatchAndWatch(kind, env, fetchImpl = globalThis.fetch, 
 export async function refreshScope(runId, token, fetchImpl = globalThis.fetch) {
   const call = github(token, fetchImpl);
   const result = await call('/repos/' + INFRA_REPOSITORY + '/actions/runs/' + runId + '/jobs?filter=latest&per_page=100');
+  // The VM rollout uses a reusable workflow. Its observer checks both routes.
+  const vm = (result.jobs ?? []).find(job => job.name === 'observe' && job.conclusion === 'success');
+  if (vm?.steps?.some(step => step.name === 'Verify the web identity store and Gun peer on the public VM route'
+      && step.status === 'completed' && step.conclusion === 'success')) return 'web-and-peer';
   const jobs = (result.jobs ?? []).filter(job => job.name === 'refresh' && job.conclusion === 'success');
   if (jobs.length !== 1) throw Error('The Infra refresh job did not report success');
   const confirmed = (name) => (jobs[0].steps ?? []).some(step => step.name === name &&
