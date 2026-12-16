@@ -1,6 +1,8 @@
 # Verify a site version
 
-For the version selected for rollout, compare the release Git tag's commit with the revision label on the versioned GHCR image. Inspect the manifest digest first so both reads refer to the same published image.
+Infra shows the selected version, Git commit and registry digest before the GitHub production environment review. Compare that digest with the digest in the corresponding merge build summary. The environment-approved job checks the digest again and mirrors it to the separate, version-specific production ACR tag. It rejects a different digest on an existing ACR version. Static publication checks the same reviewed digest.
+
+The following commands inspect the current registry image and its diagnostic revision label.
 
 ```bash
 set -euo pipefail

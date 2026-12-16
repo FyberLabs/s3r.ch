@@ -134,6 +134,7 @@ jobs:
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Published TEST image: `%s:%s` at `%s`\n' "$IMAGE" "$VERSION_TAG" "$digest" >> "$GITHUB_STEP_SUMMARY"
       - name: Advance latest to the published merge
         run: |
           revision() {
