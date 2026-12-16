@@ -32,8 +32,8 @@ function readBlobConfig(env = process.env) {
     );
   }
   const endpoint = env.S3RCH_IDENTITY_BLOB_ENDPOINT;
-  if (endpoint || env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY) {
-    if (env.S3RCH_RELEASE_COLOR !== "test" || !endpoint || !env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY) {
+  if (endpoint || env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE) {
+    if (env.S3RCH_RELEASE_COLOR !== "test" || !endpoint || !env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE) {
       throw new Error("s3r.ch: the TEST Blob emulator requires its endpoint and account key");
     }
     const url = URL.parse(endpoint);

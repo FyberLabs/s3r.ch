@@ -31,7 +31,7 @@ The app reads these application settings and no storage key or connection string
 
 The document is the single blob `identity-links.json` in that container. The
 endpoint is `https://<S3RCH_IDENTITY_BLOB_ACCOUNT>.blob.core.windows.net`.
-Production uses `DefaultAzureCredential` limited to the App Service managed identity. On the TEST VM, set `S3RCH_IDENTITY_BLOB_ENDPOINT` and `S3RCH_IDENTITY_BLOB_EMULATOR_KEY` for the private Azurite service. The Blob client creates the emulator container on startup and uses the existing conditional writes and readiness check.
+Production uses `DefaultAzureCredential` limited to the App Service managed identity. On the TEST VM, set `S3RCH_IDENTITY_BLOB_ENDPOINT` and `S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE` for the private Azurite service. The Blob client creates the emulator container on startup and uses the existing conditional writes and readiness check.
 A system-assigned identity needs no extra setting. A user-assigned identity
 also needs `AZURE_CLIENT_ID` set to that identity's client id (not a secret).
 

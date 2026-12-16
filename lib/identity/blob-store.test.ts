@@ -90,14 +90,14 @@ describe("identity blob configuration", () => {
       S3RCH_IDENTITY_BLOB_ACCOUNT: "s3rchtest",
       S3RCH_IDENTITY_BLOB_CONTAINER: "identity",
       S3RCH_IDENTITY_BLOB_ENDPOINT: "http://azurite:10000/s3rchtest",
-      S3RCH_IDENTITY_BLOB_EMULATOR_KEY: "fixture",
+      S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE: "fixture",
     };
     assert.deepEqual(readBlobConfig(settings), {
       account: "s3rchtest", container: "identity", url: settings.S3RCH_IDENTITY_BLOB_ENDPOINT, emulator: true,
     });
     assert.throws(() => readBlobConfig({ ...settings, S3RCH_RELEASE_COLOR: "prod" }));
     assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_ENDPOINT: "https://example.com/s3rchtest" }));
-    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_EMULATOR_KEY: "" }));
+    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE: "" }));
   });
 
   it("the owner deploy delegates storage preflight and uses no home mount", () => {

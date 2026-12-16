@@ -103,8 +103,9 @@ parentPort.on("message", async (msg) => {
         return;
       }
       let service;
-      if (msg.emulator && process.env.S3RCH_RELEASE_COLOR === "test") {
-        const key = new StorageSharedKeyCredential(msg.account, process.env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY);
+      if (msg.emulator) {
+        if (process.env.S3RCH_RELEASE_COLOR !== "test") throw new Error("Invalid emulator configuration");
+        const key = new StorageSharedKeyCredential(msg.account, require("node:fs").readFileSync(process.env.S3RCH_IDENTITY_BLOB_EMULATOR_KEY_FILE, "utf8").trimEnd());
         service = new BlobServiceClient(msg.url, key, { allowInsecureConnection: true });
       } else {
         service = new BlobServiceClient(`https://${msg.account}.blob.core.windows.net`, new DefaultAzureCredential());
