@@ -232,8 +232,7 @@ describe("identity blob documents", () => {
     const moduleUrl = new URL("./link.ts", import.meta.url).href;
     const tsx = require.resolve("tsx");
     const program = `
-      import { withSecretFiles } from "../../scripts/secret-file-fixtures";
-import assert from "node:assert/strict";
+      import assert from "node:assert/strict";
       const { BlobLinkStore, openLinks, useLinkStore } = await import(${JSON.stringify(moduleUrl)});
       const { blobConflict } = await import(${JSON.stringify(new URL("../../identity-blob.cjs", import.meta.url).href)});
       const blob = {

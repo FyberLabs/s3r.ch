@@ -74,6 +74,10 @@ describe("S3RCH_SESSION_SIGNING_KEY", () => {
     assert.equal(getIdentitySecret({ NODE_ENV: "development" }), LOCAL_SESSION_SECRET);
   });
 
+  it("rejects an obsolete inline signing key without a file", () => {
+    assert.throws(() => getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: "obsolete" }), /_FILE/);
+  });
+
   it("throws in production when missing", () => {
     assert.throws(
       () => getIdentitySecret({ NODE_ENV: "production" }),
