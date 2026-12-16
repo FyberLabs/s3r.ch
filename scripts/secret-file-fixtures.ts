@@ -30,7 +30,7 @@ function fixtureFile(value: string) {
 export function withSecretFiles<T extends object>(values: T): T & Record<string, string> {
   const files: Record<string, string> = {};
   for (const [name, value] of Object.entries(values)) {
-    if (names.has(name) && typeof value === "string" && value) files[name + "_FILE"] = fixtureFile(value);
+    if (names.has(name)) files[name + "_FILE"] = typeof value === "string" ? fixtureFile(value) : "";
   }
   return { ...values, ...files };
 }

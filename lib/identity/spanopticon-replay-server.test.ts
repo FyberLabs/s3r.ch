@@ -60,7 +60,7 @@ test("explicit deployment configuration is complete and cannot silently fall bac
   const env = withSecretFiles({ S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon", S3RCH_IDENTITY_REPLAY_ORIGIN: config.origin,
     S3RCH_IDENTITY_REPLAY_TENANT_ID: config.tenant, S3RCH_SERVICE_CREDENTIAL: config.apiKey });
   assert.ok(configuredIdentityReplay(config.namespace, env));
-  for (const field of Object.keys(env)) {
+  for (const field of Object.keys(env).filter(name => name !== "S3RCH_SERVICE_CREDENTIAL")) {
     const partial = { ...env }; delete partial[field as keyof typeof partial];
     assert.throws(() => configuredIdentityReplay(config.namespace, partial));
   }

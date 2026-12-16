@@ -26,7 +26,12 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export function recordBinding(env: Environment) {
   const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
   const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
-  const apiKey = serviceSecret(env, "S3RCH_SQUAD_ROSTER_CREDENTIAL") ?? serviceSecret(env, "S3RCH_SERVICE_CREDENTIAL");
+  let apiKey: string | undefined;
+  try {
+    apiKey = serviceSecret(env, "S3RCH_SQUAD_ROSTER_CREDENTIAL") ?? serviceSecret(env, "S3RCH_SERVICE_CREDENTIAL");
+  } catch {
+    return null;
+  }
   return origin && tenant && apiKey && tenant === env.S3RCH_STATEMENT_SOURCE_TENANT_ID
     ? { origin, tenant, apiKey } : null;
 }

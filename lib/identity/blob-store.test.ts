@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -231,7 +232,8 @@ describe("identity blob documents", () => {
     const moduleUrl = new URL("./link.ts", import.meta.url).href;
     const tsx = require.resolve("tsx");
     const program = `
-      import assert from "node:assert/strict";
+      import { withSecretFiles } from "../../scripts/secret-file-fixtures";
+import assert from "node:assert/strict";
       const { BlobLinkStore, openLinks, useLinkStore } = await import(${JSON.stringify(moduleUrl)});
       const { blobConflict } = await import(${JSON.stringify(new URL("../../identity-blob.cjs", import.meta.url).href)});
       const blob = {
@@ -252,10 +254,10 @@ describe("identity blob documents", () => {
       const links = openLinks(store);
       assert.equal(links.ownerForWallet("${WALLET}"), "${WALLET}");
       blob.text = null;
-      process.env.S3RCH_SESSION_SIGNING_KEY = "production-fixture-identity-secret-32-characters";
+      const signingFixture = "production-fixture-identity-secret-32-characters";
       const { signSessionToken } = await import(${JSON.stringify(new URL("./session.ts", import.meta.url).href)});
       const { sessionCookieName } = await import(${JSON.stringify(new URL("./cookies.ts", import.meta.url).href)});
-      const token = await signSessionToken({ address: "${WALLET}", chainId: 1 }, process.env.S3RCH_SESSION_SIGNING_KEY);
+      const token = await signSessionToken({ address: "${WALLET}", chainId: 1 }, signingFixture);
       const request = new Request("https://s3rch.test/api", { headers: { cookie: sessionCookieName(true) + "=" + token } });
       const sessionRoute = await import(${JSON.stringify(new URL("../../app/api/identity/session/route.ts", import.meta.url).href)});
       const credentialResponse = await sessionRoute.GET(request);
@@ -276,6 +278,7 @@ describe("identity blob documents", () => {
       assert.equal(blob.text, JSON.stringify({ v: 1, people: [] }));
     `;
     const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production" };
+    env.S3RCH_SESSION_SIGNING_KEY_FILE = withSecretFiles({ S3RCH_SESSION_SIGNING_KEY: "production-fixture-identity-secret-32-characters" }).S3RCH_SESSION_SIGNING_KEY_FILE;
     delete env.S3RCH_IDENTITY_BLOB_ACCOUNT;
     delete env.S3RCH_IDENTITY_BLOB_CONTAINER;
     const result = spawnSync(process.execPath, ["--import", tsx, "--input-type=module", "-e", program], {

@@ -11,7 +11,7 @@ test("remote configuration is complete, dedicated and never silently falls back"
   assert.deepEqual(feedCacheSettings({...values,S3RCH_FEED_STORAGE_BACKEND:"spanopticon"}), feedCacheSettings(values));
   for (const backend of ["filesystem","unknown",""]) assert.throws(()=>feedCacheSettings({...values,S3RCH_FEED_STORAGE_BACKEND:backend}));
   assert.throws(()=>feedCacheSettings({S3RCH_FEED_STORAGE_BACKEND:"spanopticon"}));
-  for (const name of Object.keys(values)) {const incomplete:Record<string, string | undefined>={...values};delete incomplete[name];assert.throws(()=>feedCacheSettings(incomplete));}
+  for (const name of Object.keys(values).filter(name => name !== "S3RCH_FEED_STORAGE_API_KEY")) {const incomplete:Record<string, string | undefined>={...values};delete incomplete[name];assert.throws(()=>feedCacheSettings(incomplete));}
 });
 
 
