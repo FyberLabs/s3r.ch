@@ -50,9 +50,12 @@ export function promotionAliases(stableTag, releaseTags) {
   if (!newerRelease) names.push('prod');
   return names;
 }
-const gh = path => JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 4 * 1024 * 1024 }));
+const ghApi = resource => JSON.parse(execFileSync('gh', ['api', resource], {
+  encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 4 * 1024 * 1024,
+  env: { ...process.env, PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' },
+}));
 // Stable tags are authorized separately. Never create or retarget one here.
-export function requireStableTag(m, read = gh) {
+export function requireStableTag(m, read = ghApi) {
   if (m.channel !== 'prod' || !STABLE.test(m.tag) || !SHA.test(m.revision)) throw Error('Stable manifest required');
   let object = read(`repos/${m.repository}/git/ref/tags/${m.tag}`).object;
   for (let depth = 0; object?.type === 'tag' && depth < 10; depth++) {
