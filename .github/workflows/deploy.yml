@@ -150,6 +150,74 @@ jobs:
             test "$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$IMAGE_DIGEST"
           fi
 
+  publish-acr:
+    needs: [version, build-image]
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, linux, x64]
+    environment: test
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION_TAG: ${{ needs.version.outputs.tag }}
+      IMAGE: ghcr.io/fyberlabs/s3r.ch
+      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
+      ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3rch
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Isolate credentials
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker-config" "$RUNNER_TEMP/site-azure"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+          echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.S3RCH_TEST_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+      - name: Authenticate to the existing ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR server}"
+          token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
+          echo "::add-mask::$token"
+          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+      - name: Mirror vX.Y.Z and latest to ACR
+        run: |
+          set -euo pipefail
+          revision() {
+            docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
+              jq -er '(.["linux/amd64"] // .).config.Labels["org.opencontainers.image.revision"] | select(test("^[a-f0-9]{40}$"))'
+          }
+          test "$(revision "$IMAGE@$IMAGE_DIGEST")" = "$GITHUB_SHA"
+          docker buildx imagetools create --prefer-index=false \
+            --tag "$ACR_IMAGE:$VERSION_TAG" \
+            "$IMAGE@$IMAGE_DIGEST"
+          ghcr_version=$(docker buildx imagetools inspect "$IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
+          acr_version=$(docker buildx imagetools inspect "$ACR_IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
+          test "$ghcr_version" = "$IMAGE_DIGEST"
+          test "$acr_version" = "$IMAGE_DIGEST"
+          git fetch --no-tags origin master
+          current_acr=$(revision "$ACR_IMAGE:latest" || true)
+          if [[ -n "$current_acr" && "$current_acr" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$GITHUB_SHA" "$current_acr"; then
+            echo 'A newer merge already owns ACR latest.'
+          else
+            docker buildx imagetools create --prefer-index=false --tag "$ACR_IMAGE:latest" "$IMAGE@$IMAGE_DIGEST"
+            test "$(docker buildx imagetools inspect "$ACR_IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$IMAGE_DIGEST"
+            ghcr_latest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
+            acr_latest=$(docker buildx imagetools inspect "$ACR_IMAGE:latest" --format '{{.Manifest.Digest}}')
+            test "$ghcr_latest" = "$acr_latest"
+          fi
+
   smoke:
     needs: build-image
     runs-on: ubuntu-latest
@@ -211,48 +279,6 @@ jobs:
         env:
           REFRESH_TOKEN: ${{ steps.refresh-dispatch.outputs.token }}
         run: bash scripts/deploy-test.sh
-
-  publish:
-    needs: build-image
-    if: github.ref == 'refs/heads/master'
-    # Public repository: a fresh hosted VM isolates the reusable key from all
-    # checked-out deployment code and persistent self-hosted runner state.
-    runs-on: ubuntu-latest
-    environment: test
-    permissions:
-      contents: read
-      attestations: write
-      id-token: write
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      VERSION_TAG: ${{ needs.build-image.outputs.tag }}
-      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
-    steps:
-      - name: Fetch independently pinned publication helper
-        run: |
-          gh api repos/FyberLabs/s3r.ch/contents/scripts/release-channels.mjs?ref=f3ab07956ae5b916d280dace5e01b29c1ce83592 --jq .content | base64 --decode > "$RUNNER_TEMP/trusted-release-channels.mjs"
-          printf '%s  %s\n' 7715ce6b885510533ebe0d37d02879621cdea2154068640f3530ab75cf7779f1 "$RUNNER_TEMP/trusted-release-channels.mjs" | sha256sum --check --status
-      # A queued merge may differ from master's workflow files. GITHUB_TOKEN
-      # cannot acquire workflows:write, which GitHub requires for that target.
-      - name: Mint repository-scoped TEST publication token
-        id: test-publication
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        with:
-          app-id: ${{ vars.S3RCH_TEST_PUBLICATION_APP_ID }}
-          private-key: ${{ secrets.S3RCH_TEST_PUBLICATION_APP_PRIVATE_KEY }}
-          owner: FyberLabs
-          repositories: s3r.ch
-          permission-contents: write
-          permission-workflows: write
-      - name: Record TEST publication
-        env:
-          GH_TOKEN: ${{ steps.test-publication.outputs.token }}
-        run: node "$RUNNER_TEMP/trusted-release-channels.mjs" test
-      - name: Attest the TEST publication manifest
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: ${{ runner.temp }}/tested-release-manifest.json
-          github-token: ${{ github.token }}
 
   static:
     needs: build-image

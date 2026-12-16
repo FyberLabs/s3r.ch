@@ -122,9 +122,8 @@ test('success waits until the infra run completes', async () => {
   assert.equal(await dispatchAndWatch('test', env, fetchImpl, async () => {}, () => 0), 9);
 });
 
-test('TEST retains Infra static dispatch and a tag does not dispatch production', () => {
+test('TEST retains Infra static dispatch without a manual Release workflow', () => {
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-  const release = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8');
   assert.equal(workflows(deploy).deploy, true);
   assert.match(deploy, /actions\/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc/);
   assert.match(deploy, /repositories: infra\r?\n\s+permission-actions: write/);
@@ -133,18 +132,16 @@ test('TEST retains Infra static dispatch and a tag does not dispatch production'
   assert.doesNotMatch(deploy, /BEGIN OPENSSH|ghp_/);
   assert.match(deploy, /node scripts\/dispatch-static-publish\.mjs test/);
   assert.match(deploy, /\n  static:\r?\n    needs: build-image/);
-  assert.doesNotMatch(release, /dispatch-static-publish|S3RCH_STATIC_DISPATCH|site-release\.mjs promote/);
+  assert.doesNotMatch(deploy, /\n  static:\r?\n    needs:.*publish-acr/);
+  assert.doesNotMatch(deploy, /^  publish:/m);
 });
 
-test('TEST release credentials are repository scoped and isolated from deployment and static dispatch', () => {
+test('TEST tag reservation credentials are repository scoped and isolated from deployment and static dispatch', () => {
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   const job = name => deploy.split('\n  ' + name + ':')[1].split(/^  [\w-]+:/m)[0];
-  assert.match(job('publish'), /needs: build-image/);
-  assert.doesNotMatch(job('publish'), /needs\.deploy|actions\/checkout|uses: \.\//);
-  for (const name of ['version', 'publish']) {
-    assert.match(job(name), /runs-on: ubuntu-latest/);
-    assert.match(job(name), /repositories: s3r\.ch/);
-  }
+  assert.match(job('version'), /runs-on: ubuntu-latest/);
+  assert.match(job('version'), /repositories: s3r\.ch/);
+  assert.doesNotMatch(job('version'), /needs: deploy/);
   for (const name of ['static', 'deploy', 'build-image', 'smoke']) {
     assert.doesNotMatch(job(name), /TEST_PUBLICATION_APP_PRIVATE_KEY/);
   }
