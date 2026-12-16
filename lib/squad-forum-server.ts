@@ -237,12 +237,10 @@ function squadServerCell(): SquadServerRegistryCell {
 
 function squadRuntimeIdentityDigest(): string {
   const tuple = [
-    process.env.S3RCH_SESSION_SIGNING_KEY_FILE,
     process.env.S3RCH_SITE_ORIGIN,
     process.env.S3RCH_IDENTITY_REPLAY_BACKEND,
     process.env.S3RCH_IDENTITY_REPLAY_ORIGIN,
     process.env.S3RCH_IDENTITY_REPLAY_TENANT_ID,
-    process.env.S3RCH_SERVICE_CREDENTIAL_FILE,
     process.env.S3RCH_AUTHORITY_BACKEND,
     process.env.S3RCH_STATEMENT_SOURCE_ORIGIN,
     process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
@@ -261,13 +259,13 @@ export function getSquadForumServer(): SquadForumServer | null {
 }
 
 // Every bundle uses the first registry owner's getter. A credential replacement
-// rebuilds clients only within the tenant, authority and mount paths first bound.
+// rebuilds clients only within the tenant and authority first bound.
 function currentSquadServer(): SquadForumServer | null {
   const digest = squadRuntimeIdentityDigest();
   if (squadIdentityDigest !== null && squadIdentityDigest !== digest) return null;
   const credentials = createHash("sha256").update(JSON.stringify([
     serviceSecret(process.env, "S3RCH_SESSION_SIGNING_KEY"),
-    serviceSecret(process.env, "S3RCH_SERVICE_CREDENTIAL"),
+    process.env.S3RCH_SERVICE_CREDENTIAL_FILE ? serviceSecret(process.env, "S3RCH_SERVICE_CREDENTIAL") : undefined,
   ])).digest("hex");
   if (squadServer && credentials === credentialDigest) return squadServer;
   const origin = resolveSiteOrigin(process.env);

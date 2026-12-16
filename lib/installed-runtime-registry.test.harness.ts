@@ -24,9 +24,17 @@ async function main() {
   assert.ok(server);
   const credential = fixtureEnvironment.S3RCH_SERVICE_CREDENTIAL;
   fixtureEnvironment.S3RCH_SERVICE_CREDENTIAL = "different-registry-install-harness";
-  assert.equal(getSquadForumServer(), null);
+  const rotated = getSquadForumServer();
+  assert.ok(rotated);
+  assert.notEqual(rotated, server);
   fixtureEnvironment.S3RCH_SERVICE_CREDENTIAL = credential;
-  assert.equal(getSquadForumServer(), server);
+  const restored = getSquadForumServer();
+  assert.ok(restored);
+  assert.equal(getSquadForumServer(), restored);
+  const tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID;
+  process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID = "different-tenant";
+  assert.equal(getSquadForumServer(), null);
+  process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID = tenant;
 
   const { registerRuntimeForumOwnerChainFloorStore } = await import("./identity/forum-owner-chain-floor-resolve");
   const { readForumAuthorityRuntimeFloorStore } = await import("./identity/forum-authority-runtime-state");
