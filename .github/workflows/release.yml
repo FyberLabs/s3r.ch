@@ -1,7 +1,7 @@
 name: Release
 on:
-  push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  # Run on the selected version tag for a specifically authorized release.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

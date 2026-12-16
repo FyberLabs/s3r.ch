@@ -31,9 +31,9 @@ test('release inputs, aliases and manifest identity', () => {
   for (const invalid of ['1.2', '1.02.3', '1.2.3\n', '1.2.3@main']) {
     assert.throws(() => releaseVersion(invalid));
   }
-  assert.deepEqual(productionAliases(version, 'prod'), ['latest', 'prod']);
-  assert.deepEqual(productionAliases(version, 'prod', true), ['latest', '1.2', 'prod']);
-  assert.deepEqual(productionAliases(version, '1.2'), ['latest', '1.2']);
+  assert.deepEqual(productionAliases(version, 'prod'), ['prod']);
+  assert.deepEqual(productionAliases(version, 'prod', true), ['1.2', 'prod']);
+  assert.deepEqual(productionAliases(version, '1.2'), ['1.2']);
   assert.throws(() => productionAliases(version, '1.3'));
   const identity = { repository, image, revision, tag, channel: 'prod' };
   assert.equal(verifyManifest(stableManifest, identity), stableManifest);

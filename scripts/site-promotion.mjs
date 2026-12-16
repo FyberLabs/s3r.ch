@@ -22,7 +22,7 @@ export function releaseVersion(input) {
 export function productionAliases(version, pointer, includeMinor = false) {
   const line = releaseVersion(version).split('.').slice(0, 2).join('.');
   if (pointer !== 'prod' && pointer !== line) throw Error('Pointer must be prod or the selected minor line');
-  return [...new Set(['latest', ...(includeMinor ? [line] : []), pointer])];
+  return [...new Set([...(includeMinor ? [line] : []), pointer])];
 }
 
 export function verifyManifest(manifest, { repository, image, revision, tag, channel }) {

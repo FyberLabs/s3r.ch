@@ -19,7 +19,7 @@ test('promotion is bound to the exact repository, tested revision, image and cha
 test('promoting vX.Y.Z also moves X.Y to that patch', () => {
   assert.equal(minorLine('v1.4.2'), '1.4');
   assert.equal(minorLine('v1.10.0'), '1.10');
-  assert.deepEqual(promotionAliases('v1.4.2', ['v1.4.2']), ['1.4.2', '1.4', 'prod', 'latest']);
+  assert.deepEqual(promotionAliases('v1.4.2', ['v1.4.2']), ['1.4.2', '1.4', 'prod']);
   assert.deepEqual(promotionAliases('v1.4.2', ['v1.4.2', 'v1.5.0']), ['1.4.2', '1.4']);
   assert.deepEqual(promotionAliases('v1.4.2', ['v1.4.2', 'v1.4.3']), ['1.4.2']);
 

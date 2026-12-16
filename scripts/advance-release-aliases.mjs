@@ -1,5 +1,5 @@
 /**
- * Point X.Y and latest at this image only when this version is not older
+ * Point X.Y at this image only when this version is not older
  * than the version those tags already have.
  */
 import { execFileSync } from "node:child_process";
@@ -60,6 +60,4 @@ if (version.slice(0, minor.length + 1) !== `${minor}.`) {
 }
 
 const minorMoved = await move(image, minor, version, localTag);
-const latestMoved = await move(image, "latest", version, localTag);
 output("minor_moved", minorMoved);
-output("latest_moved", latestMoved);

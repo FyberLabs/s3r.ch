@@ -4,7 +4,7 @@ A default-branch qualification retains `test-<source SHA>`. A `vX.Y.Z` tag
 publishes the same image as `X.Y.Z` to GHCR and ACR and retains a candidate
 prerelease. Production promotion runs
 from the default branch against an existing TEST-passed version. It checks both
-registries, moves the selected pointer, its minor alias, and `latest`, and appends the
+registries, moves the selected pointer, and its minor alias, and appends the
 `hypermesh-promotion` record before making the candidate a stable release.
 A rollback uses a new higher patch of a previously qualified image. A
 `prod` promotion also checks the minor alias before moving it. The
@@ -33,7 +33,7 @@ gh attestation verify release-manifest.json --repo "$repo" \
   --source-ref "refs/tags/$tag" --source-digest "$source"
 
 for image in "$ghcr" "$acr"; do
-  for ref in "$version" prod latest; do
+  for ref in "$version" prod; do
     digest=$(docker buildx imagetools inspect "$image:$ref" --format '{{json .Manifest}}' | jq -er .digest)
     [ "$digest" = "$expected" ] || exit 1
   done
