@@ -2,7 +2,7 @@ export const IDENTITY_BLOB_NAME: string;
 export const IDENTITY_BLOB_MAX_BYTES: number;
 export const EMPTY_DOCUMENT: string;
 
-export type BlobConfig = { account: string; container: string; url: string };
+export type BlobConfig = { account: string; container: string; url: string; emulator?: boolean };
 
 export type IdentityBlobDownload =
   | { found: false }

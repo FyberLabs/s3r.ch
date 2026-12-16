@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 // Native signing, HTTP, outbox and telemetry contracts: CI only; all owners are transport substitutions.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -7,9 +8,9 @@ const origin = "https://test.s3r.ch", tenant = "22222222-2222-2222-2222-22222222
 test("native experiment completion awaits accepted telemetry and refuses uncertain withdrawal", async () => {
   const signing = generateKeyPairSync("ed25519"), now = Math.floor(Date.now() / 1000);
   const scope = { suite: "flags-s3rch-browser", subject: "11111111-1111-1111-1111-111111111111", tenant: "33333333-3333-3333-3333-333333333333", organization: "", realm: "controlplane", issuer: "https://auth.test.hyperme.sh/realms/controlplane", clients: ["s3rch-web"], origins: [origin], identities: { sea: [] } };
-  const env = { S3RCH_EXPERIMENT_ORIGIN: origin, S3RCH_EXPERIMENT_TENANT: tenant, S3RCH_EXPERIMENT_SECRET: "a".repeat(64), S3RCH_EXPERIMENT_STORAGE_ORIGIN: "https://api.test.hyperme.sh",
+  const env = withSecretFiles({ S3RCH_EXPERIMENT_ORIGIN: origin, S3RCH_EXPERIMENT_TENANT: tenant, S3RCH_EXPERIMENT_SECRET: "a".repeat(64), S3RCH_EXPERIMENT_STORAGE_ORIGIN: "https://api.test.hyperme.sh",
     S3RCH_EXPERIMENT_CACHE_KEY: "cache-key-1234567890", S3RCH_EXPERIMENT_OUTBOX_KEY: "outbox-key-1234567890", S3RCH_EXPERIMENT_PUBLIC_KEY: signing.publicKey.export({ type: "spki", format: "pem" }).toString(),
-    S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), APPLICATIONINSIGHTS_CONNECTION_STRING: "InstrumentationKey=11111111-1111-4111-8111-111111111111", S3RCH_EXPERIMENT_PRIMARY_V2: "1" };
+    S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), APPLICATIONINSIGHTS_CONNECTION_STRING: "InstrumentationKey=11111111-1111-4111-8111-111111111111", S3RCH_EXPERIMENT_PRIMARY_V2: "1" });
   const payload = JSON.stringify({ version: 1, audience: "s3r.ch", sequence: 1, issuedAt: now, expiresAt: now + 300,
     experiments: [{ key: "landing-message", control: "control", variants: ["control", "create"], weights: [0, 1], disabled: false }] });
   const records = new Map<string, { value: string; revision: string }>(); let revision = 0, completed = 0, sends = 0, run = "1-1-flags-s3rch-browser", uncertain = false, lostComplete = false;

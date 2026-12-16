@@ -1,3 +1,4 @@
+import { fixtureEnvironment, withSecretFiles } from "../../scripts/secret-file-fixtures";
 import { createSeaPair } from "@/lib/identity/sea";
 // Native HTTP/HMAC/signing/issuer/outbox contracts: CI only. Registry/provider
 // transports and page rendering are named substitutes; session GET is the app route.
@@ -30,17 +31,17 @@ function nextAclFixtureSecond() {
   return lastAclFixtureSecond;
 }
 async function fixture() {
-  const pair = await createSeaPair(), signing = generateKeyPairSync("ed25519"), oldSecret = process.env.S3RCH_SESSION_SIGNING_KEY;
+  const pair = await createSeaPair(), signing = generateKeyPairSync("ed25519"), oldSecret = fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY;
   const common = { subject: "11111111-1111-1111-1111-111111111111", tenant, organization: "", realm: "controlplane", issuer, clients: ["s3rch-web"], origins: [origin], identities: { sea: [pair.pub] } };
   const scopes = { "flags-s3rch-browser": { ...common, suite: "flags-s3rch-browser" }, "s3rch-device-transfer": { ...common, suite: "s3rch-device-transfer", tenant: "33333333-3333-3333-3333-333333333333", subject: "44444444-4444-4444-4444-444444444444" } };
   const config = { version: 1, owner: "s3rch", origin, authOrigin: "https://api.test.hyperme.sh", controllerKey: "a".repeat(64), ownerKey: "b".repeat(64), scopes };
-  const env = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web",
+  const env = withSecretFiles({ S3RCH_SESSION_SIGNING_KEY: "s".repeat(40), S3RCH_OAUTH_ISSUER: issuer, S3RCH_OAUTH_CLIENT_ID: "s3rch-web",
     S3RCH_DEVICE_TRANSFER_CONFIG: JSON.stringify({ v: 1, scope: { sourceOrigin: origin, destinationOrigin: origin, application: "s3r.ch", tenant: scopes["s3rch-device-transfer"].tenant, audience: "device" }, auth: "https://api.test.hyperme.sh/auth/sea-device-link/v1/", acl: "https://api.test.hyperme.sh/api/v1/acl/sociacl/device-transfer/", provider: "panopticon" }),
     S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon", S3RCH_IDENTITY_REPLAY_ORIGIN: "https://api.test.hyperme.sh", S3RCH_IDENTITY_REPLAY_TENANT_ID: "55555555-5555-5555-5555-555555555555", S3RCH_SERVICE_CREDENTIAL: "dedicated-replay",
     S3RCH_EXPERIMENT_ORIGIN: origin, S3RCH_EXPERIMENT_TENANT: "66666666-6666-6666-6666-666666666666", S3RCH_EXPERIMENT_SECRET: "d".repeat(64), S3RCH_EXPERIMENT_STORAGE_ORIGIN: "https://api.test.hyperme.sh",
     S3RCH_EXPERIMENT_CACHE_KEY: "cache-key-1234567890", S3RCH_EXPERIMENT_OUTBOX_KEY: "outbox-key-1234567890", S3RCH_EXPERIMENT_PUBLIC_KEY: signing.publicKey.export({ type: "spki", format: "pem" }).toString(),
-    APPLICATIONINSIGHTS_CONNECTION_STRING: "InstrumentationKey=11111111-1111-4111-8111-111111111111" };
-  process.env.S3RCH_SESSION_SIGNING_KEY = env.S3RCH_SESSION_SIGNING_KEY;
+    APPLICATIONINSIGHTS_CONNECTION_STRING: "InstrumentationKey=11111111-1111-4111-8111-111111111111" });
+  fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY = env.S3RCH_SESSION_SIGNING_KEY;
   const state = { suite: "flags-s3rch-browser" as keyof typeof scopes, admitted: 0, complete: 0, network: 0, legacy: 0, active: true };
   const records = new Map<string, { value: string; revision: string }>(); let revision = 0;
   const now = Math.floor(Date.now() / 1000), payload = JSON.stringify({ version: 1, audience: "s3r.ch", sequence: 1, issuedAt: now, expiresAt: now + 300,
@@ -77,7 +78,7 @@ async function fixture() {
     for (const cookie of response.headers.getSetCookie()) { const [key, ...values] = cookie.split(";")[0].split("="); const value = values.join("="); if (value) jar.set(key, value); else jar.delete(key); }
     return response;
   }
-  return { router, pair, env, state, jar, records, request, async close() { await router.close(); if (oldSecret === undefined) delete process.env.S3RCH_SESSION_SIGNING_KEY; else process.env.S3RCH_SESSION_SIGNING_KEY = oldSecret; } };
+  return { router, pair, env, state, jar, records, request, async close() { await router.close(); if (oldSecret === undefined) delete fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY; else fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY = oldSecret; } };
 }
 test("both SEA suites use one admission and the actual auxiliary session route", async (t) => {
   const h = await fixture();

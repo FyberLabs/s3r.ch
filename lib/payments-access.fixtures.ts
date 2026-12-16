@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 /**
  * Panopticon payments access JSON fixtures. Shape matches
  * `products/payments/docs/payments-access-v0.md`. No live secret.
@@ -85,8 +86,8 @@ export const RECEIPT_BAD_VERIFIED = {
   upstream: "mock",
 };
 
-export const HOP_ENV = {
+export const HOP_ENV = withSecretFiles({
   PANOPTICON_PAYMENTS_BASE: "https://api.test.hyperme.sh",
   PANOPTICON_TENANT_ID: "11111111-2222-4333-8444-555555555555",
   PANOPTICON_API_KEY: "s3rch.lab-not-a-real-key",
-};
+});

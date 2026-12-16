@@ -1,3 +1,4 @@
+import { serviceSecret } from "../lib/service-secret";
 // Standalone bootstrap origin. Use a single writer per Gun volume.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createReadStream } from "node:fs";
@@ -15,14 +16,14 @@ restorePublicFeed(process.cwd(), snapshotPath());
 
 async function serve(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? "/", "http://localhost");
-  if (!testOriginAllowed(process.env.S3RCH_TEST_ORIGIN_ID, request.headers["x-azure-fdid"], {
+  if (!testOriginAllowed(serviceSecret(process.env, "S3RCH_TEST_ORIGIN_ID"), request.headers["x-azure-fdid"], {
     method: request.method, pathname: url.pathname,
   })) {
     response.writeHead(403, { "Cache-Control": "no-store" }).end();
     return;
   }
   if (url.pathname === "/api/seed" && request.method === "POST") {
-    if (!process.env.SEED_SECRET) {
+    if (!serviceSecret(process.env, "SEED_SECRET")) {
       response.writeHead(503).end();
       return;
     }

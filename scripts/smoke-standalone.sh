@@ -7,10 +7,12 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 port="${SMOKE_PORT:-3917}"
 data="$(mktemp -d)"
 log="$data/server.log"
+printf %s smoke-only-identity-session-secret-0123456789 > "$data/session-key"
+printf %s smoke-only > "$data/seed-key"
 cd .next/standalone
 
 env -i PATH="$PATH" HOME="$data" NODE_ENV=production PORT="$port" HOSTNAME=127.0.0.1 \
-  S3RCH_SESSION_SIGNING_KEY=smoke-only-identity-session-secret-0123456789 \
+  S3RCH_SESSION_SIGNING_KEY_FILE="$data/session-key" \
   GUN_FILE="$data/radata" GUN_SNAPSHOT="$data/snapshot.json" \
   node server.js >"$log" 2>&1 &
 pid=$!
@@ -71,7 +73,7 @@ mkdir -p "$data/peer/public/feed-cache"
 (
   cd "$data/peer"
   export GUN_FILE="$data/peer/radata" GUN_SNAPSHOT="$data/peer/snapshot.json"
-  export SEED_SECRET="smoke-only" NODE_ENV=production PORT="$peer_port" HOSTNAME=127.0.0.1
+  export SEED_SECRET_FILE="$data/seed-key" NODE_ENV=production PORT="$peer_port" HOSTNAME=127.0.0.1
   exec node "$OLDPWD/seed-peer.cjs"
 ) > "$data/peer.log" 2>&1 &
 peer_pid=$!

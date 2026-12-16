@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -61,10 +62,10 @@ describe("readPaymentsAccessEnv", () => {
       null,
     );
     assert.equal(
-      readPaymentsAccessEnv({
+      readPaymentsAccessEnv(withSecretFiles({
         ...HOP_ENV,
         PANOPTICON_API_KEY: "  ",
-      }),
+      })),
       null,
     );
     assert.equal(

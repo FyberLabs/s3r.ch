@@ -1,3 +1,4 @@
+import { fixtureEnvironment } from "../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,12 +35,12 @@ test("forum grants and revocation use the SEA principal across credential metada
   const now = Math.floor(Date.now() / 1000);
   t.mock.timers.enable({ apis: ["Date"], now: now * 1000 });
   const dir = mkdtempSync(join(tmpdir(), "s3rch-forum-route-"));
-  const before = { forum: process.env.S3RCH_FORUM, secret: process.env.S3RCH_SESSION_SIGNING_KEY };
+  const before = { forum: process.env.S3RCH_FORUM, secret: fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY };
   const previousPath = join(dir, "forum.json");
   const previous = openForum(new FileForumStore(previousPath));
   assert.ok(!("denied" in previous.registerBot({ owner: ALICE, label: "old forum", entropy: "old1" })));
   const previousData = readFileSync(previousPath, "utf8");
-  process.env.S3RCH_FORUM = previousPath; process.env.S3RCH_SESSION_SIGNING_KEY = secret;
+  process.env.S3RCH_FORUM = previousPath; fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY = secret;
   applySessionPrincipalAclEnv();
   const snapshot = stablePrincipalsSnapshot([ALICE, BOB], now);
   const rotation = mintOwnerForumRotation({ owner: 121, prev: 121, next: 123, at: now - 60 });
@@ -106,12 +107,12 @@ test("forum grants and revocation use the SEA principal across credential metada
     } finally {
       globalThis.fetch = fetcher;
     }
-    process.env.S3RCH_SESSION_SIGNING_KEY = "wrong-secret-".repeat(4);
+    fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY = "wrong-secret-".repeat(4);
     assert.equal((await GET(req(alice))).status, 401);
   } finally {
     restoreFetch();
     if (before.forum === undefined) delete process.env.S3RCH_FORUM; else process.env.S3RCH_FORUM = before.forum;
-    if (before.secret === undefined) delete process.env.S3RCH_SESSION_SIGNING_KEY; else process.env.S3RCH_SESSION_SIGNING_KEY = before.secret;
+    if (before.secret === undefined) delete fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY; else fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY = before.secret;
     rmSync(dir, { recursive: true, force: true });
   }
 });

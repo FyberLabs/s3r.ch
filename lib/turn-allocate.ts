@@ -80,7 +80,7 @@ export function trimEnv(value: string | undefined): string {
  */
 export function readTurnAllocateEnv(env: EnvLike = process.env): TurnAllocateEnv | null {
   const tenantId = trimEnv(env[ENV_TENANT_ID]);
-  const apiKey = trimEnv(env[ENV_API_KEY]);
+  const apiKey = trimEnv(serviceSecret(env, ENV_API_KEY));
   const rawBase = trimEnv(env[ENV_TURN_BASE]);
   if (!tenantId || !apiKey || !rawBase) return null;
   const base = normalizeTurnBase(rawBase);

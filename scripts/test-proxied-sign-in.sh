@@ -8,9 +8,12 @@ cleanup() {
   rm -rf "$data"
 }
 trap cleanup EXIT
+umask 077
+openssl rand -hex 32 > "$data/session-key"
+openssl rand -hex 32 > "$data/media-key"
 env -i PATH="$PATH" HOME="$data" NEXT_TELEMETRY_DISABLED=1 \
-  S3RCH_SESSION_SIGNING_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')" \
-  S3RCH_MEDIA_SIGNING_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')" \
+  S3RCH_SESSION_SIGNING_KEY_FILE="$data/session-key" \
+  S3RCH_MEDIA_SIGNING_KEY_FILE="$data/media-key" \
   S3RCH_IDENTITY_LINKS="$data/identity.json" \
   node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port "$port" >"$data/server.log" 2>&1 &
 pid=$!

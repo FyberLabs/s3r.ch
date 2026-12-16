@@ -1,3 +1,4 @@
+import { serviceSecret } from "../service-secret";
 import { createAclGraphTransport, StatementSourceConflict } from "../acl-graph-source-server";
 import { aclStatementConfig } from "../acl-statement-source-server";
 import { matchesRequestOrigin } from "../request-origin";
@@ -22,7 +23,7 @@ export async function siteTestSquadRetirement(request: Request,
   if (request.method !== "PATCH" || request.headers.get("Content-Type") !== "application/json") {
     return reply(403, { error: "invalid-fixture" });
   }
-  const run = await authenticate(request, env.S3RCH_TEST_SQUAD_SCHEDULER_JWK);
+  const run = await authenticate(request, serviceSecret(env, "S3RCH_TEST_SQUAD_SCHEDULER_JWK"));
   if (!run) return reply(403, { error: "invalid-schedule" });
   try {
     const config = aclStatementConfig(env, transport);

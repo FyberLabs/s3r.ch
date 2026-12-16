@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import { forumRotationTestPub } from "./forum-rotation-test-helpers";
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -7,7 +8,7 @@ import {deviceConfig} from './device-config';
 import {devicePersonOAuth,readDevicePerson} from './device-person';
 import {devicePersonCookie,devicePendingCookie} from './device-cookies';
 import {deviceServer} from './device-server';
-const origin='https://s3r.ch',scope={sourceOrigin:origin,destinationOrigin:origin,application:'s3r.ch',tenant:'11111111-1111-1111-1111-111111111111',audience:'device'},env={S3RCH_SESSION_SIGNING_KEY:'x'.repeat(40),S3RCH_OAUTH_ISSUER:'https://issuer.example/realm',S3RCH_DEVICE_TRANSFER_CONFIG:JSON.stringify({v:1,scope,auth:'https://auth.example/auth/sea-device-link/v1/',acl:'https://acl.example/api/v1/acl/sociacl/device-transfer/',provider:'panopticon'})};
+const origin='https://s3r.ch',scope={sourceOrigin:origin,destinationOrigin:origin,application:'s3r.ch',tenant:'11111111-1111-1111-1111-111111111111',audience:'device'},env=withSecretFiles({S3RCH_SESSION_SIGNING_KEY:'x'.repeat(40),S3RCH_OAUTH_ISSUER:'https://issuer.example/realm',S3RCH_DEVICE_TRANSFER_CONFIG:JSON.stringify({v:1,scope,auth:'https://auth.example/auth/sea-device-link/v1/',acl:'https://acl.example/api/v1/acl/sociacl/device-transfer/',provider:'panopticon'})});
 const config=deviceConfig(origin,env)!;
 const cookie=(response:Response,name:string)=>response.headers.getSetCookie().find(c=>c.startsWith(name+'=')&&!c.startsWith(name+'=;'))?.split(';')[0]??'';
 test('PKCE authorization keeps bearer encrypted and rejects wrong state and changed configuration',async()=>{

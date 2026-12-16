@@ -1,6 +1,5 @@
 // Production account links live in one private Azure Blob.
-// The App Service managed identity is the only credential. This file does not
-// read a storage connection string or an account key.
+// The TEST Compose deployment can select its private Azurite endpoint.
 const fs = require("node:fs");
 const path = require("node:path");
 const { MessageChannel, Worker, receiveMessageOnPort } = require("node:worker_threads");
@@ -31,6 +30,14 @@ function readBlobConfig(env = process.env) {
     throw new Error(
       "s3r.ch: configure S3RCH_IDENTITY_BLOB_ACCOUNT and S3RCH_IDENTITY_BLOB_CONTAINER for durable identity storage",
     );
+  }
+  const connection = env.S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING;
+  if (connection) {
+    const match = /^DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=[A-Za-z0-9+/]+=*;BlobEndpoint=(http:\/\/(?:azurite|localhost|127\.0\.0\.1):10000\/devstoreaccount1);?$/.exec(connection);
+    if (env.S3RCH_RELEASE_COLOR !== "test" || account !== "devstoreaccount1" || !match) {
+      throw new Error("s3r.ch: invalid TEST Blob emulator configuration");
+    }
+    return { account, container, url: match[1], emulator: true };
   }
   return { account, container, url: blobServiceUrl(account) };
 }
@@ -201,14 +208,14 @@ function interpretBlobReply(message) {
 
 function createProductionBlobClient(config) {
   return blobClientOver(
-    createBlockingWorker(workerFile(), { account: config.account, container: config.container }),
+    createBlockingWorker(workerFile(), config),
   );
 }
 
 /** Starts the bridge without blocking the event loop. The returned client is synchronous. */
 async function createProductionBlobClientAsync(config) {
   return blobClientOver(
-    await createWorkerBridge(workerFile(), { account: config.account, container: config.container }),
+    await createWorkerBridge(workerFile(), config),
   );
 }
 

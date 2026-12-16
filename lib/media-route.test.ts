@@ -1,3 +1,4 @@
+import { fixtureEnvironment, withSecretFiles } from "../scripts/secret-file-fixtures";
 import { forumRotationTestPub } from "./identity/forum-rotation-test-helpers";
 import { POST as catalogPost } from "../app/api/media/catalog/route";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ test("the allocated TEST deployment binds exactly one synthetic media caller", (
   const apiKey = "synthetic-unit-key";
   const tenant = "afee9b29-1706-5590-bbbf-e58df8945ac0", origin = "https://api.test.hyperme.sh";
   const site = "https://test.s3r.ch";
-  const env = {
+  const env = withSecretFiles({
     WEBSITE_SITE_NAME: "s3rch-fyberlabs-test",
     S3RCH_TEST_MEDIA_OWNER_PRINCIPAL: principal,
     S3RCH_TEST_MEDIA_ACL_API_KEY: apiKey,
@@ -21,7 +22,7 @@ test("the allocated TEST deployment binds exactly one synthetic media caller", (
     S3RCH_MEDIA_STORAGE_TENANT_ID: tenant,
     S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
     S3RCH_IDENTITY_REPLAY_TENANT_ID: tenant,
-  };
+  });
   const configured = configuredTestMediaBinding(env)!;
   assert.equal(configured.siteOrigin, site);
   assert.deepEqual(JSON.parse(configured.raw), {
@@ -30,8 +31,8 @@ test("the allocated TEST deployment binds exactly one synthetic media caller", (
   for (const override of [
     { WEBSITE_SITE_NAME: "s3rch-fyberlabs" },
     { S3RCH_TEST_MEDIA_OWNER_PRINCIPAL: "foreign" },
-    { S3RCH_TEST_MEDIA_ACL_API_KEY: undefined },
-    { S3RCH_TEST_MEDIA_ACL_API_KEY: "@Microsoft.KeyVault(SecretUri=unresolved)" },
+    withSecretFiles({ S3RCH_TEST_MEDIA_ACL_API_KEY: undefined }),
+    withSecretFiles({ S3RCH_TEST_MEDIA_ACL_API_KEY: "@Microsoft.KeyVault(SecretUri=unresolved)" }),
     { S3RCH_MEDIA_STORAGE_MODE: "legacy" },
     { S3RCH_MEDIA_STORAGE_ORIGIN: "https://foreign.invalid" },
     { S3RCH_IDENTITY_REPLAY_TENANT_ID: "foreign" },
@@ -65,9 +66,9 @@ test("the TEST media owner requires the current site-issued SEA session", async 
 });
 test("media routes stay unavailable with missing or partial deployment configuration", async () => {
   const names = ["S3RCH_MEDIA_STORAGE_ORIGIN", "S3RCH_MEDIA_STORAGE_TENANT_ID", "S3RCH_MEDIA_STORAGE_API_KEY", "S3RCH_MEDIA_STORAGE_MODE"];
-  const saved = names.map(name => process.env[name]);
+  const saved = names.map(name => fixtureEnvironment[name]);
   try {
-    for (const name of names) delete process.env[name];
+    for (const name of names) delete fixtureEnvironment[name];
     for (const handle of [GET, PUT, POST, DELETE]) {
       const response = await handle(new Request("https://s3r.ch/api/media/object"), { params: Promise.resolve({ object: "object" }) });
       assert.equal(response.status, 503); assert.equal(await response.text(), "");
@@ -80,7 +81,7 @@ test("media routes stay unavailable with missing or partial deployment configura
     delete process.env.S3RCH_MEDIA_STORAGE_MODE;
     process.env.S3RCH_MEDIA_STORAGE_ORIGIN = "https://storage.example";
     assert.equal((await GET(new Request("https://s3r.ch/api/media/object"), { params: Promise.resolve({ object: "object" }) })).status, 503);
-  } finally { names.forEach((name, i) => { if (saved[i] === undefined) delete process.env[name]; else process.env[name] = saved[i]; }); }
+  } finally { names.forEach((name, i) => { if (saved[i] === undefined) delete fixtureEnvironment[name]; else fixtureEnvironment[name] = saved[i]; }); }
 });
 
 test("reader catalog remains unavailable without reader bindings",async()=>{

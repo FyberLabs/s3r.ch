@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../scripts/secret-file-fixtures";
 import { generateKeyPairSync } from "node:crypto";
 const unitPublicKey = generateKeyPairSync("ec", { namedCurve: "secp384r1" }).publicKey.export({ format: "jwk" });
 const identityPub = `${unitPublicKey.x}.${unitPublicKey.y}`;
@@ -51,10 +52,10 @@ describe("readTurnAllocateEnv", () => {
       null,
     );
     assert.equal(
-      readTurnAllocateEnv({
+      readTurnAllocateEnv(withSecretFiles({
         ...HOP_ENV,
         PANOPTICON_API_KEY: "  ",
-      }),
+      })),
       null,
     );
     assert.equal(

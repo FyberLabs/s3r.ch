@@ -1,3 +1,4 @@
+import { fixtureEnvironment } from "../../scripts/secret-file-fixtures";
 /** Subprocess harness: forum runtime floor bootstrap without production singleton reset. */
 import assert from "node:assert/strict";
 
@@ -6,7 +7,7 @@ async function bootstrapWithoutDatabase() {
   process.env.S3RCH_STATEMENT_SOURCE_ORIGIN = "https://acl.example";
   process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID = "55555555-5555-5555-5555-555555555555";
   process.env.S3RCH_STATEMENT_SOURCE_SCOPE = "forum";
-  process.env.S3RCH_SERVICE_CREDENTIAL = "contract-key";
+  fixtureEnvironment.S3RCH_SERVICE_CREDENTIAL = "contract-key";
   delete process.env.DATABASE_URL;
   delete process.env.S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI;
 

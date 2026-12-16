@@ -1,3 +1,4 @@
+import { fixtureEnvironment, withSecretFiles } from "../../scripts/secret-file-fixtures";
 import { testSquadFixtureToken } from "./test-squad-fixture-token";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -22,7 +23,7 @@ const origin = "https://test.s3r.ch";
 const tenant = "a5ed86d0-cb50-4404-a5ac-410aab086a82";
 const scope = "forum-test";
 const secret = "unit-test-wallet-session-secret-value";
-const env = {
+const env = withSecretFiles({
   S3RCH_SESSION_SIGNING_KEY: secret,
   S3RCH_AUTHORITY_BACKEND: "acl",
   S3RCH_STATEMENT_SOURCE_ORIGIN: "https://acl.test.example",
@@ -30,7 +31,7 @@ const env = {
   S3RCH_STATEMENT_SOURCE_SCOPE: scope,
   S3RCH_SERVICE_CREDENTIAL: "fixture-server-only",
   S3RCH_SQUAD_ROSTER_CREDENTIAL: "different-roster-key",
-};
+});
 
 test("signs native genesis and the ACL proof over the exact TEST tenant, scope and wallet", async () => {
   const pair = await createSeaPair();
@@ -278,11 +279,11 @@ test("device fixture signup requires native nightly and confirms fresh owner ide
     NIGHTLY_SUITE: "s3rch-device-transfer",
     GITHUB_WORKFLOW_REF: "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main",
   })) {
-    const original = process.env[key];
-    process.env[key] = value;
+    const original = fixtureEnvironment[key];
+    fixtureEnvironment[key] = value;
     t.after(() => {
-      if (original === undefined) delete process.env[key];
-      else process.env[key] = original;
+      if (original === undefined) delete fixtureEnvironment[key];
+      else fixtureEnvironment[key] = original;
     });
   }
   const control = {

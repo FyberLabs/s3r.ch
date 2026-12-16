@@ -10,7 +10,11 @@ name="s3rch-smoke-$$"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 secret="smoke-only-identity-session-secret-0123456789"
 
+key_file=$(mktemp)
+printf %s "$secret" > "$key_file"
+chmod 0444 "$key_file"
 cleanup() {
+  rm -f "$key_file"
   docker rm -fv "$name" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -70,7 +74,7 @@ docker run --rm --network none --entrypoint node "$image" --input-type=module -e
   }'
 
 docker run -d --name "$name" -p "127.0.0.1:${port}:8080" \
-  -e "S3RCH_SESSION_SIGNING_KEY=${secret}" \
+  --mount "type=bind,src=$key_file,dst=/run/secrets/session,readonly" -e S3RCH_SESSION_SIGNING_KEY_FILE=/run/secrets/session \
   "$image" >/dev/null
 
 # The image must not carry Panopticon configuration.

@@ -1,3 +1,4 @@
+import { serviceSecret } from "../service-secret";
 import { aclStatementConfig } from "../acl-statement-source-server";
 import type { DelegationTrust } from "./acl-delegation-source-server";
 
@@ -14,6 +15,6 @@ export function agentSessionConfig(env: Readonly<Record<string, string | undefin
   if (!source) return undefined;
   if (source.tenant !== env.S3RCH_IDENTITY_REPLAY_TENANT_ID)
     throw Error("Agent authority and replay use different tenants");
-  const apiKey = env.S3RCH_SQUAD_ROSTER_CREDENTIAL ?? source.apiKey;
+  const apiKey = serviceSecret(env, "S3RCH_SQUAD_ROSTER_CREDENTIAL") ?? source.apiKey;
   return { source: { ...source, apiKey }, trust: structuredClone(DELEGATION_TRUST) };
 }

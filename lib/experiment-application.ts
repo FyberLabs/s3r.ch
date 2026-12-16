@@ -50,7 +50,6 @@ export async function createExperimentApplication(env: Record<string, string | u
   if (previousRaw.length > 3 || previousRaw.some(value => !/^[a-f0-9]{64}$/.test(value))) throw Error("Invalid previous experiment secrets");
   const previousSecrets = previousRaw.map(value => Buffer.from(value, "hex"));
   const sessions = createExperimentPrivacy({ tenant, origin: site, secret, previousSecrets });
-  const verifier = createIdentityTokenVerifier({ origin: site, secret: getIdentitySecret({ ...env, NODE_ENV: "production" }) });
   async function identity(request: Request) {
     const token = readSeaSessionCookie(request);
     if (!token) {
@@ -58,6 +57,7 @@ export async function createExperimentApplication(env: Record<string, string | u
       if ((request.headers.get("cookie") ?? "").split(";").some(value => value.trim().startsWith(name + "="))) throw Error("SEA session unavailable");
       return { subject: null, expiresAt: Infinity };
     }
+    const verifier = createIdentityTokenVerifier({ origin: site, secret: getIdentitySecret({ ...env, NODE_ENV: "production" }) });
     const claims = await verifier.claims(token, "s3rch-identity-session-v1", 300);
     const resolved = await resolveCurrentSeaSession({ ...claims, expiresAt: claims.expiresAt * 1000 }, undefined, lookup);
     if (!resolved.ok) throw Error("SEA session unavailable");

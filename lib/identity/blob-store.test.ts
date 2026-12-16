@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -82,6 +83,19 @@ describe("identity blob configuration", () => {
     assert.equal(JSON.stringify(config).includes("secret"), false);
     assert.equal(JSON.stringify(config).includes("AccountKey"), false);
     assert.equal(JSON.stringify(config).includes("/home"), false);
+  });
+
+  it("uses an explicit TEST emulator without exposing its key in the configuration", () => {
+    const url = "http://azurite:10000/devstoreaccount1";
+    const settings = {
+      S3RCH_RELEASE_COLOR: "test",
+      S3RCH_IDENTITY_BLOB_ACCOUNT: "devstoreaccount1",
+      S3RCH_IDENTITY_BLOB_CONTAINER: "identity",
+      S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING: `DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Zml4dHVyZQ==;BlobEndpoint=${url};`,
+    };
+    assert.deepEqual(readBlobConfig(settings), { account: "devstoreaccount1", container: "identity", url, emulator: true });
+    assert.throws(() => readBlobConfig({ ...settings, S3RCH_RELEASE_COLOR: "prod" }));
+    assert.throws(() => readBlobConfig({ ...settings, S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING: settings.S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING.replace(url, "https://example.com/") }));
   });
 
   it("the owner deploy delegates storage preflight and uses no home mount", () => {
@@ -239,10 +253,10 @@ describe("identity blob documents", () => {
       const links = openLinks(store);
       assert.equal(links.ownerForWallet("${WALLET}"), "${WALLET}");
       blob.text = null;
-      process.env.S3RCH_SESSION_SIGNING_KEY = "production-fixture-identity-secret-32-characters";
+      const signingFixture = "production-fixture-identity-secret-32-characters";
       const { signSessionToken } = await import(${JSON.stringify(new URL("./session.ts", import.meta.url).href)});
       const { sessionCookieName } = await import(${JSON.stringify(new URL("./cookies.ts", import.meta.url).href)});
-      const token = await signSessionToken({ address: "${WALLET}", chainId: 1 }, process.env.S3RCH_SESSION_SIGNING_KEY);
+      const token = await signSessionToken({ address: "${WALLET}", chainId: 1 }, signingFixture);
       const request = new Request("https://s3rch.test/api", { headers: { cookie: sessionCookieName(true) + "=" + token } });
       const sessionRoute = await import(${JSON.stringify(new URL("../../app/api/identity/session/route.ts", import.meta.url).href)});
       const credentialResponse = await sessionRoute.GET(request);
@@ -263,6 +277,7 @@ describe("identity blob documents", () => {
       assert.equal(blob.text, JSON.stringify({ v: 1, people: [] }));
     `;
     const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production" };
+    env.S3RCH_SESSION_SIGNING_KEY_FILE = withSecretFiles({ S3RCH_SESSION_SIGNING_KEY: "production-fixture-identity-secret-32-characters" }).S3RCH_SESSION_SIGNING_KEY_FILE;
     delete env.S3RCH_IDENTITY_BLOB_ACCOUNT;
     delete env.S3RCH_IDENTITY_BLOB_CONTAINER;
     const result = spawnSync(process.execPath, ["--import", tsx, "--input-type=module", "-e", program], {

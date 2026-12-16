@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { squadAgentNoncePrefix } from "./squad-agent-scope";
 import { authenticateAgentRequest } from "./identity/site-agent-session-server";
 import { isForumObjectId } from "./identity/forum-check";
@@ -25,7 +26,12 @@ type Environment = Readonly<Record<string, string | undefined>>;
 export function recordBinding(env: Environment) {
   const origin = env.S3RCH_IDENTITY_REPLAY_ORIGIN;
   const tenant = env.S3RCH_IDENTITY_REPLAY_TENANT_ID;
-  const apiKey = env.S3RCH_SQUAD_ROSTER_CREDENTIAL ?? env.S3RCH_SERVICE_CREDENTIAL;
+  let apiKey: string | undefined;
+  try {
+    apiKey = serviceSecret(env, "S3RCH_SQUAD_ROSTER_CREDENTIAL") ?? serviceSecret(env, "S3RCH_SERVICE_CREDENTIAL");
+  } catch {
+    return null;
+  }
   return origin && tenant && apiKey && tenant === env.S3RCH_STATEMENT_SOURCE_TENANT_ID
     ? { origin, tenant, apiKey } : null;
 }
@@ -76,7 +82,7 @@ export async function serveVisorSquadRoster(request: Request, forum: string, ser
         .readRoster(binding.tenant, owner);
     },
   })(request);
-  if (response.ok && env.S3RCH_SQUAD_ROSTER_CREDENTIAL !== undefined) {
+  if (response.ok && serviceSecret(env, "S3RCH_SQUAD_ROSTER_CREDENTIAL") !== undefined) {
     response.headers.set("X-S3RCH-Roster-Binding", "dedicated");
   }
   return response;
