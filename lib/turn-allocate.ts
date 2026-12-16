@@ -190,6 +190,15 @@ export function turnRestCredential(
   return { username, credential };
 }
 
+function staticTurnSecret(env: EnvLike): string | undefined {
+  try {
+    return serviceSecret(env, ENV_STATIC_TURN_SECRET);
+  } catch {
+    // The static relay is optional. A failed mount leaves STUN available.
+    return undefined;
+  }
+}
+
 /**
  * Static relay from S3RCH_TURN_*, with a freshly minted credential. Null when
  * unset, when any URL is not a public stun:/turn: URL, or when a turn: URL is
@@ -200,7 +209,7 @@ export function readStaticTurnServer(
   now: number = Date.now(),
   sessionId: string = randomBytes(16).toString("base64url"),
 ): TurnIceServer | null {
-  return staticRelay(env, now, sessionId, serviceSecret(env, ENV_STATIC_TURN_SECRET));
+  return staticRelay(env, now, sessionId, staticTurnSecret(env));
 }
 
 function staticRelay(env: EnvLike, now: number, sessionId: string, secret: string | undefined): TurnIceServer | null {
@@ -222,7 +231,7 @@ function staticRelay(env: EnvLike, now: number, sessionId: string, secret: strin
 }
 
 function staticAllocation(env: EnvLike = process.env, now: number): TurnAllocateOk | null {
-  const secret = serviceSecret(env, ENV_STATIC_TURN_SECRET);
+  const secret = staticTurnSecret(env);
   const server = staticRelay(env, now, randomBytes(16).toString("base64url"), secret);
   if (!server) return null;
   // Minted credentials: refresh when they expire. Otherwise the allocation
