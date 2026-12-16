@@ -244,11 +244,20 @@ function promote(action, config, env, registries, manifest, version) {
   requireMatchingAliases(registries, aliases, manifest.digest);
 }
 
-function compareVersions(a, b) {
-  const left = a.split('.').map(BigInt);
-  const right = b.split('.').map(BigInt);
-  for (const [index, part] of left.entries()) {
-    if (part !== right[index]) return part > right[index] ? 1 : -1;
+function versionSortKey(version) {
+  const hotfix = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-hotfix\.(0|[1-9]\d*)$/.exec(version);
+  if (hotfix) {
+    return [BigInt(hotfix[1]), BigInt(hotfix[2]), BigInt(hotfix[3]), 1n, BigInt(hotfix[4])];
+  }
+  if (!VERSION.test(version)) throw Error('Expected a full X.Y.Z or hotfix version');
+  return [...version.split('.').map(part => BigInt(part)), 0n, 0n];
+}
+
+export function compareVersions(a, b) {
+  const left = versionSortKey(a);
+  const right = versionSortKey(b);
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return left[index] > right[index] ? 1 : -1;
   }
   return 0;
 }
@@ -268,7 +277,7 @@ function requirePromotionFloor(acr, channels, version) {
   for (const channel of channels) {
     const prefix = `${PROMOTION_TAG}${channel}-`;
     const versions = tags.filter(tag => tag.startsWith(prefix)).map(tag => tag.slice(prefix.length));
-    if (versions.some(prior => VERSION.test(prior) && compareVersions(version, prior) < 0)) {
+    if (versions.some(prior => (VERSION.test(prior) || HOTFIX.test(prior)) && compareVersions(version, prior) < 0)) {
       throw Error(`Site rollback on ${channel} requires a new higher patch than production`);
     }
   }
@@ -306,8 +315,8 @@ function priorVersion(config, registries, pointer, version, targetDigest) {
   const tags = command('gh', ['api', '--paginate', `repos/${config.repository}/git/refs/tags?per_page=100`,
     '--jq', '.[] | select(.ref | startswith("refs/tags/v")) | .ref'])
     .trim().split('\n').filter(Boolean).map(ref => ref.slice('refs/tags/'.length));
-  const candidates = tags.map(tag => tag.slice(1)).filter(candidate => VERSION.test(candidate) &&
-    (pointer === 'prod' || candidate.startsWith(`${pointer}.`)));
+  const candidates = tags.map(tag => tag.slice(1)).filter(candidate => (VERSION.test(candidate) || HOTFIX.test(candidate)) &&
+    (pointer === 'prod' || candidate.replace(/-hotfix\.\d+$/, '').startsWith(`${pointer}.`)));
   const matches = candidates.filter(matchesDigest);
   if (matches.length !== 1) throw Error('Existing pointer cannot be mapped to exactly one published version');
   return { version: matches[0], digest: current };

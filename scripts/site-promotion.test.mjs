@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { productionAliases, promotionNotes, releaseVersion, verifyManifest } from './site-promotion.mjs';
+import { compareVersions, productionAliases, promotionNotes, releaseVersion, verifyManifest } from './site-promotion.mjs';
 
 const base = new URL('../', import.meta.url);
 const script = fileURLToPath(new URL('./site-release.mjs', import.meta.url));
@@ -36,6 +36,9 @@ test('release inputs, aliases and manifest identity', () => {
   assert.deepEqual(productionAliases(version, 'prod', true), ['1.2', 'prod']);
   assert.deepEqual(productionAliases(version, '1.2'), ['1.2']);
   assert.throws(() => productionAliases(version, '1.3'));
+  assert.equal(compareVersions('0.1.309-hotfix.1', '0.1.309'), 1);
+  assert.equal(compareVersions('0.1.309', '0.1.309-hotfix.1'), -1);
+  assert.equal(compareVersions('0.1.310', '0.1.309-hotfix.1'), 1);
   const identity = { repository, image, revision, tag, channel: 'prod' };
   assert.equal(verifyManifest(stableManifest, identity), stableManifest);
   assert.throws(() => verifyManifest({ ...stableManifest, source_sha: 'c'.repeat(40) }, identity));
@@ -64,16 +67,26 @@ test('production promotion dispatch is default-branch only and manual Release wo
 });
 
 function workflowFixture(action, options = {}) {
+  const promoVersion = options.promotionVersion ?? version;
+  const promoTag = `v${promoVersion}`;
+  const promoStable = { ...stableManifest, tag: promoTag };
   const dir = mkdtempSync(join(tmpdir(), 'site-promotion-unit-'));
   const statePath = join(dir, 'state.json');
   const artifacts = {
     [`${image}@${digest}`]: digest, [`${acr}@${digest}`]: digest,
-    ...(!options.noVersionTags && { [`${image}:${tag}`]: digest, [`${acr}:${tag}`]: digest }),
+    ...(!options.noVersionTags && { [`${image}:${promoTag}`]: digest, [`${acr}:${promoTag}`]: digest }),
     ...(options.badVersionTag && { [`${acr}:${tag}`]: 'sha256:' + 'e'.repeat(64) }),
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
-  const priorVersion = options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
-  const hasIncumbent = options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer || options.minorAhead;
+  const priorVersion = options.promotionVersion ? '0.1.309'
+    : options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
+  const hasIncumbent = options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer || options.minorAhead || options.promotionVersion;
+  if (options.promotionVersion) {
+    for (const registry of [image, acr]) {
+      artifacts[`${registry}:prod`] = oldDigest;
+      artifacts[`${registry}:v0.1.309`] = oldDigest;
+    }
+  }
   if (hasIncumbent || options.forgedHistory || options.truncatedHistory) {
     for (const registry of [image, acr]) {
       artifacts[`${registry}:${options.otherPointer ? '1.2' : 'prod'}`] = oldDigest;
@@ -111,7 +124,8 @@ function workflowFixture(action, options = {}) {
     ? [hash(canonical(confirmed, 'site-promotion-record/v1')), hash(canonical(laterForgery, 'site-promotion-plan/v1'))] : [];
   const untrustedStatus = { creator: { login: 'github-actions[bot]' }, context: 'site-promotion-record',
     state: 'success', target_url: runUrl, description: 'sha256:' + oldProof };
-  const gitTags = options.gitTags ?? (hasIncumbent && !options.forgedHistory && !options.unpromotedVersion && !options.otherPointer && !options.minorAhead
+  const gitTags = options.gitTags ?? (options.promotionVersion ? ['refs/tags/v0.1.309', 'refs/tags/' + promoTag]
+    : hasIncumbent && !options.forgedHistory && !options.unpromotedVersion && !options.otherPointer && !options.minorAhead
     ? ['refs/tags/v1.2.2', 'refs/tags/v1.2.3']
     : options.unpromotedVersion ? ['refs/tags/v1.2.2', 'refs/tags/v1.2.3']
     : options.otherPointer ? ['refs/tags/v1.2.2', 'refs/tags/v1.2.3', 'refs/tags/v1.3.0']
@@ -120,7 +134,7 @@ function workflowFixture(action, options = {}) {
   const state = { body, proofs, gitTags,
     claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
     oldVersion: hasIncumbent,
-    repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+    repository, image, acr, branch, revision, testWorkflow, testTag, tag: promoTag, testManifest, stableManifest: promoStable,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], lockedTags: [], lockDenied: options.lockDenied, notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
@@ -245,7 +259,7 @@ if (path.basename(process.argv[1]) === 'az') {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, FIXTURE_STATE: statePath,
         GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: 'workflow_dispatch',
         GITHUB_REF: `refs/heads/${branch}`, GITHUB_REF_NAME: branch,
-        GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: version, RELEASE_POINTER: options.otherPointer ? '1.2' : 'prod', GITHUB_ACTOR: 'infra-action-scheduler[bot]',
+        GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: promoVersion, RELEASE_POINTER: options.otherPointer ? '1.2' : 'prod', GITHUB_ACTOR: 'infra-action-scheduler[bot]',
         ACR_IMAGE: acr },
       encoding: 'utf8', timeout: 30_000,
     });
@@ -268,6 +282,16 @@ if (path.basename(process.argv[1]) === 'az') {
     return { ...first, state: JSON.parse(readFileSync(statePath)) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
+
+test('manual hotfix promotion promotes above the base patch', () => {
+  const hotfix = '0.1.309-hotfix.1';
+  const result = workflowFixture('promote', { promotionVersion: hotfix });
+  assert.equal(result.status, 0, result.stderr);
+  const aliases = productionAliases(hotfix, 'prod', repository === 'FyberLabs/s3r.ch');
+  const history = aliases.filter(alias => alias !== 'latest').map(alias => `${acr}:site-promotion-${alias}-${hotfix}`);
+  assert.deepEqual(result.state.lockedTags, history);
+  assert.deepEqual(result.state.copies, [...history, ...aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`])]);
+});
 
 test('valid promotion moves both registries and appends a weekly receipt', () => {
   const result = workflowFixture('promote');

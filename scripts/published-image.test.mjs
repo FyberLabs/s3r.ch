@@ -86,6 +86,9 @@ test("image smoke reports independently of TEST deploy; merge publication has no
   assert.match(job('deploy'), /needs: build-image/);
   assert.doesNotMatch(job('deploy'), /publish-acr/);
   assert.doesNotMatch(job('deploy'), /needs:.*smoke/);
+  assert.match(job('publish-acr'), /environment: test/);
+  assert.match(job('publish-acr'), /vars\.S3RCH_TEST_DEPLOY_CLIENT_ID/);
+  assert.doesNotMatch(job('publish-acr'), /S3RCH_RELEASE_CLIENT_ID/);
   assert.equal(job('publish'), undefined);
   assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/ghcr-image-version.mjs"));
 });
