@@ -1,3 +1,4 @@
+import { serviceSecret } from "../service-secret";
 import { LOCAL_SESSION_SECRET, MIN_SECRET_LENGTH } from "./config";
 
 export class IdentitySecretError extends Error {
@@ -19,7 +20,7 @@ type EnvLike = {
  * secret is always rejected.
  */
 export function getIdentitySecret(env: EnvLike = process.env): string {
-  const secret = env.S3RCH_SESSION_SIGNING_KEY;
+  const secret = serviceSecret(env, "S3RCH_SESSION_SIGNING_KEY");
   if (secret && secret.length >= MIN_SECRET_LENGTH) {
     return secret;
   }

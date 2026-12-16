@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { getSquadForumServer } from "./squad-forum-server";
 import { getProductionForumAuthority } from "./identity/forum-authority-runtime";
 import { parseMediaReaderConfig } from "./media-wrap-service";
@@ -34,7 +35,7 @@ export function getContactService() {
   const runKey = process.env.S3RCH_CONTACTS_RUN_API_KEY;
   if (runKey !== undefined && !/^[\x21-\x7e]{1,4096}$/.test(runKey)) throw Error("Invalid Contacts run credential");
   const service = createContactService(config, site.origin, resolveReader, undefined, undefined, runKey,
-    process.env.S3RCH_SERVICE_CREDENTIAL);
+    serviceSecret(process.env, "S3RCH_SERVICE_CREDENTIAL"));
   cached = { raw, site, service };
   return service;
 }

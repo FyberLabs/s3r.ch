@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { authorizeMediaCiphertext } from "./media-ciphertext-authorization";
 import { createAllocatedMediaService } from "./allocated-media-service";
 import { createAllocatedMediaStore } from "./allocated-media-store-server";
@@ -17,7 +18,7 @@ export function getMediaObjectService() {
   if (mode !== undefined && mode !== "allocated-v1") throw Error("Invalid media storage mode");
   const origin = process.env.S3RCH_MEDIA_STORAGE_ORIGIN;
   const tenant = process.env.S3RCH_MEDIA_STORAGE_TENANT_ID;
-  const apiKey = process.env.S3RCH_MEDIA_STORAGE_API_KEY;
+  const apiKey = serviceSecret(process.env, "S3RCH_MEDIA_STORAGE_API_KEY");
   if ([origin, tenant, apiKey, mode].every(value => value === undefined)) { cached = undefined; return null; }
   if (!origin || !tenant || !apiKey) throw Error("Media storage unavailable");
   const testBinding = configuredTestMediaBinding(process.env);

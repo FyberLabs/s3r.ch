@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { createHash } from "node:crypto";
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "./room-authority-diagnostics";
 import { configuredAclStatementSource, StatementSourceConflict } from "./acl-statement-source-server";
@@ -50,7 +51,7 @@ export function createSquadForumServer(
   statements: BotStatementSource,
   replay: IdentityReplay | undefined,
   clock = () => Math.floor(Date.now() / 1000),
-  identitySecret = getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: process.env.S3RCH_SESSION_SIGNING_KEY, NODE_ENV: "production" }),
+  identitySecret = getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: serviceSecret(process.env, "S3RCH_SESSION_SIGNING_KEY"), NODE_ENV: "production" }),
   tenant = process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
 ): SquadForumServer {
   if (!statements) throw Error("ACL statement source is required");
@@ -235,12 +236,12 @@ function squadServerCell(): SquadServerRegistryCell {
 
 function squadRuntimeIdentityDigest(): string {
   const tuple = [
-    process.env.S3RCH_SESSION_SIGNING_KEY,
+    serviceSecret(process.env, "S3RCH_SESSION_SIGNING_KEY"),
     process.env.S3RCH_SITE_ORIGIN,
     process.env.S3RCH_IDENTITY_REPLAY_BACKEND,
     process.env.S3RCH_IDENTITY_REPLAY_ORIGIN,
     process.env.S3RCH_IDENTITY_REPLAY_TENANT_ID,
-    process.env.S3RCH_SERVICE_CREDENTIAL,
+    serviceSecret(process.env, "S3RCH_SERVICE_CREDENTIAL"),
     process.env.S3RCH_AUTHORITY_BACKEND,
     process.env.S3RCH_STATEMENT_SOURCE_ORIGIN,
     process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID,
