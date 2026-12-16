@@ -154,7 +154,7 @@ jobs:
     needs: [version, build-image]
     if: github.ref == 'refs/heads/master'
     runs-on: [self-hosted, linux, x64]
-    environment: production
+    environment: test
     timeout-minutes: 15
     permissions:
       contents: read
@@ -163,8 +163,12 @@ jobs:
       VERSION_TAG: ${{ needs.version.outputs.tag }}
       IMAGE: ghcr.io/fyberlabs/s3r.ch
       IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
-      ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3r.ch
+      ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3rch
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - name: Isolate credentials
         run: |
           mkdir -p "$RUNNER_TEMP/docker-config" "$RUNNER_TEMP/site-azure"
@@ -190,17 +194,32 @@ jobs:
       - name: Mirror vX.Y.Z and latest to ACR
         run: |
           set -euo pipefail
+          revision() {
+            docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
+              jq -er '(.["linux/amd64"] // .).config.Labels["org.opencontainers.image.revision"] | select(test("^[a-f0-9]{40}$"))'
+          }
+          test "$(revision "$IMAGE@$IMAGE_DIGEST")" = "$GITHUB_SHA"
           docker buildx imagetools create --prefer-index=false \
             --tag "$ACR_IMAGE:$VERSION_TAG" \
-            --tag "$ACR_IMAGE:latest" \
             "$IMAGE@$IMAGE_DIGEST"
-          ghcr_digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
-          acr_digest=$(docker buildx imagetools inspect "$ACR_IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
-          test "$ghcr_digest" = "$IMAGE_DIGEST"
-          test "$acr_digest" = "$IMAGE_DIGEST"
+          ghcr_version=$(docker buildx imagetools inspect "$IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
+          acr_version=$(docker buildx imagetools inspect "$ACR_IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
+          test "$ghcr_version" = "$IMAGE_DIGEST"
+          test "$acr_version" = "$IMAGE_DIGEST"
+          git fetch --no-tags origin master
+          current_acr=$(revision "$ACR_IMAGE:latest" || true)
+          if [[ -n "$current_acr" && "$current_acr" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$GITHUB_SHA" "$current_acr"; then
+            echo 'A newer merge already owns ACR latest.'
+          else
+            docker buildx imagetools create --prefer-index=false --tag "$ACR_IMAGE:latest" "$IMAGE@$IMAGE_DIGEST"
+            test "$(docker buildx imagetools inspect "$ACR_IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$IMAGE_DIGEST"
+            ghcr_latest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
+            acr_latest=$(docker buildx imagetools inspect "$ACR_IMAGE:latest" --format '{{.Manifest.Digest}}')
+            test "$ghcr_latest" = "$acr_latest"
+          fi
 
   smoke:
-    needs: [build-image, publish-acr]
+    needs: build-image
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -219,7 +238,7 @@ jobs:
           bash scripts/smoke-image.sh "$IMAGE@$IMAGE_DIGEST"
 
   deploy:
-    needs: [build-image, publish-acr]
+    needs: build-image
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -262,7 +281,7 @@ jobs:
         run: bash scripts/deploy-test.sh
 
   static:
-    needs: [build-image, publish-acr]
+    needs: build-image
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 45

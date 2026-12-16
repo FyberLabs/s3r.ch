@@ -2,7 +2,7 @@
 
 Default-branch merges publish an immutable `vX.Y.Z` image and advance `latest`
 on both GHCR (`ghcr.io/fyberlabs/s3r.ch`) and ACR
-(`<acr-login-server>/s3r.ch`). Merge CI verifies matching digests on both
+(`<acr-login-server>/s3rch`). Merge CI verifies matching digests on both
 registries before the job finishes.
 
 Production promotion runs from the default branch against an explicit
@@ -10,9 +10,8 @@ Production promotion runs from the default branch against an explicit
 both registries, moves the selected pointer and its minor alias, and records
 promotion plan and record documents from the owner workflow. Promotion assumes
 the `vX.Y.Z` tag already exists on ACR from merge publication and only moves
-pointer aliases there. A rollback uses a new higher patch of a previously
-qualified image. A `prod` promotion also checks the minor alias before moving
-it.
+pointer aliases there. A rollback uses a new higher patch. A `prod` promotion
+also checks the minor alias before moving it.
 
 The owner workflow locks an ACR tag named `site-promotion-<pointer>-<version>`
 before moving each production pointer. If a run stops after locking the tag,
@@ -26,7 +25,7 @@ With access to this repository and the image registries, run:
 tag=vX.Y.Z
 version=${tag#v}
 ghcr=ghcr.io/fyberlabs/s3r.ch
-acr=<acr-login-server>/s3r.ch
+acr=<acr-login-server>/s3rch
 expected=$(docker buildx imagetools inspect "$ghcr:$tag" --format '{{json .Manifest}}' | jq -er .digest)
 acr_version=$(docker buildx imagetools inspect "$acr:$tag" --format '{{json .Manifest}}' | jq -er .digest)
 [ "$acr_version" = "$expected" ] || exit 1
@@ -49,4 +48,4 @@ peer, and public-pages Worker rollout.
 
 Both workflows use the `production` environment and the dedicated
 `S3RCH_RELEASE_CLIENT_ID`. Infra binds that client to the production
-environment and authorizes writes only to the s3r.ch ACR repository.
+environment and authorizes writes only to the s3rch ACR repository.

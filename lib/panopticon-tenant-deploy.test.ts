@@ -83,12 +83,16 @@ describe("require-panopticon-tenant-id", () => {
 describe("merge deployment is isolated from production tenant settings", () => {
   const workflow = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
   const deploy = readFileSync(new URL("../scripts/deploy-test.sh", import.meta.url), "utf8");
+  const job = (name: string) =>
+    workflow.split(new RegExp(`^  ${name}:\\r?$`, "m"))[1]?.split(/^  [\w-]+:/m)[0] ?? "";
   it("targets only test and never writes production marketplace credentials", () => {
     assert.match(workflow, /environment: test/);
     assert.match(deploy, /dispatch-static-publish\.mjs refresh/);
     assert.doesNotMatch(deploy, /az webapp/);
     assert.doesNotMatch(deploy, /appsettings set|PANOPTICON_TENANT_ID|(?:app|web|peer)=s3rch-fyberlabs-prod/);
     assert.doesNotMatch(workflow, /environment: prod\b|S3RCH_PANOPTICON_TENANT_ID/);
-    assert.match(workflow, /publish-acr:[\s\S]*environment: production/);
+    assert.doesNotMatch(workflow, /publish-acr:[\s\S]*environment: production/);
+    assert.match(job("smoke"), /needs: build-image/);
+    assert.doesNotMatch(job("smoke"), /publish-acr/);
   });
 });

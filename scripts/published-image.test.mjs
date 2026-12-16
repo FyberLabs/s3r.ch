@@ -80,11 +80,11 @@ for (const value of ["", "sha256:bad", `sha256:${"ab".repeat(32)};echo injected`
 test("image smoke reports independently of TEST deploy; merge publication has no release-record job", () => {
   const testWorkflow = readFileSync(".github/workflows/deploy.yml", "utf8");
   const job = name => testWorkflow.split(new RegExp('^  ' + name + ':\\r?$', 'm'))[1]?.split(/^  [\w-]+:/m)[0];
-  assert.match(job('smoke'), /needs:.*publish-acr/);
-  assert.match(job('smoke'), /needs:.*build-image/);
+  assert.match(job('smoke'), /needs: build-image/);
+  assert.doesNotMatch(job('smoke'), /publish-acr/);
   assert.match(job('smoke'), /scripts\/smoke-image.sh/);
-  assert.match(job('deploy'), /needs:.*publish-acr/);
-  assert.match(job('deploy'), /needs:.*build-image/);
+  assert.match(job('deploy'), /needs: build-image/);
+  assert.doesNotMatch(job('deploy'), /publish-acr/);
   assert.doesNotMatch(job('deploy'), /needs:.*smoke/);
   assert.equal(job('publish'), undefined);
   assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/ghcr-image-version.mjs"));

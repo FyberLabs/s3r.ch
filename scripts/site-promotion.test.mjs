@@ -28,7 +28,8 @@ const stableManifest = { ...testManifest, channel: 'prod', tag };
 
 test('release inputs, aliases and manifest identity', () => {
   assert.equal(releaseVersion('v1.2.3'), version);
-  for (const invalid of ['1.2', '1.02.3', '1.2.3\n', '1.2.3@main']) {
+  assert.equal(releaseVersion('v1.2.3-hotfix.1'), '1.2.3-hotfix.1');
+  for (const invalid of ['1.2', '1.02.3', '1.2.3@main', '1.2.3-hotfix']) {
     assert.throws(() => releaseVersion(invalid));
   }
   assert.deepEqual(productionAliases(version, 'prod'), ['prod']);

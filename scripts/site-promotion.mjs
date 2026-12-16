@@ -6,11 +6,15 @@ import { pathToFileURL } from 'node:url';
 const SHA = /^[a-f0-9]{40}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const HOTFIX = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-hotfix\.(0|[1-9]\d*)$/;
 const RUN = /^[1-9][0-9]*$/;
 const ASSET = 'release-manifest.json';
 export function releaseVersion(input) {
-  const version = String(input ?? '').replace(/^v/, '');
-  if (!VERSION.test(version) || version.trim() !== version) throw Error('Expected a full X.Y.Z version');
+  const raw = String(input ?? '').trim();
+  const hotfix = HOTFIX.exec(raw);
+  if (hotfix) return `${hotfix[1]}.${hotfix[2]}.${hotfix[3]}-hotfix.${hotfix[4]}`;
+  const version = raw.replace(/^v/, '');
+  if (!VERSION.test(version) || version.trim() !== version) throw Error('Expected a full X.Y.Z or hotfix version');
   return version;
 }
 
@@ -117,7 +121,7 @@ function main(config) {
     throw Error('Unexpected release workflow ref');
   }
   const version = releaseVersion(env.RELEASE_VERSION);
-  const tag = `v${version}`;
+  const tag = versionRegistryTag(version);
   const revision = tagCommit(config.repository, tag);
   requireDefaultBranchCommit(config, revision);
   const temporary = mkdtempSync(join(tmpdir(), 'site-release-'));
