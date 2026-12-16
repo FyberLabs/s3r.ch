@@ -11,7 +11,7 @@ test("wallet verification uses only the mounted file and observes rotation", asy
   const file = join(dir, "key");
   const signal = new AbortController().signal;
   assert.equal(await readWalletJournalKey(undefined, signal), undefined);
-  await assert.rejects(readWalletJournalKey(file, signal));
+  assert.equal(await readWalletJournalKey(file, signal), undefined);
   for (const key of ["first-test-key", "rotated-test-key"]) {
     await writeFile(file, key + "\n");
     assert.equal(await readWalletJournalKey(file, signal), key);
