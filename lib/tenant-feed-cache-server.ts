@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { serviceSecret } from "./service-secret";
 import { BlobServiceClient } from "@azure/storage-blob";
 import { DefaultAzureCredential } from "@azure/identity";
@@ -23,16 +24,22 @@ export function feedCacheSettings(env: Record<string, string | undefined> = proc
   if ((backend !== undefined && backend !== "spanopticon") || !origin || !tenant || !apiKey) throw new Error("Invalid public feed storage configuration");
   return { backend: "spanopticon" as const, origin, tenant, apiKey };
 }
-let cache: ReturnType<typeof tenantFeedCache> | undefined;
+let cache: { digest: string; client: ReturnType<typeof tenantFeedCache> } | undefined;
 export function configuredTenantFeedCache() {
   const config = feedCacheSettings();
-  if (!config) return null;
-  if (cache) return cache;
+  if (!config) {
+    cache = undefined;
+    return null;
+  }
+  const digest = createHash("sha256").update(JSON.stringify(config)).digest("hex");
+  if (cache?.digest === digest) return cache.client;
   const records = config.backend === "azure"
     ? createAzureRecordStore(new BlobServiceClient(`https://${config.account}.blob.core.windows.net`, new DefaultAzureCredential(),
         { retryOptions: { maxTries: 1 } }).getContainerClient(config.container), config.tenant)
     : createSpanopticonRecordStore(config);
-  return cache = tenantFeedCache(records, getMemoryStore, publishAuthoritativeFeed, markTenantFeedAdopted);
+  const client = tenantFeedCache(records, getMemoryStore, publishAuthoritativeFeed, markTenantFeedAdopted);
+  cache = { digest, client };
+  return client;
 }
 let restoration: Promise<void> | undefined;
 export function restoreTenantFeedCache(): Promise<void> {
