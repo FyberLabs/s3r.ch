@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { withoutTrailingSlashes } from "./url-path";
 /**
  * Server hop: s3r.ch SEA proof session → Panopticon TURN allocate.
@@ -13,7 +14,7 @@ import { withoutTrailingSlashes } from "./url-path";
  * Optional static fallback (server-only), used when the hop above is not
  * configured or fails:
  *   S3RCH_TURN_URLS         comma-separated turn:/turns:/stun: URLs
- *   S3RCH_TURN_SECRET       shared secret of the relay (coturn
+ *   S3RCH_TURN_SECRET_FILE  mounted shared secret of the relay (coturn
  *                           `use-auth-secret` / `static-auth-secret`); required
  *                           when a turn: URL is listed
  *   S3RCH_TURN_TTL_SEC      credential lifetime, default 3600 (60..86400)
@@ -199,9 +200,12 @@ export function readStaticTurnServer(
   now: number = Date.now(),
   sessionId: string = randomBytes(16).toString("base64url"),
 ): TurnIceServer | null {
+  return staticRelay(env, now, sessionId, serviceSecret(env, ENV_STATIC_TURN_SECRET));
+}
+
+function staticRelay(env: EnvLike, now: number, sessionId: string, secret: string | undefined): TurnIceServer | null {
   const urls = staticTurnUrls(env);
   if (urls.length === 0) return null;
-  const secret = trimEnv(env[ENV_STATIC_TURN_SECRET]);
   if (secret) {
     const expires = Math.floor(now / 1000) + staticTurnTtlSec(env);
     return admitIceServer({ urls, ...turnRestCredential(secret, expires, sessionId) });
@@ -217,13 +221,13 @@ export function readStaticTurnServer(
   return admitIceServer({ urls });
 }
 
-function staticAllocation(env: EnvLike | undefined, now: number): TurnAllocateOk | null {
-  const server = readStaticTurnServer(env, now);
+function staticAllocation(env: EnvLike = process.env, now: number): TurnAllocateOk | null {
+  const secret = serviceSecret(env, ENV_STATIC_TURN_SECRET);
+  const server = staticRelay(env, now, randomBytes(16).toString("base64url"), secret);
   if (!server) return null;
-  const minted = Boolean(trimEnv((env ?? process.env)[ENV_STATIC_TURN_SECRET]));
   // Minted credentials: refresh when they expire. Otherwise the allocation
   // lifetime, so the browser asks again and picks up rotation.
-  const ttlSec = minted ? staticTurnTtlSec(env) : DEFAULT_ALLOCATE_TTL_SEC;
+  const ttlSec = secret ? staticTurnTtlSec(env) : DEFAULT_ALLOCATE_TTL_SEC;
   return {
     iceServers: [server],
     expiresAt: new Date(now + ttlSec * 1000).toISOString(),
