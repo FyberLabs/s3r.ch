@@ -47,10 +47,10 @@ s3r.ch is [open-source software](https://github.com/FyberLabs/s3r.ch) (Apache 2.
 
 ## Run a copy
 
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`.
 
 - TEST: `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z`. Select the version whose digest matches latest.
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`.
 
 A digest may be recorded to verify which image a tag resolved to. It is not how you deploy.
 

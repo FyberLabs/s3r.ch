@@ -63,11 +63,11 @@ s3r.ch is open source under the [Apache License 2.0](LICENSE). [SociACL](https:/
 
 ## Run a release copy yourself
 
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`.
 
 ```text
 ghcr.io/fyberlabs/s3r.ch:vX.Y.Z
-ghcr.io/fyberlabs/s3r.ch:1.4.2
+ghcr.io/fyberlabs/s3r.ch:v1.4.2
 ```
 
 ```bash

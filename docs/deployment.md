@@ -4,10 +4,10 @@ Three ways to run this repository. Each one uses only components, settings, and 
 
 ## Which image to run
 
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`.
 
 - TEST uses `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z`. Select the version whose digest matches latest.
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`.
 
 A digest may be recorded to verify which image a tag resolved to. It is not how you deploy. How those tags are published is [release.md](release.md).
 
@@ -75,7 +75,7 @@ docker run --rm -p 8081:8080 \
   node /app/seed-peer.cjs
 ```
 
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`.
 
 Set `S3RCH_SESSION_SIGNING_KEY` in the shell first. Then:
 
@@ -136,7 +136,7 @@ docker run --rm -p 8080:8080 \
   -e S3RCH_IDENTITY_BLOB_CONTAINER \
   -e AZURE_CLIENT_ID \
   -v s3rch-forum:/app/data \
-  ghcr.io/fyberlabs/s3r.ch:1.4.2
+  ghcr.io/fyberlabs/s3r.ch:v1.4.2
 ```
 
 That volume is the forum file on the web process. The Gun peer keeps the separate volume from the minimal section, and it is the process that receives `SEED_SECRET`. Use the approved release version for the peer. A running test installation uses `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` on both. Pass `AZURE_CLIENT_ID` only for a user-assigned identity. Give the web process a managed identity that can write the container. Do not put secrets in the image.

@@ -72,7 +72,7 @@ s3r.ch is [open-source software](https://github.com/FyberLabs/s3r.ch) (Apache 2.
 
 ## Run a copy
 
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`.
 
 The web process listens on port 8080 and expects `S3RCH_SESSION_SIGNING_KEY` (at least 32 characters). Gun runs as `node /app/seed-peer.cjs` with its own data volume. The forum file stays with the one web process that should own it. Production sign-in also needs the identity document settings in the deployment guide. Health is `GET /api/health`.
 

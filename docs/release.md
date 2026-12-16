@@ -3,7 +3,7 @@
 Before upgrading an outbound publisher, confirm its owner setting uses the
 stable SEA principal. See [outbound publisher ownership](configuration.md#outbound-publisher-ownership).
 
-Each merge to `master` reserves an immutable Git tag on the checked-in MAJOR.MINOR line and publishes its linux/amd64 image to `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z`. The publisher advances `:latest` to that manifest. TEST selects the version tag that matches its digest. Smoke, readiness and static checks report independently of image publication. A failed readiness check leaves the published image in place.
+Each merge to `master` reserves an immutable Git tag on the checked-in MAJOR.MINOR line and publishes its linux/amd64 image to `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z`. The publisher advances `:latest` to that manifest. TEST selects the highest version tag matching that digest, falling back to the highest published semver when none matches. Smoke, readiness and static checks report independently of image publication. A failed readiness check leaves the published image in place.
 
 Production consumes the explicitly selected semver image. Infra checks the registry digest and the image revision against the Git tag before rollout. Merge publication advances the registry's `latest` tag.
 
@@ -30,7 +30,7 @@ The process listens on 8080 as user `nextjs` (uid 1001, group `nodejs`). No `PAN
 ```bash
 docker run --rm -p 8080:8080 \
   -e S3RCH_SESSION_SIGNING_KEY \
-  ghcr.io/fyberlabs/s3r.ch:1.4
+  ghcr.io/fyberlabs/s3r.ch:v1.4.2
 ```
 
 Use the current TEST semver tag for a test installation. The Gun peer is a second process from the same tag. See [deployment.md](deployment.md).
