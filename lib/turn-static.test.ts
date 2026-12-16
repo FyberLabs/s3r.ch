@@ -1,19 +1,36 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { generateKeyPairSync } from "node:crypto";
 const unitPublicKey = generateKeyPairSync("ec", { namedCurve: "secp384r1" }).publicKey.export({ format: "jwk" });
 const identityPub = `${unitPublicKey.x}.${unitPublicKey.y}`;
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { HOP_ENV } from "./turn-allocate.fixtures";
 import { readStaticTurnServer, sessionGatedAllocate, turnRestCredential } from "./turn-allocate";
 
 const ADDRESS = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 const STATIC_ENV = {
   S3RCH_TURN_URLS: "turn:relay.example.org:3478, turns:relay.example.org:5349",
-  S3RCH_TURN_SECRET: "relay-secret",
+  S3RCH_TURN_SECRET_FILE: "",
 };
 const NOW = Date.parse("2026-10-12T12:00:00.000Z");
 
 describe("static TURN fallback", () => {
+  let directory: string;
+  before(() => {
+    directory = mkdtempSync(join(tmpdir(), "s3rch-turn-"));
+    STATIC_ENV.S3RCH_TURN_SECRET_FILE = join(directory, "web_S3RCH_TURN_SECRET");
+    writeFileSync(STATIC_ENV.S3RCH_TURN_SECRET_FILE, "relay-secret\n", { mode: 0o600 });
+  });
+  after(() => rmSync(directory, { recursive: true }));
+
+  it("ignores an environment secret when the mounted file is missing", () => {
+    assert.equal(readStaticTurnServer({
+      ...STATIC_ENV, S3RCH_TURN_SECRET_FILE: join(directory, "absent"), S3RCH_TURN_SECRET: "relay-secret",
+    }), null);
+  });
+
   it("mints a TURN REST credential per request", () => {
     const server = readStaticTurnServer(STATIC_ENV, NOW, "sess1");
     const username = `${NOW / 1000 + 3600}:sess1`;
