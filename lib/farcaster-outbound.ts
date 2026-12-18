@@ -13,6 +13,7 @@ import { withoutTrailingSlashes } from "./url-path";
  */
 
 import "./faker-v7-compat";
+import { createRequire } from "node:module";
 import { hexToBytes } from "viem";
 import type { OutboundAdapter, OutboundDraft, OutboundResult } from "./bridges";
 import { FARCASTER_HUB_BASE, castPermalink } from "./farcaster";
@@ -79,7 +80,7 @@ export function parseSignerKey(raw: string | undefined): Uint8Array | null {
 export async function encodeCastAdd(input: EncodeCastInput): Promise<Uint8Array> {
   // Load the factories only after the faker compatibility module has evaluated.
   const { CastType, FarcasterNetwork, Message, NobleEd25519Signer, makeCastAdd } =
-    await import("@farcaster/core");
+    createRequire(import.meta.url)("@farcaster/core") as typeof import("@farcaster/core");
   const signer = new NobleEd25519Signer(input.signerKey);
   const result = await makeCastAdd(
     {
