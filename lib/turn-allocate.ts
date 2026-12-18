@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { withoutTrailingSlashes } from "./url-path";
 /**
  * Server hop: s3r.ch SEA proof session → Panopticon TURN allocate.
@@ -13,7 +14,7 @@ import { withoutTrailingSlashes } from "./url-path";
  * Optional static fallback (server-only), used when the hop above is not
  * configured or fails:
  *   S3RCH_TURN_URLS         comma-separated turn:/turns:/stun: URLs
- *   S3RCH_TURN_SECRET       shared secret of the relay (coturn
+ *   S3RCH_TURN_SECRET_FILE  mounted shared secret of the relay (coturn
  *                           `use-auth-secret` / `static-auth-secret`); required
  *                           when a turn: URL is listed
  *   S3RCH_TURN_TTL_SEC      credential lifetime, default 3600 (60..86400)
@@ -79,7 +80,7 @@ export function trimEnv(value: string | undefined): string {
  */
 export function readTurnAllocateEnv(env: EnvLike = process.env): TurnAllocateEnv | null {
   const tenantId = trimEnv(env[ENV_TENANT_ID]);
-  const apiKey = trimEnv(env[ENV_API_KEY]);
+  const apiKey = trimEnv(serviceSecret(env, ENV_API_KEY));
   const rawBase = trimEnv(env[ENV_TURN_BASE]);
   if (!tenantId || !apiKey || !rawBase) return null;
   const base = normalizeTurnBase(rawBase);
@@ -189,6 +190,15 @@ export function turnRestCredential(
   return { username, credential };
 }
 
+function staticTurnSecret(env: EnvLike): string | undefined {
+  try {
+    return serviceSecret(env, ENV_STATIC_TURN_SECRET);
+  } catch {
+    // The static relay is optional. A failed mount leaves STUN available.
+    return undefined;
+  }
+}
+
 /**
  * Static relay from S3RCH_TURN_*, with a freshly minted credential. Null when
  * unset, when any URL is not a public stun:/turn: URL, or when a turn: URL is
@@ -199,9 +209,12 @@ export function readStaticTurnServer(
   now: number = Date.now(),
   sessionId: string = randomBytes(16).toString("base64url"),
 ): TurnIceServer | null {
+  return staticRelay(env, now, sessionId, staticTurnSecret(env));
+}
+
+function staticRelay(env: EnvLike, now: number, sessionId: string, secret: string | undefined): TurnIceServer | null {
   const urls = staticTurnUrls(env);
   if (urls.length === 0) return null;
-  const secret = trimEnv(env[ENV_STATIC_TURN_SECRET]);
   if (secret) {
     const expires = Math.floor(now / 1000) + staticTurnTtlSec(env);
     return admitIceServer({ urls, ...turnRestCredential(secret, expires, sessionId) });
@@ -217,13 +230,13 @@ export function readStaticTurnServer(
   return admitIceServer({ urls });
 }
 
-function staticAllocation(env: EnvLike | undefined, now: number): TurnAllocateOk | null {
-  const server = readStaticTurnServer(env, now);
+function staticAllocation(env: EnvLike = process.env, now: number): TurnAllocateOk | null {
+  const secret = staticTurnSecret(env);
+  const server = staticRelay(env, now, randomBytes(16).toString("base64url"), secret);
   if (!server) return null;
-  const minted = Boolean(trimEnv((env ?? process.env)[ENV_STATIC_TURN_SECRET]));
   // Minted credentials: refresh when they expire. Otherwise the allocation
   // lifetime, so the browser asks again and picks up rotation.
-  const ttlSec = minted ? staticTurnTtlSec(env) : DEFAULT_ALLOCATE_TTL_SEC;
+  const ttlSec = secret ? staticTurnTtlSec(env) : DEFAULT_ALLOCATE_TTL_SEC;
   return {
     iceServers: [server],
     expiresAt: new Date(now + ttlSec * 1000).toISOString(),

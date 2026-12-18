@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { withoutTrailingSlashes } from "./url-path";
 /**
  * Server hop: s3r.ch SIWE session → Panopticon oracles attest v0.
@@ -85,7 +86,7 @@ export function readOraclesAttestEnv(env: EnvLike = process.env): OraclesAttestE
   const dedicatedKey = env["PANOPTICON_ORACLES_API_KEY"];
   const useDedicated = dedicatedTenant !== undefined || dedicatedKey !== undefined;
   const tenantId = trimEnv(useDedicated ? dedicatedTenant : env[ENV_TENANT_ID]);
-  const apiKey = trimEnv(useDedicated ? dedicatedKey : env[ENV_API_KEY]);
+  const apiKey = trimEnv(useDedicated ? dedicatedKey : serviceSecret(env, ENV_API_KEY));
   const rawBase = trimEnv(env[ENV_ORACLES_BASE]);
   if (!tenantId || !apiKey || !rawBase) return null;
   const base = normalizeOraclesBase(rawBase);

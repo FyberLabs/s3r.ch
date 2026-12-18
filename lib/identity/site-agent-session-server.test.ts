@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 // HTTP, replay and cryptographic contracts: CI only.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,12 +21,12 @@ async function harness(signedForum = (owner: string) => mintSquadForumId(owner, 
   const otherForum = mintSquadForumId(fixture.ownerPair.pub, "2".repeat(32));
   const used = new Set<string>();
   let reads = 0;
-  const env:Record<string,string|undefined>={S3RCH_SESSION_SIGNING_KEY:"s".repeat(32),S3RCH_SERVICE_CREDENTIAL:"signup-fixture",
+  const env:Record<string,string|undefined>=withSecretFiles({S3RCH_SESSION_SIGNING_KEY:"s".repeat(32),S3RCH_SERVICE_CREDENTIAL:"signup-fixture",
     S3RCH_SQUAD_ROSTER_CREDENTIAL:fixture.sourceConfig.apiKey,
     S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: fixture.sourceConfig.origin,
     S3RCH_STATEMENT_SOURCE_TENANT_ID: fixture.sourceConfig.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: "s3rch-forum-agent",
     S3RCH_IDENTITY_REPLAY_BACKEND:"spanopticon",S3RCH_IDENTITY_REPLAY_ORIGIN:"https://gateway.example",
-    S3RCH_IDENTITY_REPLAY_TENANT_ID:fixture.sourceConfig.tenant};
+    S3RCH_IDENTITY_REPLAY_TENANT_ID:fixture.sourceConfig.tenant});
   const fetcher:typeof fetch=async(url,options)=>{
     const path=String(url); assert.equal(options?.redirect,"error");
     if(path === "https://acl.example/api/v1/acl/sociacl/delegations/s3rch-forum-agent/snapshot") {
@@ -128,8 +129,8 @@ test("native agent challenge exchanges once and every bearer use rechecks cancel
 });
 test("disabled or cross-tenant configuration never calls providers",async()=>{
   const h=await harness();let calls=0;const fetcher:typeof fetch=async()=>{calls++;throw Error("unexpected");};
-  for(const env of [{},{S3RCH_SERVICE_CREDENTIAL:"private-replay-key"},{...h.env,S3RCH_IDENTITY_REPLAY_TENANT_ID:"01234567-89ab-cdef-0123-456789abcdee"},
-    {...h.env,S3RCH_IDENTITY_REPLAY_BACKEND:undefined},{...h.env,S3RCH_SESSION_SIGNING_KEY:undefined}])
+  for(const env of [{},withSecretFiles({S3RCH_SERVICE_CREDENTIAL:"private-replay-key"}),{...h.env,S3RCH_IDENTITY_REPLAY_TENANT_ID:"01234567-89ab-cdef-0123-456789abcdee"},
+    {...h.env,S3RCH_IDENTITY_REPLAY_BACKEND:undefined},withSecretFiles({...h.env,S3RCH_SESSION_SIGNING_KEY:undefined})])
     assert.equal((await siteAgentSession(request("challenge",{forum:h.forum,delegationId:h.id,scopes:["forum:read"]}),"challenge",env,fetcher,()=>f.now)).status,503);
   assert.equal(calls,0);
 });

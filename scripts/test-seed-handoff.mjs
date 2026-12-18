@@ -21,6 +21,7 @@ if (canary && (process.env.GITHUB_ACTIONS !== "true" || process.env.GITHUB_EVENT
     process.env.NIGHTLY_SUITE !== "s3rch-peer-canary")) throw Error("Scheduled peer canary required");
 const build = path.resolve(".next/standalone");
 const root = await mkdtemp(path.join(tmpdir(), "s3rch-seed-handoff-"));
+await writeFile(path.join(root, "feed-key"), "synthetic.unit.key", { mode: 0o400 });
 // Select a free loopback port and reuse it across peer restarts.
 const probe = createServer();
 probe.listen(0, "127.0.0.1");
@@ -69,7 +70,7 @@ async function start(storage = "") {
       ...(storage ? {
         S3RCH_FEED_STORAGE_ORIGIN: "https://storage.example",
         S3RCH_FEED_STORAGE_TENANT_ID: "11111111-1111-4111-8111-111111111111",
-        S3RCH_FEED_STORAGE_API_KEY: "synthetic.unit.key",
+        S3RCH_FEED_STORAGE_API_KEY_FILE: path.join(root, "feed-key"),
       } : {}),
       APP_BUILD_REVISION: revision, GUN_FILE: path.join(root, "radata"), GUN_SNAPSHOT: path.join(root, "snapshot.json"),
     }, stdio: ["ignore", "pipe", "pipe"],

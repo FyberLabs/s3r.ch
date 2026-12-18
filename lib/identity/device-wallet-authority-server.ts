@@ -1,3 +1,4 @@
+import { serviceSecret } from "../service-secret";
 import { parsePrincipalId } from "sociacl-ids";
 import { createHash, randomBytes } from "node:crypto";
 import { EncryptJWT, jwtDecrypt } from "jose";
@@ -25,7 +26,7 @@ export function deviceWalletConfiguration(origin: string, env: Readonly<Record<s
     scope: { sourceOrigin: origin, destinationOrigin: origin, application: "s3r.ch",
       tenant: env.S3RCH_STATEMENT_SOURCE_TENANT_ID, audience: "s3rch-device-transfer" },
   }) : env.S3RCH_DEVICE_WALLET_CONFIG;
-  const apiKey = journal ? env.S3RCH_SERVICE_CREDENTIAL : env.S3RCH_DEVICE_WALLET_ACL_KEY;
+  const apiKey = journal ? serviceSecret(env, "S3RCH_SERVICE_CREDENTIAL") : env.S3RCH_DEVICE_WALLET_ACL_KEY;
   if (!raw || raw.length > 8192 || !apiKey || !/^[\x21-\x7e]{1,4096}$/.test(apiKey)) return null;
   const value: unknown = JSON.parse(raw);
   if (!exact(value, "acl scope") || typeof value.acl !== "string") return null;

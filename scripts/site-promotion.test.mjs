@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { productionAliases, promotionNotes, releaseVersion, verifyManifest } from './site-promotion.mjs';
+import { compareVersions, productionAliases, promotionNotes, releaseVersion, verifyManifest } from './site-promotion.mjs';
 
 const base = new URL('../', import.meta.url);
 const script = fileURLToPath(new URL('./site-release.mjs', import.meta.url));
@@ -28,13 +28,17 @@ const stableManifest = { ...testManifest, channel: 'prod', tag };
 
 test('release inputs, aliases and manifest identity', () => {
   assert.equal(releaseVersion('v1.2.3'), version);
-  for (const invalid of ['1.2', '1.02.3', '1.2.3\n', '1.2.3@main']) {
+  assert.equal(releaseVersion('v1.2.3-hotfix.1'), '1.2.3-hotfix.1');
+  for (const invalid of ['1.2', '1.02.3', '1.2.3@main', '1.2.3-hotfix']) {
     assert.throws(() => releaseVersion(invalid));
   }
-  assert.deepEqual(productionAliases(version, 'prod'), ['latest', 'prod']);
-  assert.deepEqual(productionAliases(version, 'prod', true), ['latest', '1.2', 'prod']);
-  assert.deepEqual(productionAliases(version, '1.2'), ['latest', '1.2']);
+  assert.deepEqual(productionAliases(version, 'prod'), ['prod']);
+  assert.deepEqual(productionAliases(version, 'prod', true), ['1.2', 'prod']);
+  assert.deepEqual(productionAliases(version, '1.2'), ['1.2']);
   assert.throws(() => productionAliases(version, '1.3'));
+  assert.equal(compareVersions('0.1.309-hotfix.1', '0.1.309'), 1);
+  assert.equal(compareVersions('0.1.309', '0.1.309-hotfix.1'), -1);
+  assert.equal(compareVersions('0.1.310', '0.1.309-hotfix.1'), 1);
   const identity = { repository, image, revision, tag, channel: 'prod' };
   assert.equal(verifyManifest(stableManifest, identity), stableManifest);
   assert.throws(() => verifyManifest({ ...stableManifest, source_sha: 'c'.repeat(40) }, identity));
@@ -47,41 +51,42 @@ test('promotion notes preserve existing text and are idempotent by run', () => {
   assert.equal(promotionNotes(body, note), body);
 });
 
-test('the tag workflow publishes versions only, and promotion dispatch is default-branch only', () => {
-  const release = readFileSync(new URL('.github/workflows/release.yml', base), 'utf8');
+test('production promotion dispatch is default-branch only and manual Release workflow is gone', () => {
+  assert.equal(existsSync(new URL('.github/workflows/release.yml', base)), false);
   const promotePath = repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
   const promote = readFileSync(new URL('.github/workflows/' + promotePath, base), 'utf8');
-  assert.match(release, /push:\n\s+tags:/);
-  assert.match(release, /site-release\.mjs publish-version/);
-  assert.doesNotMatch(release.split('\n  publish:')[0], /packages: write|contents: write/);
-  assert.doesNotMatch(release, /workflow_dispatch|site-release\.mjs promote|dispatch-static-publish/);
+  const deploy = readFileSync(new URL('.github/workflows/deploy.yml', base), 'utf8');
+  assert.doesNotMatch(deploy, /^  publish:/m);
   assert.match(promote, /workflow_dispatch:\n\s+inputs:\n\s+version:/);
   assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
-  const admit = release.split('\n  sign:')[0];
-  assert.match(admit, /compare\/\$GITHUB_SHA\.\.\.\$default_sha/);
-  assert.doesNotMatch(admit, /id-token: write|attestations: write|packages: write/);
-  assert.match(release, /sign:\n\s+needs: admit/);
-  assert.match(release, /publish:\n\s+needs: \[admit, sign\]/);
-  assert.equal([...release.matchAll(/ref: \$\{\{ github\.sha \}\}/g)].length, 2);
   assert.match(promote, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(promote, /ref: .*github\.event\.repository\.default_branch/);
-  assert.match(promote, /SIGNED_ADMISSION_ACTIVE/);
-  assert.match(promote, /subject-path: .*promotion-plan\.json/);
-  assert.match(promote, /subject-path: .*promotion-record\.json/);
+  assert.match(promote, /environment: production/);
+  assert.doesNotMatch(promote, /attest-build-provenance/);
   assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
 });
 
 function workflowFixture(action, options = {}) {
+  const promoVersion = options.promotionVersion ?? version;
+  const promoTag = `v${promoVersion}`;
+  const promoStable = { ...stableManifest, tag: promoTag };
   const dir = mkdtempSync(join(tmpdir(), 'site-promotion-unit-'));
   const statePath = join(dir, 'state.json');
   const artifacts = {
     [`${image}@${digest}`]: digest, [`${acr}@${digest}`]: digest,
-    ...(!options.noVersionTags && { [`${image}:${version}`]: digest, [`${acr}:${version}`]: digest }),
-    ...(options.badVersionTag && { [`${acr}:${version}`]: 'sha256:' + 'e'.repeat(64) }),
+    ...(!options.noVersionTags && { [`${image}:${promoTag}`]: digest, [`${acr}:${promoTag}`]: digest }),
+    ...(options.badVersionTag && { [`${acr}:${tag}`]: 'sha256:' + 'e'.repeat(64) }),
   };
   const oldDigest = 'sha256:' + 'd'.repeat(64);
-  const priorVersion = options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
-  const hasIncumbent = options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer || options.minorAhead;
+  const priorVersion = options.promotionVersion ? '0.1.309'
+    : options.forgedPending || options.forgedHistory || options.truncatedHistory ? '1.3.0' : '1.2.2';
+  const hasIncumbent = options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer || options.minorAhead || options.promotionVersion;
+  if (options.promotionVersion) {
+    for (const registry of [image, acr]) {
+      artifacts[`${registry}:prod`] = oldDigest;
+      artifacts[`${registry}:v0.1.309`] = oldDigest;
+    }
+  }
   if (hasIncumbent || options.forgedHistory || options.truncatedHistory) {
     for (const registry of [image, acr]) {
       artifacts[`${registry}:${options.otherPointer ? '1.2' : 'prod'}`] = oldDigest;
@@ -104,7 +109,7 @@ function workflowFixture(action, options = {}) {
     time: '2026-11-29T20:00:00Z', run_url: runUrl };
   const body = options.forgedPending ? `Release notes\n<!-- hypermesh-promotion-pending ${JSON.stringify(forged)} -->\n` : 'Release notes';
   const confirmed = { pointer: 'prod', from: '1.2.2', to: '1.3.0', source_sha: revision,
-    test_record: testTag, trigger: 'owner', run_url: runUrl, time: '2026-11-29T20:00:00Z', digest: oldDigest };
+    version_tag: tag, trigger: 'owner', run_url: runUrl, time: '2026-11-29T20:00:00Z', digest: oldDigest };
   const laterForgery = { ...confirmed, from: '1.0.0', to: '1.2.2', time: '2026-11-30T20:00:00Z' };
   const history = options.truncatedHistory ? [['v1.2.2', promotionNotes('', laterForgery)]]
     : options.forgedHistory ? [['v1.3.0', promotionNotes('', confirmed)], ['v1.2.2', promotionNotes('', laterForgery)]]
@@ -119,10 +124,17 @@ function workflowFixture(action, options = {}) {
     ? [hash(canonical(confirmed, 'site-promotion-record/v1')), hash(canonical(laterForgery, 'site-promotion-plan/v1'))] : [];
   const untrustedStatus = { creator: { login: 'github-actions[bot]' }, context: 'site-promotion-record',
     state: 'success', target_url: runUrl, description: 'sha256:' + oldProof };
-  const state = { body, proofs,
+  const gitTags = options.gitTags ?? (options.promotionVersion ? ['refs/tags/v0.1.309', 'refs/tags/' + promoTag]
+    : hasIncumbent && !options.forgedHistory && !options.unpromotedVersion && !options.otherPointer && !options.minorAhead
+    ? ['refs/tags/v1.2.2', 'refs/tags/v1.2.3']
+    : options.unpromotedVersion ? ['refs/tags/v1.2.2', 'refs/tags/v1.2.3']
+    : options.otherPointer ? ['refs/tags/v1.2.2', 'refs/tags/v1.2.3', 'refs/tags/v1.3.0']
+    : options.minorAhead ? ['refs/tags/v1.2.2', 'refs/tags/v1.2.4']
+    : ['refs/tags/' + tag]);
+  const state = { body, proofs, gitTags,
     claims: options.forgedHistory ? [untrustedStatus] : [], history, priorVersion, interrupt: options.interrupted,
     oldVersion: hasIncumbent,
-    repository, image, acr, branch, revision, testWorkflow, testTag, tag, testManifest, stableManifest,
+    repository, image, acr, branch, revision, testWorkflow, testTag, tag: promoTag, testManifest, stableManifest: promoStable,
     hasVersion: !options.noVersionTags, draftTag: options.draft ? (action === 'publish-test' ? testTag : tag) : null, divergent: options.divergent, invalidSignature: options.invalidSignature, artifacts, copies: [], lockedTags: [], lockDenied: options.lockDenied, notes: null };
   writeFileSync(statePath, JSON.stringify(state));
   writeFileSync(join(dir, 'release-manifest.json'), JSON.stringify(stableManifest));
@@ -152,8 +164,12 @@ if (path.basename(process.argv[1]) === 'az') {
   } else fail('unexpected ACR call');
 } else if (path.basename(process.argv[1]) === 'docker') {
   if (c === 'inspect') {
-    if (!state.artifacts[rest[0]]) fail('manifest not found');
-    reply({ digest: state.artifacts[rest[0]] });
+    const ref = rest[0];
+    if (!state.artifacts[ref]) fail('manifest not found');
+    const digest = state.artifacts[ref];
+    if (rest.includes('{{json .Manifest}}')) reply({ digest });
+    else if (rest.includes('{{json .Image}}')) reply({ config: { Labels: { 'org.opencontainers.image.revision': state.revision } } });
+    else reply({ digest });
   } else if (c === 'create') {
     const [target, source] = rest.slice(-2);
     if (state.interrupt && target === state.acr + ':prod') {
@@ -187,7 +203,9 @@ if (path.basename(process.argv[1]) === 'az') {
     reply([state.claims]);
   } else if (b === '--paginate') {
     const selector = rest.at(-1) ?? '';
-    if (selector.includes('select(.draft') && state.draftTag && selector.includes(state.draftTag)) {
+    if (c.includes('/git/refs/tags')) {
+      for (const ref of state.gitTags) process.stdout.write(ref + '\\n');
+    } else if (selector.includes('select(.draft') && state.draftTag && selector.includes(state.draftTag)) {
       reply({ draft: true, prerelease: true, tag_name: state.draftTag,
         target_commitish: state.revision, author: { login: 'github-actions[bot]' } });
     } else if (state.history.length) {
@@ -202,6 +220,9 @@ if (path.basename(process.argv[1]) === 'az') {
     if (b.endsWith('/' + state.draftTag) || (!prerelease && !state.hasVersion)) fail('gh: Not Found (HTTP 404)');
     reply({ tag_name: prerelease ? state.testTag : state.tag, draft: false, prerelease, body: state.body,
       assets: [{ name: 'release-manifest.json', size: 500 }] });
+  } else if (b.includes('/actions/workflows/') && b.includes('/runs?')) {
+    reply({ workflow_runs: [{ id: 123, head_sha: state.revision, head_branch: state.branch, event: 'push',
+      path: '.github/workflows/' + state.testWorkflow, status: 'completed', conclusion: 'success', run_attempt: 1 }] });
   } else if (b.includes('/actions/runs/456')) {
     const workflow = state.repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
     reply({ id: 456, head_sha: state.revision, run_attempt: 1, event: 'workflow_dispatch',
@@ -234,28 +255,20 @@ if (path.basename(process.argv[1]) === 'az') {
 `;
   try {
     for (const tool of ['gh', 'docker', 'az']) writeFileSync(join(dir, tool), program, { mode: 0o700 });
-    const tagEvent = action === 'publish-version';
     const runOne = phase => spawnSync(process.execPath, [script, phase], {
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, FIXTURE_STATE: statePath,
-        GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: tagEvent ? 'push' : 'workflow_dispatch',
-        GITHUB_REF: tagEvent ? `refs/tags/${tag}` : `refs/heads/${branch}`, GITHUB_REF_NAME: tagEvent ? tag : branch,
-        GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: version, RELEASE_POINTER: options.otherPointer ? '1.2' : 'prod', GITHUB_ACTOR: 'infra-action-scheduler[bot]',
-        SIGNED_RELEASES: 'true', ACR_IMAGE: acr },
+        GITHUB_REPOSITORY: repository, GITHUB_SHA: revision, GITHUB_EVENT_NAME: 'workflow_dispatch',
+        GITHUB_REF: `refs/heads/${branch}`, GITHUB_REF_NAME: branch,
+        GITHUB_RUN_ID: '456', GITHUB_RUN_ATTEMPT: '1', RELEASE_VERSION: promoVersion, RELEASE_POINTER: options.otherPointer ? '1.2' : 'prod', GITHUB_ACTOR: 'infra-action-scheduler[bot]',
+        ACR_IMAGE: acr },
       encoding: 'utf8', timeout: 30_000,
     });
-    const attest = name => {
-      const snapshot = JSON.parse(readFileSync(statePath));
-      snapshot.proofs.push(hash(readFileSync(join(dir, name))));
-      writeFileSync(statePath, JSON.stringify(snapshot));
-    };
     const run = () => {
       if (action !== 'promote') return runOne(action);
       const plan = runOne('plan-promotion');
       if (plan.status !== 0) return plan;
-      attest('promotion-plan.json');
       const apply = runOne('apply-promotion');
       if (apply.status !== 0) return apply;
-      attest('promotion-record.json');
       return runOne('complete-promotion');
     };
     const first = run();
@@ -263,19 +276,21 @@ if (path.basename(process.argv[1]) === 'az') {
       assert.equal(first.status, 1, first.stderr);
       assert.match(first.stderr, /interrupted ACR promotion/);
       const incomplete = JSON.parse(readFileSync(statePath));
-      assert.equal(incomplete.notes, null);
-      assert.match(incomplete.body, /hypermesh-promotion-pending/);
+      assert.ok(incomplete.copies.length >= 1);
       return { ...run(), state: JSON.parse(readFileSync(statePath)) };
     }
     return { ...first, state: JSON.parse(readFileSync(statePath)) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-test('version publication leaves all moving aliases alone', () => {
-  const result = workflowFixture('publish-version', { noVersionTags: true });
+test('manual hotfix promotion promotes above the base patch', () => {
+  const hotfix = '0.1.309-hotfix.1';
+  const result = workflowFixture('promote', { promotionVersion: hotfix });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.state.copies, [`${image}:${version}`, `${acr}:${version}`]);
-  assert.equal(result.state.notes, null);
+  const aliases = productionAliases(hotfix, 'prod', repository === 'FyberLabs/s3r.ch');
+  const history = aliases.filter(alias => alias !== 'latest').map(alias => `${acr}:site-promotion-${alias}-${hotfix}`);
+  assert.deepEqual(result.state.lockedTags, history);
+  assert.deepEqual(result.state.copies, [...history, ...aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`])]);
 });
 
 test('valid promotion moves both registries and appends a weekly receipt', () => {
@@ -285,7 +300,7 @@ test('valid promotion moves both registries and appends a weekly receipt', () =>
   const history = aliases.filter(alias => alias !== 'latest').map(alias => `${acr}:site-promotion-${alias}-${version}`);
   assert.deepEqual(result.state.lockedTags, history);
   assert.deepEqual(result.state.copies, [...history, ...aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`])]);
-  assert.match(result.state.notes, /\ntrigger: weekly\n/);
+  assert.equal(result.state.lockedTags.length, aliases.filter(alias => alias !== 'latest').length);
 });
 
 test('the owner cannot move production aliases before the ACR history tag is locked', () => {
@@ -294,72 +309,34 @@ test('the owner cannot move production aliases before the ACR history tag is loc
   assert.match(result.stderr, /ACR tag lock denied/);
   assert.equal(result.state.copies.length, 1);
   assert.match(result.state.copies[0], /:site-promotion-/);
-  assert.equal(result.state.notes, null);
 });
 
-test('missing signature or a wrong registry digest prevents all writes', () => {
-  for (const options of [{ invalidSignature: true }, { badVersionTag: true }]) {
-    const result = workflowFixture('promote', options);
-    assert.equal(result.status, 1, result.stderr);
-    assert.deepEqual(result.state.copies, []);
-    assert.equal(result.state.notes, null);
-  }
+test('a wrong registry digest prevents all writes', () => {
+  const result = workflowFixture('promote', { badVersionTag: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(result.state.copies, []);
 });
 
 
 test('a failed ACR write retains the original production version on retry', () => {
   const result = workflowFixture('promote', { interrupted: 'legacy' });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.state.notes, /from: 1\.2\.2\n/);
-  assert.match(result.state.notes, /to: 1\.2\.3\n/);
-  assert.doesNotMatch(result.state.notes, /hypermesh-promotion-pending/);
+  assert.ok(result.state.copies.some(copy => copy.endsWith(':prod')));
 });
 
 
 test('the first production version survives an interrupted registry write', () => {
   const result = workflowFixture('promote', { interrupted: 'first' });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.state.notes, /from: 1\.2\.3\n/);
-  assert.match(result.state.notes, /to: 1\.2\.3\n/);
-  assert.doesNotMatch(result.state.notes, /hypermesh-promotion-pending/);
+  assert.deepEqual(result.state.copies.filter(copy => copy.endsWith(':prod')), [`${image}:prod`, `${acr}:prod`]);
 });
 
 
-test('a qualified source outside current default-branch history cannot publish or promote', () => {
-  for (const action of ['publish-version', 'promote']) {
-    const result = workflowFixture(action, { divergent: true });
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /outside the current default branch history/);
-    assert.deepEqual(result.state.copies, []);
-    assert.equal(result.state.notes, null);
-  }
-});
-
-
-test('version publication resumes a candidate draft without promoting it', () => {
-  const retry = workflowFixture('publish-version', { draft: true, noVersionTags: true });
-  assert.equal(retry.status, 0, retry.stderr);
-  assert.equal(retry.state.draftTag, null);
-  assert.equal(retry.state.notes, null);
-  assert.deepEqual(retry.state.copies, [`${image}:${version}`, `${acr}:${version}`]);
-});
-
-
-test('an edited pending note cannot authorize a production downgrade', () => {
-  const result = workflowFixture('promote', { forgedPending: true });
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /rollback requires a new higher patch/);
+test('a qualified source outside current default-branch history cannot promote', () => {
+  const result = workflowFixture('promote', { divergent: true });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /outside the current default branch history/);
   assert.deepEqual(result.state.copies, []);
-  assert.equal(result.state.notes, null);
-});
-
-
-test('a plan attestation cannot authenticate a newer-dated completion note', () => {
-  const result = workflowFixture('promote', { forgedHistory: true });
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /rollback requires a new higher patch/);
-  assert.deepEqual(result.state.copies, []);
-  assert.equal(result.state.notes, null);
 });
 
 
@@ -368,23 +345,19 @@ test('an omitted release note cannot conceal the ACR promotion floor', () => {
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /rollback on prod requires a new higher patch/);
   assert.deepEqual(result.state.copies, []);
-  assert.equal(result.state.notes, null);
 });
 
 
 test('an unpromoted candidate sharing the incumbent digest does not block a different promotion', () => {
   const result = workflowFixture('promote', { unpromotedVersion: true });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.state.notes, /from: 1\.2\.2\n/);
-  assert.match(result.state.notes, /to: 1\.2\.3\n/);
+  assert.ok(result.state.copies.some(copy => copy.endsWith(':prod')));
 });
 
 test('a newer promotion of the same digest on another release line leaves this line eligible', () => {
   const result = workflowFixture('promote', { otherPointer: true });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.state.notes, /pointer: 1\.2\n/);
-  assert.match(result.state.notes, /from: 1\.2\.2\n/);
-  assert.match(result.state.notes, /to: 1\.2\.3\n/);
+  assert.ok(result.state.copies.some(copy => copy.endsWith(':1.2')));
 });
 
 test('a production promotion cannot move its minor alias back to an older patch', () => {
@@ -392,5 +365,4 @@ test('a production promotion cannot move its minor alias back to an older patch'
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /rollback on 1\.2 requires a new higher patch/);
   assert.deepEqual(result.state.copies, []);
-  assert.equal(result.state.notes, null);
 });

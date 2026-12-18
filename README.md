@@ -63,20 +63,20 @@ s3r.ch is open source under the [Apache License 2.0](LICENSE). [SociACL](https:/
 
 ## Run a release copy yourself
 
-A running service follows a version tag and picks up patches on that line. TEST uses `ghcr.io/fyberlabs/s3r.ch:test`, which advances when a new build is published. A production copy uses a minor tag such as `ghcr.io/fyberlabs/s3r.ch:1.4`. Services are patch-compatible within a minor version. Each code change is a new patch version, and a downloadable package uses that version. A digest may be recorded to verify which image a tag resolved to. It is not how you deploy. See [docs/release.md](docs/release.md).
+TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
 
 ```text
-ghcr.io/fyberlabs/s3r.ch:test
-ghcr.io/fyberlabs/s3r.ch:1.4
+ghcr.io/fyberlabs/s3r.ch:vX.Y.Z
+ghcr.io/fyberlabs/s3r.ch:1.4.2
 ```
 
 ```bash
 docker run --rm -p 8080:8080 \
   -e S3RCH_SESSION_SIGNING_KEY \
-  ghcr.io/fyberlabs/s3r.ch:test
+  "ghcr.io/fyberlabs/s3r.ch:${TEST_TAG:?Set TEST_TAG to the version matching latest}"
 ```
 
-The command above is the web process for a test installation. Gun is a second process, `node /app/seed-peer.cjs`, with its own volume, using the same tag. See [docs/deployment.md](docs/deployment.md). For a production minor line, use `ghcr.io/fyberlabs/s3r.ch:1.4` in place of `:test`.
+The command above is the web process for a test installation. Gun is a second process, `node /app/seed-peer.cjs`, with its own volume, using the same tag. See [docs/deployment.md](docs/deployment.md). Use the approved release version for production.
 
 Set `S3RCH_SESSION_SIGNING_KEY` in the shell first. It must be at least 32 characters. The web process listens on port 8080. Give the peer its own `/app/data` volume for Gun radisk and the seeder snapshot. The forum file stays on the web process. Replacing a container without its volume drops the files on that container. Production account links live in Azure Blob. The mesh key stays in the browser.
 
@@ -124,7 +124,7 @@ Standalone Next and the Gun preload, on one HTTP server:
 
 ```bash
 npm run build
-S3RCH_SESSION_SIGNING_KEY='replace-with-32-or-more-characters' \
+S3RCH_SESSION_SIGNING_KEY_FILE=/run/secrets/session-signing-key \
   PORT=8080 HOSTNAME=0.0.0.0 npm start
 ```
 

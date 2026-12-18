@@ -1,3 +1,4 @@
+import { fixtureEnvironment } from "../../scripts/secret-file-fixtures";
 /** Test-only ACL fetch wiring for session principal resolution (not imported by production routes). */
 import type { TestContext } from "node:test";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
@@ -21,13 +22,13 @@ export function withPinnedWallClockSeconds<T>(
 }
 
 export function applySessionPrincipalAclEnv(marker = ACL_KEY) {
-  process.env.S3RCH_SESSION_SIGNING_KEY = process.env.S3RCH_SESSION_SIGNING_KEY ?? "s".repeat(40);
+  fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY = fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY ?? "s".repeat(40);
   process.env.S3RCH_AUTHORITY_BACKEND = "acl";
   process.env.S3RCH_SITE_ORIGIN = "https://test.s3r.ch";
   process.env.S3RCH_STATEMENT_SOURCE_ORIGIN = ACL_ORIGIN;
   process.env.S3RCH_STATEMENT_SOURCE_TENANT_ID = ACL_TENANT;
   process.env.S3RCH_STATEMENT_SOURCE_SCOPE = ACL_SCOPE;
-  process.env.S3RCH_SERVICE_CREDENTIAL = marker;
+  fixtureEnvironment.S3RCH_SERVICE_CREDENTIAL = marker;
   process.env.S3RCH_IDENTITY_REPLAY_BACKEND = "spanopticon";
   process.env.S3RCH_IDENTITY_REPLAY_ORIGIN = ACL_ORIGIN;
   process.env.S3RCH_IDENTITY_REPLAY_TENANT_ID = ACL_TENANT;

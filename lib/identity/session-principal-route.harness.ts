@@ -1,3 +1,4 @@
+import { fixtureEnvironment } from "../../scripts/secret-file-fixtures";
 /**
  * Isolated process: real /api/identity/session and /api/outbound handlers with ACL fetch stub.
  * Spawned from session-principal-route.test.ts only.
@@ -32,7 +33,7 @@ async function seaSessionCookie(pair: SeaPair, origin: string, secret: string, o
 async function main() {
   const origin = "https://test.s3r.ch";
   const secret = "s".repeat(40);
-  process.env.S3RCH_SESSION_SIGNING_KEY = secret;
+  fixtureEnvironment.S3RCH_SESSION_SIGNING_KEY = secret;
 
   const principal = forumRotationTestPub(1);
   const currentKey = forumRotationTestPub(2);

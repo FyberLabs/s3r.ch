@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import {forumRotationTestPub} from './forum-rotation-test-helpers';
 // Cookie crypto and transport contracts execute in CI only.
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import {deviceServer} from './device-server';
 import {devicePersonCookie} from './device-cookies';
 const origin='https://s3r.ch',context='recovery-owner-context';
 const scope={sourceOrigin:origin,destinationOrigin:origin,application:'s3r.ch',tenant:'11111111-1111-1111-1111-111111111111',audience:'device'};
-const env={S3RCH_SESSION_SIGNING_KEY:'x'.repeat(40),S3RCH_RECOVERY_STORE_ENABLED:'true',S3RCH_OAUTH_ISSUER:'https://issuer.example/realm',S3RCH_DEVICE_TRANSFER_CONFIG:JSON.stringify({v:1,scope,auth:'https://auth.example/auth/sea-device-link/v1/',acl:'https://acl.example/api/v1/acl/sociacl/device-transfer/',provider:'panopticon'})};
+const env=withSecretFiles({S3RCH_SESSION_SIGNING_KEY:'x'.repeat(40),S3RCH_RECOVERY_STORE_ENABLED:'true',S3RCH_OAUTH_ISSUER:'https://issuer.example/realm',S3RCH_DEVICE_TRANSFER_CONFIG:JSON.stringify({v:1,scope,auth:'https://auth.example/auth/sea-device-link/v1/',acl:'https://acl.example/api/v1/acl/sociacl/device-transfer/',provider:'panopticon'})});
 const encryptionPub='axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU';
 const p=forumRotationTestPub(1);
 const row={principal:p,signingPub:p,epub:encryptionPub,rotationSeq:0,bytesHex:'01'+'00'.repeat(60)};

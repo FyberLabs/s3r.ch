@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import { requestHost, requestIsSecure } from "../request-origin";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -73,6 +74,10 @@ describe("S3RCH_SESSION_SIGNING_KEY", () => {
     assert.equal(getIdentitySecret({ NODE_ENV: "development" }), LOCAL_SESSION_SECRET);
   });
 
+  it("rejects an obsolete inline signing key without a file", () => {
+    assert.throws(() => getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: "obsolete" }), /_FILE/);
+  });
+
   it("throws in production when missing", () => {
     assert.throws(
       () => getIdentitySecret({ NODE_ENV: "production" }),
@@ -82,13 +87,13 @@ describe("S3RCH_SESSION_SIGNING_KEY", () => {
 
   it("rejects a short secret", () => {
     assert.throws(
-      () => getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: "too-short", NODE_ENV: "development" }),
+      () => getIdentitySecret(withSecretFiles({ S3RCH_SESSION_SIGNING_KEY: "too-short", NODE_ENV: "development" })),
       IdentitySecretError,
     );
   });
 
   it("accepts a long secret", () => {
     const secret = "x".repeat(32);
-    assert.equal(getIdentitySecret({ S3RCH_SESSION_SIGNING_KEY: secret }), secret);
+    assert.equal(getIdentitySecret(withSecretFiles({ S3RCH_SESSION_SIGNING_KEY: secret })), secret);
   });
 });

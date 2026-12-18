@@ -1,3 +1,4 @@
+import { withSecretFiles } from "../../scripts/secret-file-fixtures";
 import { createSeaPair } from "@/lib/identity/sea";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -11,9 +12,9 @@ import { createIdentitySessions } from "./sea-session";
 import { fixtureUnrotatedPrincipal } from "./sea-session.test-helpers";
 import { signForumRecord } from "../forum-sign";
 import type { SeaPair } from "./sea";
-const env = { S3RCH_SESSION_SIGNING_KEY: "s".repeat(32), S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
+const env = withSecretFiles({ S3RCH_SESSION_SIGNING_KEY: "s".repeat(32), S3RCH_IDENTITY_REPLAY_BACKEND: "spanopticon",
   S3RCH_IDENTITY_REPLAY_ORIGIN: "https://storage.example", S3RCH_IDENTITY_REPLAY_TENANT_ID: "afee9b29-1706-5590-bbbf-e58df8945ac0",
-  S3RCH_SERVICE_CREDENTIAL: "dedicated-key" };
+  S3RCH_SERVICE_CREDENTIAL: "dedicated-key" });
 const origin = "https://s3r.ch";
 
 test("site session exposes the stable principal and its current signing key", async () => {
@@ -112,12 +113,12 @@ test("site identity is disabled without remote replay and rejects partial config
   const noIO: typeof fetch = async () => { assert.fail("no provider call"); };
   const get = new Request(origin+"/api/identity/sea/session");
   assert.deepEqual(await (await siteSeaSession(get,"session",{},noIO)).json(), { enabled:false, principal:null, currentKey:null, expiresAt:null });
-  assert.deepEqual(await (await siteSeaSession(get,"session",{S3RCH_SERVICE_CREDENTIAL:"dedicated-key"},noIO)).json(),
+  assert.deepEqual(await (await siteSeaSession(get,"session",withSecretFiles({S3RCH_SERVICE_CREDENTIAL:"dedicated-key"}),noIO)).json(),
     { enabled:false, principal:null, currentKey:null, expiresAt:null });
   const post = new Request(origin+"/api/identity/sea/challenge", { method:"POST", headers:{origin,"content-type":"application/json"}, body:"{}" });
   assert.equal((await siteSeaSession(post,"challenge",{},noIO)).status,503);
   assert.equal((await siteSeaSession(get,"session",{S3RCH_IDENTITY_REPLAY_BACKEND:"spanopticon"},noIO)).status,503);
-  assert.equal((await siteSeaSession(get,"session",{...env,S3RCH_SESSION_SIGNING_KEY:undefined},noIO)).status,503);
+  assert.equal((await siteSeaSession(get,"session",withSecretFiles({...env,S3RCH_SESSION_SIGNING_KEY:undefined}),noIO)).status,503);
   assert.equal((await siteSeaSession(get,"unknown",env,noIO)).status,404);
   assert.equal((await siteSeaSession(get,"challenge",env,noIO)).status,404);
 });

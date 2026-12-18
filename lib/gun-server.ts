@@ -1,3 +1,4 @@
+import { serviceSecret } from "./service-secret";
 import { mkdirSync, renameSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { publishPublicFeed } from "../public-feed-cache.cjs";
 import { dirname } from "node:path";
@@ -76,10 +77,10 @@ export function getServerGun(server?: Server): GunRoot {
     const Gun = loadGun();
     g.__s3rchGun = Gun({
       web: server,
-      ...(server && process.env.S3RCH_TEST_ORIGIN_ID !== undefined ? {
+      ...(server && serviceSecret(process.env, "S3RCH_TEST_ORIGIN_ID") !== undefined ? {
         ws: {
           verifyClient: ({ req }: { req: IncomingMessage }) =>
-            testOriginAllowed(process.env.S3RCH_TEST_ORIGIN_ID, req.headers["x-azure-fdid"]),
+            testOriginAllowed(serviceSecret(process.env, "S3RCH_TEST_ORIGIN_ID"), req.headers["x-azure-fdid"]),
         },
       } : {}),
       file: gunFilePath(),
