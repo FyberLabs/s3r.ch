@@ -6,7 +6,7 @@ import fs from "node:fs";
 import {
   immutableShaTag,
   localImageConfigId,
-  registerLocalTagCleanup,
+  scheduleLocalTagCleanup,
   remoteManifestDigest,
 } from "./container-registry.mjs";
 import { imageForRepository } from "./ghcr-image-version.mjs";
@@ -29,26 +29,30 @@ if (!expected || image !== expected || !/^[a-f0-9]{40}$/.test(revision) || !/^sh
   process.exit(1);
 }
 
-registerLocalTagCleanup(["s3rch:release", "s3rch:published"]);
+const cleanup = scheduleLocalTagCleanup(["s3rch:release", "s3rch:published"]);
 
-const shaTag = immutableShaTag(revision);
-const existing = remoteManifestDigest(`${image}:${shaTag}`, { optional: true });
-if (existing) {
-  if (existing !== digest) throw new Error(`immutable tag ${shaTag} already points at a different manifest`);
-  console.log(`Reusing existing ${image}:${shaTag}@${existing}`);
-} else {
-  if (!localTag) {
-    console.error("LOCAL_TAG is required to publish a missing immutable sha tag.");
-    process.exit(1);
+try {
+  const shaTag = immutableShaTag(revision);
+  const existing = remoteManifestDigest(`${image}:${shaTag}`, { optional: true });
+  if (existing) {
+    if (existing !== digest) throw new Error(`immutable tag ${shaTag} already points at a different manifest`);
+    console.log(`Reusing existing ${image}:${shaTag}@${existing}`);
+  } else {
+    if (!localTag) {
+      console.error("LOCAL_TAG is required to publish a missing immutable sha tag.");
+      process.exit(1);
+    }
+    localImageConfigId(localTag);
+    const pushedTag = `${image}:${shaTag}`;
+    execFileSync("docker", ["tag", localTag, pushedTag], { stdio: "inherit" });
+    execFileSync("docker", ["push", pushedTag], { stdio: "inherit" });
+    const published = remoteManifestDigest(pushedTag);
+    if (published !== digest) throw new Error(`push of ${pushedTag} returned ${published}, expected ${digest}`);
+    console.log(`Published ${pushedTag}@${digest}`);
   }
-  localImageConfigId(localTag);
-  const pushedTag = `${image}:${shaTag}`;
-  execFileSync("/usr/bin/docker", ["tag", localTag, pushedTag], { stdio: "inherit" });
-  execFileSync("/usr/bin/docker", ["push", pushedTag], { stdio: "inherit" });
-  const published = remoteManifestDigest(pushedTag);
-  if (published !== digest) throw new Error(`push of ${pushedTag} returned ${published}, expected ${digest}`);
-  console.log(`Published ${pushedTag}@${digest}`);
-}
 
-output("tag", shaTag);
-output("digest", digest);
+  output("tag", shaTag);
+  output("digest", digest);
+} finally {
+  cleanup();
+}

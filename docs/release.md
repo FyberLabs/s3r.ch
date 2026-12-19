@@ -5,7 +5,7 @@ stable SEA principal. See [outbound publisher ownership](configuration.md#outbou
 
 Each merge to `master` publishes an immutable `ghcr.io/fyberlabs/s3r.ch:sha-<40-char-commit>` image and may advance `:latest` only when that commit is still the branch tip. `vX.Y.Z` image tags are published only when the matching git tag is pushed (they reuse the immutable sha tag for the same commit). TEST resolves `latest` to its matching `vX.Y.Z` (Infra **R34**). Smoke, readiness, and static checks run independently of registry tagging. A failed readiness check leaves the published image in place.
 
-For an authorized production version, run **Promote production** on the selected `vX.Y.Z` git tag. Production rollout uses that explicit version tag. This repository does not publish `:test` or `:prod` registry aliases.
+For an authorized production version, run **Promote production** from the default branch (`master`) and set the workflow `version` input to the selected `vX.Y.Z` tag. Production rollout uses that explicit version tag. This repository does not publish `:test` or `:prod` registry aliases.
 
 A digest may be stored on the release record so someone can verify which image a tag resolved to. It is not the image reference a running service uses.
 

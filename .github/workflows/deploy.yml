@@ -20,6 +20,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       IMAGE: ghcr.io/fyberlabs/s3r.ch
@@ -69,6 +70,29 @@ jobs:
           BUILT_DIGEST: ${{ steps.build.outputs.digest }}
           LOCAL_TAG: s3rch:release
         run: node scripts/publish-immutable-sha.mjs
+      - name: Isolate Azure credentials for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          mkdir -p "$RUNNER_TEMP/site-azure"
+          echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          client-id: ${{ vars.S3RCH_TEST_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+      - name: Authenticate to the existing ACR for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR login server}"
+          token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
+          echo "::add-mask::$token"
+          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
       - name: Verify version tag publication
         if: startsWith(github.ref, 'refs/tags/v')
         id: version
@@ -90,6 +114,9 @@ jobs:
   advance-latest:
     needs: build-image
     if: github.ref == 'refs/heads/master'
+    concurrency:
+      group: s3rch-advance-latest
+      cancel-in-progress: false
     runs-on: [self-hosted, linux, x64]
     environment: test
     permissions:

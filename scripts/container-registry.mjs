@@ -23,14 +23,24 @@ function defaultRun(name, args) {
 }
 
 export function registerLocalTagCleanup(tags, run = defaultRun) {
-  const names = [...new Set(tags.filter(Boolean))];
-  for (const tag of names) {
+  for (const tag of [...new Set(tags.filter(Boolean))]) {
     try {
       run("docker", ["image", "rm", "-f", tag]);
     } catch {
-      // Best-effort cleanup before pull/tag/push steps that may fail later.
+      // Best-effort cleanup.
     }
   }
+}
+
+/** Register cleanup early; run the returned function in a `finally` block after publication. */
+export function scheduleLocalTagCleanup(tags, run = defaultRun) {
+  let done = false;
+  const names = [...new Set(tags.filter(Boolean))];
+  return () => {
+    if (done) return;
+    done = true;
+    registerLocalTagCleanup(names, run);
+  };
 }
 
 export function parseRemoteManifestJson(rawStdout) {
@@ -102,38 +112,39 @@ export function localImageConfigId(image, run = defaultRun) {
   return id;
 }
 
-export function imageRevisionFromConfig(config, run = defaultRun) {
-  let raw;
-  try {
-    raw = run("docker", ["buildx", "imagetools", "inspect", "--raw", config]);
-  } catch (error) {
-    throw new Error(`config blob ${config} is not readable: ${error.message}`);
-  }
-  const parsed = parseRemoteManifestJson(raw);
-  const labels = parsed?.config?.Labels ?? parsed?.Labels ?? {};
+export function revisionFromImageConfig(imageJson) {
+  const platform = imageJson?.["linux/amd64"] ?? imageJson;
+  const labels = platform?.config?.Labels ?? {};
   const revision = String(labels["org.opencontainers.image.revision"] ?? "").trim();
-  if (!SHA.test(revision)) throw new Error(`image revision label is missing on ${config}`);
+  if (!SHA.test(revision)) throw new Error("image revision label is missing");
   return revision;
 }
 
-export function remoteImageRevision(ref, options = {}) {
-  const config = remoteConfigDigest(ref, options);
-  if (!config) return null;
-  return imageRevisionFromConfig(config, options.run);
+export function remoteImageRevision(ref, { optional = false, run = defaultRun } = {}) {
+  let result;
+  try {
+    result = run("docker", ["buildx", "imagetools", "inspect", ref, "--format", "{{json .Image}}"]);
+  } catch (error) {
+    const stderr = String(error.stderr ?? error.message ?? "").trim();
+    if (optional && NOT_FOUND.test(stderr)) return null;
+    throw error;
+  }
+  return revisionFromImageConfig(JSON.parse(result));
 }
 
-export function createRegistryTag(image, tag, digest, run = defaultRun) {
+export function createRegistryTag(targetImage, tag, digest, { sourceImage = targetImage, run = defaultRun } = {}) {
+  const source = `${sourceImage}@${digest}`;
   run("docker", [
     "buildx",
     "imagetools",
     "create",
     "--prefer-index=false",
     "--tag",
-    `${image}:${tag}`,
-    `${image}@${digest}`,
+    `${targetImage}:${tag}`,
+    source,
   ]);
-  const actual = remoteManifestDigest(`${image}:${tag}`, { run });
-  if (actual !== digest) throw new Error(`tag ${image}:${tag} changed the manifest digest`);
+  const actual = remoteManifestDigest(`${targetImage}:${tag}`, { run });
+  if (actual !== digest) throw new Error(`tag ${targetImage}:${tag} changed the manifest digest`);
   return actual;
 }
 

@@ -94,6 +94,10 @@ test("image smoke reports independently of TEST deploy; merge publication has no
   assert.match(testWorkflow, /publish-immutable-sha\.mjs/);
   assert.match(testWorkflow, /advance-registry-latest\.mjs/);
   assert.match(testWorkflow, /tags:\s*\["v\*"\]/);
+  const build = job('build-image');
+  assert.match(build, /Authenticate to the existing ACR for version tags/);
+  assert.match(build, /vars\.S3RCH_TEST_DEPLOY_CLIENT_ID/);
+  assert.match(job('advance-latest'), /group: s3rch-advance-latest/);
   assert.equal(job('publish'), undefined);
   assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/container-registry.mjs"));
 });

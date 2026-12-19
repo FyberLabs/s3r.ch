@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  createRegistryTag,
   immutableShaTag,
   parseRemoteManifestConfigDigest,
   remoteConfigDigest,
+  remoteImageRevision,
   remoteManifestDigest,
   registerLocalTagCleanup,
+  revisionFromImageConfig,
+  scheduleLocalTagCleanup,
 } from "./container-registry.mjs";
 
 const revision = "a".repeat(40);
@@ -70,11 +74,58 @@ describe("container-registry", () => {
     assert.ok(calls.some((entry) => entry.includes("--raw")));
   });
 
-  it("registers local docker cleanup before later steps can fail", () => {
+  it("removes local tags immediately when asked", () => {
     const removed = [];
     registerLocalTagCleanup(["s3rch:release"], (name, args) => {
       removed.push(args.join(" "));
     });
     assert.deepEqual(removed, ["image rm -f s3rch:release"]);
+  });
+
+  it("defers local docker cleanup until the returned function runs", () => {
+    const removed = [];
+    const cleanup = scheduleLocalTagCleanup(["s3rch:release"], (name, args) => {
+      removed.push(args.join(" "));
+    });
+    assert.deepEqual(removed, []);
+    cleanup();
+    assert.deepEqual(removed, ["image rm -f s3rch:release"]);
+    cleanup();
+    assert.deepEqual(removed, ["image rm -f s3rch:release"]);
+  });
+
+  it("reads revision labels from imagetools Image metadata", () => {
+    const imageJson = {
+      "linux/amd64": {
+        config: { Labels: { "org.opencontainers.image.revision": revision } },
+      },
+    };
+    assert.equal(revisionFromImageConfig(imageJson), revision);
+    const run = (name, args) => {
+      if (args.includes("{{json .Image}}")) return JSON.stringify(imageJson);
+      throw new Error(`unexpected ${args.join(" ")}`);
+    };
+    assert.equal(
+      remoteImageRevision("ghcr.io/fyberlabs/s3r.ch:sha-" + revision, { run }),
+      revision,
+    );
+  });
+
+  it("mirrors registry tags from an explicit GHCR source digest", () => {
+    const manifestDigest = `sha256:${"ab".repeat(32)}`;
+    const calls = [];
+    const run = (name, args) => {
+      calls.push(args);
+      if (args.includes("{{json .Manifest}}")) return JSON.stringify({ digest: manifestDigest });
+      return "";
+    };
+    createRegistryTag("example.azurecr.io/s3rch", "latest", manifestDigest, {
+      sourceImage: "ghcr.io/fyberlabs/s3r.ch",
+      run,
+    });
+    const createCall = calls.find((args) => args.includes("create"));
+    assert.ok(createCall);
+    assert.ok(createCall.includes(`ghcr.io/fyberlabs/s3r.ch@${manifestDigest}`));
+    assert.ok(!createCall.includes(`example.azurecr.io/s3rch@${manifestDigest}`));
   });
 });
