@@ -98,6 +98,7 @@ test("image smoke reports independently of TEST deploy; merge publication has no
   assert.match(testWorkflow, /tags:\s*\["v\*"\]/);
   const build = job('build-image');
   assert.match(build, /github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(build, /id: final[\s\S]*shell: bash[\s\S]*\[\[ "\$digest" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\]/);
   assert.match(build, /Authenticate to the existing ACR for version tags/);
   assert.match(build, /vars\.S3RCH_TEST_DEPLOY_CLIENT_ID/);
   assert.match(job('advance-latest'), /group: s3rch-advance-latest/);

@@ -107,12 +107,13 @@ jobs:
         run: node scripts/publish-version-tag.mjs
       - name: Expose image digest
         id: final
+        shell: bash
         env:
           MASTER_DIGEST: ${{ steps.selected.outputs.digest }}
           VERSION_DIGEST: ${{ steps.version.outputs.digest }}
         run: |
           digest="${MASTER_DIGEST:-$VERSION_DIGEST}"
-          test "$digest" =~ ^sha256:[0-9a-f]{64}$
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
 
