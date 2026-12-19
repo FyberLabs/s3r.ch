@@ -26,7 +26,7 @@ function output(name, value) {
 
 function mirrorVersionTagToAcr(acr, versionTag, digest, ghcrImage) {
   if (!acr) return;
-  execFileSync("docker", [
+  execFileSync("/usr/bin/docker", [
     "buildx",
     "imagetools",
     "create",

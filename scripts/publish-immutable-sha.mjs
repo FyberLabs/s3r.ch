@@ -44,8 +44,8 @@ try {
     }
     localImageConfigId(localTag);
     const pushedTag = `${image}:${shaTag}`;
-    execFileSync("docker", ["tag", localTag, pushedTag], { stdio: "inherit" });
-    execFileSync("docker", ["push", pushedTag], { stdio: "inherit" });
+    execFileSync("/usr/bin/docker", ["tag", localTag, pushedTag], { stdio: "inherit" });
+    execFileSync("/usr/bin/docker", ["push", pushedTag], { stdio: "inherit" });
     const published = remoteManifestDigest(pushedTag);
     if (published !== digest) throw new Error(`push of ${pushedTag} returned ${published}, expected ${digest}`);
     console.log(`Published ${pushedTag}@${digest}`);
