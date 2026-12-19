@@ -1,37 +1,37 @@
 /**
- * Push IMAGE:VERSION only when that tag is absent.
- * When it is already published with this version label, reuse its digest.
+ * Publish IMAGE:vX.Y.Z from the immutable sha-<revision> tag for this commit.
+ * Refuses to replace an existing version label on the registry.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import {
+  createRegistryTag,
+  immutableShaTag,
+  preflightImmutableShaTag,
+  registerLocalTagCleanup,
+  remoteManifestDigest,
+} from "./container-registry.mjs";
 import { fetchTagRelease, imageForRepository } from "./ghcr-image-version.mjs";
 import { versionTagPlan } from "./version-tag-plan.mjs";
 
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const STABLE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 function output(name, value) {
   const file = process.env.GITHUB_OUTPUT;
   const line = `${name}=${value}\n`;
-  if (!file) {
-    process.stdout.write(line);
-    return;
-  }
-  fs.appendFileSync(file, line);
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  if (file) fs.appendFileSync(file, line);
+  else process.stdout.write(line);
 }
 
 const image = process.env.IMAGE ?? "";
-const version = process.env.VERSION ?? "";
-const localBuild = process.env.LOCAL_TAG || "s3rch:release";
+const versionTag = process.env.VERSION_TAG ?? "";
+const expected = imageForRepository(process.env.GITHUB_REPOSITORY);
+const revision = process.env.GITHUB_SHA ?? "";
 const githubToken = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
 const actor = process.env.GITHUB_ACTOR || "";
-const expected = imageForRepository(process.env.GITHUB_REPOSITORY);
 
-if (!expected || image !== expected || !SEMVER.test(version) || localBuild !== "s3rch:release") {
-  console.error("IMAGE, VERSION, LOCAL_TAG, and GITHUB_REPOSITORY are required.");
+if (!expected || image !== expected || !STABLE.test(versionTag) || !/^[a-f0-9]{40}$/.test(revision)) {
+  console.error("IMAGE, VERSION_TAG, GITHUB_SHA, and GITHUB_REPOSITORY are required.");
   process.exit(1);
 }
 if (!githubToken) {
@@ -39,12 +39,15 @@ if (!githubToken) {
   process.exit(1);
 }
 
+registerLocalTagCleanup(["s3rch:release", "s3rch:published", `${image}:${versionTag}`]);
+
+const version = versionTag.slice(1);
 let existing;
 try {
-  existing = await fetchTagRelease(image, version, { githubToken, actor });
+  existing = await fetchTagRelease(image, versionTag, { githubToken, actor });
 } catch (error) {
   console.error(error.message);
-  console.error("Refusing to push because the existing version tag could not be read.");
+  console.error("Refusing to publish because the existing version tag could not be read.");
   process.exit(1);
 }
 
@@ -56,41 +59,47 @@ try {
   process.exit(1);
 }
 
+const { digest: sourceDigest } = preflightImmutableShaTag(image, revision);
+
 if (plan.action === "reuse") {
-  console.log(`Reusing ${image}:${version}@${plan.digest}. Not pushing a new image.`);
-  execFileSync("/usr/bin/docker", ["pull", `${image}@${plan.digest}`], { stdio: "inherit" });
-  execFileSync("/usr/bin/docker", ["tag", `${image}@${plan.digest}`, "s3rch:published"], { stdio: "inherit" });
+  if (plan.digest !== sourceDigest) {
+    console.error(`Published ${versionTag} disagrees with ${immutableShaTag(revision)}.`);
+    process.exit(1);
+  }
+  console.log(`Reusing ${image}:${versionTag}@${plan.digest}.`);
   output("digest", plan.digest);
   output("reused", "yes");
-  output("local_tag", "s3rch:published");
-} else {
-  execFileSync("/usr/bin/docker", ["tag", localBuild, `${image}:${version}`], { stdio: "inherit" });
-  execFileSync("/usr/bin/docker", ["push", `${image}:${version}`], { stdio: "inherit" });
-  let published = null;
-  let lastError = new Error(`GHCR tag ${version} was not readable after push`);
-  for (let attempt = 1; attempt <= 5; attempt += 1) {
-    try {
-      published = await fetchTagRelease(image, version, { githubToken, actor });
-      if (published) break;
-      lastError = new Error(`GHCR tag ${version} is not visible yet`);
-    } catch (error) {
-      lastError = error;
-    }
-    if (attempt < 5) await sleep(3000);
-  }
-  let pushed;
-  try {
-    pushed = versionTagPlan(published, version);
-  } catch (error) {
-    console.error(error.message);
-    process.exit(1);
-  }
-  if (pushed.action !== "reuse") {
-    console.error(lastError.message);
-    process.exit(1);
-  }
-  console.log(`Pushed ${image}@${pushed.digest}`);
-  output("digest", pushed.digest);
-  output("reused", "no");
-  output("local_tag", localBuild);
+  process.exit(0);
+}
+
+createRegistryTag(image, versionTag, sourceDigest);
+let published;
+try {
+  published = await fetchTagRelease(image, versionTag, { githubToken, actor });
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+const pushed = versionTagPlan(published, version);
+if (pushed.action !== "reuse" || pushed.digest !== sourceDigest) {
+  console.error(`${versionTag} did not publish the immutable candidate digest.`);
+  process.exit(1);
+}
+console.log(`Published ${image}:${versionTag}@${pushed.digest} from ${immutableShaTag(revision)}`);
+output("digest", pushed.digest);
+output("reused", "no");
+
+const acr = process.env.ACR_IMAGE ?? "";
+if (acr) {
+  execFileSync("/usr/bin/docker", [
+    "buildx",
+    "imagetools",
+    "create",
+    "--prefer-index=false",
+    "--tag",
+    `${acr}:${versionTag}`,
+    `${image}@${pushed.digest}`,
+  ], { stdio: "inherit" });
+  const acrVersion = remoteManifestDigest(`${acr}:${versionTag}`);
+  if (acrVersion !== pushed.digest) throw new Error("ACR version tag disagrees with GHCR");
 }

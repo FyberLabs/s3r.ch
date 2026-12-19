@@ -1,0 +1,54 @@
+/**
+ * Verify or publish ghcr.io image tag sha-<GITHUB_SHA> for the built digest.
+ */
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import {
+  immutableShaTag,
+  localImageConfigId,
+  registerLocalTagCleanup,
+  remoteManifestDigest,
+} from "./container-registry.mjs";
+import { imageForRepository } from "./ghcr-image-version.mjs";
+
+function output(name, value) {
+  const file = process.env.GITHUB_OUTPUT;
+  const line = `${name}=${value}\n`;
+  if (file) fs.appendFileSync(file, line);
+  else process.stdout.write(line);
+}
+
+const image = process.env.IMAGE ?? "";
+const digest = process.env.IMAGE_DIGEST ?? process.env.BUILT_DIGEST ?? "";
+const localTag = process.env.LOCAL_TAG ?? "";
+const expected = imageForRepository(process.env.GITHUB_REPOSITORY);
+const revision = process.env.GITHUB_SHA ?? "";
+
+if (!expected || image !== expected || !/^[a-f0-9]{40}$/.test(revision) || !/^sha256:[0-9a-f]{64}$/.test(digest)) {
+  console.error("IMAGE, GITHUB_SHA, and IMAGE_DIGEST are required.");
+  process.exit(1);
+}
+
+registerLocalTagCleanup(["s3rch:release", "s3rch:published"]);
+
+const shaTag = immutableShaTag(revision);
+const existing = remoteManifestDigest(`${image}:${shaTag}`, { optional: true });
+if (existing) {
+  if (existing !== digest) throw new Error(`immutable tag ${shaTag} already points at a different manifest`);
+  console.log(`Reusing existing ${image}:${shaTag}@${existing}`);
+} else {
+  if (!localTag) {
+    console.error("LOCAL_TAG is required to publish a missing immutable sha tag.");
+    process.exit(1);
+  }
+  localImageConfigId(localTag);
+  const pushedTag = `${image}:${shaTag}`;
+  execFileSync("/usr/bin/docker", ["tag", localTag, pushedTag], { stdio: "inherit" });
+  execFileSync("/usr/bin/docker", ["push", pushedTag], { stdio: "inherit" });
+  const published = remoteManifestDigest(pushedTag);
+  if (published !== digest) throw new Error(`push of ${pushedTag} returned ${published}, expected ${digest}`);
+  console.log(`Published ${pushedTag}@${digest}`);
+}
+
+output("tag", shaTag);
+output("digest", digest);

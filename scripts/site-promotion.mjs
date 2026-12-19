@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { remoteManifestDigest } from './container-registry.mjs';
 const SHA = /^[a-f0-9]{40}$/;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -21,7 +22,8 @@ export function releaseVersion(input) {
 export function productionAliases(version, pointer, includeMinor = false) {
   const line = releaseVersion(version).split('.').slice(0, 2).join('.');
   if (pointer !== 'prod' && pointer !== line) throw Error('Pointer must be prod or the selected minor line');
-  return [...new Set([...(includeMinor ? [line] : []), pointer])];
+  if (pointer === 'prod') return includeMinor ? [line] : [];
+  return [pointer];
 }
 
 export function verifyManifest(manifest, { repository, image, revision, tag, channel }) {
@@ -67,16 +69,10 @@ function requireDefaultBranchCommit(config, revision) {
 }
 
 function artifactDigest(ref, optional = false) {
-  let result;
-  try {
-    result = command('docker', ['buildx', 'imagetools', 'inspect', ref, '--format', '{{json .Manifest}}']);
-  } catch (error) {
-    if (optional && /(?:not found|manifest unknown|manifest_unknown)\s*$/i.test(String(error.stderr).trim())) return null;
-    throw error;
-  }
-  const digest = JSON.parse(result).digest;
-  if (!DIGEST.test(digest)) throw Error(`Registry returned an invalid digest for ${ref}`);
-  return digest;
+  return remoteManifestDigest(ref, {
+    optional,
+    run: (name, args) => command(name, args),
+  });
 }
 
 function setTag(image, tag, source, digest) {
@@ -295,8 +291,13 @@ function protectPromotionVersion(acr, channels, version, digest) {
   }
 }
 
+function pointerRef(image, pointer, version) {
+  const line = releaseVersion(version).split('.').slice(0, 2).join('.');
+  return pointer === 'prod' ? `${image}:${line}` : `${image}:${pointer}`;
+}
+
 function priorVersion(config, registries, pointer, version, targetDigest) {
-  const digests = registries.map(image => artifactDigest(`${image}:${pointer}`, true));
+  const digests = registries.map(image => artifactDigest(pointerRef(image, pointer, version), true));
   if (digests.every(digest => !digest)) return { version, digest: null };
 
   const [ghcrDigest, acrDigest] = digests;
