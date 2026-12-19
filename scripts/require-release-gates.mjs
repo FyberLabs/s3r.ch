@@ -10,6 +10,7 @@ export const TRUSTED_RELEASE_FILES = [
   "scripts/require-release-gates.mjs",
   "scripts/publish-version-tag.mjs",
   "scripts/publish-immutable-sha.mjs",
+  "scripts/resolve-immutable-sha-build.mjs",
   "scripts/advance-registry-latest.mjs",
   "scripts/container-registry.mjs",
   "scripts/advance-release-aliases.mjs",

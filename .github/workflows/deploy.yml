@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   build-image:
-    if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/heads/master' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     concurrency:
       group: s3rch-image-${{ github.ref }}
       cancel-in-progress: false
@@ -44,13 +44,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Release script gates for version tags
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         run: node scripts/require-release-gates.mjs
+      - name: Resolve immutable sha publication
+        if: github.ref == 'refs/heads/master'
+        id: immutable
+        run: node scripts/resolve-immutable-sha-build.mjs
       - id: label
         run: echo "version=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")" >> "$GITHUB_OUTPUT"
       - name: Build candidate
         id: build
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' && steps.immutable.outputs.skip_build != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -68,22 +72,23 @@ jobs:
         id: selected
         env:
           BUILT_DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE_DIGEST: ${{ steps.immutable.outputs.digest }}
           LOCAL_TAG: s3rch:release
         run: node scripts/publish-immutable-sha.mjs
       - name: Isolate Azure credentials for version tags
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         run: |
           mkdir -p "$RUNNER_TEMP/site-azure"
           echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with:
           client-id: ${{ vars.S3RCH_TEST_DEPLOY_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           allow-no-subscriptions: true
       - name: Authenticate to the existing ACR for version tags
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           ACR_NAME: ${{ vars.ACR_NAME }}
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
@@ -94,7 +99,7 @@ jobs:
           echo "::add-mask::$token"
           printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
       - name: Verify version tag publication
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         id: version
         env:
           VERSION_TAG: ${{ github.ref_name }}

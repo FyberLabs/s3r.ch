@@ -148,6 +148,18 @@ export function createRegistryTag(targetImage, tag, digest, { sourceImage = targ
   return actual;
 }
 
+export function planImmutableShaBuild(image, revision, { run = defaultRun } = {}) {
+  const tag = immutableShaTag(revision);
+  const ref = `${image}:${tag}`;
+  const digest = remoteManifestDigest(ref, { optional: true, run });
+  if (!digest) return { skipBuild: false, tag };
+  const revisionOnImage = remoteImageRevision(ref, { run });
+  if (revisionOnImage !== revision) {
+    throw new Error(`immutable tag ${ref} points at ${revisionOnImage}, expected ${revision}`);
+  }
+  return { skipBuild: true, tag, digest };
+}
+
 export function preflightImmutableShaTag(image, revision, run = defaultRun) {
   const tag = immutableShaTag(revision);
   const ref = `${image}:${tag}`;

@@ -19,31 +19,31 @@ function output(name, value) {
 }
 
 const image = process.env.IMAGE ?? "";
-const digest = process.env.IMAGE_DIGEST ?? process.env.BUILT_DIGEST ?? "";
+const digest = String(process.env.IMAGE_DIGEST ?? process.env.BUILT_DIGEST ?? "").trim();
 const localTag = process.env.LOCAL_TAG ?? "";
 const expected = imageForRepository(process.env.GITHUB_REPOSITORY);
 const revision = process.env.GITHUB_SHA ?? "";
+const shaTag = immutableShaTag(revision);
+const pushedTag = `${image}:${shaTag}`;
 
 if (!expected || image !== expected || !/^[a-f0-9]{40}$/.test(revision) || !/^sha256:[0-9a-f]{64}$/.test(digest)) {
-  console.error("IMAGE, GITHUB_SHA, and IMAGE_DIGEST are required.");
+  console.error("IMAGE, GITHUB_SHA, and a sha256 digest are required.");
   process.exit(1);
 }
 
-const cleanup = scheduleLocalTagCleanup(["s3rch:release", "s3rch:published"]);
+const cleanup = scheduleLocalTagCleanup(["s3rch:release", "s3rch:published", pushedTag]);
 
 try {
-  const shaTag = immutableShaTag(revision);
-  const existing = remoteManifestDigest(`${image}:${shaTag}`, { optional: true });
+  const existing = remoteManifestDigest(pushedTag, { optional: true });
   if (existing) {
     if (existing !== digest) throw new Error(`immutable tag ${shaTag} already points at a different manifest`);
-    console.log(`Reusing existing ${image}:${shaTag}@${existing}`);
+    console.log(`Reusing existing ${pushedTag}@${existing}`);
   } else {
     if (!localTag) {
       console.error("LOCAL_TAG is required to publish a missing immutable sha tag.");
       process.exit(1);
     }
     localImageConfigId(localTag);
-    const pushedTag = `${image}:${shaTag}`;
     execFileSync("/usr/bin/docker", ["tag", localTag, pushedTag], { stdio: "inherit" });
     execFileSync("/usr/bin/docker", ["push", pushedTag], { stdio: "inherit" });
     const published = remoteManifestDigest(pushedTag);

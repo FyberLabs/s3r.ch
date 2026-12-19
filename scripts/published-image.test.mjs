@@ -91,10 +91,13 @@ test("image smoke reports independently of TEST deploy; merge publication has no
   assert.doesNotMatch(job('advance-latest'), /S3RCH_RELEASE_CLIENT_ID/);
   assert.doesNotMatch(testWorkflow, /^  version:/m);
   assert.doesNotMatch(testWorkflow, /:test|:prod/);
+  assert.match(testWorkflow, /resolve-immutable-sha-build\.mjs/);
   assert.match(testWorkflow, /publish-immutable-sha\.mjs/);
+  assert.match(testWorkflow, /steps\.immutable\.outputs\.skip_build != 'true'/);
   assert.match(testWorkflow, /advance-registry-latest\.mjs/);
   assert.match(testWorkflow, /tags:\s*\["v\*"\]/);
   const build = job('build-image');
+  assert.match(build, /github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\)/);
   assert.match(build, /Authenticate to the existing ACR for version tags/);
   assert.match(build, /vars\.S3RCH_TEST_DEPLOY_CLIENT_ID/);
   assert.match(job('advance-latest'), /group: s3rch-advance-latest/);
