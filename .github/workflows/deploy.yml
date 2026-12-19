@@ -2,81 +2,27 @@ name: Deploy test
 on:
   push:
     branches: [master]
+    tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  version:
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    environment: test
-    concurrency:
-      group: s3rch-test-version
-      cancel-in-progress: false
-      queue: max
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Allocate or reuse the revision's patch
-        id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/test-version.mjs?ref=f3ab07956ae5b916d280dace5e01b29c1ce83592" --jq .content | base64 -d > "$RUNNER_TEMP/test-version.mjs"
-          echo "a90c502e9baa4057a681aebf3470d60cd301c2c4de50fc719cd0f513674af878  $RUNNER_TEMP/test-version.mjs" | sha256sum --check --status
-          export ALLOCATOR="$RUNNER_TEMP/test-version.mjs"
-          tag=$(node --input-type=module <<'JS'
-          import { execFileSync } from 'node:child_process';
-          import { readFileSync } from 'node:fs';
-          const { nextTag } = await import(process.env.ALLOCATOR);
-          const tags = (...args) => execFileSync('git', ['tag', '--list', ...args], { encoding: 'utf8' }).trim().split('\n');
-          console.log(nextTag(readFileSync('VERSION','utf8').trim(), tags(), tags('--points-at', 'HEAD')));
-          JS
-          )
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-      - name: Mint repository-scoped TEST publication token
-        id: test-publication
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        with:
-          app-id: ${{ vars.S3RCH_TEST_PUBLICATION_APP_ID }}
-          private-key: ${{ secrets.S3RCH_TEST_PUBLICATION_APP_PRIVATE_KEY }}
-          owner: FyberLabs
-          repositories: s3r.ch
-          permission-contents: write
-          permission-workflows: write
-      - name: Reserve the version for this merge
-        env:
-          GH_TOKEN: ${{ steps.test-publication.outputs.token }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          if git show-ref --verify --quiet "refs/tags/$TAG"; then
-            test "$(git rev-list -n 1 "$TAG")" = "$GITHUB_SHA"
-          else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
-          fi
-
   build-image:
-    needs: version
+    if: github.ref == 'refs/heads/master' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     concurrency:
-      group: s3rch-test-image
+      group: s3rch-image-${{ github.ref }}
       cancel-in-progress: false
       queue: max
-    if: github.ref == 'refs/heads/master'
     runs-on: [self-hosted, linux, x64]
     environment: test
     outputs:
-      tag: ${{ needs.version.outputs.tag }}
-      image_digest: ${{ steps.selected.outputs.digest }}
+      image_digest: ${{ steps.final.outputs.digest }}
     permissions:
       contents: read
       packages: write
+      id-token: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      VERSION_TAG: ${{ needs.version.outputs.tag }}
       IMAGE: ghcr.io/fyberlabs/s3r.ch
     steps:
       - uses: actions/checkout@v7.0.1
@@ -97,70 +43,93 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Reuse an already released candidate
-        id: candidate
-        run: |
-          node --input-type=module <<'JS'
-          import { appendFileSync } from 'node:fs';
-          import { fetchTagRelease } from './scripts/ghcr-image-version.mjs';
-          const { IMAGE, VERSION_TAG, GH_TOKEN, GITHUB_ACTOR, GITHUB_OUTPUT } = process.env;
-          const existing = await fetchTagRelease(IMAGE, VERSION_TAG, {githubToken: GH_TOKEN, actor: GITHUB_ACTOR});
-          if (existing && existing.versionLabel !== VERSION_TAG.slice(1)) throw Error('Version label mismatch');
-          appendFileSync(GITHUB_OUTPUT, 'reuse=' + Boolean(existing) + '\ndigest=' + (existing?.digest ?? '') + '\n');
-          JS
+      - name: Release script gates for version tags
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/require-release-gates.mjs
+      - name: Resolve immutable sha publication
+        if: github.ref == 'refs/heads/master'
+        id: immutable
+        run: node scripts/resolve-immutable-sha-build.mjs
       - id: label
-        run: echo "version=${VERSION_TAG#v}" >> "$GITHUB_OUTPUT"
-      - name: Build merge candidate
+        run: echo "version=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")" >> "$GITHUB_OUTPUT"
+      - name: Build candidate
         id: build
-        if: steps.candidate.outputs.reuse != 'true'
+        if: github.ref == 'refs/heads/master' && steps.immutable.outputs.skip_build != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64
-          push: true
-          tags: ghcr.io/fyberlabs/s3r.ch:${{ needs.version.outputs.tag }}
+          push: false
+          load: true
+          tags: s3rch:release
           build-args: |
             VERSION=${{ steps.label.outputs.version }}
             SOURCE_REVISION=${{ github.sha }}
             NEXT_PUBLIC_SEED_PEER_URL=${{ vars.NEXT_PUBLIC_SEED_PEER_URL }}
             NEXT_PUBLIC_WC_PROJECT_ID=${{ vars.NEXT_PUBLIC_WC_PROJECT_ID }}
-      - name: Select immutable candidate
+      - name: Publish immutable sha tag
+        if: github.ref == 'refs/heads/master'
         id: selected
         env:
-          REUSED_DIGEST: ${{ steps.candidate.outputs.digest }}
           BUILT_DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE_DIGEST: ${{ steps.immutable.outputs.digest }}
+          LOCAL_TAG: s3rch:release
+        run: node scripts/publish-immutable-sha.mjs
+      - name: Isolate Azure credentials for version tags
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         run: |
-          digest="${REUSED_DIGEST:-$BUILT_DIGEST}"
+          mkdir -p "$RUNNER_TEMP/site-azure"
+          echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          client-id: ${{ vars.S3RCH_TEST_DEPLOY_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+      - name: Authenticate to the existing ACR for version tags
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR login server}"
+          token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
+          echo "::add-mask::$token"
+          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+      - name: Verify version tag publication
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        id: version
+        env:
+          VERSION_TAG: ${{ github.ref_name }}
+          ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3rch
+        run: node scripts/publish-version-tag.mjs
+      - name: Expose image digest
+        id: final
+        shell: bash
+        env:
+          MASTER_DIGEST: ${{ steps.selected.outputs.digest }}
+          VERSION_DIGEST: ${{ steps.version.outputs.digest }}
+        run: |
+          digest="${MASTER_DIGEST:-$VERSION_DIGEST}"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - name: Advance latest to the published merge
-        run: |
-          revision() {
-            docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
-              jq -er '(.["linux/amd64"] // .).config.Labels["org.opencontainers.image.revision"] | select(test("^[a-f0-9]{40}$"))'
-          }
-          test "$(revision "$IMAGE@$IMAGE_DIGEST")" = "$GITHUB_SHA"
-          current=$(revision "$IMAGE:latest")
-          git fetch --no-tags origin master
-          if [[ "$current" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$GITHUB_SHA" "$current"; then
-            echo 'A newer merge already owns latest.'
-          else
-            docker buildx imagetools create --prefer-index=false --tag "$IMAGE:latest" "$IMAGE@$IMAGE_DIGEST"
-            test "$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$IMAGE_DIGEST"
-          fi
+          echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
 
-  publish-acr:
-    needs: [version, build-image]
+  advance-latest:
+    needs: build-image
     if: github.ref == 'refs/heads/master'
+    concurrency:
+      group: s3rch-advance-latest
+      cancel-in-progress: false
     runs-on: [self-hosted, linux, x64]
     environment: test
-    timeout-minutes: 15
     permissions:
       contents: read
+      packages: write
       id-token: write
     env:
-      VERSION_TAG: ${{ needs.version.outputs.tag }}
       IMAGE: ghcr.io/fyberlabs/s3r.ch
       IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
       ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3rch
@@ -169,12 +138,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
       - name: Isolate credentials
         run: |
           mkdir -p "$RUNNER_TEMP/docker-config" "$RUNNER_TEMP/site-azure"
           echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
           echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
           client-id: ${{ vars.S3RCH_TEST_DEPLOY_CLIENT_ID }}
@@ -187,39 +164,16 @@ jobs:
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
         run: |
           set -euo pipefail
-          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR server}"
+          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR login server}"
           token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
           echo "::add-mask::$token"
           printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
-      - name: Mirror vX.Y.Z and latest to ACR
-        run: |
-          set -euo pipefail
-          revision() {
-            docker buildx imagetools inspect "$1" --format '{{json .Image}}' |
-              jq -er '(.["linux/amd64"] // .).config.Labels["org.opencontainers.image.revision"] | select(test("^[a-f0-9]{40}$"))'
-          }
-          test "$(revision "$IMAGE@$IMAGE_DIGEST")" = "$GITHUB_SHA"
-          docker buildx imagetools create --prefer-index=false \
-            --tag "$ACR_IMAGE:$VERSION_TAG" \
-            "$IMAGE@$IMAGE_DIGEST"
-          ghcr_version=$(docker buildx imagetools inspect "$IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
-          acr_version=$(docker buildx imagetools inspect "$ACR_IMAGE:$VERSION_TAG" --format '{{.Manifest.Digest}}')
-          test "$ghcr_version" = "$IMAGE_DIGEST"
-          test "$acr_version" = "$IMAGE_DIGEST"
-          git fetch --no-tags origin master
-          current_acr=$(revision "$ACR_IMAGE:latest" || true)
-          if [[ -n "$current_acr" && "$current_acr" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$GITHUB_SHA" "$current_acr"; then
-            echo 'A newer merge already owns ACR latest.'
-          else
-            docker buildx imagetools create --prefer-index=false --tag "$ACR_IMAGE:latest" "$IMAGE@$IMAGE_DIGEST"
-            test "$(docker buildx imagetools inspect "$ACR_IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$IMAGE_DIGEST"
-            ghcr_latest=$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')
-            acr_latest=$(docker buildx imagetools inspect "$ACR_IMAGE:latest" --format '{{.Manifest.Digest}}')
-            test "$ghcr_latest" = "$acr_latest"
-          fi
+      - name: Advance latest from the immutable sha tag
+        run: node scripts/advance-registry-latest.mjs
 
   smoke:
     needs: build-image
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -264,7 +218,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ github.token }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Mint the Infra dispatch token on the hosted runner
         id: refresh-dispatch
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc

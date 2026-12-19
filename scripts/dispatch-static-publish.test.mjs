@@ -136,14 +136,14 @@ test('TEST retains Infra static dispatch without a manual Release workflow', () 
   assert.doesNotMatch(deploy, /^  publish:/m);
 });
 
-test('TEST tag reservation credentials are repository scoped and isolated from deployment and static dispatch', () => {
+test('default-branch publication no longer reserves git tags from CI', () => {
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  const job = name => deploy.split('\n  ' + name + ':')[1].split(/^  [\w-]+:/m)[0];
-  assert.match(job('version'), /runs-on: ubuntu-latest/);
-  assert.match(job('version'), /repositories: s3r\.ch/);
-  assert.doesNotMatch(job('version'), /needs: deploy/);
-  for (const name of ['static', 'deploy', 'build-image', 'smoke']) {
-    assert.doesNotMatch(job(name), /TEST_PUBLICATION_APP_PRIVATE_KEY/);
+  const job = name => deploy.split('\n  ' + name + ':')[1]?.split(/^  [\w-]+:/m)[0];
+  assert.equal(job('version'), undefined);
+  assert.doesNotMatch(deploy, /TEST_PUBLICATION_APP/);
+  assert.match(deploy, /publish-immutable-sha\.mjs/);
+  for (const name of ['static', 'deploy', 'build-image', 'smoke', 'advance-latest']) {
+    assert.doesNotMatch(job(name) ?? '', /TEST_PUBLICATION_APP_PRIVATE_KEY/);
   }
 });
 

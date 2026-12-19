@@ -4,10 +4,7 @@ Three ways to run this repository. Each one uses only components, settings, and 
 
 ## Which image to run
 
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
-
-- TEST uses `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z`. Select the version whose digest matches latest.
-TEST deploys `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`. Production rollout uses the approved semver, for example `ghcr.io/fyberlabs/s3r.ch:1.4.2`.
+TEST resolves `ghcr.io/fyberlabs/s3r.ch:latest` to the `vX.Y.Z` tag with the same manifest. Production rollout uses the authorized semver tag, for example `ghcr.io/fyberlabs/s3r.ch:v1.4.2`. Immutable merge builds are also tagged `sha-<commit>` for diagnostics.
 
 A digest may be recorded to verify which image a tag resolved to. It is not how you deploy. How those tags are published is [release.md](release.md).
 
