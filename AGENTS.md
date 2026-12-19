@@ -8,90 +8,15 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Mandatory agent worktrees
+## Shared policy
 
-The owner explicitly authorizes agents to create task worktrees and local
-task branches without asking. Before editing, create or reuse a dedicated
-worktree for your task. Create new worktrees from the freshly fetched remote
-default branch. Use the Codex worktree tool when available.
+Standing operating rules live in [FyberLabs/infra `AGENTS.md`](https://github.com/FyberLabs/infra/blob/main/AGENTS.md), especially **R56** for durable feature specs at `docs/features/<slug>.md` updated with code (ephemeral service-repo issues carry discovery only). Design and architecture context is in [hyperme-sh/docs](https://github.com/hyperme-sh/docs). Shared TEST and production settings live in Infra `config/`; read `docs/CONFIG.md` there before changing deployment wiring.
 
-The primary checkout is for read-only inspection and fetching. Do all edits,
-builds, tests and commits in the task worktree. Keep other agents' worktrees
-and existing local changes intact. If worktree setup fails, resolve it or
-report the blocker before editing.
+## Repo-local notes
 
-## Git preflight
-
-At the start of work in each repository, run `git status --short --branch`
-and fetch the remote default branch before relying on local files. For an
-`origin` remote with a `main` default branch, run `git fetch origin main`.
-Use the actual remote and default branch when they differ. Check whether
-your branch has diverged from the fetched default branch and inspect upstream
-changes relevant to the task. If the fetch fails, report the limitation before
-relying on stale local configuration.
-
-Base new task branches on the freshly fetched default branch. For existing
-work, preserve local edits and commits. Read current files from the fetched
-ref when needed.
-
-## Shared TEST and production configuration
-
-Start with `FyberLabs/infra` on its current default branch. Read its
-`AGENTS.md` configuration rules and `docs/CONFIG.md`, then look in
-`config/manifest.yaml`, `config/environments/` and the relevant fixture
-declarations. Recover and reuse existing deployment facts, credential
-references and fixtures. Put new shared declarations and repeatable
-provisioning in Infra, and keep component-owned fixtures with their owner.
-Use the canonical secret store for credential values. Ask the owner only
-for the exact external action or authority you lack.
-
-## Production implementation and release readiness
-
-When the owner requests production work, complete the production code,
-configuration, deployment wiring, and CI coverage in scope. Follow shared
-configuration into Infra and component changes into the owning repository
-when the request includes those repositories. Keep working through independent
-items if one dependency is blocked. A green TEST run does not complete
-production deliverables.
-
-Before requesting release approval, prepare the PRs and candidate artifacts,
-run the applicable authorized CI, fix failures in scope, and verify the
-results. Run PR checks and release qualification in their designated CI
-workflows. Use existing controlled fixtures and automated checks. Put checks
-that require a live rollout in the authorized deployment workflow.
-
-Bring the owner the exact candidate version and source revision, the CI
-results, and the specific action and target that need authorization. Identify
-any concrete blocker and complete the remaining authorized preparation.
-Explicit approval for the specific version and action is required before an
-actual manual tag, release, or production promotion, including a merge or
-workflow dispatch that performs the gated action. Existing automatic TEST
-publication retains its standing authorization. Follow existing authority for
-live production applies and provider actions.
-
-## Service deployments and binary provenance
-
-Running services follow a version tag and pick up patches on that line. They are patch-compatible within a minor version. Deploy the minor line, for example `ghcr.io/fyberlabs/s3r.ch:1.4`, or a moving channel tag such as `ghcr.io/fyberlabs/s3r.ch:test` for TEST. Do not deploy a running service by image digest, commit SHA, or a frozen patch tag. Do not require a peer service to run one identical build. A running service may report its revision for diagnostics.
-
-Each code change gets a new patch version. A downloadable package is referenced by that version, not by a hash.
-
-A digest may be recorded to verify which image a tag resolved to. It is not the reference used to deploy.
-
-TEST follows `ghcr.io/fyberlabs/s3r.ch:test`, which advances when a build from the default branch is published. A new minor line for production is an explicit release choice. Patches inside the current minor line arrive through the minor tag.
-
-## Work-item claims
-
-Before pushing to or reworking a pull request or issue, claim it. Add the
-`claimed` label and post exactly one claim comment. The comment must begin
-with `<!-- agent-claim:v1 {"agent":"<name>","machine":"<id>","claimed_at":"<RFC3339>","lease_until":"<RFC3339>","status":"claimed"} -->`
-and a visible line that names the agent and machine (all agents post as the
-same GitHub user). The first valid claim wins; a later racer drops its claim
-and backs off.
-
-The holder renews the lease by editing that comment and setting `lease_until`
-to 2 hours from the edit. The holder may hand off by setting `status` to
-`handed_off` with `recipient` and an optional `note`, or release by setting
-`status` to `released` and removing the label. After `lease_until`, another
-agent may take over by replacing the claim fields in that same comment and
-keeping the label. Do not push to or rework an unexpired claim you do not
-hold; comment, or file a linked issue, instead.
+- **Sessions:** s3r.ch keeps its own application sessions (confirmed 2026-12-18). Do not change auth/session logic as part of infra or registry work unless the task explicitly covers it.
+- **TEST Compose:** the s3r.ch tenant belongs in the Spanopticon TEST Compose stack (Infra **R32**). Website Container Apps cover public sites only.
+- **Container tags:** default-branch merges publish immutable `sha-<40-char-git-sha>` and may advance `:latest` only on the branch tip. `vX.Y.Z` tags publish only on matching git tag pushes. This repo does not publish `:test` or `:prod` image aliases.
+- **Worktrees:** create or reuse a task worktree from a freshly fetched `master` before editing; keep the primary checkout read-only.
+- **Git preflight:** run `git status --short --branch` and `git fetch origin master` before relying on local files.
+- **Claims:** follow Infra **R4** before pushing to or reworking a claimed PR or issue.

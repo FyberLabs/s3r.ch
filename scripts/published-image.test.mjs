@@ -86,11 +86,24 @@ test("image smoke reports independently of TEST deploy; merge publication has no
   assert.match(job('deploy'), /needs: build-image/);
   assert.doesNotMatch(job('deploy'), /publish-acr/);
   assert.doesNotMatch(job('deploy'), /needs:.*smoke/);
-  assert.match(job('publish-acr'), /environment: test/);
-  assert.match(job('publish-acr'), /vars\.S3RCH_TEST_DEPLOY_CLIENT_ID/);
-  assert.doesNotMatch(job('publish-acr'), /S3RCH_RELEASE_CLIENT_ID/);
+  assert.match(job('advance-latest'), /environment: test/);
+  assert.match(job('advance-latest'), /vars\.S3RCH_TEST_DEPLOY_CLIENT_ID/);
+  assert.doesNotMatch(job('advance-latest'), /S3RCH_RELEASE_CLIENT_ID/);
+  assert.doesNotMatch(testWorkflow, /^  version:/m);
+  assert.doesNotMatch(testWorkflow, /:test|:prod/);
+  assert.match(testWorkflow, /resolve-immutable-sha-build\.mjs/);
+  assert.match(testWorkflow, /publish-immutable-sha\.mjs/);
+  assert.match(testWorkflow, /steps\.immutable\.outputs\.skip_build != 'true'/);
+  assert.match(testWorkflow, /advance-registry-latest\.mjs/);
+  assert.match(testWorkflow, /tags:\s*\["v\*"\]/);
+  const build = job('build-image');
+  assert.match(build, /github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+  assert.match(build, /id: final[\s\S]*shell: bash[\s\S]*\[\[ "\$digest" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\]/);
+  assert.match(build, /Authenticate to the existing ACR for version tags/);
+  assert.match(build, /vars\.S3RCH_TEST_DEPLOY_CLIENT_ID/);
+  assert.match(job('advance-latest'), /group: s3rch-advance-latest/);
   assert.equal(job('publish'), undefined);
-  assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/ghcr-image-version.mjs"));
+  assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/container-registry.mjs"));
 });
 
 test("TEST waits for storage after the target revision appears, within a fixed deadline", () => {

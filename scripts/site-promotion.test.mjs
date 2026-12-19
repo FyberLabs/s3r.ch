@@ -32,8 +32,8 @@ test('release inputs, aliases and manifest identity', () => {
   for (const invalid of ['1.2', '1.02.3', '1.2.3@main', '1.2.3-hotfix']) {
     assert.throws(() => releaseVersion(invalid));
   }
-  assert.deepEqual(productionAliases(version, 'prod'), ['prod']);
-  assert.deepEqual(productionAliases(version, 'prod', true), ['1.2', 'prod']);
+  assert.deepEqual(productionAliases(version, 'prod'), []);
+  assert.deepEqual(productionAliases(version, 'prod', true), ['1.2']);
   assert.deepEqual(productionAliases(version, '1.2'), ['1.2']);
   assert.throws(() => productionAliases(version, '1.3'));
   assert.equal(compareVersions('0.1.309-hotfix.1', '0.1.309'), 1);
@@ -83,18 +83,18 @@ function workflowFixture(action, options = {}) {
   const hasIncumbent = options.interrupted === 'legacy' || options.forgedPending || options.unpromotedVersion || options.otherPointer || options.minorAhead || options.promotionVersion;
   if (options.promotionVersion) {
     for (const registry of [image, acr]) {
-      artifacts[`${registry}:prod`] = oldDigest;
+      artifacts[`${registry}:1.2`] = oldDigest;
       artifacts[`${registry}:v0.1.309`] = oldDigest;
     }
   }
   if (hasIncumbent || options.forgedHistory || options.truncatedHistory) {
     for (const registry of [image, acr]) {
-      artifacts[`${registry}:${options.otherPointer ? '1.2' : 'prod'}`] = oldDigest;
+      artifacts[`${registry}:${options.otherPointer ? '1.3' : '1.2'}`] = oldDigest;
       artifacts[`${registry}:${priorVersion}`] = oldDigest;
       if (options.forgedHistory || options.truncatedHistory) artifacts[`${registry}:1.2.2`] = oldDigest;
       if (options.unpromotedVersion) artifacts[`${registry}:1.2.4`] = oldDigest;
       if (options.otherPointer) artifacts[`${registry}:1.3.0`] = oldDigest;
-      if (registry === acr && options.truncatedHistory) artifacts[`${acr}:site-promotion-prod-1.3.0`] = oldDigest;
+      if (registry === acr && options.truncatedHistory) artifacts[`${acr}:site-promotion-1.2-1.3.0`] = oldDigest;
       if (registry === acr && options.otherPointer) artifacts[`${acr}:site-promotion-1.3-1.3.0`] = oldDigest;
       if (options.interrupted === 'legacy') artifacts[`${registry}:1.2`] = oldDigest;
       if (options.minorAhead) {
@@ -163,16 +163,28 @@ if (path.basename(process.argv[1]) === 'az') {
     save();
   } else fail('unexpected ACR call');
 } else if (path.basename(process.argv[1]) === 'docker') {
-  if (c === 'inspect') {
-    const ref = rest[0];
+  const imagetoolsInspect = a === 'buildx' && b === 'imagetools' && c === 'inspect';
+  const imagetoolsCreate = a === 'buildx' && b === 'imagetools' && c === 'create';
+  if (imagetoolsInspect || c === 'inspect') {
+    const ref = imagetoolsInspect
+      ? (rest.includes('--raw') ? rest.at(-1) : rest.find(arg => arg.includes('.io/')))
+      : rest[0];
     if (!state.artifacts[ref]) fail('manifest not found');
     const digest = state.artifacts[ref];
-    if (rest.includes('{{json .Manifest}}')) reply({ digest });
+    if (rest.includes('--raw')) {
+      if (ref.includes('@') || /^sha256:/.test(ref)) {
+        process.stdout.write(JSON.stringify({ config: { Labels: { 'org.opencontainers.image.revision': state.revision } } }));
+      } else {
+        const body = JSON.stringify({ config: { digest }, layers: [] });
+        process.stdout.write(body);
+      }
+    } else if (rest.includes('{{json .Manifest}}')) reply({ digest });
     else if (rest.includes('{{json .Image}}')) reply({ config: { Labels: { 'org.opencontainers.image.revision': state.revision } } });
     else reply({ digest });
-  } else if (c === 'create') {
-    const [target, source] = rest.slice(-2);
-    if (state.interrupt && target === state.acr + ':prod') {
+  } else if (imagetoolsCreate || c === 'create') {
+    const target = imagetoolsCreate ? rest[rest.indexOf('--tag') + 1] : rest[rest.length - 2];
+    const source = rest.at(-1);
+    if (state.interrupt && target === state.acr + ':1.2') {
       state.interrupt = false;
       save();
       fail('interrupted ACR promotion');
@@ -321,14 +333,14 @@ test('a wrong registry digest prevents all writes', () => {
 test('a failed ACR write retains the original production version on retry', () => {
   const result = workflowFixture('promote', { interrupted: 'legacy' });
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.state.copies.some(copy => copy.endsWith(':prod')));
+  assert.ok(result.state.copies.some(copy => copy.endsWith(':1.2')));
 });
 
 
 test('the first production version survives an interrupted registry write', () => {
   const result = workflowFixture('promote', { interrupted: 'first' });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.state.copies.filter(copy => copy.endsWith(':prod')), [`${image}:prod`, `${acr}:prod`]);
+  assert.deepEqual(result.state.copies.filter(copy => copy.endsWith(':1.2')), [`${image}:1.2`, `${acr}:1.2`]);
 });
 
 
@@ -343,7 +355,7 @@ test('a qualified source outside current default-branch history cannot promote',
 test('an omitted release note cannot conceal the ACR promotion floor', () => {
   const result = workflowFixture('promote', { truncatedHistory: true });
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /rollback on prod requires a new higher patch/);
+  assert.match(result.stderr, /rollback on 1\.2 requires a new higher patch|Site rollback requires a new higher patch than production/);
   assert.deepEqual(result.state.copies, []);
 });
 
@@ -351,7 +363,7 @@ test('an omitted release note cannot conceal the ACR promotion floor', () => {
 test('an unpromoted candidate sharing the incumbent digest does not block a different promotion', () => {
   const result = workflowFixture('promote', { unpromotedVersion: true });
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(result.state.copies.some(copy => copy.endsWith(':prod')));
+  assert.ok(result.state.copies.some(copy => copy.endsWith(':1.2')));
 });
 
 test('a newer promotion of the same digest on another release line leaves this line eligible', () => {
@@ -363,6 +375,6 @@ test('a newer promotion of the same digest on another release line leaves this l
 test('a production promotion cannot move its minor alias back to an older patch', () => {
   const result = workflowFixture('promote', { minorAhead: true });
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /rollback on 1\.2 requires a new higher patch/);
+  assert.match(result.stderr, /rollback on 1\.2 requires a new higher patch|Site rollback requires a new higher patch than production/);
   assert.deepEqual(result.state.copies, []);
 });

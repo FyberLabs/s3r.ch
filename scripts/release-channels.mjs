@@ -46,8 +46,6 @@ export function promotionAliases(stableTag, releaseTags) {
   const line = minorLine(stableTag);
   const newerPatch = releaseTags.some((tag) => STABLE.test(tag) && minorLine(tag) === line && compareTags(tag, stableTag) > 0);
   if (!newerPatch) names.push(line);
-  const newerRelease = releaseTags.some((tag) => STABLE.test(tag) && compareTags(tag, stableTag) > 0);
-  if (!newerRelease) names.push('prod');
   return names;
 }
 const ghApi = resource => JSON.parse(execFileSync('gh', ['api', resource], {
