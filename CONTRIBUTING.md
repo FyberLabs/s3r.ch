@@ -7,7 +7,7 @@ Gun is the client graph. Azure App Service is a seed peer / bootstrap cache, not
 ## Humans
 
 1. Open an issue with the matching form: [Bug](.github/ISSUE_TEMPLATE/bug.yml), [Feature](.github/ISSUE_TEMPLATE/feature.yml), or [Comment](.github/ISSUE_TEMPLATE/comment.yml) — or pick one from [New issue](https://github.com/FyberLabs/s3r.ch/issues/new/choose).
-2. Do not file Hypermesh or Panopticon infrastructure work here.
+2. Do not file Hypermesh or [Spanopticon](https://github.com/hyperme-sh/spanopticon) infrastructure work here.
 3. Do not paste SIWE signatures, Gun SEA private keys, session cookies, or personal data. Signed-in is yes/no only.
 4. Security reports go to **github@fyberlabs.com** (see [SECURITY.md](SECURITY.md)), not a public issue.
 
@@ -19,7 +19,7 @@ Use the **[Review findings](.github/ISSUE_TEMPLATE/ai-review.yml)** form for a c
 
 - Cite docs paths you actually read: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/identity.md](docs/identity.md), [docs/s3rch-check.md](docs/s3rch-check.md), [docs/durable-graph-and-turn.md](docs/durable-graph-and-turn.md), [docs/pull-relay.md](docs/pull-relay.md).
 - Say whether you ran the app or reviewed docs only. Only include stack traces you actually saw.
-- Do not file Hypermesh, Panopticon, AKS, or other-repo infra here.
+- Do not file Hypermesh, [Spanopticon](https://github.com/hyperme-sh/spanopticon), AKS, or other-repo infra here.
 - Do not dump credentials, SIWE signatures, Gun SEA keys, cookies, or PII.
 - Do not treat this lab as a live search product or as the Hypermesh backlog.
 
