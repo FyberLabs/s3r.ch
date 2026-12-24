@@ -13,8 +13,8 @@ export function rotationsAtOrBefore(rotations: readonly unknown[], bound: number
 
 type VerifiedRotations = AuthenticatedForumHistory["rotations"];
 
-/** Identify the retired signer from the authenticated chain and exact row signature. */
-export function retiredCancellationSigner(row: ParsedAuthority, rotations: VerifiedRotations): string | undefined {
+/** Identify which retired chain key signed a row, from authenticated history only. */
+export function retiredAuthoritySigner(row: ParsedAuthority, rotations: VerifiedRotations): string | undefined {
   const principal = parsePrincipalId(row.signer);
   if (!principal.ok) return;
   const message = ownerSignOffBytes(principal.value, forumAuthorityRowPurpose(row.kind, row.bytes), row.bytes);
@@ -24,6 +24,9 @@ export function retiredCancellationSigner(row: ParsedAuthority, rotations: Verif
     return key.ok && ownerKeyVerify(key.value, row.row.sig, message.value);
   })?.prevKey;
 }
+
+/** @deprecated Use {@link retiredAuthoritySigner}. */
+export const retiredCancellationSigner = retiredAuthoritySigner;
 
 /** Compare only transitions from the authenticated owner chain. */
 export function isSuccessorSigningKey(earlierKey: string, laterKey: string, rotations: VerifiedRotations): boolean {

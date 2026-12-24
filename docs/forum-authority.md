@@ -55,7 +55,14 @@ floor read from ACL. A witnessed rotation in that snapshot refuses the source.
 Ownership is revalidated against authenticated owner-rotate history for every
 refresh. Live grants and group rows must be signed with owner sign-off v1 bytes
 under the key valid at issuance and still current now. Retired-key live grants
-and rows are rejected.
+and rows are rejected unless an independently verified acceptance receipt
+(`verifyOwnerSignOffAt`) predates the rotation, or a current-key replacement row
+wins in the same complete snapshot.
+
+After owner rotation, run the idempotent re-sign job in
+`lib/identity/forum-authority-rotation-resign.ts` (see
+`docs/features/forum-authority-key-rotation.md`) before treating ownership and
+grants as restored. Squad publication uses `publishSquadForumAuthorityResign`.
 
 Each forum owner's verified owner-chain floor (`minSeq`, `headSeq`, anchor `headId`)
 is retained across successful refreshes in a process-wide `ForumOwnerChainFloorStore`

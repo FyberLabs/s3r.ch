@@ -51,11 +51,11 @@ those rows cannot establish ownership. Parent ownership and reader access must
 still be current. Writes require independently verified current replacement
 ownership bound to the authenticated stable owner.
 
-This ownership refresh does not migrate grants after key rotation. Retired-key
-see/post or cancellation diagnostics still refuse the operation, even if newer
-grants are present. Previously shared rooms or parent grant histories may therefore
-remain unavailable after their issuer rotates. No automatic grant renewal or
-history removal is performed.
+Room object admission can refresh ownership with the current key (above). Forum
+ACL see/post grants, memberships, and cancellations still require the dedicated
+re-sign job in `docs/features/forum-authority-key-rotation.md` after owner
+rotation. Retired-key diagnostics remain on unchanged rows until that job appends
+current-key replacements.
 
 
 ## Bounded transport and overload

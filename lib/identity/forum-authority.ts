@@ -29,7 +29,7 @@ import {
 import {
   cancellationHistoryProblem,
   isSuccessorSigningKey,
-  retiredCancellationSigner,
+  retiredAuthoritySigner,
   groupCancelAdmitsOverTarget,
   rotationsAtOrBefore,
 } from "./forum-grant-cancel-arbitration";
@@ -327,7 +327,7 @@ export function createForumAuthority(
             if (accepted) {
               // Use the chain to identify the signer. The row's issue time
               // alone does not establish the signing key or acceptance time.
-              const key = retiredCancellationSigner(p, verifiedRotations(p.signer));
+              const key = retiredAuthoritySigner(p, verifiedRotations(p.signer));
               if (key) unresolvedCancellations.push({ ...p, verifiedKey: key });
             } else {
               const history = rotationsAtOrBefore(rotations, r.issuedAt);
