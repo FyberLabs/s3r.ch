@@ -1,6 +1,8 @@
 import { parseBotMessage } from "./forum-bot-protocol";
 import { validateBotUpdateText } from "./forum-bot-update-text";
 import { forumStatementFromNode } from "./forum-squad";
+import type { ForumAuthorityGraph } from "./identity/forum-authority";
+import { resolvePrincipalContentSigningKey, type PrincipalContentEvidence } from "./identity/forum-principal-content";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { readForumSignature } from "./forum-sign";
 
@@ -51,9 +53,21 @@ export function forumUpdateTranscript(update: Omit<VerifiedForumUpdate, "attesta
 }
 
 export async function verifyForumUpdate(proof: ForumUpdateProof, scope: {
-  tenant: string; forumId: string; principal: string; object: string; issuedAt: number; writerKey: string;
+  tenant: string; forumId: string; principal: string; object: string; issuedAt: number; now: number;
+  graph: Pick<ForumAuthorityGraph, "writerKey" | "signingKeyAt" | "verifyAsPrincipal">;
+  evidence?: PrincipalContentEvidence;
+  signedRecord?: unknown;
 }): Promise<VerifiedForumUpdate | null> {
-  const signed = await readForumSignature(proof.signature, scope.writerKey);
+  const key = resolvePrincipalContentSigningKey(
+    scope.graph,
+    scope.principal,
+    scope.issuedAt,
+    scope.now,
+    scope.signedRecord ?? { id: scope.object, author: scope.principal, ts: scope.issuedAt },
+    scope.evidence,
+  );
+  if (!key) return null;
+  const signed = await readForumSignature(proof.signature, key);
   const item = forumStatementFromNode(signed, scope.forumId);
   if (!item || item.kind !== "statement" || item.id !== scope.object || item.ts !== scope.issuedAt ||
       item.author !== scope.principal) return null;
@@ -66,5 +80,5 @@ export async function verifyForumUpdate(proof: ForumUpdateProof, scope: {
   if (!status) return null;
   const update = { ...proof, tenant: scope.tenant, forumId: scope.forumId, statementId: scope.object,
     principal: scope.principal, status } as const;
-  return verifyForumKeySignature(scope.writerKey, proof.attestation, forumUpdateTranscript(update)) ? update : null;
+  return verifyForumKeySignature(key, proof.attestation, forumUpdateTranscript(update)) ? update : null;
 }

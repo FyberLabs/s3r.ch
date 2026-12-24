@@ -1,6 +1,9 @@
 import { isSeaPubkey } from "./forum-check";
+import type { ForumAuthorityGraph } from "./forum-authority";
 import { parseForumObjectRecord, type UnverifiedObjectRecord } from "./forum-object-record";
 import { verifyForumKeySignature } from "./forum-key-signature";
+import { forumAuthorityRowPurpose } from "./forum-authority-records";
+import { parseForumRecordOwnerSignoff } from "./forum-record-signoff";
 
 /** Trusted adapter boundary, NOT wire data. The implementation must authenticate
  * complete key history, enforce fork/conflict rules, and resolve keys at these
@@ -50,6 +53,47 @@ export function verifyForumObjectRecord(
     key = currentKey;
   } catch {
     return { ok: false, reason: "missing-history" };
+  }
+  if (!verifyForumKeySignature(key, record.sig, bytes)) return { ok: false, reason: "bad-signature" };
+  return Object.freeze({ ok: true, record, key });
+}
+
+/** Verify using an authority graph, including receipt-backed pre-rotation keys. */
+export function verifyForumObjectRecordAtGraph(
+  input: unknown,
+  graph: Pick<ForumAuthorityGraph, "writerKey" | "signingKeyAt" | "verifyAsPrincipal">,
+  now: number,
+  evidence?: Readonly<{ acceptance?: unknown; bind?: unknown }>,
+  clockSkewSeconds = 0,
+): ForumObjectVerification {
+  const parsed = parseForumObjectRecord(input);
+  if (!parsed || !integer(now) || !integer(clockSkewSeconds) || clockSkewSeconds > 300) {
+    return { ok: false, reason: "bad-record" };
+  }
+  const { record, bytes } = parsed;
+  if (record.issuedAt > now && record.issuedAt - now > clockSkewSeconds) {
+    return { ok: false, reason: "future-record" };
+  }
+  let key = graph.writerKey(record.owner, record.issuedAt, now);
+  if (!key) {
+    const bind = typeof evidence?.bind === "string" ? evidence.bind : null;
+    const ownerSig = bind ? parseForumRecordOwnerSignoff(bind) : null;
+    const purpose = forumAuthorityRowPurpose("object", bytes);
+    if (!ownerSig || !graph.verifyAsPrincipal || evidence?.acceptance === undefined) {
+      return graph.signingKeyAt(record.owner, record.issuedAt, now)
+        ? { ok: false, reason: "retired-key" }
+        : { ok: false, reason: "missing-history" };
+    }
+    key = graph.verifyAsPrincipal({
+      expectedPrincipal: record.owner,
+      purpose,
+      payload: bytes,
+      signature: ownerSig,
+      issuedAt: record.issuedAt,
+      now,
+      acceptance: evidence.acceptance,
+    });
+    if (!key) return { ok: false, reason: "retired-key" };
   }
   if (!verifyForumKeySignature(key, record.sig, bytes)) return { ok: false, reason: "bad-signature" };
   return Object.freeze({ ok: true, record, key });

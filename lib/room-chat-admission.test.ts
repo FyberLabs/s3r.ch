@@ -19,7 +19,8 @@ async function fixture(){
  const alice=await createSeaPair(),bob=await createSeaPair();let access=true, reader: SigningKey | null=signingKeyFromPubkey(alice.pub);
  let readerSession: RoomChatReaderSession = "active";
  const keys=new Set([alice.pub,bob.pub]);
- const graph={writerKey:(p:string)=>keys.has(p)?p:null,principalForKey:(p:string)=>keys.has(p)?p:null,
+ const graph={writerKey:(p:string)=>keys.has(p)?p:null,signingKeyAt:(p:string)=>keys.has(p)?p:null,
+  principalForKey:(p:string)=>keys.has(p)?p:null,
   checkForumSee:()=>({allowed:access}),checkPost:()=>({allowed:access})} as unknown as ForumAuthorityGraph;
  const admission=createRoomChatAdmission({graph,readerKey:()=>reader,readerSession:()=>readerSession,clock:()=>100});
  return {alice,bob,admission,keys,revoke:()=>{access=false;}, restore:()=>{access=true;},reader:(key: SigningKey | null)=>{reader=key;},
@@ -296,6 +297,7 @@ test("resolving hold expires and hides retained chat", async () => {
   let holdSince = Date.now();
   const graph = {
     writerKey: (p: string) => (f.keys.has(p) ? p : null),
+    signingKeyAt: (p: string) => (f.keys.has(p) ? p : null),
     principalForKey: (p: string) => (f.keys.has(p) ? p : null),
     checkForumSee: () => ({ allowed: true }),
     checkPost: () => ({ allowed: true }),

@@ -144,12 +144,15 @@ export function createBotStatementAdmission(input: { origin: string; config: For
       if (proof && planeUpdates) {
         const objectRow = parsed.find((value: ParsedAuthority) => value.kind === "object");
         if (!objectRow || parsed.filter((value: ParsedAuthority) => value.kind === "object").length !== 1) return reply(400);
-        const issuedAt = objectRow.row.issuedAt, writerKey = authority.graph.writerKey(principal, issuedAt, at);
-        if (!writerKey) return reply(403);
+        const issuedAt = objectRow.row.issuedAt;
+        if (!authority.graph.writerKey(principal, issuedAt, at) &&
+            !authority.graph.signingKeyAt(principal, issuedAt, at)) return reply(403);
         verifiedUpdate = await bounded(verifyForumUpdate(proof, {
-          tenant: planeUpdates.tenant, forumId, principal, object, issuedAt, writerKey,
+          tenant: planeUpdates.tenant, forumId, principal, object, issuedAt, now: at, graph: authority.graph,
         }));
-        if (!verifiedUpdate || (brief && !verifyBriefDraft(brief, verifiedUpdate, writerKey)) ||
+        const writerKey = verifiedUpdate ? authority.graph.signingKeyAt(principal, issuedAt, at) ??
+          authority.graph.writerKey(principal, issuedAt, at) : null;
+        if (!verifiedUpdate || !writerKey || (brief && !verifyBriefDraft(brief, verifiedUpdate, writerKey)) ||
             (workbook && !verifyWorkbookDraft(workbook, verifiedUpdate, writerKey)) ||
             (preview && !verifyPreviewDraft(preview, verifiedUpdate, writerKey))) return reply(403);
       }

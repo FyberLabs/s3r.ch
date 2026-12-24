@@ -5,13 +5,19 @@ import { hasExactFields } from "./identity/exact-fields";
 import { createHash } from "node:crypto";
 import { isSeaPubkey, isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
+import { resolvePrincipalContentSigningKey, type PrincipalContentEvidence } from "./identity/forum-principal-content";
 import { forumStatementFromNode } from "./forum-squad";
 import { readForumSignature } from "./forum-sign";
 import { parseBotMessage, type BotTaskMessage } from "./forum-bot-protocol";
 import { openForumBotInbox, type BotInboxScope, type BotInboxTask, type BotInboxCursor } from "./forum-bot-inbox";
 
-export type SignedBotStatement = Readonly<{ id: string; author: string; issuedAt: number; signature: string }>;
-type Link = Readonly<{ message: string; author: string; at: number; key: string; recipient: string; task: BotTaskMessage }>;
+export type SignedBotStatement = Readonly<{
+  id: string; author: string; issuedAt: number; signature: string; bind?: string; acceptance?: unknown;
+}>;
+type Link = Readonly<{
+  message: string; author: string; at: number; key: string; recipient: string; task: BotTaskMessage;
+  signed: unknown; evidence?: PrincipalContentEvidence;
+}>;
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 export function openForumBotChannel(input: {
   path: string; scope: BotInboxScope; owner: string;
@@ -35,6 +41,12 @@ export function openForumBotChannel(input: {
       roots.size < 1 || roots.size > 128 || [...roots].some(key => !isSeaPubkey(key) || principals.includes(key)))
     throw Error("Invalid forum bot provisioning");
   const proofs = new Map<string, readonly Link[]>();
+  const contentKey = (
+    principal: string,
+    issuedAt: number,
+    signed: unknown,
+    evidence?: PrincipalContentEvidence,
+  ) => resolvePrincipalContentSigningKey(authority, principal, issuedAt, clock(), signed, evidence);
   let stopped = false, receiving = false;
   let cancelling: { id: string; ancestor: string } | null = null;
   function valid(chain: readonly Link[], report = false): boolean {
@@ -47,7 +59,7 @@ export function openForumBotChannel(input: {
       const link = chain[i], task = link.task, previous = chain[i - 1];
       if (task[1] !== scope.tenant || bots[task[3]] !== link.recipient || visited.has(link.recipient) || ids.has(task[2]) ||
           link.at > at || (!report && (task[5] <= at || inbox.blocked(task[2]))) || task[5] > link.at + 3600 ||
-          authority.writerKey(link.author, link.at, at) !== link.key ||
+          contentKey(link.author, link.at, link.signed, link.evidence) !== link.key ||
           !authority.writerKey(link.recipient, at, at) ||
           authority.checkForumSee(scope.forum, link.author, at).allowed !== true ||
           authority.checkPost(scope.forum, link.author, at).allowed !== true ||
@@ -79,19 +91,24 @@ export function openForumBotChannel(input: {
       throw Error("Invalid forum bot delivery");
     // Pin all transport fields before asynchronous cryptographic verification.
     const statements = chainInput.map(row => Object.freeze({ ...row }));
-    if (statements.some(row => !hasExactFields(row, ["author", "id", "issuedAt", "signature"]) ||
+    if (statements.some(row => !row || typeof row !== "object" ||
         !isSeaPubkey(row.author) || !isForumObjectId(row.id, "stmt") || !sameEmbeddedPrincipal(row.author, row.id) ||
         !Number.isSafeInteger(row.issuedAt) || row.issuedAt < 0 || typeof row.signature !== "string" || row.signature.length > 32768))
       throw Error("Invalid signed bot statement");
     const chain: Link[] = [];
     for (const row of statements) {
-      const at = clock(), key = authority.writerKey(row.author, row.issuedAt, at);
+      const evidence: PrincipalContentEvidence | undefined =
+        row.bind !== undefined || row.acceptance !== undefined ? { bind: row.bind, acceptance: row.acceptance } : undefined;
+      const at = clock();
+      const key = contentKey(row.author, row.issuedAt, row, evidence);
       if (!key) throw Error("Forum bot signer unavailable");
       const decoded = await readForumSignature(row.signature, key);
       const item = forumStatementFromNode(decoded, scope.forum), task = parseBotMessage(item?.body);
       if (!item || item.id !== row.id || item.author !== row.author || item.ts !== row.issuedAt ||
           item.kind !== "statement" || task?.[0] !== "task" || !bots[task[3]]) throw Error("Invalid signed bot task");
-      chain.push(Object.freeze({ message: item.id, author: item.author, at: item.ts, key, recipient: bots[task[3]], task }));
+      chain.push(Object.freeze({
+        message: item.id, author: item.author, at: item.ts, key, recipient: bots[task[3]], task, signed: decoded, evidence,
+      }));
     }
     if (!valid(chain)) throw Error("Forum bot task authority unavailable");
     return Object.freeze(chain);
@@ -129,7 +146,9 @@ export function openForumBotChannel(input: {
         throw Error("Invalid signed bot event");
       receiving = true;
       try {
-        const key = authority.writerKey(row.author, row.issuedAt, clock());
+        const evidence: PrincipalContentEvidence | undefined =
+          row.bind !== undefined || row.acceptance !== undefined ? { bind: row.bind, acceptance: row.acceptance } : undefined;
+        const key = contentKey(row.author, row.issuedAt, row, evidence);
         if (!key) throw Error("Forum bot signer unavailable");
         const item = forumStatementFromNode(await readForumSignature(row.signature, key), scope.forum);
         const message = parseBotMessage(item?.body);
@@ -141,7 +160,7 @@ export function openForumBotChannel(input: {
         const chain = message[0] === "cancel" ? retained?.slice(0, retained.findIndex(link => link.task[2] === message[2]) + 1) : retained;
         const last = chain?.at(-1), at = clock();
         if (!chain || !last || !valid(chain, true) || row.issuedAt < last.at || row.issuedAt > at ||
-            authority.writerKey(row.author, row.issuedAt, at) !== key ||
+            contentKey(row.author, row.issuedAt, row, evidence) !== key ||
             authority.checkForumSee(scope.forum, row.author, at).allowed !== true ||
             authority.checkPost(scope.forum, row.author, at).allowed !== true ||
             authority.checkDirectSee(item.id, row.author, at).allowed !== true ||

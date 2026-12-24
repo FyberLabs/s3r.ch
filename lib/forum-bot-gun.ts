@@ -1,4 +1,6 @@
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
+import { resolvePrincipalContentSigningKey, type PrincipalContentEvidence } from "./identity/forum-principal-content";
+import { recoveryObject } from "./identity/forum-recovery-records";
 import type { SignedBotStatement } from "./forum-bot-channel";
 import type { createForumBotWorker } from "./forum-bot-worker";
 import { forumStatementFromNode } from "./forum-squad";
@@ -44,13 +46,23 @@ export function createForumBotGunTransport(input: {
         if (delivered.has(id)) { incoming.delete(id); continue; }
         const hint = forumStatementFromNode(raw, forum), sig = signatureOf(raw);
         if (!hint || hint.id !== id || !sig) { incoming.delete(id); continue; }
-        const key = authority.writerKey(hint.author, hint.ts, clock()); if (!key) continue;
+        const rawEnvelope = recoveryObject(raw);
+        const evidence: PrincipalContentEvidence | undefined = rawEnvelope && (rawEnvelope.bind !== undefined || rawEnvelope.acceptance !== undefined)
+          ? { bind: typeof rawEnvelope.bind === "string" ? rawEnvelope.bind : undefined, acceptance: rawEnvelope.acceptance }
+          : undefined;
+        const at = clock();
+        const key = resolvePrincipalContentSigningKey(authority, hint.author, hint.ts, at, raw, evidence);
+        if (!key) continue;
         const item = forumStatementFromNode(await readForumSignature(sig, key), forum), message = parseBotMessage(item?.body);
         if (!item || item.id !== id || item.author !== hint.author || item.ts !== hint.ts || !message || message[1] !== input.tenant ||
-            !sameEmbeddedPrincipal(item.author, id) || authority.writerKey(item.author, item.ts, clock()) !== key ||
+            !sameEmbeddedPrincipal(item.author, id) || resolvePrincipalContentSigningKey(authority, item.author, item.ts, clock(), raw, evidence) !== key ||
             !authority.checkDirectSee(id, item.author, clock()).allowed || !authority.checkPost(id, item.author, clock()).allowed ||
             !authority.checkForumSee(id, principal, clock()).allowed) { incoming.delete(id); continue; }
-        const envelope = Object.freeze({ id, author: item.author, issuedAt: item.ts, signature: sig });
+        const envelope = Object.freeze({
+          id, author: item.author, issuedAt: item.ts, signature: sig,
+          ...(evidence?.bind ? { bind: evidence.bind } : {}),
+          ...(evidence?.acceptance !== undefined ? { acceptance: evidence.acceptance } : {}),
+        });
         if (message[0] === "task") {
           candidates.push([message, envelope]);
         } else {
