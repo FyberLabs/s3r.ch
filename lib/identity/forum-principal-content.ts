@@ -8,7 +8,7 @@ import {
 
 export type PrincipalContentEvidence = Readonly<{
   acceptance?: unknown;
-  bind?: unknown;
+  bind?: string;
 }>;
 
 /** Resolve the SEA/ES384 signing key that authenticates content for this principal. */

@@ -157,7 +157,7 @@ export function createRoomChatAdmission(input: {
         JSON.stringify(verified) !== JSON.stringify(parsed)) return null;
     const row = Object.freeze({
       ...verified, v: 1 as const, sig,
-      ...(evidence?.bind ? { bind: evidence.bind } : {}),
+      ...(typeof evidence?.bind === "string" ? { bind: evidence.bind } : {}),
       ...(evidence?.acceptance !== undefined ? { acceptance: evidence.acceptance } : {}),
     });
     return proof.retain(row, () => retainAllowed(row, key)) && proofs.valid(row) ? row : null;

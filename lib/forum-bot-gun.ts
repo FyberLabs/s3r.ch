@@ -47,9 +47,10 @@ export function createForumBotGunTransport(input: {
         const hint = forumStatementFromNode(raw, forum), sig = signatureOf(raw);
         if (!hint || hint.id !== id || !sig) { incoming.delete(id); continue; }
         const rawEnvelope = recoveryObject(raw);
-        const evidence: PrincipalContentEvidence | undefined = rawEnvelope && (rawEnvelope.bind !== undefined || rawEnvelope.acceptance !== undefined)
-          ? { bind: typeof rawEnvelope.bind === "string" ? rawEnvelope.bind : undefined, acceptance: rawEnvelope.acceptance }
-          : undefined;
+        const bind = rawEnvelope && typeof rawEnvelope.bind === "string" ? rawEnvelope.bind : undefined;
+        const acceptance = rawEnvelope?.acceptance;
+        const evidence: PrincipalContentEvidence | undefined =
+          bind !== undefined || acceptance !== undefined ? { acceptance, bind } : undefined;
         const at = clock();
         const key = resolvePrincipalContentSigningKey(authority, hint.author, hint.ts, at, raw, evidence);
         if (!key) continue;
@@ -60,7 +61,7 @@ export function createForumBotGunTransport(input: {
             !authority.checkForumSee(id, principal, clock()).allowed) { incoming.delete(id); continue; }
         const envelope = Object.freeze({
           id, author: item.author, issuedAt: item.ts, signature: sig,
-          ...(evidence?.bind ? { bind: evidence.bind } : {}),
+          ...(typeof evidence?.bind === "string" ? { bind: evidence.bind } : {}),
           ...(evidence?.acceptance !== undefined ? { acceptance: evidence.acceptance } : {}),
         });
         if (message[0] === "task") {

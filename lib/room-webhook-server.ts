@@ -167,6 +167,8 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
     const admission = createRoomChatAdmission({
       graph: {
         writerKey: (...args) => current.graph.writerKey(...args),
+        signingKeyAt: (...args) => current.graph.signingKeyAt(...args),
+        verifyAsPrincipal: (...args) => current.graph.verifyAsPrincipal?.(...args) ?? null,
         principalForKey: (...args) => current.graph.principalForKey(...args),
         checkForumSee: (...args) => current.graph.checkForumSee(...args),
         checkPost: (...args) => current.graph.checkPost(...args),
