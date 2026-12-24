@@ -54,7 +54,7 @@ function cookie(response: Response, name: string) {
   assert.ok(value); return value.split(";")[0];
 }
 test("startup pending and linked metadata credentials retain original run across callback", async () => {
-  const h = fixture(new Request("https://test.s3r.ch", { headers: { cookie: "__Host-nightly-run-grant=" + "b".repeat(64) } })), env = { NODE_ENV: "test", S3RCH_STARTUP_LOGIN_PROVIDER: "panopticon",
+  const h = fixture(new Request("https://test.s3r.ch", { headers: { cookie: "__Host-nightly-run-grant=" + "b".repeat(64) } })), env = { NODE_ENV: "test", S3RCH_STARTUP_LOGIN_PROVIDER: "spanopticon",
     S3RCH_STARTUP_AUTH_URL: "https://api.test.hyperme.sh/auth/startup/identity",
     S3RCH_OAUTH_ISSUER: "https://startup.example.invalid/realms/isolated", S3RCH_OAUTH_CLIENT_ID: "s3rch-web" };
   const base = "http://127.0.0.1:3000", now = 1800000000000;

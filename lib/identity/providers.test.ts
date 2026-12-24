@@ -48,7 +48,7 @@ describe("login provider list", () => {
     const oidc = providers[1];
     assert.equal(oidc.kind, "oidc");
     if (oidc.kind !== "oidc") return;
-    assert.equal(oidc.id, "panopticon");
+    assert.equal(oidc.id, "spanopticon");
     assert.equal(oidc.issuer, "https://auth.example.org/realms/controlplane");
     assert.equal(oidc.clientId, "s3rch-web");
     assert.equal(oidc.walletLookupUrl, "https://api.example.org/auth/siwe/me");
@@ -113,40 +113,40 @@ describe("login provider list", () => {
 
   it("keeps existing UUID account keys unchanged", () => {
     const uuid = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6";
-    assert.equal(providerSubject({ id: "panopticon" }, uuid), uuid);
-    assert.equal(providerSubject({ id: "panopticon" }, "abc"), "abc");
+    assert.equal(providerSubject({ id: "spanopticon" }, uuid), uuid);
+    assert.equal(providerSubject({ id: "spanopticon" }, "abc"), "abc");
   });
 
   it("encodes colon-shaped subjects instead of refusing them", () => {
-    assert.equal(providerSubject({ id: "panopticon" }, "partner:abc"), "panopticon:partner%3Aabc");
+    assert.equal(providerSubject({ id: "spanopticon" }, "partner:abc"), "spanopticon:partner%3Aabc");
     assert.equal(providerSubject({ id: "partner" }, "abc"), "partner:abc");
     assert.equal(providerSubject({ id: "partner" }, "a:b"), "partner:a%3Ab");
-    assert.equal(decodeProviderSubject("panopticon:partner%3Aabc").sub, "partner:abc");
+    assert.equal(decodeProviderSubject("spanopticon:partner%3Aabc").sub, "partner:abc");
   });
 
   it("accepts LDAP-style f:<provider>:<user> subjects", () => {
     const sub = "f:3a1c9e2b-0d4f-4c1e-9f7a-2b6d8e0c1a55:jdoe";
-    const key = providerSubject({ id: "panopticon" }, sub);
-    assert.equal(key, `panopticon:${encodeURIComponent(sub)}`);
-    assert.deepEqual(decodeProviderSubject(key), { provider: "panopticon", sub });
-    assert.equal(providerSubject({ id: "panopticon" }, sub), key, "stable");
+    const key = providerSubject({ id: "spanopticon" }, sub);
+    assert.equal(key, `spanopticon:${encodeURIComponent(sub)}`);
+    assert.deepEqual(decodeProviderSubject(key), { provider: "spanopticon", sub });
+    assert.equal(providerSubject({ id: "spanopticon" }, sub), key, "stable");
   });
 
   it("never lets one provider's subject equal another provider's key", () => {
     const attempts: Array<[string, string]> = [
-      ["panopticon", "partner:abc"],
+      ["spanopticon", "partner:abc"],
       ["partner", "abc"],
-      ["panopticon", "partner%3Aabc"],
+      ["spanopticon", "partner%3Aabc"],
       ["partner", "x:abc"],
       ["partner:x", "abc"],
-      ["panopticon", "panopticon:abc"],
-      ["panopticon", "abc"],
-      ["panopticon", "0x" + "a".repeat(40)],
+      ["spanopticon", "spanopticon:abc"],
+      ["spanopticon", "abc"],
+      ["spanopticon", "0x" + "a".repeat(40)],
       ["partner", "%h" + "A".repeat(43)],
       ["partner", "y".repeat(400)],
       ["partner", "y".repeat(401)],
-      ["panopticon", "a b"],
-      ["panopticon", "a%20b"],
+      ["spanopticon", "a b"],
+      ["spanopticon", "a%20b"],
     ];
     const keys = new Map<string, string>();
     for (const [id, sub] of attempts) {
@@ -164,7 +164,7 @@ describe("login provider list", () => {
     assert.match(long, /^partner:%h[A-Za-z0-9_-]{43}$/);
     assert.equal(providerSubject({ id: "partner" }, "x".repeat(249)), long);
     assert.equal(decodeProviderSubject(long).sub, null);
-    assert.match(providerSubject({ id: "panopticon" }, "z".repeat(257)), /^panopticon:%h/);
+    assert.match(providerSubject({ id: "spanopticon" }, "z".repeat(257)), /^spanopticon:%h/);
   });
 
   it("reserves the siwe id for wallet sign-in", () => {
@@ -199,7 +199,7 @@ describe("OAuth flow with a second provider", () => {
   it("sends the browser to the chosen provider and verifies its token", async () => {
     const env = listEnv([
       { id: "siwe", kind: "siwe" },
-      { id: "panopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" },
+      { id: "spanopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" },
       OTHER,
     ]);
     const started = await beginOAuth(
@@ -266,14 +266,14 @@ describe("OAuth flow with a second provider", () => {
       seen.push(String(url));
       return new Response("no", { status: 400 });
     };
-    // Partner first, panopticon absent: denied without contacting anyone.
+    // Partner first, spanopticon absent: denied without contacting anyone.
     const denied = await finishOAuth(request(), listEnv([OTHER]), { fetchImpl });
     assert.equal(denied.headers.get("location"), "/feed?oauth=denied");
     assert.deepEqual(seen, []);
-    // Partner first, panopticon present: the code goes to panopticon.
+    // Partner first, spanopticon present: the code goes to spanopticon.
     await finishOAuth(
       request(),
-      listEnv([OTHER, { id: "panopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" }]),
+      listEnv([OTHER, { id: "spanopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" }]),
       { fetchImpl },
     );
     assert.deepEqual(seen, ["https://auth.example.org/realms/controlplane/protocol/openid-connect/token"]);
@@ -282,7 +282,7 @@ describe("OAuth flow with a second provider", () => {
   it("sends links without ?provider= only to the default provider", async () => {
     const withDefault = await beginOAuth(
       new Request("http://127.0.0.1:3000/api/identity/oauth/start?idp=microsoft"),
-      listEnv([OTHER, { id: "panopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" }]),
+      listEnv([OTHER, { id: "spanopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" }]),
     );
     assert.match(withDefault.headers.get("location") ?? "", /^https:\/\/auth\.example\.org\//);
     const without = await beginOAuth(new Request("http://127.0.0.1:3000/api/identity/oauth/start"), listEnv([OTHER]));

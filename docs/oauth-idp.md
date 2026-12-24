@@ -55,7 +55,7 @@ until its remaining source, provider and recovery integration is implemented.
 
 ## Keycloak client and brokers
 
-The default backup provider uses Panopticon Keycloak's `controlplane` realm and
+The default backup provider uses Spanopticon Keycloak's `controlplane` realm and
 the public PKCE client `s3rch-web`. s3r.ch is a client of that IdP, not a second
 Keycloak deployment. The existing broker aliases are `microsoft`, `github` and
 `google`; their upstream callbacks remain on the Keycloak host.

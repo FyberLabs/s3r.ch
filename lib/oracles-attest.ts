@@ -1,16 +1,16 @@
 import { serviceSecret } from "./service-secret";
 import { withoutTrailingSlashes } from "./url-path";
 /**
- * Server hop: s3r.ch SIWE session → Panopticon oracles attest v0.
+ * Server hop: s3r.ch SIWE session → Spanopticon oracles attest v0.
  *
- * Contract: FyberLabs/panopticon `products/oracles/docs/oracles-attest-v0.md`.
+ * Contract: FyberLabs/spanopticon `products/oracles/docs/oracles-attest-v0.md`.
  * `POST /api/v1/oracles/v0/attest` → `{ ok, kind, subject, status, observedAt, digest?, upstream }`.
  * Hop `clientHint` is fixed to `s3rch-next`.
  *
  * Env (server-only, empty = no hop):
- *   PANOPTICON_ORACLES_BASE  origin or origin+/api/v1[/oracles[/v0]]
- *   PANOPTICON_TENANT_ID     marketplace tenant UUID (`X-Tenant-ID`)
- *   PANOPTICON_API_KEY       product API key (`X-Api-Key`). Never NEXT_PUBLIC_*.
+ *   SPANOPTICON_ORACLES_BASE  origin or origin+/api/v1[/oracles[/v0]]
+ *   SPANOPTICON_TENANT_ID     marketplace tenant UUID (`X-Tenant-ID`)
+ *   SPANOPTICON_API_KEY       product API key (`X-Api-Key`). Never NEXT_PUBLIC_*.
  *
  * Never Gun. Never localStorage. Never a grant from a missing digest.
  * Fail soft: missing env / 401 / 503 / network / bad JSON → caller keeps
@@ -19,16 +19,16 @@ import { withoutTrailingSlashes } from "./url-path";
 
 import { recordIntegrationHop } from "./dependency-health";
 
-export const PANOPTICON_ATTEST_PATH = "/api/v1/oracles/v0/attest";
+export const SPANOPTICON_ATTEST_PATH = "/api/v1/oracles/v0/attest";
 export const DEFAULT_CLIENT_HINT = "s3rch-next";
 export const ATTEST_FETCH_MS = 8_000;
 export const ATTEST_USER_AGENT = "s3r.ch-oracles-attest/0.1 (Fyber Labs)";
 export const SUBJECT_MAX_LEN = 256;
 export const CLIENT_HINT_MAX_LEN = 128;
 
-export const ENV_ORACLES_BASE = "PANOPTICON_ORACLES_BASE";
-export const ENV_TENANT_ID = "PANOPTICON_TENANT_ID";
-export const ENV_API_KEY = "PANOPTICON_API_KEY";
+export const ENV_ORACLES_BASE = "SPANOPTICON_ORACLES_BASE";
+export const ENV_TENANT_ID = "SPANOPTICON_TENANT_ID";
+export const ENV_API_KEY = "SPANOPTICON_API_KEY";
 
 export const ATTEST_KINDS = ["public_attestation", "public_relay"] as const;
 export const ATTEST_STATUSES = [
@@ -79,11 +79,11 @@ export function trimEnv(value: string | undefined): string {
 
 /**
  * All three must be non-empty. Base must be http(s). Localhost is allowed
- * so a lab Panopticon on :8013 works. Empty / invalid = not configured.
+ * so a lab Spanopticon on :8013 works. Empty / invalid = not configured.
  */
 export function readOraclesAttestEnv(env: EnvLike = process.env): OraclesAttestEnv | null {
-  const dedicatedTenant = env["PANOPTICON_ORACLES_TENANT_ID"];
-  const dedicatedKey = env["PANOPTICON_ORACLES_API_KEY"];
+  const dedicatedTenant = env["SPANOPTICON_ORACLES_TENANT_ID"];
+  const dedicatedKey = env["SPANOPTICON_ORACLES_API_KEY"];
   const useDedicated = dedicatedTenant !== undefined || dedicatedKey !== undefined;
   const tenantId = trimEnv(useDedicated ? dedicatedTenant : env[ENV_TENANT_ID]);
   const apiKey = trimEnv(useDedicated ? dedicatedKey : serviceSecret(env, ENV_API_KEY));
@@ -106,13 +106,13 @@ export function normalizeOraclesBase(raw: string): string | null {
 }
 
 /** Join operator base to the fixed attest path. */
-export function panopticonAttestUrl(base: string): string {
+export function spanopticonAttestUrl(base: string): string {
   const trimmed = withoutTrailingSlashes(base);
-  if (trimmed.endsWith(PANOPTICON_ATTEST_PATH)) return trimmed;
+  if (trimmed.endsWith(SPANOPTICON_ATTEST_PATH)) return trimmed;
   if (trimmed.endsWith("/api/v1/oracles/v0")) return `${trimmed}/attest`;
   if (trimmed.endsWith("/api/v1/oracles")) return `${trimmed}/v0/attest`;
   if (trimmed.endsWith("/api/v1")) return `${trimmed}/oracles/v0/attest`;
-  return `${trimmed}${PANOPTICON_ATTEST_PATH}`;
+  return `${trimmed}${SPANOPTICON_ATTEST_PATH}`;
 }
 
 export function attestHopHeaders(cfg: OraclesAttestEnv): Record<string, string> {
@@ -247,13 +247,13 @@ export function parseAttestResponse(body: unknown): OraclesAttestBody | null {
   return parsed;
 }
 
-export async function hopPanopticonAttest(input: {
+export async function hopSpanopticonAttest(input: {
   cfg: OraclesAttestEnv;
   request: OraclesAttestRequest;
   fetchImpl?: typeof fetch;
 }): Promise<OraclesAttestBody | null> {
   const fetchImpl = input.fetchImpl ?? fetch;
-  const url = panopticonAttestUrl(input.cfg.base);
+  const url = spanopticonAttestUrl(input.cfg.base);
   try {
     const response = await fetchImpl(url, {
       method: "POST",
@@ -300,7 +300,7 @@ export async function sessionGatedAttest(input: {
   if (!cfg) {
     return { status: 503, body: { error: "oracles-unconfigured" } };
   }
-  const observed = await hopPanopticonAttest({
+  const observed = await hopSpanopticonAttest({
     cfg,
     request,
     fetchImpl: input.fetchImpl,

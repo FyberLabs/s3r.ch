@@ -8,7 +8,7 @@ body:
       value: |
         s3r.ch is a Fyber Labs lab domain, not the Hypermesh backlog. Gun is the client graph; Azure App Service is a seed peer / bootstrap, not the product datastore. Auth is SIWE. Native SociACL applies to Gun data; URL fetches are handoffs, not grants.
 
-        Do not file Hypermesh, Panopticon, or AKS work here. Product questions for Hypermesh go to [https://hyperme.sh](https://hyperme.sh).
+        Do not file Hypermesh, Spanopticon, or AKS work here. Product questions for Hypermesh go to [https://hyperme.sh](https://hyperme.sh).
   - type: textarea
     id: ask
     attributes:

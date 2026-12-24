@@ -13,7 +13,7 @@ Design draft for a user-defined workspace that shows chats, forums, feeds and, l
 | Data model | `FeedItem` (`source` ∈ rss3, rss, atom, farcaster, atproto, activitypub, nostr, s3rch). **Room** = Gun thread on `s3rch/rooms` (owner wallet, title, tags). **Chat** = `GunChatNode` on `s3rch/rooms/<id>/chat` (280-char cap). **Presence** = `s3rch/rooms/<id>/presence`. **Forum channel** = one per owner, JSON file server-side, with invites/groups/bots. No "server" grouping above rooms; no stream/voice object. |
 | Ingest | Pull-only, read-only: Farcaster hub, ATProto AppView, RSS/Atom, ActivityPub outbox, Nostr kind 1, RSS3 GI (blocked on DNS). Through `/api/ingest` proxy, MV3 extension, or a `127.0.0.1` relay. Outbound posting: Farcaster, Bluesky only (explicit). |
 | Not present | Discord, Matrix, Slack, Twitch/YouTube/HLS video, voice, meetings/streams (ROADMAP item 3, not started; meetings [#313](https://github.com/FyberLabs/s3r.ch/issues/313), live ingest [#306](https://github.com/FyberLabs/s3r.ch/issues/306)), bot plane (item 1, planned), search API (explicitly none). |
-| Access | SIWE session; light SociACL Check see-grants in browser (`s3rch/acl`, `s3rch/granted/<accessor>`); Mine / share-into-mesh / unshare semantics; TURN via Panopticon, fail-soft. `lib/identity/sea.ts` exists for SEA. |
+| Access | SIWE session; light SociACL Check see-grants in browser (`s3rch/acl`, `s3rch/granted/<accessor>`); Mine / share-into-mesh / unshare semantics; TURN via Spanopticon, fail-soft. `lib/identity/sea.ts` exists for SEA. |
 
 So today the "servers" a user can browse are: s3r.ch rooms (owned, shared, granted), forum channels (own + shared), and pulled public sources (per account/feed). Live video and voice come later.
 
@@ -314,7 +314,7 @@ Mobile: one stage with a swipeable window strip; chat as a bottom sheet; PiP for
 | Owner-signed decision record + per-recipient request bodies | Missing (PR 11) |
 | Join / membership action for rooms | Missing; deferred to bot-plane room membership (ROADMAP item 1) |
 | Views storage: IndexedDB + SEA-encrypted backup (mesh copy + file export) | IndexedDB and SEA helpers exist; Views schema missing (PR 2) |
-| Streams / voice / meetings (WebRTC + Panopticon TURN; relay/SFU for >few viewers) | Missing (ROADMAP item 3). TURN allocate exists |
+| Streams / voice / meetings (WebRTC + Spanopticon TURN; relay/SFU for >few viewers) | Missing (ROADMAP item 3). TURN allocate exists |
 | Discord / Matrix / Twitch / YouTube adapters | Missing; Discord fits under the bot-plane adapter work |
 | Live state for streams ("live now", thumbnails) | Missing |
 

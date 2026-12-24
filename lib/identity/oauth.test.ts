@@ -534,16 +534,16 @@ describe("OAuth stays off Gun and off the SIWE owner", () => {
       onSignIn() {}, onUseExisting() {}, onDeclineExisting() {},
       providers: [
         { id: "siwe", kind: "siwe", label: "Wallet" },
-        { id: "panopticon", kind: "oidc", label: "Panopticon" },
+        { id: "spanopticon", kind: "oidc", label: "Spanopticon" },
         { id: "partner", kind: "oidc", label: "Partner org" },
       ],
     }));
     assert.match(bar, /<button[^>]* disabled=""[^>]*>(?:(?!<\/button>).)*Browser wallet/);
     assert.match(bar, /Continue with Microsoft/);
     for (const idp of ["microsoft", "github", "google"]) {
-      assert.ok(bar.includes(`href="/api/identity/oauth/start?provider=panopticon&amp;idp=${idp}"`));
+      assert.ok(bar.includes(`href="/api/identity/oauth/start?provider=spanopticon&amp;idp=${idp}"`));
     }
-    assert.match(bar, /href="\/api\/identity\/oauth\/start\?provider=panopticon"/);
+    assert.match(bar, /href="\/api\/identity\/oauth\/start\?provider=spanopticon"/);
     assert.match(bar, /Continue with Hypermesh/);
     assert.match(bar, /href="\/api\/identity\/oauth\/start\?provider=partner"/);
     assert.match(bar, /Continue with Partner org/);

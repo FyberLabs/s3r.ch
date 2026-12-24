@@ -254,7 +254,7 @@ describe("health", () => {
     assert.equal(body.dependencies.identity.status, "unavailable");
     assert.equal(body.dependencies.identity.writable, false);
     assert.equal(body.dependencies.gun.status, "external");
-    assert.ok(["configured", "not-configured"].includes(body.dependencies.panopticon.status));
+    assert.ok(["configured", "not-configured"].includes(body.dependencies.spanopticon.status));
   });
 });
 

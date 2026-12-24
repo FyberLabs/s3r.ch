@@ -1,36 +1,36 @@
 import { serviceSecret } from "./service-secret";
 import { withoutTrailingSlashes } from "./url-path";
 /**
- * Server hop: s3r.ch SIWE session → Panopticon payments access v0.
+ * Server hop: s3r.ch SIWE session → Spanopticon payments access v0.
  *
- * Contract: FyberLabs/panopticon `products/payments/docs/payments-access-v0.md`.
+ * Contract: FyberLabs/spanopticon `products/payments/docs/payments-access-v0.md`.
  * `POST /api/v1/payments/v0/receipt` (required plane hop) → `{ ok, status, accessUntil? }`.
  * `POST /api/v1/payments/v0/intent` (optional) → `{ ok, status, intentId, payTo, … }`.
  *
  * Env (server-only, empty = no hop):
- *   PANOPTICON_PAYMENTS_BASE  origin or origin+/api/v1[/payments[/v0]]
- *   PANOPTICON_TENANT_ID      marketplace tenant UUID (`X-Tenant-ID`)
- *   PANOPTICON_API_KEY        product API key (`X-Api-Key`). Never NEXT_PUBLIC_*.
+ *   SPANOPTICON_PAYMENTS_BASE  origin or origin+/api/v1[/payments[/v0]]
+ *   SPANOPTICON_TENANT_ID      marketplace tenant UUID (`X-Tenant-ID`)
+ *   SPANOPTICON_API_KEY        product API key (`X-Api-Key`). Never NEXT_PUBLIC_*.
  *
  * Never Gun. Never localStorage. Never Stripe / core/payment-service.
- * Never SIWE-as-Panopticon-login. Never Keycloak as s3r.ch login.
+ * Never SIWE-as-Spanopticon-login. Never Keycloak as s3r.ch login.
  * Fail soft: missing env / 401 / 503 / network / bad JSON → caller keeps
  * the public page. Never create a SociACL grant. Do not hard-paywall.
  */
 
 import { recordIntegrationHop } from "./dependency-health";
 
-export const PANOPTICON_PAYMENTS_PREFIX = "/api/v1/payments/v0";
-export const PANOPTICON_RECEIPT_PATH = "/api/v1/payments/v0/receipt";
-export const PANOPTICON_INTENT_PATH = "/api/v1/payments/v0/intent";
+export const SPANOPTICON_PAYMENTS_PREFIX = "/api/v1/payments/v0";
+export const SPANOPTICON_RECEIPT_PATH = "/api/v1/payments/v0/receipt";
+export const SPANOPTICON_INTENT_PATH = "/api/v1/payments/v0/intent";
 export const DEFAULT_CLIENT_HINT = "s3rch-next";
 export const PAYMENTS_FETCH_MS = 8_000;
 export const PAYMENTS_USER_AGENT = "s3r.ch-payments-access/0.1 (Fyber Labs)";
 export const PAYMENTS_ASSET = "USDC";
 
-export const ENV_PAYMENTS_BASE = "PANOPTICON_PAYMENTS_BASE";
-export const ENV_TENANT_ID = "PANOPTICON_TENANT_ID";
-export const ENV_API_KEY = "PANOPTICON_API_KEY";
+export const ENV_PAYMENTS_BASE = "SPANOPTICON_PAYMENTS_BASE";
+export const ENV_TENANT_ID = "SPANOPTICON_TENANT_ID";
+export const ENV_API_KEY = "SPANOPTICON_API_KEY";
 
 const IDENTIFIER_MAX = 256;
 const INTENT_ID_MAX = 128;
@@ -108,7 +108,7 @@ export function trimEnv(value: string | undefined): string {
 
 /**
  * All three must be non-empty. Base must be http(s). Localhost is allowed
- * so a lab Panopticon on :8014 works. Empty / invalid = not configured.
+ * so a lab Spanopticon on :8014 works. Empty / invalid = not configured.
  */
 export function readPaymentsAccessEnv(
   env: EnvLike = process.env,
@@ -133,14 +133,14 @@ export function normalizePaymentsBase(raw: string): string | null {
 }
 
 /** Join operator base to the fixed receipt or intent path. */
-export function panopticonPaymentsUrl(
+export function spanopticonPaymentsUrl(
   base: string,
   verb: "receipt" | "intent",
 ): string {
   const trimmed = withoutTrailingSlashes(base);
-  const path = verb === "receipt" ? PANOPTICON_RECEIPT_PATH : PANOPTICON_INTENT_PATH;
+  const path = verb === "receipt" ? SPANOPTICON_RECEIPT_PATH : SPANOPTICON_INTENT_PATH;
   if (trimmed.endsWith(path)) return trimmed;
-  if (trimmed.endsWith(PANOPTICON_PAYMENTS_PREFIX)) return `${trimmed}/${verb}`;
+  if (trimmed.endsWith(SPANOPTICON_PAYMENTS_PREFIX)) return `${trimmed}/${verb}`;
   if (trimmed.endsWith("/api/v1/payments")) return `${trimmed}/v0/${verb}`;
   if (trimmed.endsWith("/api/v1")) return `${trimmed}/payments/v0/${verb}`;
   return `${trimmed}${path}`;
@@ -353,7 +353,7 @@ async function hopPayments<T>(input: {
   fetchImpl?: typeof fetch;
 }): Promise<T | null> {
   const fetchImpl = input.fetchImpl ?? fetch;
-  const url = panopticonPaymentsUrl(input.cfg.base, input.verb);
+  const url = spanopticonPaymentsUrl(input.cfg.base, input.verb);
   try {
     const response = await fetchImpl(url, {
       method: "POST",
@@ -370,7 +370,7 @@ async function hopPayments<T>(input: {
   }
 }
 
-export async function hopPanopticonIntent(input: {
+export async function hopSpanopticonIntent(input: {
   cfg: PaymentsAccessEnv;
   body: IntentHopInput;
   fetchImpl?: typeof fetch;
@@ -384,7 +384,7 @@ export async function hopPanopticonIntent(input: {
   });
 }
 
-export async function hopPanopticonReceipt(input: {
+export async function hopSpanopticonReceipt(input: {
   cfg: PaymentsAccessEnv;
   body: ReceiptHopInput;
   fetchImpl?: typeof fetch;
@@ -421,7 +421,7 @@ export async function sessionGatedIntent(input: {
     return { status: 503, body: { error: "payments-unconfigured" } };
   }
   parsed.clientHint = sanitizeClientHint(input.sessionAddress);
-  const quoted = await hopPanopticonIntent({
+  const quoted = await hopSpanopticonIntent({
     cfg,
     body: parsed,
     fetchImpl: input.fetchImpl,
@@ -451,7 +451,7 @@ export async function sessionGatedReceipt(input: {
     return { status: 503, body: { error: "payments-unconfigured" } };
   }
   parsed.clientHint = sanitizeClientHint(input.sessionAddress);
-  const receipt = await hopPanopticonReceipt({
+  const receipt = await hopSpanopticonReceipt({
     cfg,
     body: parsed,
     fetchImpl: input.fetchImpl,

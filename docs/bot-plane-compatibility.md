@@ -8,7 +8,7 @@ Parent decisions: [ARCHITECTURE.md](ARCHITECTURE.md). Remaining work: [ROADMAP-v
 
 Humans already coordinate in Discord (groups) and Slack (work). AI attaches to those products through events, webhooks, and a REST write. s3r.ch should ease both in by speaking those shapes.
 
-Rooms already exist as Gun threads with live chat and presence. Check see-grants decide who can see a room. Mine-until-share still holds. Gun is the graph. Azure App Service stays a seed peer and bootstrap, not a chat server. Panopticon stays the open service plane for TURN, oracles, and payments. This note does not add a second control plane.
+Rooms already exist as Gun threads with live chat and presence. Check see-grants decide who can see a room. Mine-until-share still holds. Gun is the graph. Azure App Service stays a seed peer and bootstrap, not a chat server. Spanopticon stays the open service plane for TURN, oracles, and payments. This note does not add a second control plane.
 
 ## Bet
 
@@ -78,7 +78,7 @@ Mine-until-share still holds. A write into a Mine-only room stays on the overlay
 - Auto-mirroring a private Slack or Discord workspace into the mesh.
 - Inventing Check grants from webhook payloads or adapter callbacks.
 - Growing Azure App Service into the bot runtime or the transcript store.
-- A control plane beside Panopticon.
+- A control plane beside Spanopticon.
 
 ## Success criteria
 

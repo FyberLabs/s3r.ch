@@ -32,11 +32,11 @@ function mentionsLabOrigin(text: string): boolean {
 describe("oracles consume / payments consume", () => {
   it("names server-only bases and reuses TURN tenant/key", () => {
     const env = envExample();
-    assert.equal(env.includes("PANOPTICON_ORACLES_BASE="), true);
-    assert.equal(env.includes("PANOPTICON_PAYMENTS_BASE="), true);
-    assert.equal(env.includes("PANOPTICON_TENANT_ID="), true);
-    assert.equal(env.includes("PANOPTICON_API_KEY="), true);
-    assert.equal(env.includes("NEXT_PUBLIC_PANOPTICON"), false);
+    assert.equal(env.includes("SPANOPTICON_ORACLES_BASE="), true);
+    assert.equal(env.includes("SPANOPTICON_PAYMENTS_BASE="), true);
+    assert.equal(env.includes("SPANOPTICON_TENANT_ID="), true);
+    assert.equal(env.includes("SPANOPTICON_API_KEY="), true);
+    assert.equal(env.includes("NEXT_PUBLIC_SPANOPTICON"), false);
     assert.equal(env.includes("Never NEXT_PUBLIC_*"), true);
     assert.equal(env.includes("oracles-attest-v0.md"), true);
     assert.equal(env.includes("payments-access-v0.md"), true);

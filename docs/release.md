@@ -9,7 +9,7 @@ For an authorized production version, run **Promote production** from the defaul
 
 A digest may be stored on the release record so someone can verify which image a tag resolved to. It is not the image reference a running service uses.
 
-Infra reconciles **https://s3r.ch** to the minor line of the highest stable release after a successful Terraform apply and every 15 minutes. It verifies the manifest, tag commit and successful test run, and verifies the deployed revision and dependencies. There is no per-release credential setup, rebuild, or manual digest pin. Infra preserves production app settings, including the existing Panopticon tenant. Failed deployment remains a failure until a subsequent reconciliation succeeds; it is never recorded as accepted production.
+Infra reconciles **https://s3r.ch** to the minor line of the highest stable release after a successful Terraform apply and every 15 minutes. It verifies the manifest, tag commit and successful test run, and verifies the deployed revision and dependencies. There is no per-release credential setup, rebuild, or manual digest pin. Infra preserves production app settings, including the existing Spanopticon tenant. Failed deployment remains a failure until a subsequent reconciliation succeeds; it is never recorded as accepted production.
 
 The GitHub `release` environment has no required reviewer. Publication does not require branch protection. Default-branch ancestry and trusted release scripts remain enforced. Configure package visibility as Public once; the merge pipeline checks anonymous pulling. WalletConnect's build setting is taken from `NEXT_PUBLIC_WC_PROJECT_ID` on the test build and remains identical in production.
 
@@ -17,15 +17,15 @@ The GitHub `release` environment has no required reviewer. Publication does not 
 
 Merge and apply the companion infra change first. It creates the separate test App Service, identity container, generated Key Vault session/seed secrets, scoped Azure deployment identity and public DNS. Infra config maps the output to the `test` environment variable `S3RCH_TEST_DEPLOY_CLIENT_ID`; restrict that environment to `master` without adding reviewers. Production stays on its existing deployment until the first stable release with a promotion manifest. Legacy releases without that manifest are not reinterpreted as tested artifacts.
 
-The test app has its own credentials and identity storage, and does not inherit production Panopticon API credentials. Optional authenticated Panopticon services require separately scoped test credentials. Test OAuth redirects must be registered in the identity provider. Existing production tenant/configuration remains provisioned independently of releases.
+The test app has its own credentials and identity storage, and does not inherit production Spanopticon API credentials. Optional authenticated Spanopticon services require separately scoped test credentials. Test OAuth redirects must be registered in the identity provider. Existing production tenant/configuration remains provisioned independently of releases.
 
 `SOURCE_REVISION` is a Docker build argument baked into `APP_BUILD_REVISION`. `/api/version` exposes this public commit identifier. The shared footer shows the package version and the first 12 characters of the revision, including in the exported static pages. TEST CI checks that label on the public homepage.
 
-Install guides: [core](install-minimal.md), [optional Panopticon](install-panopticon.md), [configuration](configuration.md).
+Install guides: [core](install-minimal.md), [optional Spanopticon](install-spanopticon.md), [configuration](configuration.md).
 
-## Run with Panopticon unset
+## Run with Spanopticon unset
 
-The process listens on 8080 as user `nextjs` (uid 1001, group `nodejs`). No `PANOPTICON_*` setting is required. The only production secret the session routes require is `S3RCH_SESSION_SIGNING_KEY` (32 characters or more).
+The process listens on 8080 as user `nextjs` (uid 1001, group `nodejs`). No `SPANOPTICON_*` setting is required. The only production secret the session routes require is `S3RCH_SESSION_SIGNING_KEY` (32 characters or more).
 
 ```bash
 docker run --rm -p 8080:8080 \
@@ -35,7 +35,7 @@ docker run --rm -p 8080:8080 \
 
 Use the current TEST semver tag for a test installation. The Gun peer is a second process from the same tag. See [deployment.md](deployment.md).
 
-`GET /api/health` returns HTTP 200. `dependencies.panopticon.status` is `not-configured`. The web process reports Gun as `external`. The peer reports Gun as `ok`. With the blob settings unset, `dependencies.identity.status` becomes `unavailable` and wallet sign-in answers 503. The feed and the forum still serve. `/gun` is the peer. See the install guide for Azure Blob, a local file when `NODE_ENV` is not production, TURN, and backup.
+`GET /api/health` returns HTTP 200. `dependencies.spanopticon.status` is `not-configured`. The web process reports Gun as `external`. The peer reports Gun as `ok`. With the blob settings unset, `dependencies.identity.status` becomes `unavailable` and wallet sign-in answers 503. The feed and the forum still serve. `/gun` is the peer. See the install guide for Azure Blob, a local file when `NODE_ENV` is not production, TURN, and backup.
 
 ## Persistent paths
 

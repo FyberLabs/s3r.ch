@@ -1,7 +1,7 @@
 ## Config changes
 
 For the initial 0.1 release, use the [configuration reference](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)
-and [minimal installation guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md). Panopticon remains
+and [minimal installation guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md). Spanopticon remains
 optional. Preserve `/app/data` across container replacements. Set
 `S3RCH_SESSION_SIGNING_KEY` to a stable secret of at least 32 characters.
 

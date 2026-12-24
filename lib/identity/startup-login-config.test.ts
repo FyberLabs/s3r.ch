@@ -8,7 +8,7 @@ import { parseStartupLoginConfig, readStartupLoginConfig, TEST_GITHUB_MEMBER_END
 import { resolveStartupLinkedIdentity } from "./startup-linked-login";
 import hashes from "./vectors/startup-deployment-hash.json";
 const fixture = () => readFile(new URL("./vectors/startup-deployment.json", import.meta.url));
-const env = { S3RCH_STARTUP_LOGIN_ENABLED: "1", S3RCH_STARTUP_LOGIN_PROVIDER: "panopticon",
+const env = { S3RCH_STARTUP_LOGIN_ENABLED: "1", S3RCH_STARTUP_LOGIN_PROVIDER: "spanopticon",
   S3RCH_STARTUP_AUTH_URL: "https://auth.example.invalid/auth/startup/identity",
   S3RCH_OAUTH_ISSUER: "https://startup.example.invalid/realms/isolated", S3RCH_OAUTH_CLIENT_ID: "s3rch-web" };
 

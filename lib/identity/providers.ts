@@ -8,13 +8,13 @@ import { withoutTrailingSlashes } from "../url-path";
  *
  *   S3RCH_LOGIN_PROVIDERS   JSON array. When set, it is the whole list:
  *     [{ "id": "siwe", "kind": "siwe" },
- *      { "id": "panopticon", "kind": "oidc", "label": "...",
+ *      { "id": "spanopticon", "kind": "oidc", "label": "...",
  *        "issuer": "https://auth.example.org/realms/controlplane",
  *        "clientId": "s3rch-web",
  *        "walletLookupUrl": "https://api.example.org/auth/siwe/me" }]
  *
  *   When it is unset, the defaults are SIWE plus one OIDC provider with id
- *   "panopticon" built from:
+ *   "spanopticon" built from:
  *     S3RCH_OAUTH_ISSUER       issuer URL; unset means no OIDC sign-in
  *     S3RCH_OAUTH_CLIENT_ID    defaults to "s3rch-web"
  *     S3RCH_OAUTH_WALLET_URL   optional bound-wallet lookup
@@ -28,7 +28,7 @@ import { withoutTrailingSlashes } from "../url-path";
  * authorizationEndpoint, tokenEndpoint and jwksUri.
  *
  * OIDC subjects are namespaced as `<id>:<sub>` so two providers cannot claim
- * the same subject. The provider with id "panopticon" keeps bare subjects,
+ * the same subject. The provider with id "spanopticon" keeps bare subjects,
  * which is how existing account links were stored.
  */
 
@@ -53,7 +53,7 @@ export type OidcProvider = {
 
 export type LoginProvider = SiweProvider | OidcProvider;
 
-export const DEFAULT_OIDC_PROVIDER_ID = "panopticon";
+export const DEFAULT_OIDC_PROVIDER_ID = "spanopticon";
 export const SIWE_PROVIDER: SiweProvider = { id: "siwe", kind: "siwe", label: "Wallet" };
 
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -142,7 +142,7 @@ function defaultProviders(env: EnvLike): { providers: LoginProvider[]; errors: s
       issuer,
       clientId: env.S3RCH_OAUTH_CLIENT_ID?.trim() || undefined,
       walletLookupUrl: env.S3RCH_OAUTH_WALLET_URL?.trim() || undefined,
-      label: "Panopticon",
+      label: "Spanopticon",
     },
     DEFAULT_OIDC_PROVIDER_ID,
     // Keycloak issuers have no trailing slash; keep accepting `.../realm/`.
@@ -252,7 +252,7 @@ const HASH_MARK = "%h";
 /**
  * Account key for a provider subject. Total and injective:
  *
- * - Default provider (`panopticon`), subject with no ":", no whitespace, not
+ * - Default provider (`spanopticon`), subject with no ":", no whitespace, not
  *   address-shaped and at most 256 characters: the subject itself. This is
  *   how every existing account link was stored (Keycloak UUIDs), so those
  *   keys do not change.

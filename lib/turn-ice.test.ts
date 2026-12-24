@@ -94,7 +94,7 @@ describe("browser allocate consume", () => {
       assert.equal(src.includes("iceServers"), false);
       assert.equal(src.includes("allocate"), false);
       assert.equal(src.includes("coturn"), false);
-      assert.equal(src.includes("PANOPTICON_"), false);
+      assert.equal(src.includes("SPANOPTICON_"), false);
     }
     assert.equal(home.includes("Where humans and AI create together."), true);
     assert.equal(feed.includes("Posts and rooms for people and their agents."), true);

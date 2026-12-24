@@ -1,6 +1,6 @@
 # Minimal install
 
-Run s3r.ch with the core stack and no Panopticon settings. Gun, the public feed, the forum, SIWE, and a browser Gun SEA key work in this mode. Optional OIDC providers and an optional TURN relay are part of this mode. Panopticon login and the Panopticon hops are [install-panopticon.md](install-panopticon.md).
+Run s3r.ch with the core stack and no Spanopticon settings. Gun, the public feed, the forum, SIWE, and a browser Gun SEA key work in this mode. Optional OIDC providers and an optional TURN relay are part of this mode. Spanopticon login and the Spanopticon hops are [install-spanopticon.md](install-spanopticon.md).
 
 Account-link storage is [identity-storage.md](identity-storage.md). Login behavior is [identity.md](identity.md). TURN background is [durable-graph-and-turn.md](durable-graph-and-turn.md).
 
@@ -29,7 +29,7 @@ Open [http://localhost:3000](http://localhost:3000). The feed is `/feed`.
 curl -sS http://localhost:3000/api/health
 ```
 
-The process answers HTTP 200. With no `PANOPTICON_*` variables, `dependencies.panopticon.status` is `not-configured`. See [Health](#health).
+The process answers HTTP 200. With no `SPANOPTICON_*` variables, `dependencies.spanopticon.status` is `not-configured`. See [Health](#health).
 
 A production-shaped web process (standalone Next):
 
@@ -75,7 +75,7 @@ Pass the secrets in the environment. Do not write them into the image. The peer'
 curl -sS http://127.0.0.1:8080/api/health
 ```
 
-The volume keeps Gun radisk and `snapshot.json` when the container is replaced. In this image the identity document is the Azure Blob named below, so the volume does not hold account links. `GET /api/health` is still 200. `dependencies.gun.status` is `external` in the web process. `dependencies.panopticon.status` is `not-configured`. `dependencies.identity.status` becomes `unavailable` until `S3RCH_IDENTITY_BLOB_ACCOUNT`, `S3RCH_IDENTITY_BLOB_CONTAINER`, and a managed identity that can write that container are set. Wallet sign-in then answers 503 until that check passes.
+The volume keeps Gun radisk and `snapshot.json` when the container is replaced. In this image the identity document is the Azure Blob named below, so the volume does not hold account links. `GET /api/health` is still 200. `dependencies.gun.status` is `external` in the web process. `dependencies.spanopticon.status` is `not-configured`. `dependencies.identity.status` becomes `unavailable` until `S3RCH_IDENTITY_BLOB_ACCOUNT`, `S3RCH_IDENTITY_BLOB_CONTAINER`, and a managed identity that can write that container are set. Wallet sign-in then answers 503 until that check passes.
 
 SIWE accepts the hostnames `s3r.ch`, `localhost`, and `127.0.0.1` (a port on those names is fine). OAuth callbacks are accepted only for `http://localhost:3000`, `http://127.0.0.1:3000`, `https://s3r.ch`, and `https://www.s3r.ch`, path `/api/identity/oauth/callback`. The reverse proxy serves the web app and routes `/gun` to the peer. Wallet sign-in on that port still needs a working identity store. OIDC on `localhost` uses port 3000.
 
@@ -152,7 +152,7 @@ Leave `S3RCH_OAUTH_ISSUER` unset, and leave `S3RCH_LOGIN_PROVIDERS` unset, for S
 
 Endpoints default to the Keycloak layout under the issuer (`/protocol/openid-connect/auth`, `/token`, and `/certs`). An IdP that uses other paths sets `authorizationEndpoint`, `tokenEndpoint`, and `jwksUri`. There is no client secret. The client is public PKCE. Default `clientId` is `s3rch-web` when the field is omitted.
 
-Example for a directory that is not Panopticon. Register the redirect URI `http://localhost:3000/api/identity/oauth/callback` on that client for local sign-in.
+Example for a directory that is not Spanopticon. Register the redirect URI `http://localhost:3000/api/identity/oauth/callback` on that client for local sign-in.
 
 ```json
 [
@@ -171,11 +171,11 @@ Put that JSON in `S3RCH_LOGIN_PROVIDERS` as a single environment value.
 
 Account keys for a provider subject (`lib/identity/providers.ts`):
 
-- Provider id `panopticon`, subject with no `:`, no whitespace, not an Ethereum address, at most 256 characters: the key is the subject itself (a bare id).
+- Provider id `spanopticon`, subject with no `:`, no whitespace, not an Ethereum address, at most 256 characters: the key is the subject itself (a bare id).
 - Every other provider id: `<provider id>:<encodeURIComponent(subject)>`.
 - When that string would pass 256 characters: `<provider id>:%h` plus the base64url SHA-256 of the subject.
 
-The first successful login with a provider pins `providerIssuers[<id>]` to that issuer. A later login whose configured issuer differs is refused and logged. Approving a move is `S3RCH_LOGIN_PROVIDER_ISSUER_MOVE`, documented end to end in [install-panopticon.md](install-panopticon.md#issuer-pinning). The account key does not change when the issuer pin moves.
+The first successful login with a provider pins `providerIssuers[<id>]` to that issuer. A later login whose configured issuer differs is refused and logged. Approving a move is `S3RCH_LOGIN_PROVIDER_ISSUER_MOVE`, documented end to end in [install-spanopticon.md](install-spanopticon.md#issuer-pinning). The account key does not change when the issuer pin moves.
 
 ## TURN
 
@@ -226,7 +226,7 @@ S3RCH_TURN_SECRET=REPLACE_WITH_S3RCH_TURN_SECRET
 S3RCH_TURN_TTL_SEC=3600
 ```
 
-`dependencies.panopticon.staticTurn` becomes `configured`. `dependencies.panopticon.services.turn` stays `not-configured` until the Panopticon allocate hop is configured. The static relay is this server's own secret, not that hop.
+`dependencies.spanopticon.staticTurn` becomes `configured`. `dependencies.spanopticon.services.turn` stays `not-configured` until the Spanopticon allocate hop is configured. The static relay is this server's own secret, not that hop.
 
 Verify after a SIWE session on `/feed` (the route is 401 with no session cookie):
 
@@ -254,7 +254,7 @@ A working relay returns HTTP 200 and `iceServers` whose `turn:` or `turns:` URL 
       "checkedAt": "2026-01-01T00:00:00.000Z",
       "nextRetryAt": null
     },
-    "panopticon": {
+    "spanopticon": {
       "status": "not-configured",
       "services": {
         "payments": { "status": "not-configured" },
@@ -267,11 +267,11 @@ A working relay returns HTTP 200 and `iceServers` whose `turn:` or `turns:` URL 
 }
 ```
 
-`gun.status` is `external` in the web process. The peer has its own health endpoint. Identity statuses include `ok`, `unavailable`, `invalid`, `checking`, and `unchecked`. Panopticon service statuses are `not-configured`, `configured` (settings present, no hop yet), `ok` (last hop succeeded), and `unreachable` (last hop failed). The parent `panopticon.status` is `not-configured` when payments, oracles, and the Panopticon turn hop are all `not-configured`. It is `degraded` when any of those is `unreachable`.
+`gun.status` is `external` in the web process. The peer has its own health endpoint. Identity statuses include `ok`, `unavailable`, `invalid`, `checking`, and `unchecked`. Spanopticon service statuses are `not-configured`, `configured` (settings present, no hop yet), `ok` (last hop succeeded), and `unreachable` (last hop failed). The parent `spanopticon.status` is `not-configured` when payments, oracles, and the Spanopticon turn hop are all `not-configured`. It is `degraded` when any of those is `unreachable`.
 
 ## Settings
 
-Secrets are server-side only. Never `NEXT_PUBLIC_*` for a secret. `NEXT_PUBLIC_WC_PROJECT_ID` is public and is inlined at `next build` (Docker build-arg of the same name). Empty leaves WalletConnect out of the bundle. The checked list of `S3RCH_*`, `PANOPTICON_*`, and Gun settings is [configuration.md](configuration.md).
+Secrets are server-side only. Never `NEXT_PUBLIC_*` for a secret. `NEXT_PUBLIC_WC_PROJECT_ID` is public and is inlined at `next build` (Docker build-arg of the same name). Empty leaves WalletConnect out of the bundle. The checked list of `S3RCH_*`, `SPANOPTICON_*`, and Gun settings is [configuration.md](configuration.md).
 
 | Name | Required | Default | Secret |
 | --- | --- | --- | --- |
@@ -287,7 +287,7 @@ Secrets are server-side only. Never `NEXT_PUBLIC_*` for a secret. `NEXT_PUBLIC_W
 | `S3RCH_OAUTH_ISSUER` | no | unset means SIWE only, unless `S3RCH_LOGIN_PROVIDERS` is set | no |
 | `S3RCH_OAUTH_CLIENT_ID` | no | `s3rch-web` | no |
 | `S3RCH_OAUTH_WALLET_URL` | no | unset | no |
-| `S3RCH_LOGIN_PROVIDERS` | no | the SIWE entry plus one provider id `panopticon` built from `S3RCH_OAUTH_*` when the issuer is set | no |
+| `S3RCH_LOGIN_PROVIDERS` | no | the SIWE entry plus one provider id `spanopticon` built from `S3RCH_OAUTH_*` when the issuer is set | no |
 | `S3RCH_LOGIN_PROVIDER_ISSUER_MOVE` | no | unset | no |
 | `S3RCH_TURN_URLS` | no | unset | no |
 | `S3RCH_TURN_SECRET` | when a `turn:` URL is set | unset | yes |
@@ -310,19 +310,19 @@ Secrets are server-side only. Never `NEXT_PUBLIC_*` for a secret. `NEXT_PUBLIC_W
 | `PORT` | no | `3000` for `next dev`; `8080` in the image | no |
 | `HOSTNAME` | no | `0.0.0.0` in the image | no |
 
-Leave every `PANOPTICON_*` name unset for this mode. `S3RCH_IDENTITY_STORAGE_ROOT` and `WEBSITES_ENABLE_APP_SERVICE_STORAGE` are not read for the identity document.
+Leave every `SPANOPTICON_*` name unset for this mode. `S3RCH_IDENTITY_STORAGE_ROOT` and `WEBSITES_ENABLE_APP_SERVICE_STORAGE` are not read for the identity document.
 
-## Without Panopticon
+## Without Spanopticon
 
 With those names unset:
 
-- `dependencies.panopticon.status` is `not-configured`, and payments, oracles, and the Panopticon turn hop are each `not-configured`.
+- `dependencies.spanopticon.status` is `not-configured`, and payments, oracles, and the Spanopticon turn hop are each `not-configured`.
 - `POST /api/oracles/attest` returns 503 `oracles-unconfigured`. Browser SIWE, ENS, and ERC-1271 still run in the client.
 - `POST /api/payments/receipt` and `POST /api/payments/intent` return 503 `payments-unconfigured`.
 - `POST /api/turn/allocate` uses `S3RCH_TURN_*` when that relay is set, and otherwise returns 503 `turn-unconfigured` (STUN and `/gun` remain).
 - OIDC exists only for providers you put in `S3RCH_LOGIN_PROVIDERS` or via `S3RCH_OAUTH_ISSUER`. Unset means SIWE only.
 
-Gun, `/feed`, the forum, Check see-grants, Mine / Network / Granted, and the local SEA key do not call Panopticon.
+Gun, `/feed`, the forum, Check see-grants, Mine / Network / Granted, and the local SEA key do not call Spanopticon.
 
 ## Backup and restore
 

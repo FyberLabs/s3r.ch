@@ -2,18 +2,18 @@
 
 Ops + smoke note. Not visitor UI. Not a live feed paywall.
 
-Panopticon oracles attest v0 and payments access v0 consume are TURN twins: SIWE stays on s3r.ch; the Next server hops with the product API key. No Stripe. No wallet door.
+Spanopticon oracles attest v0 and payments access v0 consume are TURN twins: SIWE stays on s3r.ch; the Next server hops with the product API key. No Stripe. No wallet door.
 
 ## Env (server-only)
 
-TURN already ships `PANOPTICON_TURN_BASE` + shared tenant/key. There is no generic `PANOPTICON_BASE`. Dedicated product bases:
+TURN already ships `SPANOPTICON_TURN_BASE` + shared tenant/key. There is no generic `SPANOPTICON_BASE`. Dedicated product bases:
 
 | Env | Role |
 | --- | --- |
-| `PANOPTICON_ORACLES_BASE` | Attest origin, or origin plus `/api/v1` / `/api/v1/oracles` / `/api/v1/oracles/v0`. Empty = no hop. Lab: `https://api.test.hyperme.sh`. |
-| `PANOPTICON_PAYMENTS_BASE` | Intent/receipt origin, or origin plus `/api/v1` / `/api/v1/payments` / `/api/v1/payments/v0`. Empty = no hop. Lab: `https://api.test.hyperme.sh`. |
-| `PANOPTICON_TENANT_ID` | Shared with TURN. Marketplace tenant UUID (`X-Tenant-ID`). The prod Deploy requires GitHub variable `S3RCH_PANOPTICON_TENANT_ID` (repository variable, or the same name on the `prod` environment) and writes this setting. Not in git. Empty at runtime stays fail-soft. |
-| `PANOPTICON_API_KEY` | Shared with TURN. Product API key (`X-Api-Key`, purpose=service). Hold in Key Vault. Never `NEXT_PUBLIC_*`. |
+| `SPANOPTICON_ORACLES_BASE` | Attest origin, or origin plus `/api/v1` / `/api/v1/oracles` / `/api/v1/oracles/v0`. Empty = no hop. Lab: `https://api.test.hyperme.sh`. |
+| `SPANOPTICON_PAYMENTS_BASE` | Intent/receipt origin, or origin plus `/api/v1` / `/api/v1/payments` / `/api/v1/payments/v0`. Empty = no hop. Lab: `https://api.test.hyperme.sh`. |
+| `SPANOPTICON_TENANT_ID` | Shared with TURN. Marketplace tenant UUID (`X-Tenant-ID`). The prod Deploy requires GitHub variable `S3RCH_SPANOPTICON_TENANT_ID` (repository variable, or the same name on the `prod` environment) and writes this setting. Not in git. Empty at runtime stays fail-soft. |
+| `SPANOPTICON_API_KEY` | Shared with TURN. Product API key (`X-Api-Key`, purpose=service). Hold in Key Vault. Never `NEXT_PUBLIC_*`. |
 
 Empty any of the three settings for a hop (the default) is **fail-soft**:
 
@@ -40,7 +40,7 @@ Plane fail-soft statuses (`not_found` \| `unreachable` \| `error`) stay HTTP 200
 
 ### Oracles smoke
 
-Signed-in (cookie session), env set to lab (`PANOPTICON_ORACLES_BASE=https://api.test.hyperme.sh` plus the shared tenant/key):
+Signed-in (cookie session), env set to lab (`SPANOPTICON_ORACLES_BASE=https://api.test.hyperme.sh` plus the shared tenant/key):
 
 ```http
 POST /api/oracles/attest
@@ -69,7 +69,7 @@ with a valid session → `503 { "error": "oracles-unconfigured" }`. No invented 
 
 ## Payments hop
 
-SIWE stays on the s3r.ch origin. Signed-in `POST /api/payments/receipt` and optional `POST /api/payments/intent` hop with the product API key (`purpose=service`). Not SIWE-as-Panopticon-login. Not Keycloak as s3r.ch login. Wallet door parked. Not Stripe / `core/payment-service`.
+SIWE stays on the s3r.ch origin. Signed-in `POST /api/payments/receipt` and optional `POST /api/payments/intent` hop with the product API key (`purpose=service`). Not SIWE-as-Spanopticon-login. Not Keycloak as s3r.ch login. Wallet door parked. Not Stripe / `core/payment-service`.
 
 | Product | Plane URI | Next route | Notes |
 | --- | --- | --- | --- |
@@ -88,21 +88,21 @@ Fail-soft plane statuses (HTTP 200, `ok: false`): `not_found` \| `unverified` \|
 
 ### Payments smoke
 
-- **Signed-in hop → plane.** Cookie SIWE session + `PANOPTICON_PAYMENTS_BASE=https://api.test.hyperme.sh` + tenant + key. Next `POST /api/payments/receipt` `{ resource, txRef }` hops `POST https://api.test.hyperme.sh/api/v1/payments/v0/receipt` with `X-Tenant-ID` + `X-Api-Key`. Plane JSON (`ok` / `status` / `accessUntil`) is the 200 body. Optional intent is the same habit on `/api/payments/intent`.
+- **Signed-in hop → plane.** Cookie SIWE session + `SPANOPTICON_PAYMENTS_BASE=https://api.test.hyperme.sh` + tenant + key. Next `POST /api/payments/receipt` `{ resource, txRef }` hops `POST https://api.test.hyperme.sh/api/v1/payments/v0/receipt` with `X-Tenant-ID` + `X-Api-Key`. Plane JSON (`ok` / `status` / `accessUntil`) is the 200 body. Optional intent is the same habit on `/api/payments/intent`.
 - **Unauth 401.** No session cookie → `{ error: "unauthorized" }`. Product API key is never sent from the browser.
-- **Empty env fail-soft.** Missing `PANOPTICON_PAYMENTS_BASE` / tenant / key → `503 { error: "payments-unconfigured" }`. Network / plane 401 / 503 / bad JSON → `503 { error: "payments-unavailable" }`. Keep `/feed` usable. Never create a SociACL grant from `accessUntil: null`.
+- **Empty env fail-soft.** Missing `SPANOPTICON_PAYMENTS_BASE` / tenant / key → `503 { error: "payments-unconfigured" }`. Network / plane 401 / 503 / bad JSON → `503 { error: "payments-unavailable" }`. Keep `/feed` usable. Never create a SociACL grant from `accessUntil: null`.
 
 ## Integrator contracts
 
-In-repo on FyberLabs/panopticon (do not copy onto s3r.ch pages):
+In-repo on FyberLabs/spanopticon (do not copy onto s3r.ch pages):
 
-- [`products/oracles/docs/oracles-attest-v0.md`](https://github.com/FyberLabs/panopticon/blob/main/products/oracles/docs/oracles-attest-v0.md)
-- [`products/payments/docs/payments-access-v0.md`](https://github.com/FyberLabs/panopticon/blob/main/products/payments/docs/payments-access-v0.md)
+- [`products/oracles/docs/oracles-attest-v0.md`](https://github.com/FyberLabs/spanopticon/blob/main/products/oracles/docs/oracles-attest-v0.md)
+- [`products/payments/docs/payments-access-v0.md`](https://github.com/FyberLabs/spanopticon/blob/main/products/payments/docs/payments-access-v0.md)
 
-TURN consume (already live, unchanged): [`products/turn/docs/turn-allocate-v0.md`](https://github.com/FyberLabs/panopticon/blob/main/products/turn/docs/turn-allocate-v0.md).
+TURN consume (already live, unchanged): [`products/turn/docs/turn-allocate-v0.md`](https://github.com/FyberLabs/spanopticon/blob/main/products/turn/docs/turn-allocate-v0.md).
 
 ## Operator / infra habit
 
-App Service application settings. Key Vault (`kv-fyber-cg47`) secret name `s3rch-panopticon-api-key` for `PANOPTICON_API_KEY`. Terraform in **FyberLabs/infra** `terraform/s3rch` sets `PANOPTICON_TURN_BASE`, `PANOPTICON_ORACLES_BASE`, and `PANOPTICON_PAYMENTS_BASE`. This repo's prod Deploy requires GitHub variable `S3RCH_PANOPTICON_TENANT_ID` (repository variable, or the same name on the `prod` environment) and sets `PANOPTICON_TENANT_ID` from it. An unset variable fails before checkout and image push and does not clear the live setting. This repo does not wire ACA and does not add Terraform here.
+App Service application settings. Key Vault (`kv-fyber-cg47`) secret name `s3rch-spanopticon-api-key` for `SPANOPTICON_API_KEY`. Terraform in **FyberLabs/infra** `terraform/s3rch` sets `SPANOPTICON_TURN_BASE`, `SPANOPTICON_ORACLES_BASE`, and `SPANOPTICON_PAYMENTS_BASE`. This repo's prod Deploy requires GitHub variable `S3RCH_SPANOPTICON_TENANT_ID` (repository variable, or the same name on the `prod` environment) and sets `SPANOPTICON_TENANT_ID` from it. An unset variable fails before checkout and image push and does not clear the live setting. This repo does not wire ACA and does not add Terraform here.
 
 Empty oracles or payments env stays fail-soft.

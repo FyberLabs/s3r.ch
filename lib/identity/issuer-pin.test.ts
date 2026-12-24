@@ -115,7 +115,7 @@ describe("login provider issuer pinning", () => {
     const links = openLinks(new FileLinkStore(file));
     const linked = links.link({ wallet: "0x" + "1".repeat(40), sub: "f81d4fae-7dec-11d0-a765-00a0c91e6bf6", idp: null });
     assert.ok("owner" in linked);
-    assert.deepEqual(links.checkProviderIssuer("panopticon", OLD), { ok: true, pinned: "first-use" });
+    assert.deepEqual(links.checkProviderIssuer("spanopticon", OLD), { ok: true, pinned: "first-use" });
     assert.equal(links.ownerForOAuth("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"), linked.owner);
   });
 

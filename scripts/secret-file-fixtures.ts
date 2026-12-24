@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 const names = new Set([
-  "PANOPTICON_API_KEY",
+  "SPANOPTICON_API_KEY",
   "S3RCH_FEED_STORAGE_API_KEY",
   "S3RCH_MEDIA_SIGNING_KEY",
   "S3RCH_MEDIA_STORAGE_API_KEY",

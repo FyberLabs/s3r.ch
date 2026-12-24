@@ -124,7 +124,7 @@ describe("forum souls", () => {
     assert.equal(sameEmbeddedPrincipal(doc.seaPubkey, doc.needId), true);
     assert.equal(sameEmbeddedPrincipal(doc.secondPubkey, doc.needId), false);
     assert.equal(isSeaPubkey(doc.linkedWallet), false);
-    assert.equal(isSeaPubkey("panopticon-oauth-subject"), false);
+    assert.equal(isSeaPubkey("spanopticon-oauth-subject"), false);
     assert.throws(() => forumAgentSoul(doc.forumId, doc.linkedWallet), /bad-principal/);
     assert.throws(() => forumAgentSoul(doc.needId, doc.seaPubkey), /bad-id/);
     assert.throws(() => forumNeedSoul(doc.forumId, doc.forumId), /bad-id/);

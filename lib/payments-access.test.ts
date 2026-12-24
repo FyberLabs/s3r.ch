@@ -22,8 +22,8 @@ import {
   ENV_API_KEY,
   ENV_PAYMENTS_BASE,
   ENV_TENANT_ID,
-  hopPanopticonReceipt,
-  panopticonPaymentsUrl,
+  hopSpanopticonReceipt,
+  spanopticonPaymentsUrl,
   parseIntentBody,
   parseIntentResponse,
   parseReceiptBody,
@@ -57,21 +57,21 @@ describe("readPaymentsAccessEnv", () => {
     assert.equal(
       readPaymentsAccessEnv({
         ...HOP_ENV,
-        PANOPTICON_PAYMENTS_BASE: "",
+        SPANOPTICON_PAYMENTS_BASE: "",
       }),
       null,
     );
     assert.equal(
       readPaymentsAccessEnv(withSecretFiles({
         ...HOP_ENV,
-        PANOPTICON_API_KEY: "  ",
+        SPANOPTICON_API_KEY: "  ",
       })),
       null,
     );
     assert.equal(
       readPaymentsAccessEnv({
         ...HOP_ENV,
-        PANOPTICON_PAYMENTS_BASE: "ftp://pay.example.com",
+        SPANOPTICON_PAYMENTS_BASE: "ftp://pay.example.com",
       }),
       null,
     );
@@ -81,44 +81,44 @@ describe("readPaymentsAccessEnv", () => {
     const cfg = readPaymentsAccessEnv(HOP_ENV);
     assert.deepEqual(cfg, {
       base: "https://api.test.hyperme.sh",
-      tenantId: HOP_ENV.PANOPTICON_TENANT_ID,
-      apiKey: HOP_ENV.PANOPTICON_API_KEY,
+      tenantId: HOP_ENV.SPANOPTICON_TENANT_ID,
+      apiKey: HOP_ENV.SPANOPTICON_API_KEY,
     });
     const local = readPaymentsAccessEnv({
       ...HOP_ENV,
-      PANOPTICON_PAYMENTS_BASE: "http://localhost:8014/",
+      SPANOPTICON_PAYMENTS_BASE: "http://localhost:8014/",
     });
     assert.equal(local?.base, "http://localhost:8014");
-    assert.equal(ENV_PAYMENTS_BASE, "PANOPTICON_PAYMENTS_BASE");
-    assert.equal(ENV_TENANT_ID, "PANOPTICON_TENANT_ID");
-    assert.equal(ENV_API_KEY, "PANOPTICON_API_KEY");
+    assert.equal(ENV_PAYMENTS_BASE, "SPANOPTICON_PAYMENTS_BASE");
+    assert.equal(ENV_TENANT_ID, "SPANOPTICON_TENANT_ID");
+    assert.equal(ENV_API_KEY, "SPANOPTICON_API_KEY");
   });
 });
 
-describe("panopticonPaymentsUrl", () => {
+describe("spanopticonPaymentsUrl", () => {
   it("joins the locked receipt/intent URIs from origin or /api/v1 prefix", () => {
     assert.equal(
-      panopticonPaymentsUrl("https://api.test.hyperme.sh", "receipt"),
+      spanopticonPaymentsUrl("https://api.test.hyperme.sh", "receipt"),
       "https://api.test.hyperme.sh/api/v1/payments/v0/receipt",
     );
     assert.equal(
-      panopticonPaymentsUrl("https://api.test.hyperme.sh", "intent"),
+      spanopticonPaymentsUrl("https://api.test.hyperme.sh", "intent"),
       "https://api.test.hyperme.sh/api/v1/payments/v0/intent",
     );
     assert.equal(
-      panopticonPaymentsUrl("http://localhost:8014/api/v1", "receipt"),
+      spanopticonPaymentsUrl("http://localhost:8014/api/v1", "receipt"),
       "http://localhost:8014/api/v1/payments/v0/receipt",
     );
     assert.equal(
-      panopticonPaymentsUrl("https://api.test.hyperme.sh/api/v1/payments", "intent"),
+      spanopticonPaymentsUrl("https://api.test.hyperme.sh/api/v1/payments", "intent"),
       "https://api.test.hyperme.sh/api/v1/payments/v0/intent",
     );
     assert.equal(
-      panopticonPaymentsUrl("https://api.test.hyperme.sh/api/v1/payments/v0", "receipt"),
+      spanopticonPaymentsUrl("https://api.test.hyperme.sh/api/v1/payments/v0", "receipt"),
       "https://api.test.hyperme.sh/api/v1/payments/v0/receipt",
     );
     assert.equal(
-      panopticonPaymentsUrl(
+      spanopticonPaymentsUrl(
         "https://api.test.hyperme.sh/api/v1/payments/v0/receipt",
         "receipt",
       ),
@@ -132,27 +132,27 @@ describe("payments hop headers and identifiers", () => {
     const cfg = readPaymentsAccessEnv(HOP_ENV);
     assert.ok(cfg);
     const headers = paymentsHopHeaders(cfg);
-    assert.equal(headers["X-Tenant-ID"], HOP_ENV.PANOPTICON_TENANT_ID);
-    assert.equal(headers["X-Api-Key"], HOP_ENV.PANOPTICON_API_KEY);
+    assert.equal(headers["X-Tenant-ID"], HOP_ENV.SPANOPTICON_TENANT_ID);
+    assert.equal(headers["X-Api-Key"], HOP_ENV.SPANOPTICON_API_KEY);
     assert.equal("Authorization" in headers, false);
     const src = helperSource();
     // Comment already contains NEXT_PUBLIC_*; lock the consume name, not that substring.
     assert.equal(src.includes("NEXT_PUBLIC_PAYMENTS"), false);
     assert.equal(src.includes("Never NEXT_PUBLIC_*"), true);
     assert.equal(src.includes(`process.env.${ENV_API_KEY}`), false);
-    assert.equal(ENV_API_KEY, "PANOPTICON_API_KEY");
+    assert.equal(ENV_API_KEY, "SPANOPTICON_API_KEY");
     assert.equal(
       readPaymentsAccessEnv({
-        PANOPTICON_PAYMENTS_BASE: HOP_ENV.PANOPTICON_PAYMENTS_BASE,
-        PANOPTICON_TENANT_ID: HOP_ENV.PANOPTICON_TENANT_ID,
-        NEXT_PUBLIC_PANOPTICON_API_KEY: HOP_ENV.PANOPTICON_API_KEY,
+        SPANOPTICON_PAYMENTS_BASE: HOP_ENV.SPANOPTICON_PAYMENTS_BASE,
+        SPANOPTICON_TENANT_ID: HOP_ENV.SPANOPTICON_TENANT_ID,
+        NEXT_PUBLIC_SPANOPTICON_API_KEY: HOP_ENV.SPANOPTICON_API_KEY,
       }),
       null,
     );
     assert.equal(src.includes("localStorage"), true);
     assert.equal(src.includes("Never Gun"), true);
     assert.equal(src.includes("Never Stripe"), true);
-    assert.equal(src.includes("Never SIWE-as-Panopticon-login"), true);
+    assert.equal(src.includes("Never SIWE-as-Spanopticon-login"), true);
   });
 
   it("admits contract identifiers and rejects fetch URLs", () => {
@@ -281,8 +281,8 @@ describe("sessionGatedReceipt", () => {
     );
     assert.equal(seen[0].init?.method, "POST");
     const headers = seen[0].init?.headers as Record<string, string>;
-    assert.equal(headers["X-Tenant-ID"], HOP_ENV.PANOPTICON_TENANT_ID);
-    assert.equal(headers["X-Api-Key"], HOP_ENV.PANOPTICON_API_KEY);
+    assert.equal(headers["X-Tenant-ID"], HOP_ENV.SPANOPTICON_TENANT_ID);
+    assert.equal(headers["X-Api-Key"], HOP_ENV.SPANOPTICON_API_KEY);
     const body = JSON.parse(String(seen[0].init?.body)) as {
       resource: string;
       txRef: string;
@@ -323,10 +323,10 @@ describe("sessionGatedReceipt", () => {
     }
   });
 
-  it("hopPanopticonReceipt is null on empty body", async () => {
+  it("hopSpanopticonReceipt is null on empty body", async () => {
     const cfg = readPaymentsAccessEnv(HOP_ENV);
     assert.ok(cfg);
-    const missed = await hopPanopticonReceipt({
+    const missed = await hopSpanopticonReceipt({
       cfg,
       body: {
         resource: PAYMENTS_RESOURCE,
