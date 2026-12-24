@@ -7,6 +7,8 @@ import {
   verifyOwnerSeeGrant,
 } from "sociacl-ids/owner-chain";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
+
+type AuthorityRow = ForumAuthoritySnapshot["rows"][number];
 import {
   parseForumAuthority,
   type AuthorityKind,
@@ -56,14 +58,23 @@ function verifyOwnerRow(
 
 function sameAdmittedShape(left: ParsedAuthority, right: ParsedAuthority): boolean {
   if (left.kind !== right.kind || admitId(left) !== admitId(right)) return false;
-  if (left.kind === "see" || left.kind === "post") {
-    return left.row.stated === right.row.stated && left.row.accessor === right.row.accessor &&
-      left.row.object === right.row.object;
+  switch (left.kind) {
+    case "see":
+    case "post":
+      return (right.kind === "see" || right.kind === "post") &&
+        left.row.stated === right.row.stated && left.row.accessor === right.row.accessor &&
+        left.row.object === right.row.object;
+    case "membership":
+      return right.kind === "membership" &&
+        left.row.role === right.row.role && left.row.member === right.row.member;
+    case "object-set":
+      return right.kind === "object-set" && left.row.object === right.row.object;
+    case "cancel":
+      return right.kind === "cancel" &&
+        left.row.cancelId === right.row.cancelId && left.row.rowSoul === right.row.rowSoul;
+    case "object":
+      return right.kind === "object" && left.row.object === right.row.object;
   }
-  if (left.kind === "membership") return left.row.role === right.row.role && left.row.member === right.row.member;
-  if (left.kind === "object-set") return left.row.object === right.row.object;
-  if (left.kind === "cancel") return left.row.cancelId === right.row.cancelId && left.row.rowSoul === right.row.rowSoul;
-  return left.row.object === right.row.object;
 }
 
 function hasCurrentReplacement(
@@ -202,7 +213,7 @@ export async function appendForumAuthorityRotationResign(input: {
   const intents = planForumAuthorityRotationResign(input.snapshot, input.principal, input.currentKey, input.at);
   if (intents.length === 0) return "complete";
   const guard = input.guard ?? (() => {});
-  const signed: ForumAuthoritySnapshot["rows"] = [];
+  const signed: AuthorityRow[] = [];
   for (const intent of intents) {
     guard();
     signed.push(await input.sign(intent));

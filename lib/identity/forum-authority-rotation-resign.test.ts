@@ -3,6 +3,8 @@ import test from "node:test";
 import { p384 } from "@noble/curves/nist.js";
 import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./forum-authority";
+
+type AuthorityRow = ForumAuthoritySnapshot["rows"][number];
 import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind, forumAuthorityRowPurpose } from "./forum-authority-records";
 import { ownerSignRow } from "./forum-owner-chain";
@@ -99,7 +101,7 @@ test("issue #757: rotation drops forum ownership and grants until owner rows are
   const plan = planForumAuthorityRotationResign(before, owner, currentKey, time);
   assert.ok(plan.length >= 2);
 
-  const signedRows: ForumAuthoritySnapshot["rows"] = [];
+  const signedRows: AuthorityRow[] = [];
   for (const intent of plan) {
     const sig = signForumAuthorityRow(intent.kind, intent.fields, secret(2), currentKey);
     signedRows.push({ kind: intent.kind, soul: intent.soul, record: { ...intent.fields, sig } });
@@ -141,7 +143,7 @@ test("re-signing preserves a retired-key cancel together with its grant", async 
   const currentKey = pub(2);
   const plan = planForumAuthorityRotationResign(held, owner, currentKey, time);
   assert.ok(plan.length >= 3);
-  const additions: ForumAuthoritySnapshot["rows"] = [];
+  const additions: AuthorityRow[] = [];
   for (const intent of plan) {
     const sig = signForumAuthorityRow(intent.kind, intent.fields, secret(2), currentKey);
     additions.push({ kind: intent.kind, soul: intent.soul, record: { ...intent.fields, sig } });
@@ -159,7 +161,7 @@ test("appendForumAuthorityRotationResign is idempotent", async () => {
   ]);
   const currentKey = pub(2);
   let appended = 0;
-  const rows = [...held.rows];
+  const rows: AuthorityRow[] = [...held.rows];
   const signRow = async (intent: { kind: AuthorityKind; soul: string; fields: Record<string, unknown> }) => {
     const sig = signForumAuthorityRow(intent.kind, intent.fields, secret(2), currentKey);
     return { kind: intent.kind, soul: intent.soul, record: { ...intent.fields, sig } };

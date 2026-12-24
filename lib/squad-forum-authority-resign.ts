@@ -16,6 +16,8 @@ import { parseForumAuthority } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
 
+type AuthorityRow = ForumAuthoritySnapshot["rows"][number];
+
 export type SquadForumAuthorityResignErrorCode = "unavailable" | "not-owner" | "conflict" | "incomplete";
 
 export class SquadForumAuthorityResignError extends Error {
@@ -76,7 +78,7 @@ export async function publishSquadForumAuthorityResign(input: {
     if (!parsed) throw new SquadForumAuthorityResignError("unavailable");
     return JSON.stringify([parsed.kind, parsed.soul, Buffer.from(parsed.bytes).toString("base64")]);
   };
-  const signed: ForumAuthoritySnapshot["rows"] = [];
+  const signed: AuthorityRow[] = [];
   for (const intent of planRows) signed.push(await sign(intent));
   const seen = new Set(snapshot.rows.map(identity));
   const fresh = signed.filter(row => {
