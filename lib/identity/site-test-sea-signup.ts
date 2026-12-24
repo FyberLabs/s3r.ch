@@ -8,6 +8,26 @@ import { readSessionToken } from "./session";
 import { TEST_SIGNUP_ORIGIN } from "./test-sea-signup";
 import { terminalSignupHeaders, terminalWorkBinding } from "./terminal-run";
 import { readSquadSignupBinding, readSquadWalletSession, squadWalletCookie } from "./test-squad-wallet-session";
+import { waitForAuthorityRetry } from "./current-sea-session";
+
+function validSignupResult(result: unknown): result is { created: boolean } {
+  return !!result && Object.keys(result).join() === "created" && typeof (result as { created: unknown }).created === "boolean";
+}
+
+type SignupTransport = NonNullable<ReturnType<typeof signupTransport>>;
+
+async function submitTestSignup(call: SignupTransport, payload: object, signal: AbortSignal) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await call("test-signup", payload, signal);
+      if (validSignupResult(result)) return result;
+    } catch (error) {
+      if (error instanceof StatementSourceConflict) throw error;
+    }
+    if (attempt === 0 && !signal.aborted) await waitForAuthorityRetry();
+  }
+  throw Error("Trusted statement source unavailable");
+}
 
 const origin = new URL(TEST_SIGNUP_ORIGIN);
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie, Origin", "X-Content-Type-Options": "nosniff" };
@@ -78,7 +98,7 @@ export async function siteTestSeaSignup(
     if (!config) return unavailable();
     if (!write) return reply(200, { tenant: config.tenant, scope: config.scope, wallet, ...signup });
 
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]);
     const body = request.body && await readBoundedIdentityJson(new Response(request.body), 4096, signal).catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body) ||
         Object.keys(body).sort((left, right) => left.localeCompare(right)).join() !== "expiresAt,genesis,nonce,principal,signature") {
@@ -88,10 +108,7 @@ export async function siteTestSeaSignup(
     // server state. ACL independently verifies the bound possession proof.
     const call = signupTransport(env, fetcher, status => { upstreamStatus = status; });
     if (!call) return unavailable();
-    const result = await call("test-signup", { ...body, wallet, ...signup }, signal);
-    if (!result || Object.keys(result).join() !== "created" || typeof result.created !== "boolean") {
-      return unavailable();
-    }
+    const result = await submitTestSignup(call, { ...body, wallet, ...signup }, signal);
     return reply(200, { created: result.created });
   } catch (error) {
     return error instanceof StatementSourceConflict ? reply(409, { error: "signup-conflict" })

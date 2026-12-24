@@ -67,6 +67,14 @@ The site uses the verified wallet cookie to select the account for the ACL
 request. Existing terminal-run restrictions still apply. The browser needs
 only the wallet and its own SEA keys.
 
+The signup POST forwards only a scrubbed upstream status when a scoped Squad
+fixture is present: response header `X-S3RCH-Signup-Upstream` is either an
+HTTP status code or `no-response`. The scheduler receipt may append
+`sea-register-submit-http-503-acl-<code>` for a refused enrollment POST.
+The route retries once after the shared authority-second wait when the ACL
+call fails without a conflict, and allows a longer bounded wait for the
+`test-signup` ACL operation so a cold credential read can finish.
+
 Infra runs the product-owned entry point in
 `scripts/nightly-squad-signup.ts` with the declared TEST tenant. It registers a
 fresh native agent key through the TEST signup route with a separate browser
