@@ -71,3 +71,12 @@ Infra deploys the reviewed static build to `test.s3r.ch` and runs
 the exact S256 return URI, TEST issuer login, a successful browser token
 exchange and the signed-in session on the original path. Two distinct disposable TEST actors arrive over stdin. The deployment job
 provides the pinned Spanopticon first-enrollment assertion beside the driver. No traces or screenshots are saved.
+
+### Squad names after refresh
+
+Creation signs the chosen name with the unlocked SEA key and stores the
+signed record under the forum name key after the server confirms the
+forum and owner. The browser treats local storage as untrusted. Both
+cached and relayed names go through current writer, owner and posting
+checks. A verified live name takes precedence. The cache cannot grant
+membership. Other browsers receive the signed name over Gun.
