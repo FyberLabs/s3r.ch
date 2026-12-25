@@ -25,7 +25,7 @@ export async function deviceServer(request:Request,action:string,env:Record<stri
   if(request.method==='POST'&&request.headers.get('origin')!==origin)return reply(403,{error:'unavailable'});
   if(action==='logout'&&request.method==='POST'){const r=reply(200,{ok:true});for(const c of personClearCookies())r.headers.append('Set-Cookie',c);return r;}
   const person=await readDevicePerson(request,config,origin,env);
-  if(request.method==='GET'&&action==='config')return reply(200,{scope:config.scope,authorized:!!person,linkedOidcEnabled:!!env.S3RCH_LINKED_OIDC_CONFIG_FILE,recoveryStoreEnabled:env.S3RCH_RECOVERY_STORE_ENABLED==='true',recoveryRotationEnabled:env.S3RCH_RECOVERY_ROTATION_ENABLED==='true',subject:person?.subject??null,context:person?.context??null,expiresAt:person?.expiresAt??null});
+  if(request.method==='GET'&&action==='config')return reply(200,{scope:config.scope,authorized:!!person,forumRotationEnabled:env.S3RCH_AUTHORITY_BACKEND==='acl',linkedOidcEnabled:!!env.S3RCH_LINKED_OIDC_CONFIG_FILE,recoveryStoreEnabled:env.S3RCH_RECOVERY_STORE_ENABLED==='true',recoveryRotationEnabled:env.S3RCH_RECOVERY_ROTATION_ENABLED==='true',subject:person?.subject??null,context:person?.context??null,expiresAt:person?.expiresAt??null});
   if(request.method!=='POST'||!['relay','state','current','recovery-read','recovery-put','recovery-commit','rotation-witness','rotation-publish','rotation-state'].includes(action))return reply(404,{error:'unavailable'});
   if(!person||!person.context||request.headers.get('x-device-context')!==person.context)return reply(401,{error:'authorization-required'});
   const recovery=['recovery-read','recovery-put','recovery-commit'].includes(action);

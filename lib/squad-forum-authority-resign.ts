@@ -65,9 +65,11 @@ export async function publishSquadForumAuthorityResign(input: {
     },
     append: async (expected, rows, check, abort) => {
       const next = { ...snapshot, rows: [...snapshot.rows, ...rows] };
+      // Each replacement corresponds to an existing signed row. Charge the
+      // batch once, while retaining global row and byte caps on the full log.
       if (index !== signatures.length || next.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
           forumSnapshotResponseBytes(principal, principal, at, next) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP ||
-          forumOwnerQuotaExceeded(next, principal, snapshot.history.accounts.length)) throw Error("Invalid rotation batch");
+          forumOwnerQuotaExceeded({ rows }, principal, snapshot.history.accounts.length)) throw Error("Invalid rotation batch");
       await checkSnapshot(next, principal, writerKey, at, clock, true);
       check();
       return source.append(expected, rows, check, abort);

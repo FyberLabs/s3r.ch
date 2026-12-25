@@ -99,6 +99,15 @@ function hasCurrentReplacement(
   return false;
 }
 
+// Match the same signer and role used by groupCancellationTarget in the graph.
+// A successor grant in that slot outranks the retired cancellation by epoch.
+function targetsGroupGrant(cancel: ParsedAuthority, grant: ParsedAuthority): boolean {
+  if (cancel.kind !== "cancel" || cancel.soul !== grant.soul || cancel.signer !== grant.signer) return false;
+  const row = cancel.row;
+  if (row.kind === "object-set") return grant.kind === "object-set" && grant.row.object === row.object;
+  return grant.kind === "membership" && grant.row.role === (row.signer === row.member ? "member" : "set");
+}
+
 /** A current-key row in the same slot already wins over this retired row at `at`. */
 function supersededByCurrentKeyWinner(
   snapshot: ForumAuthoritySnapshot,
@@ -110,10 +119,12 @@ function supersededByCurrentKeyWinner(
   const ctx = ownerChainContext(at);
   for (const envelope of snapshot.rows) {
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
-    if (!parsed || !sameAuthoritySlot(parsed, row)) continue;
+    if (!parsed) continue;
+    const successorTarget = targetsGroupGrant(row, parsed);
+    if (!successorTarget && !sameAuthoritySlot(parsed, row)) continue;
     const verified = verifyOwnerRow(parsed, rotations, ctx);
     if (!verified.ok || verified.value.key !== currentKey) continue;
-    if (forumAuthorityArbitrationWins(parsed, row)) return true;
+    if (successorTarget || forumAuthorityArbitrationWins(parsed, row)) return true;
   }
   return false;
 }

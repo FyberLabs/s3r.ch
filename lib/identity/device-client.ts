@@ -21,7 +21,7 @@ import {readSingleUnlockedIdentity,readUnlockedMeshRevision,rememberUnlockedMesh
 import {exportDeviceSource} from './device-source';
 import {createSeaSessionClient} from './sea-session-client';
 const fail=():never=>{throw Error('Device identity unavailable');};
-export type DeviceSession={wallet?:boolean;linkedOidcEnabled?:boolean;recoveryStoreEnabled?:boolean;recoveryRotationEnabled?:boolean;scope:Scope;authorized:boolean;subject:string|null;context:string|null;expiresAt:number|null};
+export type DeviceSession={wallet?:boolean;forumRotationEnabled?:boolean;linkedOidcEnabled?:boolean;recoveryStoreEnabled?:boolean;recoveryRotationEnabled?:boolean;scope:Scope;authorized:boolean;subject:string|null;context:string|null;expiresAt:number|null};
 export async function readDeviceSession(signal:AbortSignal=new AbortController().signal):Promise<DeviceSession>{
  const r=await fetch('/api/identity/device/config',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal});
  if(!r.ok)return fail();return await readBoundedIdentityJson(r,8192,signal) as DeviceSession;
@@ -121,8 +121,10 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
      const currentState=()=>{guard();return state();},handle=importKeyring(held.keyring,held.identity,currentState);
      try{return use(handle,currentState);}finally{closeKeyring(handle);}
     }
-    const pair=await withKeyring((handle,state)=>exportCurrentPair(handle,state));
-    await finishForumRotation(row.principal,pair,abort.signal,guard);
+    if(session.forumRotationEnabled){
+     const pair=await withKeyring((handle,state)=>exportCurrentPair(handle,state));
+     await finishForumRotation(row.principal,pair,abort.signal,guard);
+    }
     guard();
     return await commitRecoveryCopy(row,{current,signal:abort.signal,
      read:async slot=>(await request('recovery-read',{slot})).body,
