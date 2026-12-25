@@ -85,7 +85,7 @@ test("authenticated proxy forwards all item-grant actions and rechecks session",
   };
   const proxy=createMediaGroupService({origin:"https://acl.example",tenant,readers:[{principal:owner,apiKey:"private-key"}]},"https://site.example",
     async()=>{reads++;return change&&reads%2===0?reader:owner;},proxyBackend,b.clock);
-  const request=(body:unknown)=>new Request("https://site.example/api/media/groups/item-grant-view",{method:"POST",headers:{Origin:"https://site.example","Content-Type":"application/json"},body:JSON.stringify(body)});
+  const request=(body:unknown)=>new Request("https://site.example/media/groups/item-grant-view",{method:"POST",headers:{Origin:"https://site.example","Content-Type":"application/json"},body:JSON.stringify(body)});
   const {object,predicate,set,payload}=command.body;
   for(const [action,body] of [["item-grant-view",draft],["item-grant-append",command.body],["item-grant-state",{object,predicate,set,payload}]] as const)
     assert.equal((await proxy(action,request(body))).status,200);

@@ -64,6 +64,13 @@ jobs:
           tags: s3rch:release
           build-args: |
             VERSION=${{ steps.label.outputs.version }}
+            NEXT_PUBLIC_MEDIA_URL=${{ vars.NEXT_PUBLIC_MEDIA_URL }}
+            NEXT_PUBLIC_CONTACTS_URL=${{ vars.NEXT_PUBLIC_CONTACTS_URL }}
+            NEXT_PUBLIC_VAULT_URL=${{ vars.NEXT_PUBLIC_VAULT_URL }}
+            NEXT_PUBLIC_GRANTS_URL=${{ vars.NEXT_PUBLIC_GRANTS_URL }}
+            NEXT_PUBLIC_FORUMS_URL=${{ vars.NEXT_PUBLIC_FORUMS_URL }}
+            NEXT_PUBLIC_DEVICE_URL=${{ vars.NEXT_PUBLIC_DEVICE_URL }}
+            NEXT_PUBLIC_LINKED_URL=${{ vars.NEXT_PUBLIC_LINKED_URL }}
             NEXT_PUBLIC_OIDC_ISSUER=${{ vars.NEXT_PUBLIC_OIDC_ISSUER }}
             NEXT_PUBLIC_MEDIA_TENANT_ID=${{ vars.NEXT_PUBLIC_MEDIA_TENANT_ID }}
             SOURCE_REVISION=${{ github.sha }}

@@ -49,7 +49,7 @@ test("group file fetch obtains fresh authorization after transfer and after decr
   assert.deepEqual(f.authorization(),{authorizedReads:2,directReads:0});
   assert.equal(f.calls.filter(p=>p.endsWith('/wrap-read')).length,3);
   assert.equal(f.calls.filter(p=>p.endsWith('/item-wrap-read')).length,6);
-  assert.equal(f.calls[3],'/api/media/'+encodeURIComponent(object)+'?'+new URLSearchParams(scope));
+  assert.equal(f.calls[3],'/media/'+encodeURIComponent(object)+'?'+new URLSearchParams(scope));
 });
 test("changed epochs and post-decryption revocation never return a file",async()=>{
   for(const mode of ['change-before','change-after','revoke','deny-download','revoke-download']){const f=await fixture();f.setMode(mode);await assert.rejects(openGroupMediaFile(f.input));}
