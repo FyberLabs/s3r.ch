@@ -1,6 +1,6 @@
 /**
  * Page ↔ extension / localhost relay contract.
- * Additive to `/api/ingest`. Allowlisted documented sources only —
+ * Additive to `the public ingest gateway`. Allowlisted documented sources only —
  * not a general URL proxy, not a second datastore, not a CORS off-switch.
  * Direct browser-to-source still fails in a naked tab. Pull ≠ share ≠ grant.
  * Unknown protocol `v` fails closed. No secrets on Gun / NEXT_PUBLIC.
@@ -339,7 +339,7 @@ function asCount(value: unknown): number | undefined {
 }
 
 /**
- * Dest re-authorizes relay rows the same way as `/api/ingest`.
+ * Dest re-authorizes relay rows the same way as `the public ingest gateway`.
  * Unknown Gun `v` / bad source / empty id write nothing.
  */
 export function acceptPullRelayItems(items: unknown[]): FeedItem[] {

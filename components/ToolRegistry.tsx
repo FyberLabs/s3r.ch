@@ -2,6 +2,10 @@
 import { useRef, useState } from "react";
 import { DISCOVERY_BYTES_MAX, visorToolListings, type ToolListing } from "@/lib/tool-registry";
 
+import { createToolRegistryLookup } from "@/lib/tool-registry-browser";
+
+const lookup = createToolRegistryLookup();
+
 export function ToolRegistry() {
   const [entries, setEntries] = useState<readonly ToolListing[]>([]), [name, setName] = useState("");
   const [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
@@ -19,11 +23,9 @@ export function ToolRegistry() {
   async function findName() {
     const at = ++generation.current; setBusy(true); setMessage("");
     try {
-      const response = await fetch("/api/tools/registry?" + new URLSearchParams({ name }), { cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(10000) });
-      const result = await response.json();
+      const row = await lookup(name);
       if (generation.current !== at) return;
-      if (!response.ok) { setMessage(result.error || "Registry lookup failed."); return; }
-      const row: ToolListing = result.listing;
+      if (!row) { setMessage("Registry name not found."); return; }
       setEntries(previous => [...previous.filter(item => item.id !== row.id), row]);
     } catch { if (generation.current === at) setMessage("Registry lookup failed. Try again later."); }
     finally { if (generation.current === at) setBusy(false); }

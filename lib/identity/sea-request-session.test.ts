@@ -12,7 +12,6 @@ import type { lookupSessionPrincipal } from "./resolve-session-principal";
 import { principalFromPubkey } from "./session-keys";
 import { signSessionToken } from "./session";
 import { signForumRecord } from "../forum-sign";
-import { sessionGatedAllocate } from "../turn-allocate";
 import type { SeaPair } from "./sea";
 const secret = "s".repeat(40), now = 1800000000, origin = "https://s3r.ch";
 const env = withSecretFiles({ NODE_ENV: "production", S3RCH_SESSION_SIGNING_KEY: secret });
@@ -136,11 +135,4 @@ test("malformed signed claims fail at the shared verifier", async () => {
   for (const input of [{ origin: "http://s3r.ch", secret }, { origin, secret: "short" }]) assert.throws(() => createIdentityTokenVerifier(input));
   assert.equal(await createIdentityTokenVerifier({ origin, secret, clock: () => NaN }).authenticate(h.token), null);
   await assert.rejects(reader.claims(h.token, "other", 300));
-});
-test("allocation refuses wallet/OIDC labels before any provider or static fallback", async () => {
-  for (const principal of [null, "0x" + "a".repeat(40), "oidc-subject"]) {
-    const result = await sessionGatedAllocate({ sessionPrincipal: principal, env: { S3RCH_TURN_URLS: "stun:stun.example.org" },
-      fetchImpl: async () => { assert.fail("no provider call"); } });
-    assert.equal(result.status, 401);
-  }
 });

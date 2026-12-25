@@ -1,3 +1,4 @@
+process.env.NEXT_PUBLIC_FEED_MEDIA_URL = "https://gateway.example/media";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createElement} from "react";
@@ -21,8 +22,8 @@ function expectKind(source:FeedSource,media:FeedMedia[],kind:FeedMedia["kind"],a
   assert.match(html,new RegExp(`<${kind==="image"?"img":kind}\\b`));
   // Playlist sources attach in an effect; CI browser playback covers that path.
   if(media[0].playlist)assert.doesNotMatch(html,/src=/);
-  else assert.match(html,/src="\/api\/feed\/media\?/);
-  assert.doesNotMatch(html,/src="https:|autoplay/i);
+  else assert.match(html,/src="https:\/\/gateway\.example\/media\?/);
+  assert.doesNotMatch(html,/src="https:\/\/example\.com|autoplay/i);
  } else assert.match(html,/<blockquote/);
  if(alt)assert.ok(html.includes(alt),`${source} lost accessible text`);
 }

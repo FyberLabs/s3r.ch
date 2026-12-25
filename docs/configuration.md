@@ -51,12 +51,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `GUN_FILE` | no | `data/radata` under the process cwd; the image sets `/app/data/radata` | no | Directory for this process's Gun radisk. Create it on a persistent volume. |
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
 | `SPANOPTICON_API_KEY` | no | unset | yes | `X-Api-Key` for the TURN, oracles, and payments hops. All three of this key, `SPANOPTICON_TENANT_ID`, and that hop's base must be set or the hop stays unconfigured. |
-| `SPANOPTICON_ORACLES_BASE` | no | unset | no | Attest origin, or that origin plus the `/api/v1` prefix the hop already joins. |
-| `SPANOPTICON_ORACLES_TENANT_ID` | no | unset | no | Tenant for the Oracles-only product key. Set both Oracles credential settings together. |
-| `SPANOPTICON_ORACLES_API_KEY` | no | unset | yes | Server-only Oracles product key. A partial dedicated pair disables the hop. When both settings are absent Oracles uses the shared product credentials. |
-| `SPANOPTICON_PAYMENTS_BASE` | no | unset | no | Payments origin, or that origin plus the `/api/v1` prefix the hop already joins. |
 | `SPANOPTICON_TENANT_ID` | no | unset | no | Marketplace tenant UUID sent as `X-Tenant-ID`. An identifier. The process treats a missing value as unconfigured. |
-| `SPANOPTICON_TURN_BASE` | no | unset | no | TURN allocate origin, or that origin plus the `/api/v1` prefix the hop already joins. |
 | `S3RCH_FORUM_STORAGE` | no | file | no | Local forum file tooling accepts file mode only. |
 | `S3RCH_FORUM` | no | `data/forum-v2.json` under the cwd (`/app/data/forum-v2.json` in the image) | no | A configured file base path gets the suffix `.v2`. The principal store starts empty. |
 | `S3RCH_TEST_SQUAD_SCHEDULER_JWK` | no | unset | no | Server-only P-384 public JWK from the Infra TEST Key Vault. The API requires its versioned key ID and ES384 signatures for Squad scheduler assertions. |
@@ -76,12 +71,6 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_RELEASE_CLIENT_ID` | production promotion workflow | unset | no | Azure federated client for production promotion writes to the s3r.ch ACR repository. GitHub `production` environment variable. |
 | `S3RCH_TEST_DEPLOY_CLIENT_ID` | merge image `advance-latest` workflow | unset | no | Azure federated client trusted for GitHub environment `test`. Mirrors default-branch merge images into ACR; see [release](release.md). |
 | `S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY` | TEST deploy and stable release workflows | unset | yes | Private key for that app. Repository secret. Each workflow mints a short-lived token limited to Actions on FyberLabs/infra. |
-| `S3RCH_TURN_CREDENTIAL` | only with the insecure flag | unset | yes | Fixed TURN credential sent to every signed-in browser when the insecure flag is on. |
-| `S3RCH_TURN_INSECURE_STATIC_CREDENTIAL` | no | off | no | `1`, `true`, or `yes` sends `S3RCH_TURN_USERNAME` and `S3RCH_TURN_CREDENTIAL` instead of a minted REST credential. Leave it off. |
-| `S3RCH_TURN_SECRET` | when a `turn:` or `turns:` URL is listed | unset | yes | Shared secret for TURN REST credentials. Same value as coturn `static-auth-secret`. Never `NEXT_PUBLIC_*`. |
-| `S3RCH_TURN_TTL_SEC` | no | `3600` | no | REST credential lifetime in seconds. Integers from 60 through 86400 are used. Anything else stays 3600. |
-| `S3RCH_TURN_URLS` | no | unset | no | Comma-separated `stun:`, `turn:`, and `turns:` URLs. Loopback and private addresses are dropped. |
-| `S3RCH_TURN_USERNAME` | only with the insecure flag | unset | yes | Fixed TURN username paired with `S3RCH_TURN_CREDENTIAL`. |
 
 
 ## Session secrets and squad forums
@@ -215,10 +204,6 @@ a separate migration. Runtime activation waits for its dedicated credential.
 | `S3RCH_STATEMENT_SOURCE_TENANT_ID` | Unset | The s3r.ch tenant UUID bound by the ACL owner. |
 | `S3RCH_STATEMENT_SOURCE_SCOPE` | Unset | Explicit operator-provisioned graph scope; never selected by a browser. |
 | `S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI` | Unset | Optional versionless Azure Key Vault secret URI for statement reads/writes. When set, the vault key is used for ACL statement traffic while `S3RCH_SERVICE_CREDENTIAL` remains the shared credential for identity replay. Requires the configured `AZURE_CLIENT_ID` managed identity. |
-| `S3RCH_ROOM_WEBHOOK_SIGNING_KEY` | Unset | Server-only HMAC key material for room callbacks. Leave unset to disable the webhook worker. |
-| `S3RCH_ROOM_WEBHOOK_RECORD_ORIGIN` | Unset | HTTPS Spanopticon record service for room webhook state. |
-| `S3RCH_ROOM_WEBHOOK_RECORD_TENANT_ID` | Unset | Room webhook storage tenant. Must match the ACL statement-source tenant. |
-| `S3RCH_ROOM_WEBHOOK_RECORD_API_KEY` | Unset | Dedicated server-only credential for room webhook record reads and writes. |
 
 All four source settings are required when the ACL backend is selected. Source
 errors never cause an append retry or a fallback to the legacy journal. A changed
@@ -368,3 +353,5 @@ session, registers readers or sends private key/passphrase material to a server.
 ### Browser services
 
 The public service collection URLs and token model are described in [Static client](features/static-client.md).
+
+Public feed gateway endpoints are optional absolute HTTPS URLs on a separate origin. Configure `NEXT_PUBLIC_FEED_MEDIA_URL`, `NEXT_PUBLIC_LIVE_URL`, `NEXT_PUBLIC_CONVERSATION_URL` and `NEXT_PUBLIC_INGEST_URL` only for published Spanopticon operations. The gateway owns source admission, playlist rewriting and CORS. Without media configuration the UI offers original links.

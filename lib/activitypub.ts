@@ -9,7 +9,7 @@ import { collectSourceWindows } from "./source-windows";
  * Create/Note objects only — string IDs are skipped, not fetched.
  *
  * Direct browser-to-source still fails CORS in a naked tab. Seeder,
- * `/api/ingest`, and the allowlisted extension / relay fetch. Empty /
+ * `the public ingest gateway`, and the allowlisted extension / relay fetch. Empty /
  * failed actors write nothing.
  */
 

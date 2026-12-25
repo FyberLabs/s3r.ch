@@ -4,7 +4,7 @@ import {once} from "node:events";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
 if(process.env.GITHUB_ACTIONS!=="true")throw Error("Live directory browser contracts run in CI only");
-const bundle=await build({entryPoints:["scripts/fixtures/live-directory.tsx"],bundle:true,write:false,platform:"browser",format:"esm",jsx:"automatic",define:{"process.env.NODE_ENV":'"test"'}});
+const bundle=await build({entryPoints:["scripts/fixtures/live-directory.tsx"],bundle:true,write:false,platform:"browser",format:"esm",jsx:"automatic",plugins:[{name:"fixture-gateway",setup(build){build.onLoad({filter:/feed-gateway\.ts$/},()=>({contents:`export function gatewayUrl(op,p){return "/api/"+(["media","conversation"].includes(op)?"feed/":"")+op+(p?"?"+p:"")} export function gatewayFetch(op,o,p){return fetch(gatewayUrl(op,p),o)}`}))}}],define:{"process.env.NODE_ENV":'"test"'}});
 const now=1800000000;let ended=false,browser;
 const stream={id:"public-stream",author:"a".repeat(64),title:"Fixture public live",url:"https://example.com/stream.mp4",starts:now-120,expires:now+30,participants:7};
 const bluesky={id:"bluesky:fixture",author:"did:plc:fixture",title:"Fixture Bluesky live",url:"https://example.com/watch",playback:"external",starts:now-60,expires:now+30};
