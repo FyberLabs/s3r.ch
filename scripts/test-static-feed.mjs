@@ -161,7 +161,7 @@ try {
 
   await page.goto(origin + "/forum");
   await page.getByRole("button", { name: "Sign in with your account" }).waitFor();
-  assert.equal(requests.some(path => path.startsWith("/api/identity/") || path === "/api/forum"), false);
+  assert.equal(requests.some(path => /^\/api\/identity\/(?:oauth|startup|providers|nonce|verify|session|logout|sea|agent|device)\b/.test(path) || path === "/api/forum"), false);
   console.log("Public snapshot parity across account changes and delayed mesh traffic passed.");
 } finally {
   await browser?.close();

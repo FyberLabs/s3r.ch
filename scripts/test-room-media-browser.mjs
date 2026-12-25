@@ -1,3 +1,4 @@
+import {mediaSessionFixture} from "./media-session-fixture.mjs";
 // Synthetic reader UI/crypto contract; hosted identities and storage are separate.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -46,7 +47,7 @@ void (async()=>{
      [{account:pair.pub,pub:pair.pub,identityPub:pair.pub,epub:pair.epub}],[pair.pub]);
    return {...sealed,bytes:Array.from(sealed.bytes)};};
  window.show();
-})();`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',define:{"process.env.NEXT_PUBLIC_MEDIA_TENANT_ID":JSON.stringify(tenant),'process.env.NODE_ENV':'"development"'}});
+})();`,resolveDir:process.cwd(),loader:'tsx'},plugins:[mediaSessionFixture(pair.pub)],bundle:true,write:false,platform:'browser',format:'iife',define:{"process.env.NEXT_PUBLIC_MEDIA_TENANT_ID":JSON.stringify(tenant),'process.env.NODE_ENV':'"development"'}});
 
 let seed,allowed=true,catalog=true,downloads=0;const errors=[];
 const server=createServer(async(req,res)=>{
@@ -56,7 +57,6 @@ const server=createServer(async(req,res)=>{
   if(req.url==='/app.js'){res.setHeader('content-type','text/javascript');res.end(result.outputFiles[0].contents);return;}
   if(req.url==='/fixture.json'){json({pair,owner,object,tenant,context,bytes64,name,mediaType});return;}
   if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return;}
-  if(req.url==='/api/identity/sea/session'){json({enabled:true,principal:pair.pub,currentKey:pair.pub,expiresAt:Date.now()+120000});return;}
   if(req.url==='/api/media/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:catalog?[object]:[],nextPage:1});return;}
   if(req.url==='/api/media/owner/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:[object],nextPage:1});return;}
   if(req.url==='/api/media/owner/status-view'){
