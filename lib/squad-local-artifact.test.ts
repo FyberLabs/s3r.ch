@@ -51,7 +51,7 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
       return { principal: f.owner.pub, agent, delegationId };
     },
   });
-  const endpoint = origin + "/api/squad/" + f.forum + "/project";
+  const endpoint = origin + "/forums/" + f.forum + "/project";
   const browser = (body: object, key = f.owner.pub) => service(new Request(endpoint, {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", Cookie: key },
     body: JSON.stringify({ forum: f.forum, ...body }),

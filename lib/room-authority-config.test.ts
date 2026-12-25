@@ -3,8 +3,8 @@ import test from "node:test";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 
 const config = {
-  authorityEndpoint: "/api/squad/authority",
-  statementEndpoint: "/api/squad/statement",
+  authorityEndpoint: "/forums/authority",
+  statementEndpoint: "/forums/statement",
   sessionBase: "/api/identity/sea",
   origin: "https://s3r.ch",
   config: FORUM_AUTHORITY_CONFIG,
@@ -14,12 +14,12 @@ const config = {
 test("room authority config loader rejects stale pilot endpoints", async () => {
   const { loadRoomAuthorityConfig } = await import("./room-authority-config");
   const fetcher = async (url: string) => new Response(JSON.stringify({ config }), {
-    status: url.endsWith("/api/squad/client-config") ? 200 : 404,
+    status: url.endsWith("/forums/client-config") ? 200 : 404,
     headers: { "content-type": "application/json" },
   });
   const loaded = await loadRoomAuthorityConfig(fetcher as typeof fetch);
-  assert.equal(loaded?.authorityEndpoint, "/api/squad/authority");
-  assert.equal(loaded?.statementEndpoint, "/api/squad/statement");
+  assert.equal(loaded?.authorityEndpoint, "/forums/authority");
+  assert.equal(loaded?.statementEndpoint, "/forums/statement");
 });
 
 test("room authority config accepts null squad for create", async () => {
@@ -27,7 +27,7 @@ test("room authority config accepts null squad for create", async () => {
   const { loadRoomAuthorityConfig } = await import("./room-authority-config");
   const payload = squadForumClientConfig("https://s3r.ch", null);
   const fetcher = async (url: string) => new Response(JSON.stringify({ config: payload }), {
-    status: url.endsWith("/api/squad/client-config") ? 200 : 404,
+    status: url.endsWith("/forums/client-config") ? 200 : 404,
     headers: { "content-type": "application/json" },
   });
   const loaded = await loadRoomAuthorityConfig(fetcher as typeof fetch);
@@ -41,7 +41,7 @@ test("room authority starts from squad forum client config", async () => {
   const squad = { forumId: "forum_fixture_owner_a", owner: "x.y", label: "Fixture" };
   const payload = squadForumClientConfig("https://s3r.ch", squad);
   const fetcher = async (url: string) => new Response(JSON.stringify({ config: payload }), {
-    status: url.endsWith("/api/squad/client-config") ? 200 : 404,
+    status: url.endsWith("/forums/client-config") ? 200 : 404,
     headers: { "content-type": "application/json" },
   });
   const loaded = await loadRoomAuthorityConfig(fetcher as typeof fetch);
@@ -58,8 +58,8 @@ test("a fresh Squad page recovers from a temporarily unavailable authority", asy
 
   assert.equal(loaded?.squad?.forumId, "forum_fixture");
   assert.deepEqual(requests, [
-    "/api/squad/client-config?forum=forum_fixture",
-    "/api/squad/client-config?forum=forum_fixture",
+    "/forums/client-config?forum=forum_fixture",
+    "/forums/client-config?forum=forum_fixture",
   ]);
 });
 

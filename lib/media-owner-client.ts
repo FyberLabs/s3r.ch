@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { hasExactFields } from "./identity/exact-fields";
 import {snapshotOwnerGroupDraft,signOwnerGroupRow,type OwnerGroupRowKind} from "./media-group-signing";
 import { parseMediaGroupWriteState, parseMediaGroupAuthority, parseMediaGroupPolicyView, parseMediaGroupPolicy, parseMediaGroupScope, parseMediaGroupView, parseMediaGroupAppend } from "./media-group";
@@ -24,14 +25,14 @@ const objectOK = (object: string) => object.startsWith("media_") && isCanonicalO
 
 /** Owner writes never retry automatically. A lost response requires explicit
  * reconciliation against a new protected view before another signature. */
-export function createPrivateMediaOwner(fetcher: typeof fetch = fetch, clock = () => performance.now() / 1000) {
+export function createPrivateMediaOwner(fetcher: typeof fetch = spanFetch, clock = () => performance.now() / 1000) {
   const fetchedAt = new WeakMap<object, number>();
   async function request(action: string, body: unknown, signal: AbortSignal): Promise<Record<string, unknown>> {
     const started=clock();
     const deadline=AbortSignal.any([signal,AbortSignal.timeout(action === "allocate" ? 6000 : 4000)]), encoded=JSON.stringify(body);
     if (new TextEncoder().encode(encoded).length>100000) throw Error("Private media request too large");
     deadline.throwIfAborted();
-    const response=await fetcher("/api/media/owner/"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",
+    const response=await fetcher("/media/owner/"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",
       headers:{"Content-Type":"application/json"},body:encoded,signal:deadline});
     if(response.status!==200 || response.headers.get("content-type")?.split(";")[0]!=="application/json") {
       await response.body?.cancel().catch(()=>{});

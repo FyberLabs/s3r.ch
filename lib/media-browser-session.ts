@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {objectPrincipal} from "./identity/forum-authority-records";
 import {isCanonicalObjectId} from "./identity/object-id";
 import {readGroupGranted} from "./media-group-item-catalog-client";
@@ -37,7 +38,7 @@ import type { MediaCiphertextReference } from "./media-client";
 
 /** Browser memory only. A held SEA key is possession, never an object grant.
  * sessionKey must come from the current authenticated SEA session. */
-export function createPrivateMediaBrowser(sessionKey: () => string | null, fetcher: typeof fetch = fetch) {
+export function createPrivateMediaBrowser(sessionKey: () => string | null, fetcher: typeof fetch = spanFetch) {
   async function run<T>(operation: (pair: SeaPair, fetcher: typeof fetch, signal: AbortSignal) => Promise<T>,
     signal?: AbortSignal, discard?: (result: T) => void): Promise<T> {
     const selected=readSingleUnlockedIdentity();

@@ -21,7 +21,7 @@ const prepare=(fetcher:typeof fetch,clock=()=>100,key=scalar(),signal=new AbortC
 test("signs one complete command under the original protected fence without publishing",async()=>{
   const key=scalar();let calls=0;
   const command=await prepare(async(url,init)=>{
-    calls++;assert.equal(url,"/api/media/groups/item-epoch-view");
+    calls++;assert.equal(url,"/media/groups/item-epoch-view");
     assert.deepEqual(JSON.parse(String(init?.body)),{object,...scope});key.fill(0);return Response.json(plan);
   },()=>100,key);
   assert.equal(calls,1);assert.deepEqual(key,new Uint8Array(48));

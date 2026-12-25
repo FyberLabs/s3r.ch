@@ -20,8 +20,8 @@ export function squadForumClientConfig(
     origin,
     config,
     sessionBase: "/api/identity/sea",
-    authorityEndpoint: "/api/squad/authority",
-    statementEndpoint: "/api/squad/statement",
+    authorityEndpoint: "/forums/authority",
+    statementEndpoint: "/forums/statement",
     squad: squad ? Object.freeze({ ...squad }) : null,
   });
 }

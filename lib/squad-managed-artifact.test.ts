@@ -111,7 +111,7 @@ test("Visor publication uses ACL's exact Plane decision and commits only to the 
       assert.equal(await readForumSignature(proof.signature, f.a.pub), challenge);
       return Response.json({ ok: true }, { headers: { "Set-Cookie": cookie + "=proof; Path=/; Secure; HttpOnly" } });
     }
-    assert.equal(path, "/api/squad/" + forum + "/project");
+    assert.equal(path, "/forums/" + forum + "/project");
     const body = await request.json();
     if (body.action === "managed-artifact") changeSubmission?.(body);
     const response = await service(new Request(request.url, { ...init, body: JSON.stringify(body) }));

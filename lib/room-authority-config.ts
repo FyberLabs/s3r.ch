@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { forumAcceptancePolicy } from "./identity/forum-acceptance-receipt";
 import type { ForumAuthorityConfig } from "./identity/forum-authority";
@@ -16,8 +17,8 @@ export type RoomAuthorityConfig = {
 function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
   if (!value || typeof value !== "object") return null;
   const config = value as Record<string, unknown>;
-  if (config.authorityEndpoint !== "/api/squad/authority" ||
-      config.statementEndpoint !== "/api/squad/statement" ||
+  if (config.authorityEndpoint !== "/forums/authority" ||
+      config.statementEndpoint !== "/forums/statement" ||
       config.sessionBase !== "/api/identity/sea" ||
       typeof config.origin !== "string" || !config.config ||
       (config.meetingTenant !== undefined && typeof config.meetingTenant !== "string") ||
@@ -30,8 +31,8 @@ function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
 }
 
 /** Runtime-only public projection; the static feed never embeds deployment config. */
-export async function readRoomAuthorityConfig(signal: AbortSignal, fetcher: typeof fetch = fetch, forum?: string): Promise<RoomAuthorityConfig | null> {
-  const endpoint = forum === undefined ? "/api/squad/client-config" : `/api/squad/client-config?forum=${encodeURIComponent(forum)}`;
+export async function readRoomAuthorityConfig(signal: AbortSignal, fetcher: typeof fetch = spanFetch, forum?: string): Promise<RoomAuthorityConfig | null> {
+  const endpoint = forum === undefined ? "/forums/client-config" : `/forums/client-config?forum=${encodeURIComponent(forum)}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     signal.throwIfAborted();
     const response = await fetcher(endpoint, { method: "GET", mode: "same-origin", credentials: "same-origin",

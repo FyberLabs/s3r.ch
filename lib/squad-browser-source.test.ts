@@ -8,7 +8,7 @@ const key = p384.getPublicKey(new Uint8Array(48).fill(53), false);
 const owner = Buffer.from(key.slice(1,49)).toString("base64url") + "." + Buffer.from(key.slice(49)).toString("base64url");
 const squad = { owner, forumId: `forum_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`, label: "Browser source" }, scope = { owner, forum: squad.forumId };
 const config = FORUM_AUTHORITY_CONFIG;
-const options = { squad, config, authorityEndpoint: "/api/squad/authority", assignmentBase: "/api/squad/assignment" };
+const options = { squad, config, authorityEndpoint: "/forums/authority", assignmentBase: "/forums/assignment" };
 const flush = async () => { for (let n = 0; n < 20; n++) await Promise.resolve(); };
 test("disabled source performs no network IO and disable aborts/discards pending authority", async t => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: 100_000 });
@@ -72,7 +72,7 @@ test("read-only owner source has no assignment client or assignment requests", a
 
 test("statement admission requires an active session and discards a late result after reconnect", async () => {
   let release!: (value: { snapshot: any; at: number }) => void, signal: AbortSignal | undefined;
-  const browser = createSquadBrowserSource({ ...options, statementEndpoint: "/api/squad/statement",
+  const browser = createSquadBrowserSource({ ...options, statementEndpoint: "/forums/statement",
     signStatement: async (_item, context) => { signal = context.signal; return new Promise(resolve => { release = resolve; }); } });
   const item = { id: "statement", author: owner, ts: 100 };
   await assert.rejects(browser.source.admitStatement!(item), /inactive/);

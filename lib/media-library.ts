@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { mediaSession } from "./identity/browser-login";
 import type {GroupGrantedEntry} from "./media-group-item-catalog";
 import type {PendingItemWrap} from "./media-group-item-wrap-recovery";
@@ -47,7 +48,7 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
   browser?: typeof createPrivateMediaBrowser;
   makeUrl?: (blob: Blob)=>string; revokeUrl?: (url: string)=>void;
 } = {}) {
-  const fetcher=options.fetcher ?? fetch, clock=options.clock ?? Date.now;
+  const fetcher=options.fetcher ?? spanFetch, clock=options.clock ?? Date.now;
   const makeUrl=options.makeUrl ?? URL.createObjectURL, revokeUrl=options.revokeUrl ?? URL.revokeObjectURL;
   let state=empty(), key: string|null=null, principal: string|null=null, owner: string|null=null, expires=0, generation=0, disposed=false;
   let deletionIntent: MediaDeletionIntent|null=null;

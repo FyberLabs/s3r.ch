@@ -19,7 +19,7 @@ export function openLocalSquadArtifactPublisher(identityFile: string, send: type
     signal.throwIfAborted();
     const signature = identity.signLocalArtifact(artifact, taskRevision);
     const { forum, origin } = identity;
-    const response = await send(origin + "/api/squad/" + encodeURIComponent(forum) + "/project", {
+    const response = await send(origin + "/forums/" + encodeURIComponent(forum) + "/project", {
       method: "POST", redirect: "error", credentials: "omit", cache: "no-store", signal,
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
       body: JSON.stringify({ action: "local-artifact", forum, taskRevision, artifact, signature }),

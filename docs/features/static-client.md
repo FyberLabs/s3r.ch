@@ -21,3 +21,9 @@ No web process owns a durable account map, provider issuer pin, age record, foru
 Register each sign-in page as an exact return URI for the public `s3rch-web` client. Set `NEXT_PUBLIC_OIDC_ISSUER` to the HTTPS Keycloak realm URL. The browser creates a single-use S256 PKCE transaction, validates the returned ID token against the issuer keys and keeps the short-lived bearer token in memory. The signed principal and currentKey claims must identify valid SEA keys. No wallet address is promoted to a graph identity. Missing claims fail closed. Reloading requires sign-in again.
 
 The [Spanopticon interface](https://github.com/hyperme-sh/spanopticon/blob/main/docs/s3rch-interfaces.md) still leaves the wallet link and CORS contracts open. Enable `NEXT_PUBLIC_DEVICE_URL` and `NEXT_PUBLIC_LINKED_URL` only after the auth service supplies the corresponding browser operations and issuer mapping. These are public service URLs, never credentials.
+
+## Service access
+
+Public build settings select exact Spanopticon collection URLs. Set `NEXT_PUBLIC_MEDIA_URL` and `NEXT_PUBLIC_VAULT_URL` for storage, `NEXT_PUBLIC_CONTACTS_URL` and `NEXT_PUBLIC_GRANTS_URL` for ACL, and `NEXT_PUBLIC_FORUMS_URL` for Plane. Operations are relative to those collections. Supply no credentials in these URLs. Browser requests omit cookies and reject redirects. A missing collection, absent token or rejected scope makes that operation unavailable.
+
+The gateway owner must confirm browser CORS, scopes and operation schemas for these collections. A token never replaces signature, owner, delegation or decryption checks.

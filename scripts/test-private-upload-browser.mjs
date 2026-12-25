@@ -37,7 +37,7 @@ const server=createServer(async(req,res)=>{
    json({accepted:true});return;
   }
   if(action==='publish-wrap'){storedMaterial=JSON.parse(Buffer.from(body.wrapBase64,'base64').toString());writes.push('wrap');applied.set('wrap',body.metadata);json({record:body.metadata.digest,digest:body.metadata.digest});return;}
-  assert.equal(decodeURIComponent(req.url),'/api/media/'+object);
+  assert.equal(decodeURIComponent(req.url),'/media/'+object);
   if(req.method==='POST'){writes.push('register');assert.equal(body.object,object);}
   else {assert.equal(req.method,'PUT');storedCipher=Array.from(raw);writes.push('put');assert.equal(raw.subarray(0,4).toString('hex'),'73336d01');assert.ok(!raw.includes(Buffer.from('private fixture bytes')));}
   res.writeHead(201);res.end();

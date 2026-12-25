@@ -40,7 +40,7 @@ test("a Squad owner signs exactly one contributor's read and post access on the 
   });
   const rows = signSquadContributorGrant(f.owner, f.owner.pub, f.forum, f.a.pub, at);
   const send = (overrides: object = {}, headers: Record<string, string> = {}) => call(new Request(
-    origin + "/api/squad/" + f.forum + "/contributors", {
+    origin + "/forums/" + f.forum + "/contributors", {
       method: "POST", headers: { Origin: origin, "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ forum: f.forum, contributor: f.a.pub, rows, ...overrides }),
     },

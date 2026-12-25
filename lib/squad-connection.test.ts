@@ -14,7 +14,7 @@ import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
 async function setup() {
   const pair = await createSeaPair(), squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"a".repeat(32)}`, label: "Connected test Squad" };
-  const options = { squad, origin: "https://s3r.ch", sessionBase: "/api/squad/session", authorityEndpoint: "/api/squad/authority", assignmentBase: "/api/squad/assignment",
+  const options = { squad, origin: "https://s3r.ch", sessionBase: "/forums/session", authorityEndpoint: "/forums/authority", assignmentBase: "/forums/assignment",
     config: FORUM_AUTHORITY_CONFIG };
   const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, ...options, secret: "s".repeat(32), consume: async () => true });
   const handlers = createSquadSessionHandlers({ ...options, sessions });

@@ -27,7 +27,7 @@ function setup(){
 async function request(patch:Partial<VaultOperation>={},bodyPatch:Record<string,unknown>={},requestOrigin=origin){
   const bytes=new TextEncoder().encode('ciphertext');
   const op:VaultOperation={v:1,origin,owner,vaultId,action:'write',id:vaultId,digest:hash(bytes),expected:null,issuedAt:20,expiresAt:80,...patch};
-  return new Request(origin+'/api/vault',{method:'POST',headers:{Origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify({op,sig:await sign(vaultOperationBytes(op)),bytes:Buffer.from(bytes).toString('base64'),...bodyPatch})});
+  return new Request(origin+'/vault',{method:'POST',headers:{Origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify({op,sig:await sign(vaultOperationBytes(op)),bytes:Buffer.from(bytes).toString('base64'),...bodyPatch})});
 }
 test('authenticated vault transport binds owner signatures and preserves storage CAS',async()=>{
   const s=setup(),bytes=new TextEncoder().encode('ciphertext');

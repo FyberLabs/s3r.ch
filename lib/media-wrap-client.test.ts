@@ -20,7 +20,7 @@ async function fixture(){
 test("fresh context surrounds download and decrypt, without sending reader keys",async()=>{
   const f=await fixture();let wraps=0;const order:string[]=[];
   const client=createPrivateMediaReader(async(url,init)=>{
-    if(String(url)==="/api/media/read-wrap"){
+    if(String(url)==="/media/read-wrap"){
       order.push("wrap");wraps++;assert.deepEqual(JSON.parse(String(init?.body)),{object});
       assert.equal(init?.credentials,"same-origin");return Response.json(f.delivery);
     }
@@ -36,7 +36,7 @@ test("revocation and rotation at any authorization stage prevent plaintext deliv
   for(const stage of [1,2,3])for(const change of ["revoke","rotate","epoch","revision","expiry"]){
     let count=0;
     const client=createPrivateMediaReader(async(url)=>{
-      if(String(url)==="/api/media/read-wrap"){
+      if(String(url)==="/media/read-wrap"){
         count++;if(count===stage){
           if(change==="revoke")return new Response(null,{status:403});
           const changed=structuredClone(f.delivery);
@@ -72,7 +72,7 @@ test("malformed private envelopes and cross-object context refuse before downloa
 test("Fetch-decoded compressed JSON remains bounded and readable",async()=>{
   const f=await fixture();
   for(const encoding of ["gzip","br"]){
-    const client=createPrivateMediaReader(async(url)=>String(url)==="/api/media/read-wrap"
+    const client=createPrivateMediaReader(async(url)=>String(url)==="/media/read-wrap"
       ? Response.json(f.delivery,{headers:{"content-encoding":encoding}})
       : new Response(new Uint8Array(f.sealed.bytes),{headers:{"content-type":"application/octet-stream",
           "content-length":String(f.sealed.bytes.length),etag:`"${f.sealed.sha256}"`}}),()=>100);
@@ -106,9 +106,9 @@ test("group sharing wraps the current item key without returning or sending plai
   const fetcher:typeof fetch=async(url,init)=>{
     const path=String(url);order.push(path);
     assert.ok(!String(init?.body).includes(epriv));
-    if(path==="/api/media/read-wrap")return Response.json(f.delivery);
-    if(path==="/api/media/groups/item-view")return Response.json(f.joint);
-    if(path==="/api/media/groups/wrap-read")return Response.json(f.groupDelivery);
+    if(path==="/media/read-wrap")return Response.json(f.delivery);
+    if(path==="/media/groups/item-view")return Response.json(f.joint);
+    if(path==="/media/groups/wrap-read")return Response.json(f.groupDelivery);
     return new Response(new Uint8Array(f.sealed.bytes),{headers:{"content-type":"application/octet-stream",
       "content-length":String(f.sealed.bytes.length),etag:`"${f.sealed.sha256}"`}});
   };
@@ -119,8 +119,8 @@ test("group sharing wraps the current item key without returning or sending plai
   const direct=await openItemDekReaderWrap(f.sealed.wraps[0],epriv,epub,context);
   assert.equal(groupOpened.ok,true);assert.equal(direct.ok,true);
   if(groupOpened.ok&&direct.ok){assert.deepEqual(groupOpened.value,direct.value);groupOpened.value.fill(0);direct.value.fill(0);}
-  assert.equal(order.filter(p=>p==="/api/media/groups/item-view").length,2);
-  assert.equal(order.filter(p=>p==="/api/media/read-wrap").length,3);
+  assert.equal(order.filter(p=>p==="/media/groups/item-view").length,2);
+  assert.equal(order.filter(p=>p==="/media/read-wrap").length,3);
 });
 test("group preparation refuses withdrawal, changed item/group context and corrupt ciphertext",async()=>{
   const f=await groupFixture();
@@ -128,9 +128,9 @@ test("group preparation refuses withdrawal, changed item/group context and corru
     let reads=0;
     const fetcher:typeof fetch=async(url)=>{
       const path=String(url);
-      if(path==="/api/media/read-wrap")return Response.json(f.delivery);
-      if(path==="/api/media/groups/wrap-read")return Response.json(change==="wrong-key"?{...f.groupDelivery,key_commitment:"0".repeat(64)}:f.groupDelivery);
-      if(path==="/api/media/groups/item-view"){
+      if(path==="/media/read-wrap")return Response.json(f.delivery);
+      if(path==="/media/groups/wrap-read")return Response.json(change==="wrong-key"?{...f.groupDelivery,key_commitment:"0".repeat(64)}:f.groupDelivery);
+      if(path==="/media/groups/item-view"){
         reads++;if(reads===1)return Response.json(f.joint);
         if(change==="withdraw")return new Response(null,{status:403});
         const changed=structuredClone(f.joint);
@@ -157,8 +157,8 @@ test("group preparation refuses mismatched initial context and aborted requests 
     let now=100;
     const fetcher:typeof fetch=async(url)=>{
       const path=String(url);
-      if(path==="/api/media/read-wrap")return Response.json(f.delivery);
-      if(path==="/api/media/groups/item-view"){
+      if(path==="/media/read-wrap")return Response.json(f.delivery);
+      if(path==="/media/groups/item-view"){
         const changed=structuredClone(f.joint);
         if(change==="item-epoch")changed.item.epoch++;
         if(change==="item-revision")changed.item.revisionId="e".repeat(64);
@@ -166,7 +166,7 @@ test("group preparation refuses mismatched initial context and aborted requests 
         if(change==="commitment")changed.group.keyCommitment="e".repeat(64);
         return Response.json(changed,change==="content-type"?{headers:{"content-type":"text/plain"}}:undefined);
       }
-      if(path==="/api/media/groups/wrap-read"){
+      if(path==="/media/groups/wrap-read"){
         if(change==="expiry")now=102;
         return Response.json(f.groupDelivery);
       }

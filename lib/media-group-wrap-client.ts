@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {wrapGroupKeyToMembers,openGroupKeyReaderWrap} from "sociacl-ids/group-reader-wrap";
 import {groupKeySnapshotId,type PrivateGroupSnapshot,type PrivateMediaManifest} from "sociacl-ids/private-media";
 import {parseMediaGroupScope,type MediaGroupScope} from "./media-group";
@@ -41,14 +42,14 @@ export async function parseGroupWrapBundle(value:unknown,principal:string):Promi
   return b as GroupWrapBundle;
 }
 
-export function createGroupWrapClient(principal:string,fetcher:typeof fetch=fetch,clock=()=>Date.now()/1000){
+export function createGroupWrapClient(principal:string,fetcher:typeof fetch= spanFetch,clock=()=>Date.now()/1000){
   if(!isSeaPubkey(principal))return fail();
   const deadline=(signal?:AbortSignal)=>AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);
   async function request(action:GroupWrapAction,body:Record<string,unknown>,signal:AbortSignal){
     const parsed=parseGroupCommand(action,body,principal),raw=JSON.stringify(parsed);
     if(new TextEncoder().encode(raw).length>groupRequestLimit(action))return fail();
     signal.throwIfAborted();
-    const response=await fetcher('/api/media/groups/'+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
+    const response=await fetcher('/media/groups/'+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
       headers:{'Content-Type':'application/json'},body:raw});
     if(response.status!==200||response.headers.get('content-type')?.split(';')[0]!=="application/json"){
       await response.body?.cancel().catch(()=>{});return fail();

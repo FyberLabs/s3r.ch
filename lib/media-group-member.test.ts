@@ -62,7 +62,7 @@ test("member transport refuses substituted rows and malformed or stale responses
  await client(async(url)=>Response.json(String(url).endsWith("check")?state():{applied:true})).append(object,scope,owner,row);
 });
 const config={origin:"https://acl.example",tenant:"01234567-89ab-cdef-0123-456789abcdef",readers:[{principal:owner,apiKey:"fixed-reader-key"}]};
-const request=(body:unknown)=>new Request("https://s3r.ch/api/media/group-consent-append",{method:"POST",headers:{origin:"https://s3r.ch","content-type":"application/json"},body:JSON.stringify(body)});
+const request=(body:unknown)=>new Request("https://s3r.ch/media/group-consent-append",{method:"POST",headers:{origin:"https://s3r.ch","content-type":"application/json"},body:JSON.stringify(body)});
 test("member BFF pins the signer and credential and rechecks session after writes",async()=>{
  const row=await signed(),body={object,...scope,row,at:100,fence:view.fence};
  const bff=createMediaWrapService(config,"https://s3r.ch",async()=>owner,async(url,init)=>{

@@ -91,7 +91,7 @@ test("authenticated proxy forwards exact atomic payloads and rechecks the sessio
   };
   const proxy=createMediaGroupService({origin:"https://acl.example",tenant:"11111111-1111-4111-8111-111111111111",readers:[{principal:owner,apiKey:"private-key"}]},
     "https://site.example",async()=>{reads++;return change&&reads%2===0?reader:owner;},upstream,b.clock);
-  const request=(body:unknown)=>new Request("https://site.example/api/media/groups/item-epoch-append",{method:"POST",headers:{Origin:"https://site.example","Content-Type":"application/json"},body:JSON.stringify(body)});
+  const request=(body:unknown)=>new Request("https://site.example/media/groups/item-epoch-append",{method:"POST",headers:{Origin:"https://site.example","Content-Type":"application/json"},body:JSON.stringify(body)});
   for(const [action,body] of [["item-epoch-append",command.body],["item-epoch-state",{object,...scope,payload:command.body.payload}]] as const)
     assert.equal((await proxy(action,request(body))).status,200);
   assert.equal((await proxy("item-epoch-append",request(command))).status,400);

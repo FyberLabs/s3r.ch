@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {parseMediaGroupScope,type MediaGroupScope} from "./media-group";
 import { isCanonicalObjectId } from "./identity/object-id";
 import { parseForumObjectRecord, type UnverifiedObjectRecord } from "./identity/forum-object-record";
@@ -16,10 +17,10 @@ const envelope = (bytes: Uint8Array) => bytes[0] === 0x73 && bytes[1] === 0x33 &
 /** Same-origin ciphertext transport only. Keep DEKs and reader wraps out of these
  * requests. The reference must come from private verified grant material; this
  * client does not establish current Check, epoch status or decryption authority. */
-export function createMediaHttpClient(fetcher: typeof fetch = fetch) {
+export function createMediaHttpClient(fetcher: typeof fetch = spanFetch) {
   const address = (object: string) => {
     if (!objectOK(object)) throw Error("Invalid media object");
-    return `/api/media/${encodeURIComponent(object)}`;
+    return `/media/${encodeURIComponent(object)}`;
   };
   const signalFor = (signal?: AbortSignal) => AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(120_000)]);
   async function write(object: string, method: "POST" | "PUT" | "DELETE", body: BodyInit, headers: HeadersInit, signal: AbortSignal) {

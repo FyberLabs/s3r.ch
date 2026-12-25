@@ -44,7 +44,7 @@ try {
   })).outputFiles[0].contents;
   server = createServer({ key: await readFile(key), cert: await readFile(cert) }, async (incoming, response) => {
     try {
-      if (incoming.method === "POST" && incoming.url === "/api/squad/meeting") {
+      if (incoming.method === "POST" && incoming.url === "/forums/meeting") {
         const result = await signal(new Request(origin + incoming.url, {
           method: "POST", headers: incoming.headers, body: Readable.toWeb(incoming), duplex: "half",
         }));
@@ -100,7 +100,7 @@ try {
   async function leaveWaiting(page) {
     await page.getByText("Waiting for the other participant to join.").waitFor();
     await Promise.all([
-      page.waitForResponse(response => response.url() === origin + "/api/squad/meeting" &&
+      page.waitForResponse(response => response.url() === origin + "/forums/meeting" &&
         response.request().postDataJSON()?.operation === "cancel" && response.ok()),
       page.getByRole("button", { name: "Leave call" }).click(),
     ]);

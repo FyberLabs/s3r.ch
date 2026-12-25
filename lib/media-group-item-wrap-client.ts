@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {openItemDekReaderWrap} from "sociacl-ids";
 import {wrapItemDekToGroupEpoch} from "sociacl-ids/group-wrap";
 import {createGroupWrapClient} from "./media-group-wrap-client";
@@ -33,12 +34,12 @@ export async function parseItemWrapBundle(input:unknown,principal:string):Promis
       w.wrappedKey.length>16384||!/^(?:[a-f0-9]{2}){29,}$/.test(w.wrappedKey))return fail();
   return b as ItemWrapBundle;
 }
-export function createItemWrapClient(principal:string,fetcher:typeof fetch=fetch,clock=()=>Date.now()/1000){
+export function createItemWrapClient(principal:string,fetcher:typeof fetch= spanFetch,clock=()=>Date.now()/1000){
   const deadline=(signal?:AbortSignal)=>AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);
   async function request(action:GroupCommandAction,body:Record<string,unknown>,signal:AbortSignal){
     const parsed=parseGroupCommand(action,body,principal),raw=JSON.stringify(parsed);
     if(new TextEncoder().encode(raw).length>groupRequestLimit(action))return fail();signal.throwIfAborted();
-    const response=await fetcher('/api/media/groups/'+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
+    const response=await fetcher('/media/groups/'+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
       headers:{'Content-Type':'application/json'},body:raw});
     if(response.status!==200||response.headers.get('content-type')?.split(';')[0]!=="application/json"){
       await response.body?.cancel().catch(()=>{});return fail();

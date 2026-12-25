@@ -25,7 +25,7 @@ test("switching identities aborts stale config reads and fences squad selection"
   const requests: { signal: AbortSignal; resolve: (reply: Response) => void }[] = [];
 
   t.mock.method(globalThis, "fetch", (url: string, init: RequestInit) => {
-    assert.equal(url, "/api/squad/client-config");
+    assert.equal(url, "/forums/client-config");
     assert.ok(init.signal);
     const reply = Promise.withResolvers<Response>();
     requests.push({ signal: init.signal, resolve: reply.resolve });
