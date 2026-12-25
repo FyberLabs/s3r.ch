@@ -5,7 +5,6 @@ import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 const config = {
   authorityEndpoint: "/forums/authority",
   statementEndpoint: "/forums/statement",
-  sessionBase: "/api/identity/sea",
   origin: "https://s3r.ch",
   config: FORUM_AUTHORITY_CONFIG,
   squad: { forumId: "forum_fixture", owner: "owner.fixture", label: "Fixture" },

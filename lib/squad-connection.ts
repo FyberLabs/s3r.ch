@@ -1,66 +1,68 @@
 import { admitBrowserStatement } from "./forum-statement-browser";
 import { signBrowserAssignment, type AssignmentSigningApproval } from "./assignment-browser-sign";
 import { createSquadBrowserSource } from "./squad-browser-source";
-import { createSquadSessionClient } from "./squad-session-client";
+import { currentSession } from "./identity/browser-login";
+import { spanFetch } from "./spanopticon";
 import type { SeaPair } from "./identity/sea";
 
 export type SquadConnectionState = "disconnected" | "connecting" | "connected";
-/** Own one connection per mounted Squad/key selection. Session operations are
- * serialized so an earlier exchange cannot install its cookie after a logout.
- * Authority is disabled synchronously, before waiting on any network operation. */
+/** Bind signing and each request to the same verified login. */
 export function createSquadConnection(input: Omit<Parameters<typeof createSquadBrowserSource>[0], "signPlan" | "signStatement"> & {
-  origin: string; sessionBase: string; approveAssignment?: (preview: AssignmentSigningApproval) => Promise<boolean>; onState?: (state: SquadConnectionState) => void;
+  origin: string; session?: () => {currentKey:string; expiresAt:number} | null; approveAssignment?: (preview: AssignmentSigningApproval) => Promise<boolean>; onState?: (state: SquadConnectionState) => void;
 }) {
   let signingPair: SeaPair | null = null;
-  const browser = createSquadBrowserSource({ ...input, async signStatement(item, context) {
-    if (!signingPair || !authenticated || Date.now() >= authenticated.until || !input.statementEndpoint) throw Error("Squad signing key unavailable");
+  const session = input.session ?? currentSession;
+  const valid = () => authenticated && session() === authenticated.identity && Date.now() < authenticated.until;
+  const browser = createSquadBrowserSource({ ...input, async fetch(url, init) {
+    if (!valid()) throw Error("Squad session changed");
+    const response = await (input.fetch ?? spanFetch)(url, init);
+    if (!valid()) {
+      await response.body?.cancel();
+      throw Error("Squad session changed");
+    }
+    return response;
+  }, async signStatement(item, context) {
+    if (!signingPair || !valid() || !input.statementEndpoint) throw Error("Squad signing key unavailable");
     return admitBrowserStatement({ item, pair: signingPair, squad: input.squad, config: input.config, endpoint: input.statementEndpoint, ...context });
   }, async signPlan(plan, requested, context) {
-    if (!signingPair || !authenticated || Date.now() >= authenticated.until) throw Error("Squad signing key unavailable");
+    if (!signingPair || !valid()) throw Error("Squad signing key unavailable");
     return signBrowserAssignment({ plan, requested, pair: signingPair, config: input.config, ...context,
       approve: input.approveAssignment ?? (async () => false) });
   } });
-  const sessions = createSquadSessionClient({ ...input, base: input.sessionBase });
-  let generation = 0, disposed = false, pending: AbortController | undefined;
-  let expiry: ReturnType<typeof setTimeout> | undefined, tail: Promise<unknown> = Promise.resolve();
-  let authenticated: { key: string; until: number } | null = null;
+  let disposed = false, generation = 0;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
+  let authenticated: { identity: NonNullable<ReturnType<typeof session>>; until: number } | null = null;
   function invalidate() {
-    authenticated = null; signingPair = null;
-    generation++; pending?.abort(); pending = undefined; clearTimeout(expiry);
-    browser.deactivate(); input.onState?.("disconnected");
+    generation++;
+    authenticated = null;
+    signingPair = null;
+    clearTimeout(expiry);
+    browser.deactivate();
+    input.onState?.("disconnected");
   }
-  return Object.freeze({ source: browser.source,
-    sessionKey: () => authenticated && Date.now() < authenticated.until ? authenticated.key : null,
-    selectKey(pair: SeaPair | null): Promise<boolean> {
-      if (disposed) return Promise.resolve(false);
-      invalidate(); const epoch = generation, selected = pair ? { ...pair } : null;
-      if (selected) input.onState?.("connecting");
-      const operation = tail.then(async () => {
-        if (disposed || epoch !== generation) return false;
-        const controller = new AbortController(); pending = controller;
-        // Expire from the START of exchange, conservatively before the server's
-        // five-minute session limit. The browser retains the selected pair only
-        // for explicit assignment signing during this session, never for renewal.
-        const started = Date.now();
-        const timeout = setTimeout(() => controller.abort(), 15_000);
-        let ok: boolean;
-        try { ok = selected ? await sessions.signIn(selected, controller.signal) : await sessions.logout(controller.signal); }
-        finally { clearTimeout(timeout); }
-        if (disposed || epoch !== generation) return false;
-        pending = undefined;
-        const remaining = 240_000 - (Date.now() - started);
-        if (selected && ok && remaining > 0) {
-          signingPair = selected;
-          authenticated = { key: selected.pub, until: started + 240_000 };
-          browser.activate(); input.onState?.("connected");
-          expiry = setTimeout(() => { if (!disposed && epoch === generation) invalidate(); }, remaining);
-          return true;
-        }
-        input.onState?.("disconnected"); return selected ? false : ok;
-      });
-      tail = operation.catch(() => {});
-      return operation;
+  return Object.freeze({
+    source: browser.source,
+    sessionKey: () => valid() ? signingPair?.pub ?? null : null,
+    async selectKey(pair: SeaPair | null) {
+      if (disposed) return false;
+      invalidate();
+      if (!pair) return true;
+      const identity = session();
+      if (!identity || identity.currentKey !== pair.pub || !(identity.expiresAt > Date.now())) return false;
+      const epoch = generation;
+      const until = Math.min(identity.expiresAt, Date.now() + 240_000);
+      signingPair = { ...pair };
+      authenticated = { identity, until };
+      browser.activate();
+      expiry = setTimeout(invalidate, Math.max(0, until - Date.now()));
+      input.onState?.("connected");
+      return epoch === generation && !!valid();
     },
-    dispose() { if (disposed) return; disposed = true; invalidate(); browser.dispose(); },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      invalidate();
+      browser.dispose();
+    },
   });
 }

@@ -5,7 +5,6 @@ import type { LiveSquadSpec } from "./squad-view";
 export type SquadForumClientConfig = Readonly<{
   origin: string;
   config: ForumAuthorityConfig;
-  sessionBase: string;
   authorityEndpoint: string;
   statementEndpoint: string;
   squad: LiveSquadSpec | null;
@@ -19,7 +18,6 @@ export function squadForumClientConfig(
   return Object.freeze({
     origin,
     config,
-    sessionBase: "/api/identity/sea",
     authorityEndpoint: "/forums/authority",
     statementEndpoint: "/forums/statement",
     squad: squad ? Object.freeze({ ...squad }) : null,
