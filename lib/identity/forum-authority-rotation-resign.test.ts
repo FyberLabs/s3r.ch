@@ -16,6 +16,8 @@ import {
   forumAuthorityRotationResignComplete,
   planForumAuthorityRotationResign,
 } from "./forum-authority-rotation-resign";
+import { publishSquadForumAuthorityResign } from "../squad-forum-authority-resign";
+import type { BotStatementSource } from "../forum-bot-statement-admission";
 
 const b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
 const secret = (n: number) => {
@@ -228,6 +230,37 @@ test("grant revoke re-grant history stays ordered after rotation re-sign", async
   }
   const after = { ...before, rows: [...before.rows, ...signedRows] };
   await authority.refresh(after, time);
+  assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, true);
+});
+
+test("publishSquadForumAuthorityResign appends current-key replacements", async () => {
+  const held = rotatedSnapshot([
+    sign("object", { object: forum, owner }),
+    sign("see", { owner, object: forum, accessor: helper, stated: 1, hamState: 1, from: 0, until: time + 100 }),
+  ]);
+  let snapshot = structuredClone(held);
+  let fence = "0";
+  const source: BotStatementSource = {
+    read: async () => ({ snapshot, fence }),
+    append: async (_fence, rows, guard) => {
+      guard();
+      snapshot = { ...snapshot, rows: [...snapshot.rows, ...rows] };
+      fence = String(Number(fence) + 1);
+      return true;
+    },
+  };
+  const result = await publishSquadForumAuthorityResign({
+    forumId: forum,
+    owner,
+    writerKey: pub(2),
+    secret: secret(2),
+    source,
+    clock: () => time,
+  });
+  assert.equal(result, "appended");
+  const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
+  await authority.refresh(snapshot, time);
+  assert.equal(authority.graph.ownerOf(forum, time), owner);
   assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, true);
 });
 
