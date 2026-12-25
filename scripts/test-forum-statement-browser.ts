@@ -37,7 +37,7 @@ import {createHttpForumAuthorityReader} from './lib/forum-authority-http';
 import {createBrowserForumAuthority} from './lib/identity/forum-authority-browser';
 window.exercise = async fixture => {
  const {pair,squad,config,item,at} = fixture;
- const read=createHttpForumAuthorityReader({endpoint:'/authority',squad});
+ const read=createHttpForumAuthorityReader({endpoint:'/authority',squad,fetch});
  const input={pair,squad,config,item,endpoint:'/statement',read,fetch,signal:new AbortController().signal,clock:()=>at};
  const first=await admitBrowserStatement(input);
  const authority=createBrowserForumAuthority(config,()=>at);await authority.refresh(first.snapshot,at);
