@@ -18,6 +18,7 @@
   "app/api/identity/startup/session/route.ts route",
   "app/api/identity/startup/start/route.ts route",
   "app/api/identity/unstoppable/route.ts route",
+  "app/api/identity/verify/route.ts route",
   "app/api/ingest/route.ts route",
   "app/api/live/route.ts route",
   "app/api/media/[object]/route.ts route",
