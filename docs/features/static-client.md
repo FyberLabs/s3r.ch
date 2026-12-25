@@ -1,0 +1,7 @@
+# Static client
+
+The target for [#920](https://github.com/FyberLabs/s3r.ch/issues/920) is a static Vite + React 19 client served by Cloudflare Workers Assets with zero API routes. Spanopticon owns the backend and hosts the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
+
+The browser signs in directly through Spanopticon auth-service and Keycloak with PKCE. It calls acl-service, storage, plane, payment-service and events with user tokens. Tenant API keys and signing secrets stay out of the site. GunDB holds encrypted graph data under SociACL.
+
+During the cut, `scripts/static-client-remaining.json` names every existing exception by path and finding. Remove entries alongside their callers. CI rejects new locations, extra occurrences and stale entries. Once the last entry goes, remove the list. Check the boundary with `node scripts/check-static-client.mjs`. A new `app/api/example/route.ts` must fail even if another route was removed.
