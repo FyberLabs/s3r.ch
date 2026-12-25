@@ -29,7 +29,7 @@ test("SEA-owned user records retain identity and held claim grant options", () =
 test("credential confirmation controls and storage retain the confirming wallet", () => {
   const source = readFileSync("components/IdentityBar.tsx", "utf8");
   assert.match(source, /useHeldConfirms\(session\?\.address \|\| null\)/);
-  assert.match(source, /<HeldConfirmControls\s+address=\{session.address\}/);
+  assert.doesNotMatch(source, /<HeldConfirmControls\s+address=\{session.address\}/);
 });
 
 test("SEA room-task fixture supports creation, status and assignee without granting editing", async () => {

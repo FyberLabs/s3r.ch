@@ -15,17 +15,17 @@ test("existing origins keep platform ingress policy and opted-in origins require
 });
 
 test("only the read-only HTTP health probe can omit the configured origin header", () => {
-  assert.equal(testOriginAllowed(expected, undefined, { method: "GET", pathname: "/api/health" }), true);
-  assert.equal(testOriginAllowed(expected, undefined, { method: "POST", pathname: "/api/health" }), false);
+  assert.equal(testOriginAllowed(expected, undefined, { method: "GET", pathname: "/version.json" }), true);
+  assert.equal(testOriginAllowed(expected, undefined, { method: "POST", pathname: "/version.json" }), false);
   assert.equal(testOriginAllowed(expected, undefined, { method: "GET", pathname: "/api/version" }), false);
-  assert.equal(testOriginAllowed("misconfigured", undefined, { method: "GET", pathname: "/api/health" }), false);
+  assert.equal(testOriginAllowed("misconfigured", undefined, { method: "GET", pathname: "/version.json" }), false);
   assert.equal(testOriginAllowed(expected, undefined), false);
 });
 
 test("authenticated TEST Worker forwarding restores the public Host for the route", () => {
   const origin = new URL("https://test.s3r.ch");
   const host = "web.test-environment.azurecontainerapps.io";
-  const url = `https://${host}/api/identity/sea-signup`;
+  const url = `https://${host}/api/identity/verify`;
   const headers = {
     host, "x-forwarded-host": origin.host, "x-forwarded-proto": "https", "x-azure-fdid": expected,
   };

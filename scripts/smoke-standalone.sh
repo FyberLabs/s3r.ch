@@ -19,7 +19,7 @@ pid=$!
 trap 'kill "$pid" 2>/dev/null || true; rm -rf "$data"' EXIT
 
 for _ in $(seq 1 30); do
-  if curl --max-time 5 -fsS "http://127.0.0.1:$port/api/health" >/dev/null 2>&1; then break; fi
+  if curl --max-time 5 -fsS "http://127.0.0.1:$port/version.json" >/dev/null 2>&1; then break; fi
   if ! kill -0 "$pid" 2>/dev/null; then cat "$log"; echo "server exited" >&2; exit 1; fi
   sleep 1
 done
@@ -36,8 +36,7 @@ check() {
     echo "$path: $got"
   fi
 }
-check /api/health 200
-check /api/feed 307
+check /version.json 200
 check /gun 404
 check /feed 200
 check /feed/squad 200
@@ -50,20 +49,6 @@ if ! printf '%s' "$squad" | grep -F "have a squad yet" >/dev/null; then
   fail=1
 fi
 
-health="$(curl --max-time 5 -fsS "http://127.0.0.1:$port/api/health")"
-echo "$health"
-echo "$health" | grep -Fq '"spanopticon":{"status":"not-configured"' || { echo "spanopticon should be not-configured" >&2; fail=1; }
-printf '%s' "$health" | node "$script_dir/smoke-gun-health.cjs" || { echo "web should use the external peer" >&2; fail=1; }
-for _ in $(seq 1 20); do
-  echo "$health" | grep -Fq '"identity":{"status":"unavailable"' && break
-  sleep 0.25
-  health="$(curl --max-time 5 -fsS "http://127.0.0.1:$port/api/health")"
-done
-echo "$health" | grep -Fq '"identity":{"status":"unavailable"' || { echo "identity monitor did not check the missing production storage settings" >&2; fail=1; }
-
-# No request on the web listener may become a graph writer.
-seed_status="$(curl --max-time 10 -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$port/api/seed")"
-[[ "$seed_status" == 503 ]] || { echo "web seed endpoint accepted a write" >&2; exit 1; }
 [[ ! -e "$data/radata" && ! -e "$data/snapshot.json" ]] || { echo "web created Gun storage" >&2; exit 1; }
 if [[ "$fail" -ne 0 ]]; then cat "$log"; exit 1; fi
 

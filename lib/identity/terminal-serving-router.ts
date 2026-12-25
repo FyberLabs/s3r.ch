@@ -1,12 +1,10 @@
 import { terminalRouteKind, terminalGrantPresent } from "./terminal-route-policy";
 import { matchesRequestOrigin } from "../request-origin";
 import { parseTerminalOwnerConfig } from "./terminal-owner-config";
-import { createTerminalOwnerControl } from "./terminal-owner-control";
 import { createTerminalFixturePolicy } from "./terminal-fixture-policy";
 import { createTerminalDeviceRoute } from "./terminal-device-route";
 import { createTerminalSeaRoute } from "./terminal-sea-route";
 import { createTerminalStartupRoute } from "./terminal-startup-route";
-import { createTerminalExperimentRoute } from "./terminal-experiment-route";
 import { createTerminalHttpAuthority } from "./terminal-run-client";
 import { withTerminalRun } from "./terminal-run";
 const refused = () => Response.json({ error: "unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
@@ -17,13 +15,11 @@ export async function createTerminalServingRouter(input: { config: string; env: 
   native: (request: Request) => Promise<Response>, fetcher: typeof fetch = fetch) {
   const config = parseTerminalOwnerConfig(input.config), env = Object.freeze({ ...input.env }), origin = new URL(config.origin);
   const scopes = Object.values(config.scopes), policy = createTerminalFixturePolicy(scopes), serviceKey = config.ownerKey;
-  const control = createTerminalOwnerControl(input.config, fetcher);
   const device = createTerminalDeviceRoute({ serviceKey, scope: config.scopes["s3rch-device-transfer"], env }, fetcher);
   // One authority accepts either exact registered suite. Never try one admission
   // and then another: the first could leave an orphan pending operation.
   const sea = createTerminalSeaRoute({ serviceKey, scope: scopes, env }, fetcher);
   const startup = createTerminalStartupRoute({ serviceKey, scope: config.scopes["flags-s3rch-browser"], env }, { fetch: fetcher });
-  const experiment = await createTerminalExperimentRoute({ serviceKey, scope: config.scopes["flags-s3rch-browser"], env, enabled: input.experimentsEnabled }, fetcher);
   let closed = false;
   return Object.freeze({
     async request(request: Request): Promise<Response> {
@@ -31,10 +27,8 @@ export async function createTerminalServingRouter(input: { config: string; env: 
         if (closed || !matchesRequestOrigin(request, origin)) return refused();
         const kind = terminalRouteKind(request), cookies = request.headers.get("cookie") ?? "";
         if (cookies.length > 16384) return refused();
-        if (kind === "control") return control(request);
         const grant = terminalGrantPresent(request);
         return await policy(async () => {
-          if (kind === "experiment") return grant ? experiment.request(request) : refused();
           if (kind === "device") return grant ? device(request) : refused();
           if (kind === "startup") return grant ? startup(request) : refused();
           if (kind === "sea") return grant ? sea(request) : native(request);
@@ -59,6 +53,6 @@ export async function createTerminalServingRouter(input: { config: string; env: 
         });
       } catch { return refused(); }
     },
-    async close() { closed = true; await experiment.close(); },
+    async close() { closed = true; },
   });
 }

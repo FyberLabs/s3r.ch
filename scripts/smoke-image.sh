@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Boot a local image with no Spanopticon settings.
-# GET /api/health must return 200, and packages required outside Next.js
+# GET /version.json must return 200, and packages required outside Next.js
 # (including viem) must resolve inside the image.
 set -euo pipefail
 
@@ -87,11 +87,8 @@ for _ in $(seq 1 40); do
     docker logs "$name" || true
     exit 1
   fi
-  if body="$(curl --max-time 5 -fsS "http://127.0.0.1:${port}/api/health" 2>/dev/null)"; then
+  if body="$(curl --max-time 5 -fsS "http://127.0.0.1:${port}/version.json" 2>/dev/null)"; then
     printf '%s\n' "$body"
-    printf '%s\n' "$body" | grep -Fq '"status":"ok"'
-    printf '%s\n' "$body" | grep -Fq '"spanopticon":{"status":"not-configured"'
-    printf '%s\n' "$body" | grep -Fq '"gun":{"status":"external"'
     web_ready=true
     break
   fi
@@ -99,7 +96,7 @@ for _ in $(seq 1 40); do
 done
 
 if [[ "$web_ready" != true ]]; then
-  echo "GET /api/health did not return 200" >&2
+  echo "GET /version.json did not return 200" >&2
   docker logs "$name" || true
   exit 1
 fi

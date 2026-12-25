@@ -14,6 +14,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # NEXT_PUBLIC_* is inlined at `next build`. Empty ARG omits WalletConnect;
 # injected + ungated Smart Wallet still ship.
+ARG NEXT_PUBLIC_MEDIA_TENANT_ID
+ENV NEXT_PUBLIC_MEDIA_TENANT_ID=$NEXT_PUBLIC_MEDIA_TENANT_ID
 ARG NEXT_PUBLIC_SEED_PEER_URL
 ENV NEXT_PUBLIC_SEED_PEER_URL=$NEXT_PUBLIC_SEED_PEER_URL
 ARG NEXT_PUBLIC_WC_PROJECT_ID
@@ -67,5 +69,5 @@ VOLUME /app/data
 USER nextjs
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/version.json').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 CMD ["node", "server.js"]

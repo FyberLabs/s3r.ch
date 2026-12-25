@@ -17,7 +17,6 @@ import { SeaIdentitySession } from "@/components/SeaIdentitySession";
 import { StartupLinkedLogin } from "@/components/StartupLinkedLogin";
 import { SignInOptions } from "@/components/SignInOptions";
 import { IdentityProviders } from "@/components/IdentityProviders";
-import { HeldConfirmControls } from "@/components/HeldConfirmControls";
 import { identitySessionChanged, sessionPrincipal, sessionSigningKey, useIdentitySession } from "./useIdentitySession";
 import { SeeGrantControls } from "@/components/SeeGrantControls";
 import { UserNodeControls } from "@/components/UserNodeControls";
@@ -458,15 +457,6 @@ function IdentityBarInner() {
       setAgeChecked(false);
       identitySessionChanged();
       setMessage(null);
-      try {
-        const linkRes = await fetch("/api/identity/oauth/link", { method: "POST" });
-        if (linkRes.status === 409) {
-          setMessage("That Hypermesh account is already linked to another wallet.");
-        }
-        await refreshBackup();
-      } catch {
-        // Linking is optional until both sessions exist.
-      }
       try {
         const mesh = await ensureLocalMeshKey({
           address: verifyBody.address,
@@ -1044,11 +1034,6 @@ function IdentityBarInner() {
       {meshLine ? <p className="mt-3 text-xs text-ink-muted">{meshLine}</p> : null}
       {session ? (
         <>
-          {session.address && <HeldConfirmControls
-            address={session.address}
-            proofs={confirms.proofs}
-            onHeld={confirms.putProof}
-          />}
           <UserNodeControls
             address={sessionPrincipal(session)}
             overlay={mineUser.overlay}
