@@ -141,6 +141,7 @@ function IdentityBarInner() {
   const [paperReveal, setPaperReveal] = useState<string | null>(null);
   const [needsAge, setNeedsAge] = useState(false);
   const [ageChecked, setAgeChecked] = useState(false);
+  const [oauthAgePending, setOauthAgePending] = useState(false);
 
   const refreshBackup = useCallback(async () => {
     try {
@@ -181,6 +182,10 @@ function IdentityBarInner() {
     if (flag === "unconfigured") setMessage("Hypermesh sign-in is not configured.");
     if (flag === "denied") setMessage("Hypermesh sign-in did not finish.");
     if (flag === "conflict") setMessage("That Hypermesh account is already linked to another wallet.");
+    if (flag === "age") {
+      setNeedsAge(true);
+      setOauthAgePending(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -474,6 +479,42 @@ function IdentityBarInner() {
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onConfirmAge() {
+    if (!ageChecked) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/identity/oauth/age", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ageConfirmed: true }),
+      });
+      const payload = (await response.json()) as { error?: string; conflict?: boolean };
+      if (payload.error === "age-confirmation-required") {
+        setNeedsAge(true);
+        return;
+      }
+      if (!response.ok) {
+        setMessage("Sign-in did not finish.");
+        return;
+      }
+      setNeedsAge(false);
+      setAgeChecked(false);
+      setOauthAgePending(false);
+      if (payload.conflict) {
+        setMessage("That Hypermesh account is already linked to another wallet.");
+      }
+      await refreshBackup();
+      const url = new URL(window.location.href);
+      url.searchParams.delete("oauth");
+      window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+    } catch {
+      setMessage("Sign-in did not finish.");
     } finally {
       setBusy(false);
     }
@@ -844,7 +885,7 @@ function IdentityBarInner() {
               type="button"
               className={`${btnPrimary} mt-3`}
               disabled={busy || !ageChecked}
-              onClick={() => void onSignIn()}
+              onClick={() => void (oauthAgePending ? onConfirmAge() : onSignIn())}
             >
               Continue
             </button>

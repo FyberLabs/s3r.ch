@@ -149,6 +149,99 @@ describe("age confirmation on wallet sign-in", () => {
   });
 });
 
+describe("age confirmation on first OAuth sign-in", () => {
+  it("withholds the backup session until the confirmation is stored", async () => {
+    const store = useFile();
+    const env = { S3RCH_OAUTH_ISSUER: ISSUER, NODE_ENV: "test" };
+    try {
+      const { publicKey, privateKey } = await generateKeyPair("RS256");
+      async function callback() {
+        const started = await beginOAuth(
+          new Request("http://127.0.0.1:3000/api/identity/oauth/start?idp=github", {
+            headers: { "x-forwarded-proto": "http" },
+          }),
+          env,
+        );
+        const state = new URL(started.headers.get("location") ?? "").searchParams.get("state") ?? "";
+        const pkce = started.headers.getSetCookie().find((row) => row.startsWith(`${oauthPkceCookieName(false)}=`));
+        assert.ok(pkce);
+        const idToken = await new SignJWT({ idp_provider: "github" })
+          .setProtectedHeader({ alg: "RS256" })
+          .setIssuer(ISSUER)
+          .setAudience(OAUTH_CLIENT_ID)
+          .setSubject("kc-age")
+          .setExpirationTime("5m")
+          .sign(privateKey);
+        return finishOAuth(
+          new Request(`http://127.0.0.1:3000/api/identity/oauth/callback?code=auth-code&state=${state}`, {
+            headers: { cookie: pkce.split(";")[0] ?? "", "x-forwarded-proto": "http" },
+          }),
+          env,
+          { key: publicKey, fetchImpl: async () => Response.json({ id_token: idToken }) },
+        );
+      }
+
+      const first = await callback();
+      assert.equal(first.status, 302);
+      assert.equal(first.headers.get("location"), "/feed?oauth=age");
+      assert.equal(sessionCookie(first), undefined);
+      assert.ok(first.headers.getSetCookie().some((row) => row.startsWith(`${oauthAgeCookieName(false)}=`)));
+      let pendingFile = "";
+      try {
+        pendingFile = readFileSync(store.file, "utf8");
+      } catch {
+        pendingFile = "";
+      }
+      assert.equal(pendingFile.includes("kc-age"), false);
+
+      const ageCookie = first.headers
+        .getSetCookie()
+        .find((row) => row.startsWith(`${oauthAgeCookieName(false)}=`))
+        ?.split(";")[0];
+      assert.ok(ageCookie);
+      const refused = await acceptOAuthAge(
+        new Request("http://127.0.0.1:3000/api/identity/oauth/age", {
+          method: "POST",
+          headers: { cookie: ageCookie, "content-type": "application/json", "x-forwarded-proto": "http" },
+          body: JSON.stringify({ ageConfirmed: false }),
+        }),
+        env,
+      );
+      assert.equal(refused.status, 403);
+      assert.equal(sessionCookie(refused), undefined);
+      assert.deepEqual(await refused.json(), { error: AGE_CONFIRMATION_REQUIRED });
+
+      const accepted = await acceptOAuthAge(
+        new Request("http://127.0.0.1:3000/api/identity/oauth/age", {
+          method: "POST",
+          headers: { cookie: ageCookie, "content-type": "application/json", "x-forwarded-proto": "http" },
+          body: JSON.stringify({ ageConfirmed: true }),
+        }),
+        env,
+        Date.parse(STAMP),
+      );
+      assert.equal(accepted.status, 200);
+      const baked = sessionCookie(accepted);
+      assert.ok(baked);
+      const token = decodeURIComponent((baked.split(";")[0] ?? "").slice(baked.indexOf("=") + 1));
+      const claims = await readBackupSession(token, SECRET, Date.parse(STAMP));
+      assert.equal(claims.sub, "kc-age");
+      const saved = JSON.parse(readFileSync(store.file, "utf8")) as {
+        oauthAge?: { sub: string; confirmedAt: string }[];
+      };
+      assert.equal(saved.oauthAge?.[0]?.sub, "kc-age");
+      assert.equal(saved.oauthAge?.[0]?.confirmedAt, STAMP);
+
+      const again = await callback();
+      assert.equal(again.headers.get("location"), "/feed");
+      assert.ok(sessionCookie(again));
+      assert.equal(again.headers.get("location")?.includes("oauth=age"), false);
+    } finally {
+      store.restore();
+    }
+  });
+});
+
 describe("age confirmation copy", () => {
   it("uses the confirmation sentence only on the confirmation control", () => {
     const shown = renderToStaticMarkup(
