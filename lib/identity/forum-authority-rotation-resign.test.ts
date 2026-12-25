@@ -410,3 +410,18 @@ test("ignored zero-time revocations need no replacement to complete recovery", a
   assert.equal(roomAuthorityDiagnosticsBlock(diagnostics, held, authority.graph), false);
   assert.equal(roomAuthorityReadDiagnosticsBlock(diagnostics, held, authority.graph, time), false);
 });
+
+test("an exhausted HAM slot rejects the whole plan before signing or publishing", async () => {
+  const fields = { owner, object: forum, accessor: helper, from: 0, until: time + 100 };
+  const grant = sign("see", { ...fields, stated: 1, hamState: Number.MAX_SAFE_INTEGER - 2 });
+  const revoke = sign("see", { ...fields, stated: 0, hamState: Number.MAX_SAFE_INTEGER - 1 });
+  const held = rotatedSnapshot([sign("object", { object: forum, owner }), grant, revoke]);
+  await assert.rejects(appendForumAuthorityRotationResign({
+    snapshot: held, fence: "1", principal: owner, currentKey: pub(2), at: time,
+    sign: async () => assert.fail("partial plan signed"),
+    append: async () => assert.fail("partial plan published"),
+    signal: AbortSignal.timeout(1000),
+  }), /hamState exhausted/);
+  const last = planForumAuthorityRotationResign(rotatedSnapshot([revoke]), owner, pub(2), time);
+  assert.equal(last[0].fields.hamState, Number.MAX_SAFE_INTEGER);
+});

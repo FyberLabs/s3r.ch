@@ -232,7 +232,7 @@ export function planForumAuthorityRotationResign(
     return 0;
   });
   const seen = new Set<string>();
-  const nextHamBySlot = new Map<string, number>();
+  const lastHamBySlot = new Map<string, number>();
   const intents: ForumAuthorityResignIntent[] = [];
   for (const { row, signer } of candidates) {
     // A cancellation has no HAM state. Re-signing it in the same epoch as
@@ -246,12 +246,14 @@ export function planForumAuthorityRotationResign(
     seen.add(identity);
     let hamState: number | undefined;
     if (row.kind !== "object" && row.kind !== "cancel") {
-      hamState = nextHamBySlot.get(id) ?? nextHamState(snapshot, id);
-      nextHamBySlot.set(id, hamState + 1);
+      const previous = lastHamBySlot.get(id);
+      if (previous === Number.MAX_SAFE_INTEGER) throw Error("Forum authority hamState exhausted");
+      hamState = previous === undefined ? nextHamState(snapshot, id) : previous + 1;
+      lastHamBySlot.set(id, hamState);
     }
     const fields = resignFields(row, snapshot, at, hamState);
     const reparsed = parseForumAuthority(row.kind, fields);
-    if (!reparsed) continue;
+    if (!reparsed) throw Error("Invalid forum authority replacement");
     intents.push(Object.freeze({ kind: row.kind, soul: reparsed.soul, fields: Object.freeze(fields) }));
   }
   return Object.freeze(intents);
