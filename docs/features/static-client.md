@@ -27,4 +27,12 @@ The [Spanopticon interface](https://github.com/hyperme-sh/spanopticon/blob/main/
 Public build settings select exact Spanopticon collection URLs. Set `NEXT_PUBLIC_MEDIA_URL` and `NEXT_PUBLIC_VAULT_URL` for storage, `NEXT_PUBLIC_CONTACTS_URL` and `NEXT_PUBLIC_GRANTS_URL` for ACL, and `NEXT_PUBLIC_FORUMS_URL` for Plane. Operations are relative to those collections. Supply no credentials in these URLs. Browser requests omit cookies and reject redirects. A missing collection, absent token or rejected scope makes that operation unavailable.
 
 The gateway owner must confirm browser CORS, scopes and operation schemas for these collections. A token never replaces signature, owner, delegation or decryption checks.
+
+## Network operations
+
+Set `NEXT_PUBLIC_TURN_URL` to the Spanopticon HTTPS allocation endpoint (`/api/v1/turn/allocate`). Signed-in users request short-lived ICE servers using their access token. An unavailable allocation leaves STUN available. No webhook delivery, third-party posting, payment or oracle handler runs beside the site.
+
+## Public lookups
+
+ENS and Polygon UNS names require reverse and matching forward records. Farcaster, Lens and RSS3 are independent public requests. A timeout, denied CORS request or mismatch leaves the claim empty. These lookups do not confer authority. The MCP catalog request contacts only the official registry and validates active status and exact name. It never connects to a listed tool.
 Supply `NEXT_PUBLIC_MEDIA_URL` for signed-in media. Native Squad agent identity files require `authUrl`, the external Spanopticon HTTPS agent collection. The scheduled fixture reads `SQUAD_AGENT_AUTH_URL`.
