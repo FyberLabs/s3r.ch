@@ -42,3 +42,11 @@ test("inventory named and computed service keys at every use", () => {
     "setting SPANOPTICON_API_KEY", "service credential", "service credential", "setting SPANOPTICON_API_KEY",
   ]);
 });
+
+test("cover signing keys, ACL credentials, outbound passwords, tokens and computed settings", () => {
+  const hits = findings("lib/client.ts", `process.env.S3RCH_ROOM_WEBHOOK_SIGNING_KEY;
+    env.S3RCH_DEVICE_WALLET_ACL_KEY; env.S3RCH_SQUAD_ROSTER_CREDENTIAL;
+    env.ATPROTO_APP_PASSWORD; env.MASTODON_ACCESS_TOKEN; env[name];`);
+  assert.equal(hits.length, 6);
+  assert.ok(hits.includes("computed setting"));
+});
