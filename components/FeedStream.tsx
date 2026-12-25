@@ -124,7 +124,8 @@ export function FeedStream() {
   const [publicSnapshot, setPublicSnapshot] = useState<FeedItem[]>([]);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   useEffect(() => {
-    if (new URLSearchParams(location.search).has("oauth")) setAccountOpen(true);
+    const params = new URLSearchParams(location.search);
+    if (params.has("state") && (params.has("code") || params.has("error"))) setAccountOpen(true);
     const controller = new AbortController();
     async function load() {
       try {

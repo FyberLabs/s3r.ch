@@ -9,7 +9,7 @@ import { readBoundedIdentityJson } from "../lib/identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "../lib/identity/forum-check";
 import type { TestSquadAgentRole } from "../lib/identity/test-sea-signup";
 import { LOCAL_SQUAD_ARTIFACT_SCOPES, SQUAD_AGENT_SCOPE, VISOR_COMPANION_AGENT_SCOPE } from "../lib/squad-agent-enrollment";
-import { generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
+import { agentEndpoint, generateSquadAgentKey, openSquadAgentIdentity } from "../lib/squad-agent-identity";
 import { parseLocalSquadArtifact, type LocalArtifact } from "../lib/squad-local-artifact";
 import { openLocalSquadArtifactPublisher } from "../lib/squad-local-reporter";
 import { proveSquadPricing } from "./nightly-squad-pricing";
@@ -42,7 +42,7 @@ type Journey = Readonly<{
 }>;
 
 async function post(path: string, body: object, bearer?: string) {
-  return fetch(ORIGIN + path, {
+  return fetch(path === "challenge" ? agentEndpoint(process.env.SQUAD_AGENT_AUTH_URL, "challenge") : ORIGIN + path, {
     method: "POST",
     redirect: "error",
     credentials: "omit",
@@ -238,7 +238,7 @@ export async function proveSquadEnrollment({
     const delegationId = (await row.locator("code").innerText({ timeout: BROWSER_TIMEOUT })).trim();
     if (!/^[a-f0-9]{64}$/.test(delegationId)) throw Error("Invalid delegation ID");
     const identityFile = join(directory, role + "-identity.json");
-    await writeFile(identityFile, JSON.stringify({ version: 1, origin: ORIGIN, forum, pairFile, delegationId }),
+    await writeFile(identityFile, JSON.stringify({ version: 1, origin: ORIGIN, forum, pairFile, delegationId, authUrl: process.env.SQUAD_AGENT_AUTH_URL }),
       { mode: 0o600, flag: "wx" });
     return { principal, delegationId, identityFile };
   }
@@ -339,7 +339,7 @@ export async function proveSquadEnrollment({
 
     stage = "other-forum-refusal";
     const challenge = { delegationId, scopes: [VISOR_COMPANION_AGENT_SCOPE] };
-    await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum: otherForum }), 403, "delegation");
+    await requireSquadResponse(await post("challenge", { ...challenge, forum: otherForum }), 403, "delegation");
 
     stage = "local-task-handoff";
     const project = "/api/squad/" + forum + "/project";
@@ -415,7 +415,7 @@ export async function proveSquadEnrollment({
       throw Error("Squad roster bearer changed owner");
     await revokeAgent(agent);
     stage = "revoked-agent-refusal";
-    await requireSquadResponse(await post("/api/identity/agent/challenge", { ...challenge, forum }), 403, "delegation");
+    await requireSquadResponse(await post("challenge", { ...challenge, forum }), 403, "delegation");
     await requireSquadResponse(await post(resolver, request([]), revocableRosterBearer), 403, "authentication");
 
     stage = "successor-revocation";

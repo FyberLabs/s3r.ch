@@ -17,7 +17,7 @@ const equal=(a:ContactPeer,b:ContactPeer)=>a.principal===b.principal&&a.pub===b.
 async function replyLane(owner:string,request:VerifiedFirstContact){const bytes=lengthPrefixed(['s3rch-contact-reply-v1',owner,request.request.sender,request.request.nonce,request.requestId]);if(!bytes.ok)return fail();return contactDigest(bytes.value);}
 export async function openContactWorkspace(options:{pair:SeaPair;current:()=>boolean;subscribe:(listener:()=>void)=>()=>void;origin:string;signal:AbortSignal;fetcher?:typeof fetch;clock?:()=>number}){
  const {pair,current,subscribe,origin,signal}=options,fetcher=options.fetcher??fetch,clock=options.clock??(()=>Math.floor(Date.now()/1000));
- const documents=await openContactDocuments(pair,current,signal,fetcher,clock),vault=await createContactVault(documents,pair,current,clock),owner=vault.owner;
+ const documents=await openContactDocuments(pair,current,signal,options.fetcher,clock),vault=await createContactVault(documents,pair,current,clock),owner=vault.owner;
  const transport=createContactLaneTransport(origin,fetcher),requests=createFirstContactTransport(origin,fetcher);
  const initial=await vault.load(signal);let ready=initial.value!==null;
  function required(v:ContactVault|null){if(!v)return fail();return v;}

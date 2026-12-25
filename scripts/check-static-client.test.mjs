@@ -21,10 +21,12 @@ test("count each dependency and client credential independently", () => {
     process.env["EXAMPLE_API_KEY"];
     serviceSecret(env, "S3RCH_SESSION_SIGNING_KEY");
     env.S3RCH_SERVICE_CREDENTIAL_FILE;
+    serviceSecret(env, "S3RCH_SERVICE_CREDENTIAL");
+    serviceSecret(env, "S3RCH_MEDIA_SIGNING_KEY");
     import.meta.env.VITE_CLIENT_SECRET;
     const { S3RCH_SESSION_SIGNING_KEY_FILE } = process.env;
   `);
-  assert.equal(hits.length, 8);
+  assert.equal(hits.length, 10);
   assert.deepEqual(changes(hits, hits), []);
   assert.equal(changes([...hits, hits[0]], hits).length, 1);
   assert.deepEqual(findings("lib/public.ts", "import.meta.env.VITE_TENANT_ID"), []);
