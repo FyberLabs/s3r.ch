@@ -1,4 +1,4 @@
-import { deviceRequest, currentSession } from "./browser-login";
+import { deviceRequest } from "./browser-login";
 import { getAddress, stringToHex } from "viem";
 import type { Binding, Identity, Scope } from "sea-device-link";
 import { createAuthority } from "acl-sea-device-authority";
