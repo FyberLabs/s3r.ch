@@ -1,5 +1,6 @@
 "use client";
 
+import { spanFetch } from "../lib/spanopticon";
 import { useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
 import { mintSquadForumId } from "@/lib/squad-forum-mint";
@@ -27,7 +28,7 @@ export function SquadCreatePanel({ pair, owner, onCreated }: Props) {
       const forumId = mintSquadForumId(owner);
       const trimmed = label.trim();
       const rows = await squadForumBootstrapRows(pair, at, owner, forumId);
-      const response = await fetch("/api/squad/create", {
+      const response = await spanFetch("/forums/create", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },

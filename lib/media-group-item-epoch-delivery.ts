@@ -47,7 +47,7 @@ async function load(input:Input){
 async function ownerMaterial(input:Input,object:string,scope:MediaGroupScope){
   const clock=input.clock??(()=>Date.now()/1000),signal=AbortSignal.any([input.signal,AbortSignal.timeout(4000)]);
   signal.throwIfAborted();
-  const response=await input.fetcher("/api/media/groups/item-owner-wrap-read",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal,
+  const response=await input.fetcher("/media/groups/item-owner-wrap-read",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal,
     headers:{"Content-Type":"application/json"},body:JSON.stringify({object,...scope})});
   if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){await response.body?.cancel().catch(()=>{});return fail();}
   const v=parseOwnerWrapResult(await readBoundedIdentityJson(response,92160,signal),{object,...scope},clock());

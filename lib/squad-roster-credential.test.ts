@@ -33,7 +33,7 @@ test("the authenticated roster reports adoption only after using the dedicated c
     return new Response(null, { status: denied ? 403 : 404 });
   };
   const read = (dedicated?: string, cookie = "session=fixture") => serveVisorSquadRoster(
-    new Request(`${origin}/api/squad/${f.forum}/visor-roster`, { headers: { cookie } }), f.forum, server,
+    new Request(`${origin}/forums/${f.forum}/visor-roster`, { headers: { cookie } }), f.forum, server,
     withSecretFiles({ ...env, S3RCH_SQUAD_ROSTER_CREDENTIAL: dedicated }), transport,
   );
   const legacy = await read();

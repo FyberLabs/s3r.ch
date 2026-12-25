@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 import {
@@ -12,7 +13,7 @@ import {
 import { controlMeetingTransport, type MeetingTransportState } from "./room-meeting";
 import { fetchTurnAllocate, iceHasTurn, rtcOptionsFromAllocation } from "./turn-ice";
 
-const signalingPath = "/api/squad/meeting";
+const signalingPath = "/forums/meeting";
 const pollInterval = 700;
 const requestDeadline = 2_500;
 const mailboxBytes = 2 * MEETING_FRAME_BYTES + 1_024;
@@ -56,7 +57,7 @@ export function startRoomMeeting(input: MeetingScope & {
   fetcher?: typeof fetch;
   createPeer?: (options: RTCConfiguration) => RTCPeerConnection;
 }) {
-  const fetcher = input.fetcher ?? fetch;
+  const fetcher = input.fetcher ?? spanFetch;
   const pending = new AbortController();
   const { signal } = pending;
   const { room, principal, currentKey, tenant } = input;
@@ -212,7 +213,7 @@ export function startRoomMeeting(input: MeetingScope & {
       }
       capture = stream;
       const allocation = input.allowRelay
-        ? await fetchTurnAllocate(fetcher, AbortSignal.any([signal, AbortSignal.timeout(requestDeadline)]))
+        ? await fetchTurnAllocate(input.fetcher, AbortSignal.any([signal, AbortSignal.timeout(requestDeadline)]))
         : null;
       signal.throwIfAborted();
       const ice = rtcOptionsFromAllocation(allocation);

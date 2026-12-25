@@ -65,7 +65,7 @@ test("private reads use unlocked encryption keys and return authenticated file b
     [{account:owner,pub:owner,identityPub:owner,epub:pair.epub}],[owner]);
   const reference={sha256:sealed.sha256,length:sealed.bytes.length};
   const wrapBase64=Buffer.from(JSON.stringify({reference,wrap:sealed.wraps[0]})).toString("base64");
-  const browser=createPrivateMediaBrowser(()=>owner,async(url)=>String(url)==="/api/media/read-wrap"
+  const browser=createPrivateMediaBrowser(()=>owner,async(url)=>String(url)==="/media/read-wrap"
     ?Response.json({context,readerEpub:pair.epub,expiresAt:Date.now()/1000+2,wrapBase64})
     :new Response(new Uint8Array(sealed.bytes),{headers:{"content-type":"application/octet-stream","content-length":String(sealed.bytes.length),etag:`"${sealed.sha256}"`}}));
   const opened=await browser.open(object,tenant);assert.deepEqual(opened.bytes,plain);opened.bytes.fill(0);
@@ -84,7 +84,7 @@ test("session changes while consuming a write response refuse completion without
 test("catalog is private navigation bound to the unlocked session",async()=>{
   unlock();let calls=0;
   const browser=createPrivateMediaBrowser(()=>owner,async(url,init)=>{
-    calls++;assert.equal(String(url),"/api/media/owner/catalog");assert.deepEqual(JSON.parse(String(init?.body)),{page:0});
+    calls++;assert.equal(String(url),"/media/owner/catalog");assert.deepEqual(JSON.parse(String(init?.body)),{page:0});
     return Response.json({at:1,objects:[object],nextPage:1,principal:owner});
   });
   assert.deepEqual(await browser.catalog(0),{at:1,objects:[object],nextPage:1,principal:owner});
@@ -197,7 +197,7 @@ test("deletion uses the unlocked owner and refuses replay after identity changes
 
 test("granted catalog uses the held identity and discards rotation during its request",async()=>{
   unlock();const browser=createPrivateMediaBrowser(()=>owner,async(url)=>{
-    assert.equal(String(url),"/api/media/catalog");return Response.json({at:100,objects:[],nextPage:1,principal:owner});
+    assert.equal(String(url),"/media/catalog");return Response.json({at:100,objects:[],nextPage:1,principal:owner});
   });
   assert.deepEqual((await browser.grantedCatalog(0)).objects,[]);
   const changed=createPrivateMediaBrowser(()=>owner,async()=>{
@@ -587,4 +587,19 @@ test("group file adapter requires current unlocked identity before any read",asy
  const scope={predicate:'same-group' as const,set:object.replace('media_','set_')};
  forgetUnlockedMeshPair();await assert.rejects(browser.openGroup(object,tenant,owner,scope));assert.equal(calls,0);
  unlock();await assert.rejects(browser.openGroup(object,tenant,owner,scope));assert.equal(calls,1);
+});
+
+test("Kubo block requests omit credentials and refuse caller headers", async t => {
+  const {mediaTransport} = await import("./media-browser-session");
+  const url = "https://provider.example/api/v0/block/get?arg=fixture";
+  const send = t.mock.method(globalThis, "fetch", async (_url:unknown, init:RequestInit) => {
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers, undefined);
+    return new Response();
+  });
+  await mediaTransport(url, {method:"POST"});
+  assert.throws(() => mediaTransport(url, {method:"POST", headers:{Authorization:"refused"}}));
+  assert.throws(() => mediaTransport("https://provider.example/other", {method:"POST"}));
+  assert.equal(send.mock.callCount(), 1);
 });

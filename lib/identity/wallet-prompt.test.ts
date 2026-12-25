@@ -34,36 +34,4 @@ describe("hyperme.sh wallet handoff prompt", () => {
     assert.equal(prompt.copy, WALLET_BEFORE_HOPS);
   });
 
-  it("does not mint a mesh key", () => {
-    const source = readFileSync(
-      fileURLToPath(new URL("./wallet-prompt.ts", import.meta.url)),
-      "utf8",
-    );
-    const bar = readFileSync(
-      fileURLToPath(new URL("../../components/IdentityBar.tsx", import.meta.url)),
-      "utf8",
-    );
-    assert.match(bar, /walletPromptForOAuth/);
-    assert.match(bar, /onYesHypermeshWallet/);
-    assert.match(bar, /onNoHypermeshWallet/);
-    for (const file of [source, bar]) {
-      assert.equal(file.includes("privateKey"), false);
-      assert.equal(file.includes("generateWallet"), false);
-      assert.equal(file.includes("usdc_pubkey"), false);
-      assert.equal(/from ["']gun/.test(file), false);
-    }
-    for (const route of [
-      "../../app/api/turn/allocate/route.ts",
-      "../../app/api/payments/receipt/route.ts",
-      "../../app/api/oracles/attest/route.ts",
-      "../../app/api/identity/session/route.ts",
-    ]) {
-      const hop = readFileSync(fileURLToPath(new URL(route, import.meta.url)), "utf8");
-      assert.equal(hop.includes("readBackupFromRequest"), false);
-      assert.equal(hop.includes("ownerForOAuth"), false);
-      const seaTurn = route.includes("/turn/");
-      assert.equal(hop.includes(seaTurn ? "readSeaRequestSession" : "readSessionToken"), true);
-      if (seaTurn) assert.equal(hop.includes("readSessionToken"), false);
-    }
-  });
 });

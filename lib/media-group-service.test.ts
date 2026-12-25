@@ -189,7 +189,7 @@ test("current item authority transports the full 64-member projection and bounds
 test("epoch browser transport refuses stale, failed, oversized or aborted responses",async()=>{
   const read=(fetcher:typeof fetch,signal=new AbortController().signal)=>readGroupItemEpochPlan(object,scope,owner,fetcher,()=>100,signal);
   assert.deepEqual(await read(async(url,init)=>{
-    assert.equal(url,"/api/media/groups/item-epoch-view");assert.equal(init?.credentials,"same-origin");
+    assert.equal(url,"/media/groups/item-epoch-view");assert.equal(init?.credentials,"same-origin");
     assert.equal(init?.redirect,"error");assert.equal(init?.cache,"no-store");
     assert.deepEqual(JSON.parse(String(init?.body)),{object,...scope});return Response.json(epochPlan);
   }),epochPlan);

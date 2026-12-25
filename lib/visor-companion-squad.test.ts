@@ -150,7 +150,7 @@ test("the native resolver rechecks the enrolled grant before reserving the compa
       })) },
     }),
   });
-  const request = (authorization?: string) => new Request(`${origin}/api/squad/${f.forum}/visor-companion`, {
+  const request = (authorization?: string) => new Request(`${origin}/forums/${f.forum}/visor-companion`, {
     method: "POST", headers: { "content-type": "application/json", ...(authorization ? { authorization } : {}) },
     body: JSON.stringify(body(f, [{ role: "external", principal: f.a.pub }])),
   });

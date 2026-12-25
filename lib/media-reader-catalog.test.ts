@@ -6,7 +6,7 @@ const principal="qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq
 const value={at:1,objects:[],nextPage:1,principal};
 test("granted catalog uses a bounded page-only request",async()=>{
   const result=await readGrantedMedia(0,async(url,init)=>{
-    assert.equal(url,"/api/media/catalog");assert.equal(init?.credentials,"same-origin");
+    assert.equal(url,"/media/catalog");assert.equal(init?.credentials,"same-origin");
     assert.equal(init?.redirect,"error");assert.equal(init?.cache,"no-store");
     assert.deepEqual(JSON.parse(String(init?.body)),{page:0});return Response.json(value);
   });assert.deepEqual(result,value);

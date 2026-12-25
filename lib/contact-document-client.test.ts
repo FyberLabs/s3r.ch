@@ -10,9 +10,9 @@ function setup(){
  const fetcher=(async(url,init)=>{
   assert.equal(init?.credentials,'same-origin');assert.equal(init?.redirect,'error');assert.equal(init?.cache,'no-store');
   const body=JSON.parse(String(init?.body));
-  if(url==='/api/contacts/config')return Response.json({at:now,tenant,source,principal:pair.pub,currentKey:pair.pub,trust:{jwks:{keys:[]},policy:{},pinnedIss:[]}});
-  if(url==='/api/contacts/read')return Response.json({at:now,owner:pair.pub,kind:body.kind,revision,fence:'ef'.repeat(32),payload,head:{currentKey:pair.pub,currentEpub:pair.epub,sequence:0,history:{completeThrough:now,accounts:[],links:[]}}});
-  assert.equal(url,'/api/contacts/write');assert.equal(body.revision,revision);writes++;revision++;payload=body.payload;
+  if(url==='/contacts/config')return Response.json({at:now,tenant,source,principal:pair.pub,currentKey:pair.pub,trust:{jwks:{keys:[]},policy:{},pinnedIss:[]}});
+  if(url==='/contacts/read')return Response.json({at:now,owner:pair.pub,kind:body.kind,revision,fence:'ef'.repeat(32),payload,head:{currentKey:pair.pub,currentEpub:pair.epub,sequence:0,history:{completeThrough:now,accounts:[],links:[]}}});
+  assert.equal(url,'/contacts/write');assert.equal(body.revision,revision);writes++;revision++;payload=body.payload;
   if(lose){lose=false;throw Error('Lost response');}
   return Response.json({at:now,revision,digest:createHash('sha256').update(Buffer.from(body.payload,'base64')).digest('hex')});
  }) as typeof fetch;

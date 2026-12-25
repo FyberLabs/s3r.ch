@@ -51,7 +51,7 @@ import {createRoomChatAdmission} from './lib/room-chat-admission';
 import {encodeKey} from './lib/identity/check';
 window.initialize = async fixture => {
  const {pair,squad,config,item,at} = fixture;
- const read=createHttpForumAuthorityReader({endpoint:'/authority',squad});
+ const read=createHttpForumAuthorityReader({endpoint:'/authority',squad,fetch});
  const authority=createBrowserForumAuthority(config,()=>at);
  const refresh=async()=>authority.refresh(await read(at,new AbortController().signal),at);
  if(fixture.create) await admitBrowserRoom({pair,squad,config,item,share:true,endpoint:'/statement',read,fetch,signal:new AbortController().signal,clock:()=>at});

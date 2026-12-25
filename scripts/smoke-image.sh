@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot a local image with no Spanopticon settings.
 # GET /version.json must return 200, and packages required outside Next.js
-# (including viem) must resolve inside the image.
+# (including gun) must resolve inside the image.
 set -euo pipefail
 
 image="${1:?usage: scripts/smoke-image.sh <image>}"
@@ -37,7 +37,6 @@ if [[ "${#packages[@]}" -eq 0 ]]; then
   echo "startup package list is empty" >&2
   exit 1
 fi
-printf '%s\n' "${packages[@]}" | grep -qx 'viem'
 printf '%s\n' "${packages[@]}" | grep -qx 'gun'
 
 for pkg in "${packages[@]}"; do

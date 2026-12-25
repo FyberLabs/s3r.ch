@@ -17,7 +17,7 @@ const client=(fetcher:typeof fetch)=>createGroupKeyClient(owner,fetcher,()=>100)
 test("fresh preparation signs one group snapshot without sending secret bytes",async()=>{
   const keyBefore=groupKey.slice(),scalarBefore=scalar.slice();let count=0;
   const api=client(async(url,init)=>{
-    count++;assert.equal(String(url),"/api/media/groups/key-view");
+    count++;assert.equal(String(url),"/media/groups/key-view");
     assert.deepEqual(JSON.parse(String(init?.body)),scope);assert.equal(init?.credentials,"same-origin");
     assert.equal(init?.redirect,"error");assert.equal(init?.cache,"no-store");return Response.json(view);
   });

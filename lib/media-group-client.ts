@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {signPrivateMediaGroupConfig} from "sociacl-ids/private-media";
 import {signMembershipAssent,membershipSoul} from "sociacl-ids/group-signing";
 import {parseMediaGroupScope,type MediaGroupScope} from "./media-group";
@@ -16,13 +17,13 @@ export function parseSignedGroupCommand(input:unknown,principal:string):GroupSig
 }
 
 /** Sign only a fresh protected draft; applying a saved command never signs again. */
-export function createGroupCommandClient(principal:string,fetcher:typeof fetch=fetch,clock=()=>Date.now()/1000) {
+export function createGroupCommandClient(principal:string,fetcher:typeof fetch= spanFetch,clock=()=>Date.now()/1000) {
   if(!isSeaPubkey(principal))return fail();
   async function request(action:GroupCommandAction,body:Record<string,unknown>,signal:AbortSignal) {
     const held=parseGroupCommand(action,body,principal),raw=JSON.stringify(held);
     if(new TextEncoder().encode(raw).length>18432)return fail();
     signal.throwIfAborted();
-    const response=await fetcher("/api/media/groups/"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal,
+    const response=await fetcher("/media/groups/"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal,
       headers:{"Content-Type":"application/json"},body:raw});
     if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
       await response.body?.cancel().catch(()=>{});return fail();

@@ -1,13 +1,14 @@
+import { mediaSession } from "./identity/browser-login";
 import { privateMediaTags } from "./media-tags";
-import { createPrivateMediaBrowser } from "./media-browser-session";
+import { createPrivateMediaBrowser, mediaTransport } from "./media-browser-session";
 import { subscribeUnlockedMeshPair } from "./identity/unlocked-mesh";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { MediaQuotaExceeded } from "./media-client";
 import { parseSiteSeaSessionStatus } from "./identity/site-sea-session-status";
 
 export type UploadPanelState={busy:boolean;message:string;allocationConfirmed:boolean;pending:{object:string;name:string}|null};
-export function createMediaUploadPanel(tenant:string,changed:(state:UploadPanelState)=>void,options:{fetcher?:typeof fetch;browser?:typeof createPrivateMediaBrowser;clock?:()=>number}={}) {
-  const fetcher=options.fetcher??fetch,clock=options.clock??Date.now;
+export function createMediaUploadPanel(tenant:string,changed:(state:UploadPanelState)=>void,options:{session?: () => Promise<unknown>; fetcher?:typeof fetch;browser?:typeof createPrivateMediaBrowser;clock?:()=>number}={}) {
+  const fetcher=options.fetcher?? mediaTransport,clock=options.clock??Date.now;
   let key:string|null=null,expires=0,generation=0,disposed=false,controller:AbortController|null=null;
   let expiry:ReturnType<typeof setTimeout>|undefined;
   let state:UploadPanelState={busy:false,message:"",allocationConfirmed:false,pending:null};
@@ -23,11 +24,7 @@ export function createMediaUploadPanel(tenant:string,changed:(state:UploadPanelS
     const progress=(message:string)=>{signal.throwIfAborted();if(current())publish({...state,message});};
     publish({...state,busy:true,allocationConfirmed:false,message:"Checking your identity…"});
     try {
-      const response=await fetcher("/api/identity/sea/session",{credentials:"same-origin",cache:"no-store",redirect:"error",signal});
-      if(!response.ok||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
-        await response.body?.cancel().catch(()=>{});throw Error("Identity unavailable");
-      }
-      const session=parseSiteSeaSessionStatus(await readBoundedIdentityJson(response,4096,signal),clock());
+      const session=parseSiteSeaSessionStatus(await (options.session ?? mediaSession)(),clock());
       if(!session?.currentKey)throw Error("Identity unavailable");
       signal.throwIfAborted();if(!current())return;key=session.currentKey;expires=session.expiresAt;
       if(expiry)clearTimeout(expiry);expiry=setTimeout(reset,Math.max(0,expires-clock()));

@@ -33,7 +33,7 @@ test("signed-in Squad reads the registered participants and drops a removed comp
       principal: f.owner.pub, agent: f.a.pub, delegationId: "a".repeat(64), scopes: [VISOR_COMPANION_AGENT_SCOPE],
     } : null,
   });
-  const write = (members: object[]) => resolve(new Request(`${origin}/api/squad/${f.forum}/visor-companion`, {
+  const write = (members: object[]) => resolve(new Request(`${origin}/forums/${f.forum}/visor-companion`, {
     method: "POST", headers: { "content-type": "application/json", authorization: "Bearer agent.fixture" },
     body: JSON.stringify({ version: 1, evaluatedAt: f.now(), tenant: f.tenant, machineId, setId, setGeneration, members }),
   }));
@@ -57,7 +57,7 @@ test("signed-in Squad reads the registered participants and drops a removed comp
     },
   });
   const signal = new AbortController().signal;
-  const path = `/api/squad/${f.forum}/visor-roster`;
+  const path = `/forums/${f.forum}/visor-roster`;
   const navigate = () => readVisorSquadRoster(f.forum, signal, async (url, init) => {
     assert.equal(url, path);
     assert.equal(init?.credentials, "same-origin");

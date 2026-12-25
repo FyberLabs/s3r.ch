@@ -5,7 +5,6 @@ type Environment = Record<string, string | undefined>;
 
 const required = [
   "S3RCH_SESSION_SIGNING_KEY", "S3RCH_MEDIA_SIGNING_KEY", "S3RCH_SERVICE_CREDENTIAL",
-  "S3RCH_IDENTITY_BLOB_ACCOUNT", "S3RCH_IDENTITY_BLOB_CONTAINER",
 ];
 const statementSource = [
   "S3RCH_STATEMENT_SOURCE_ORIGIN", "S3RCH_STATEMENT_SOURCE_TENANT_ID", "S3RCH_STATEMENT_SOURCE_SCOPE",
@@ -21,7 +20,7 @@ export function startupConfiguration(env: Environment) {
   const color = env.S3RCH_RELEASE_COLOR === "staging" ? "staging" : releaseColor(env.S3RCH_RELEASE_COLOR);
   if (!color) return;
   const revision = env.APP_BUILD_REVISION ?? "";
-  const missing = required.filter(name => !present(["S3RCH_IDENTITY_BLOB_ACCOUNT", "S3RCH_IDENTITY_BLOB_CONTAINER"].includes(name) ? env[name] : serviceSecret(env, name)));
+  const missing = required.filter(name => !present(serviceSecret(env, name)));
   if (!/^[a-f0-9]{40}$/.test(revision)) missing.push("APP_BUILD_REVISION");
 
   if (env.S3RCH_STARTUP_LOGIN_ENABLED === "1") {

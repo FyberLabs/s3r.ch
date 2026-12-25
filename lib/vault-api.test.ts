@@ -20,14 +20,14 @@ function setup(){
     putObject:async(id,bytes)=>{calls++;objects.set(id,bytes);after();},getObject:async id=>{calls++;after();return objects.get(id)??null;}
   })});
   const fetcher=(async(url,init)=>{assert.equal(init?.credentials,'same-origin');assert.equal(init?.redirect,'error');
-    const headers=new Headers(init?.headers);headers.set('Origin',origin);return service(new Request(url,{...init,headers}));}) as typeof fetch;
+    const headers=new Headers(init?.headers);headers.set('Origin',origin);return service(new Request(new URL(String(url),origin),{...init,headers}));}) as typeof fetch;
   const client=createVaultApiTransport({origin,owner,vaultId,sign,fetch:fetcher,clock:()=>now});
   return {service,client,calls:()=>calls,setSession:(s:typeof session)=>{session=s;},setNow:(n:number)=>{now=n;},after:(f:()=>void)=>{after=f;}};
 }
 async function request(patch:Partial<VaultOperation>={},bodyPatch:Record<string,unknown>={},requestOrigin=origin){
   const bytes=new TextEncoder().encode('ciphertext');
   const op:VaultOperation={v:1,origin,owner,vaultId,action:'write',id:vaultId,digest:hash(bytes),expected:null,issuedAt:20,expiresAt:80,...patch};
-  return new Request(origin+'/api/vault',{method:'POST',headers:{Origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify({op,sig:await sign(vaultOperationBytes(op)),bytes:Buffer.from(bytes).toString('base64'),...bodyPatch})});
+  return new Request(origin+'/vault',{method:'POST',headers:{Origin:requestOrigin,'Content-Type':'application/json'},body:JSON.stringify({op,sig:await sign(vaultOperationBytes(op)),bytes:Buffer.from(bytes).toString('base64'),...bodyPatch})});
 }
 test('authenticated vault transport binds owner signatures and preserves storage CAS',async()=>{
   const s=setup(),bytes=new TextEncoder().encode('ciphertext');

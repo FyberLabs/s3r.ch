@@ -1,12 +1,13 @@
+import { spanFetch } from "./spanopticon";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isForumObjectId, isSeaPubkey } from "./identity/forum-check";
 
 import type { VisorRosterMember } from "./visor-companion-squad";
 
-export async function readVisorSquadRoster(forum: string, signal: AbortSignal, fetcher: typeof fetch = fetch):
+export async function readVisorSquadRoster(forum: string, signal: AbortSignal, fetcher: typeof fetch = spanFetch):
   Promise<readonly VisorRosterMember[]> {
   if (!isForumObjectId(forum, "forum")) throw Error("Invalid Squad forum");
-  const response = await fetcher(`/api/squad/${encodeURIComponent(forum)}/visor-roster`, {
+  const response = await fetcher(`/forums/${encodeURIComponent(forum)}/visor-roster`, {
     mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error", signal,
   });
   if (!response.ok || response.redirected ||

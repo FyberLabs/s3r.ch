@@ -1,4 +1,4 @@
-/** Max POST body for /api/squad/create (bootstrap rows + label + forumId). */
+/** Max POST body for /forums/create (bootstrap rows + label + forumId). */
 export const SQUAD_CREATE_BODY_BYTE_CAP = 64 * 1024;
 
 export async function readBoundedSquadCreateBody(request: Request, maximum = SQUAD_CREATE_BODY_BYTE_CAP): Promise<unknown> {

@@ -22,7 +22,7 @@ test("create handler returns 413 when body exceeds byte cap", async () => {
   };
   const handler = createSquadForumHandler(async () => ({ key: owner }), source, () => time);
   const over = SQUAD_CREATE_BODY_BYTE_CAP + 1;
-  const response = await handler(new Request("https://s3r.ch/api/squad/create", {
+  const response = await handler(new Request("https://s3r.ch/forums/create", {
     method: "POST",
     headers: { "content-type": "application/json", "content-length": String(over) },
     body: JSON.stringify({ version: 1, label: "x", forumId: mintSquadForumId(owner), rows: [] }),
@@ -43,7 +43,7 @@ test("create handler returns 400 for invalid JSON body under cap", async () => {
     async append() { return true; },
   };
   const handler = createSquadForumHandler(async () => ({ key: owner }), source, () => time);
-  const response = await handler(new Request("https://s3r.ch/api/squad/create", {
+  const response = await handler(new Request("https://s3r.ch/forums/create", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: "{",
@@ -55,7 +55,7 @@ test("create handler returns 400 for invalid JSON body under cap", async () => {
 test("aborting a squad request cancels a pending body read", async () => {
   const controller = new AbortController();
   const cancelled = test.mock.fn();
-  const request = new Request("https://s3r.ch/api/squad/create", {
+  const request = new Request("https://s3r.ch/forums/create", {
     method: "POST",
     body: new ReadableStream({ cancel: cancelled }),
     signal: controller.signal,

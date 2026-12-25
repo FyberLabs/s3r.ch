@@ -9,7 +9,7 @@
  * ICE defaults to **STUN only**. Google public `stun.l.google.com:19302`
  * is STUN, not TURN. Do not document Google as free TURN. Do not stand
  * up TURN on App Service. Signed-in browsers may receive short-lived
- * `turn:` / `turns:` from same-origin `/api/turn/allocate` (Spanopticon
+ * `turn:` / `turns:` from the configured TURN service (Spanopticon
  * allocate hop). Missing env / failed allocate keeps this STUN list.
  * Requirements: `docs/durable-graph-and-turn.md`. Do not put TURN
  * secrets on Gun.

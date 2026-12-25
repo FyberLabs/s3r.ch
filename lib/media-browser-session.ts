@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {objectPrincipal} from "./identity/forum-authority-records";
 import {isCanonicalObjectId} from "./identity/object-id";
 import {readGroupGranted} from "./media-group-item-catalog-client";
@@ -35,9 +36,21 @@ import type { SeaPair } from "./identity/sea";
 import type { ItemReaderWrap } from "sociacl-ids";
 import type { MediaCiphertextReference } from "./media-client";
 
+/** Kubo constructs HTTPS block operations after validating the selected provider.
+ * These requests must never inherit a service bearer token. */
+export const mediaTransport: typeof fetch = (target, init) => {
+  if (typeof target === "string" && target.startsWith("https://")) {
+    const url = new URL(target);
+    if (!/^\/api\/v0\/block\/(put|get)$/.test(url.pathname) || url.username || url.password ||
+        init?.method !== "POST" || init.headers) throw Error("Unexpected provider operation");
+    return fetch(url, {...init, credentials:"omit", redirect:"error", referrerPolicy:"no-referrer"});
+  }
+  return spanFetch(target, init);
+};
+
 /** Browser memory only. A held SEA key is possession, never an object grant.
  * sessionKey must come from the current authenticated SEA session. */
-export function createPrivateMediaBrowser(sessionKey: () => string | null, fetcher: typeof fetch = fetch) {
+export function createPrivateMediaBrowser(sessionKey: () => string | null, fetcher: typeof fetch = mediaTransport) {
   async function run<T>(operation: (pair: SeaPair, fetcher: typeof fetch, signal: AbortSignal) => Promise<T>,
     signal?: AbortSignal, discard?: (result: T) => void): Promise<T> {
     const selected=readSingleUnlockedIdentity();

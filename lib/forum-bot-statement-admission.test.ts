@@ -156,7 +156,7 @@ test("Plane update admission verifies the bot and signed body and uses only the 
   const sign = (bytes: Uint8Array) => Buffer.from(p384.sign(bytes,
     Buffer.from(f.b.priv, "base64url"), { prehash: true, format: "compact" })).toString("base64url");
   const proof = { ...fields, attestation: sign(forumUpdateTranscript(unsigned)) };
-  const request = (update?: object, brief?: object) => new Request(origin + "/api/squad/statement", { method: "POST",
+  const request = (update?: object, brief?: object) => new Request(origin + "/forums/statement", { method: "POST",
     headers: { Origin: origin, "Content-Type": "application/json" },
     body: JSON.stringify({ version: 1, forumId: f.forum, owner: f.owner.pub,
       evaluatedAt: f.now(), rows: additions, ...(update ? { update } : {}), ...(brief ? { brief } : {}) }) });

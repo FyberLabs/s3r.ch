@@ -1,3 +1,4 @@
+import {mediaSessionFixture} from "./media-session-fixture.mjs";
 // Synthetic UI/crypto contract only. This does not qualify hosted login or storage.
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
@@ -9,7 +10,7 @@ const pair={pub:"qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq
 const tenant="11111111-1111-4111-8111-111111111111";
 const recording=["audio","video"].includes(process.env.S3RCH_UPLOAD_FIXTURE)?process.env.S3RCH_UPLOAD_FIXTURE:null;
 const meme=process.env.S3RCH_UPLOAD_FIXTURE==="meme";
-const result=await build({stdin:{contents:`import React from 'react'; import {createRoot} from 'react-dom/client'; import {PrivateMediaUpload} from './components/PrivateMediaUpload'; import {MemeEditor} from './components/MemeEditor'; import {MediaRecorderDraft} from './components/MediaRecorderDraft'; import {openMediaFile} from './lib/media-file'; import {readMemePngTags} from './lib/meme-png-tags'; import {rememberUnlockedMeshPair} from './lib/identity/unlocked-mesh'; rememberUnlockedMeshPair('ci-fixture',${JSON.stringify(pair)}); window.verifyMeme=async(cipher,material,object)=>{const file=await openMediaFile(new Uint8Array(cipher),material.reference.sha256,material.wrap,${JSON.stringify(pair.epriv)},${JSON.stringify(pair.epub)},{tenant:'${tenant}',object},{epoch:material.wrap.epoch,object:material.wrap.object,revisionId:material.wrap.revisionId});return {bytes:Array.from(file.bytes),tags:readMemePngTags(file.bytes),description:file.description};}; createRoot(document.getElementById('root')).render(${JSON.stringify(recording)}&&location.pathname!=='/resume'?<MediaRecorderDraft tenant="${tenant}"/>:${meme}? (location.pathname==='/resume'?<PrivateMediaUpload tenant="${tenant}"/>:<MemeEditor tenant="${tenant}"/>):<PrivateMediaUpload tenant="${tenant}"/>);`,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,platform:"browser",format:"iife",define:{"process.env.NODE_ENV":'"production"'}});
+const result=await build({stdin:{contents:`import React from 'react'; import {createRoot} from 'react-dom/client'; import {PrivateMediaUpload} from './components/PrivateMediaUpload'; import {MemeEditor} from './components/MemeEditor'; import {MediaRecorderDraft} from './components/MediaRecorderDraft'; import {openMediaFile} from './lib/media-file'; import {readMemePngTags} from './lib/meme-png-tags'; import {rememberUnlockedMeshPair} from './lib/identity/unlocked-mesh'; rememberUnlockedMeshPair('ci-fixture',${JSON.stringify(pair)}); window.verifyMeme=async(cipher,material,object)=>{const file=await openMediaFile(new Uint8Array(cipher),material.reference.sha256,material.wrap,${JSON.stringify(pair.epriv)},${JSON.stringify(pair.epub)},{tenant:'${tenant}',object},{epoch:material.wrap.epoch,object:material.wrap.object,revisionId:material.wrap.revisionId});return {bytes:Array.from(file.bytes),tags:readMemePngTags(file.bytes),description:file.description};}; createRoot(document.getElementById('root')).render(${JSON.stringify(recording)}&&location.pathname!=='/resume'?<MediaRecorderDraft tenant="${tenant}"/>:${meme}? (location.pathname==='/resume'?<PrivateMediaUpload tenant="${tenant}"/>:<MemeEditor tenant="${tenant}"/>):<PrivateMediaUpload tenant="${tenant}"/>);`,resolveDir:process.cwd(),loader:"tsx"},plugins:[mediaSessionFixture(pair.pub)],bundle:true,write:false,platform:"browser",format:"iife",define:{"process.env.NODE_ENV":'"production"'}});
 let object="",allocated=false,lost=false,storedCipher=null,storedMaterial=null;const applied=new Map(),writes=[];const errors=[];
 const server=createServer(async(req,res)=>{
  const json=(value,status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(value));};
@@ -17,7 +18,6 @@ const server=createServer(async(req,res)=>{
   if(req.url==="/app.js"){res.setHeader("content-type","text/javascript");res.end(result.outputFiles[0].contents);return;}
   if(req.url==="/"||req.url==="/resume"){res.setHeader("content-type","text/html");res.end('<!doctype html><div id="root"></div><script src="/app.js"></script>');return;}
   if(req.url==="/favicon.ico"){res.writeHead(204);res.end();return;}
-  if(req.url==="/api/identity/sea/session"){json({enabled:true,principal:pair.pub,currentKey:pair.pub,expiresAt:Date.now()+120000});return;}
   const chunks=[];for await(const chunk of req)chunks.push(chunk);const raw=Buffer.concat(chunks);
   const body=req.headers['content-type']==='application/json'?JSON.parse(raw):null;
   if(body){assert.ok(!raw.toString().includes(pair.priv));assert.ok(!raw.toString().includes(pair.epriv));}
@@ -37,7 +37,7 @@ const server=createServer(async(req,res)=>{
    json({accepted:true});return;
   }
   if(action==='publish-wrap'){storedMaterial=JSON.parse(Buffer.from(body.wrapBase64,'base64').toString());writes.push('wrap');applied.set('wrap',body.metadata);json({record:body.metadata.digest,digest:body.metadata.digest});return;}
-  assert.equal(decodeURIComponent(req.url),'/api/media/'+object);
+  assert.equal(decodeURIComponent(req.url),'/media/'+object);
   if(req.method==='POST'){writes.push('register');assert.equal(body.object,object);}
   else {assert.equal(req.method,'PUT');storedCipher=Array.from(raw);writes.push('put');assert.equal(raw.subarray(0,4).toString('hex'),'73336d01');assert.ok(!raw.includes(Buffer.from('private fixture bytes')));}
   res.writeHead(201);res.end();

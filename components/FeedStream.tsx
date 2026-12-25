@@ -67,7 +67,6 @@ import { ComposeForm } from "@/components/ComposeForm";
 import { DiscoverPanel } from "@/components/DiscoverPanel";
 import { useGunPeer, type FeedGun } from "@/components/GunPeerProvider";
 import { IngestForm } from "@/components/IngestForm";
-import { OutboundPostControls } from "@/components/OutboundPostControls";
 import { PostSeeGrantControls } from "@/components/PostSeeGrantControls";
 import { PostContent, postCardClassName } from "@/components/PostContent";
 import { GrantedMediaFeed } from "@/components/GrantedMediaFeed";
@@ -125,7 +124,8 @@ export function FeedStream() {
   const [publicSnapshot, setPublicSnapshot] = useState<FeedItem[]>([]);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   useEffect(() => {
-    if (new URLSearchParams(location.search).has("oauth")) setAccountOpen(true);
+    const params = new URLSearchParams(location.search);
+    if (params.has("state") && (params.has("code") || params.has("error"))) setAccountOpen(true);
     const controller = new AbortController();
     async function load() {
       try {
@@ -1260,7 +1260,6 @@ function FeedItems({
               .filter((item) => ownsNativePost(item, sessionAddress))
               .map((item) => (
                 <div key={`own-${item.id}`}>
-                  <OutboundPostControls item={item} />
                   <PostSeeGrantControls
                     address={sessionAddress}
                     item={item}
@@ -1355,7 +1354,6 @@ function FeedCard({
             </>
           )}
         </div>
-        <OutboundPostControls item={item} />
         <PostSeeGrantControls address={sessionAddress} item={item} />
       </div>
     );

@@ -1,9 +1,7 @@
+import { spanFetch } from "./spanopticon";
 /**
- * Browser consume of same-origin `/api/turn/allocate`.
- *
- * Rule: try the Next hop whenever the SIWE cookie might exist (page load
- * and after sign-in). The route is session-gated. Unsigned / missing env /
- * hop fail → null → keep STUN + `/gun`.
+ * Request short-lived TURN servers from the public Spanopticon gateway.
+ * Without an active login the browser can still use STUN.
  *
  * Gun `lib/webrtc` sets `opt.rtc` on first opt (`root.once` skips later)
  * and constructs `new RTCPeerConnection(opt.rtc)`. Mutate that same
@@ -27,7 +25,7 @@ import {
 
 const TURN_ALLOCATE_TIMEOUT_MS = 10_000;
 
-export const TURN_ALLOCATE_PATH = "/api/turn/allocate";
+export const TURN_ALLOCATE_PATH = "/turn";
 export const REALLOCATE_LEAD_MS = 30_000;
 export const REALLOCATE_RETRY_MS = 30_000;
 
@@ -77,7 +75,7 @@ export function msUntilReallocate(
 }
 
 export async function fetchTurnAllocate(
-  load: typeof fetch = fetch,
+  load: typeof fetch = spanFetch,
   signal?: AbortSignal,
 ): Promise<TurnAllocateOk | null> {
   try {
@@ -85,10 +83,11 @@ export async function fetchTurnAllocate(
     const response = await load(TURN_ALLOCATE_PATH, {
       method: "POST",
       cache: "no-store",
-      credentials: "same-origin",
+      credentials: "omit",
       redirect: "error",
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ ttlSec: 300 }),
     });
     if (!response.ok) return null;
     const allocation = parseAllocateResponse(await response.json());

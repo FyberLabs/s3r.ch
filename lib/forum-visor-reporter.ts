@@ -112,7 +112,7 @@ async function publishVisorArtifact(report: Report, artifact: LocalArtifact, sen
   if (report.status !== "completed") throw Error("Artifact delivery did not complete");
   const { taskId, artifactId, revisionId } = artifact.draft;
   const forum = report.forumId;
-  const endpoint = "/api/squad/" + encodeURIComponent(forum) + "/project";
+  const endpoint = "/forums/" + encodeURIComponent(forum) + "/project";
   const post = async (body: object): Promise<Record<string, unknown>> => {
     signal.throwIfAborted();
     const response = await send(endpoint, { method: "POST", signal, headers: { "Content-Type": "application/json" },
@@ -144,7 +144,8 @@ async function publishVisorArtifact(report: Report, artifact: LocalArtifact, sen
   return { version: 1, taskId, artifactId, revisionId };
 }
 
-export function openVisorForumReporter(configFile: string, send: typeof fetch = fetch) {
+export function openVisorForumReporter(configFile: string, send: typeof fetch = fetch,
+  routes?: { authUrl: string; forumsUrl: string }) {
   const c = JSON.parse(readPrivateBotFile(configFile, 24576).toString("utf8")) as Config;
   if (!c || c.version !== 1 || !isManagedDeliveryId(c.tenant) || !isManagedDeliveryId(c.botId) ||
       !isForumObjectId(c.forumId, "forum") || !isSeaPubkey(c.owner) || !isSeaPubkey(c.principal) ||
@@ -158,9 +159,9 @@ export function openVisorForumReporter(configFile: string, send: typeof fetch = 
   if (peer.protocol !== "https:" || peer.username || peer.password || peer.search || peer.hash) {
     throw Error("An explicit HTTPS Gun peer is required");
   }
-  const session = createBotSession({ origin: c.origin, pair, fetch: send, timeoutMs: 8500 });
+  const session = createBotSession({ authUrl: routes?.authUrl, forumsUrl: routes?.forumsUrl, origin: c.origin, pair, fetch: send, timeoutMs: 8500 });
   const authority = getProductionForumAuthority(c.authority);
-  const reader = createHttpForumAuthorityReader({ endpoint: "/api/squad/authority",
+  const reader = createHttpForumAuthorityReader({ endpoint: "/forums/authority",
     squad: { forumId: c.forumId, owner: c.owner, label: "Visor forum" }, fetch: session.fetch });
   const refresh = createBotAuthorityRefresh({ authority, reader, signIn: session.signIn,
     forum: c.forumId, owner: c.owner, principal: c.principal, key: pair.pub });
@@ -227,7 +228,7 @@ export function openVisorForumReporter(configFile: string, send: typeof fetch = 
 
         stopped.throwIfAborted();
         const signal = AbortSignal.any([stopped, AbortSignal.timeout(1500)]);
-        const response = await session.fetch("/api/squad/statement", { method: "POST", signal,
+        const response = await session.fetch("/forums/statement", { method: "POST", signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(forumReportStatementAdmissionBody(at, c.forumId, c.owner, envelope, null)) });
         if (!response.ok) {
