@@ -1,0 +1,75 @@
+import { chromium } from "playwright-core";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const site = "https://test.s3r.ch";
+const issuer = "https://auth.test.hyperme.sh/realms/controlplane";
+const oidc = issuer + "/protocol/openid-connect";
+
+export function validAuthorization(url, path) {
+  const params = url.searchParams;
+  return url.origin + url.pathname === oidc + "/auth" &&
+    params.get("client_id") === "s3rch-web" &&
+    params.get("redirect_uri") === site + path &&
+    params.get("response_type") === "code" &&
+    params.get("code_challenge_method") === "S256" &&
+    Boolean(params.get("code_challenge") && params.get("state") && params.get("nonce"));
+}
+
+async function verify(browser, path, username, password) {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  let stage = "static page";
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    const response = await page.goto(site + path, { waitUntil: "domcontentloaded" });
+    if (response.status() !== 200 || page.url() !== site + path) throw Error();
+    stage = "S256 authorization";
+    await page.getByRole("button", { name: "Sign in with your account", exact: true }).click();
+    await page.waitForURL(url => validAuthorization(url, path));
+    stage = "TEST issuer login";
+    const form = page.locator("#kc-form-login");
+    const action = new URL(await form.getAttribute("action"), page.url());
+    if (!action.href.startsWith(issuer + "/login-actions/authenticate?") ||
+        !validAuthorization(new URL(page.url()), path)) throw Error();
+    await form.locator("#username").fill(username);
+    await form.locator("#password").fill(password);
+    const [token] = await Promise.all([
+      page.waitForResponse(r => r.url() === oidc + "/token" && r.request().method() === "POST"),
+      form.locator("#kc-login").click(),
+    ]);
+    stage = "token exchange";
+    if (token.status() !== 200 || token.headers()["access-control-allow-origin"] !== site) throw Error();
+    stage = "signed-in SEA session";
+    await page.getByRole("heading", { name: "Your session", exact: true }).waitFor();
+    if (page.url() !== site + path) throw Error();
+    console.log("TEST PKCE passed", path);
+    return true;
+  } catch {
+    // Browser errors can contain authorization codes, form data or tokens.
+    console.error("TEST PKCE failed", path, stage);
+    return false;
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  const { username, password } = JSON.parse(readFileSync(0, "utf8"));
+  if (!username || !password) throw Error();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const path of ["/forum", "/forum/"]) {
+      if (!await verify(browser, path, username, password)) process.exitCode = 1;
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    console.error("TEST PKCE browser setup or cleanup failed");
+    process.exitCode = 1;
+  });
+}

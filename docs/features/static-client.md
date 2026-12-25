@@ -62,3 +62,12 @@ challenge and signature. A previously enrolled account requires its original
 key. Authentication alone does not enable graph operations. Clearing site
 data loses this local key. The service cannot recover it.
 See [the enrollment contract](https://github.com/hyperme-sh/spanopticon/pull/251).
+
+### TEST sign-in
+
+Infra deploys the reviewed static build to `test.s3r.ch` and runs
+`scripts/test-pkce-browser.mjs` in deployment CI. Each of `/forum` and
+`/forum/` starts in a fresh headless browser context. The check requires
+the exact S256 return URI, TEST issuer login, a successful browser token
+exchange and the signed-in session on the original path. The declared TEST
+fixture arrives over stdin. No traces or screenshots are saved.
