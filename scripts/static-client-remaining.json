@@ -29,7 +29,6 @@
   "app/api/turn/allocate/route.ts route",
   "app/api/vault/route.ts route",
   "app/contacts/page.tsx module next",
-  "app/contacts/page.tsx service credential",
   "app/features/groups/page.tsx module next",
   "app/features/gun/page.tsx module next",
   "app/features/page.tsx module next",
