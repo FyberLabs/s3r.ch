@@ -10,7 +10,7 @@ test("only fixed official transport verifies catalog names, never installed inst
   const lookup=createToolRegistryLookup((async(url,init)=>{
     calls++;assert.equal(url,"https://registry.modelcontextprotocol.io/v0.1/servers/com.example%2Ftool/versions/latest");
     assert.equal(init?.redirect,"error");assert.equal(init?.credentials,"omit");assert.equal(init?.cache,"no-store");
-    assert.deepEqual(Object.keys(init?.headers??{}).sort(),["Accept","Accept-Encoding"]);
+    assert.deepEqual(Object.keys(init?.headers??{}).sort(),["Accept"]);
     return Response.json(document());
   }) as typeof fetch);
   const row=(await lookup(name))!;assert.equal(calls,1);assert.equal(row.nameStatus,"registry-verified");
