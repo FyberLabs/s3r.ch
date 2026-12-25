@@ -564,6 +564,7 @@ jobs:
           tags: s3rch:ci
           build-args: |
             VERSION=ci
+            NEXT_PUBLIC_MEDIA_TENANT_ID=${{ vars.NEXT_PUBLIC_MEDIA_TENANT_ID }}
             SOURCE_REVISION=${{ github.sha }}
 
       - name: Check the static frontend inside the image
