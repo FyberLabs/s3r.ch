@@ -33,7 +33,8 @@ export function createAclGraphTransport(
       (typeof config.apiKey !== "function" && !validKey(config.apiKey))) throw Error("Invalid statement source configuration");
   const base = origin.origin + "/api/v1/acl/sociacl/" + collection + "/" + config.scope + "/";
   return async (operation: Operation, body: unknown, parent?: AbortSignal, beforeSend = () => {}) => {
-    const timeout = AbortSignal.timeout(operation === "forum-publication" ? 6500 : 1500);
+    const timeout = AbortSignal.timeout(operation === "forum-publication" ? 6500
+      : operation === "test-signup" || operation === "test-signup-actor" ? 5000 : 1500);
     const signal = parent ? AbortSignal.any([parent, timeout]) : timeout;
     const bounded = <T>(work: Promise<T>) => new Promise<T>((resolve, reject) => {
       const abort = () => reject(Error("Statement source cancelled"));
