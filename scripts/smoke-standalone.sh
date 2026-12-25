@@ -41,7 +41,6 @@ check /gun 404
 check /feed 200
 check /feed/squad 200
 check /forum 200
-check /api/identity/providers 200
 
 squad="$(curl --max-time 10 -fsS "http://127.0.0.1:$port/feed/squad")"
 if ! printf '%s' "$squad" | grep -F "have a squad yet" >/dev/null; then

@@ -4,6 +4,7 @@ import { exportOperatorBinding, operatorBindingDomain } from "@/lib/identity/ope
 import { readUnlockedMeshPair, readUnlockedMeshRevision } from "@/lib/identity/unlocked-mesh";
 import { exportOwnerLinkEvidence } from "@/lib/identity/owner-link-evidence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { signOut, startLogin } from "@/lib/identity/browser-login";
 import Link from "next/link";
 import {
   useConnect,
@@ -12,10 +13,6 @@ import {
   useDisconnect,
   useSignMessage,
 } from "wagmi";
-import { AgeConfirmation } from "@/components/AgeConfirmation";
-import { SeaIdentitySession } from "@/components/SeaIdentitySession";
-import { StartupLinkedLogin } from "@/components/StartupLinkedLogin";
-import { SignInOptions } from "@/components/SignInOptions";
 import { IdentityProviders } from "@/components/IdentityProviders";
 import { identitySessionChanged, sessionPrincipal, sessionSigningKey, useIdentitySession } from "./useIdentitySession";
 import { SeeGrantControls } from "@/components/SeeGrantControls";
@@ -76,27 +73,6 @@ import { btnPrimary, btnSecondary, fieldMono, panel } from "@/lib/brand-ui";
 
 const WRAP_UNAVAILABLE_COPY = "Save with passkey is not available in this browser.";
 
-type SessionPayload = {
-  address: string;
-  chainId: number;
-  owner?: string;
-};
-
-type BackupIdp = "microsoft" | "github" | "google" | null;
-
-type BackupState = {
-  idp: BackupIdp;
-  linked: boolean;
-  hypermeshWallet: string | null;
-};
-
-function backupLabel(idp: BackupIdp): string {
-  if (idp === "microsoft") return "Microsoft";
-  if (idp === "github") return "GitHub";
-  if (idp === "google") return "Google";
-  return "Hypermesh account";
-}
-
 export function IdentityBar() {
   return (
     <IdentityProviders>
@@ -118,10 +94,6 @@ function IdentityBarInner() {
   const bindingContext = useRef({session, address});
   bindingContext.current = {session, address};
   const hadSession = useRef(false);
-  const walletAttempt = useRef(walletAgeAttempt());
-  useEffect(() => { walletAttempt.current.clear(); }, [address, chainId]);
-  const [backup, setBackup] = useState<BackupState | undefined>(undefined);
-  const [hypermeshDeclined, setHypermeshDeclined] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [meshLine, setMeshLine] = useState<string | null>(null);
@@ -139,55 +111,6 @@ function IdentityBarInner() {
   const [wrapWithPaper, setWrapWithPaper] = useState(false);
   const [paperPaste, setPaperPaste] = useState("");
   const [paperReveal, setPaperReveal] = useState<string | null>(null);
-  const [needsAge, setNeedsAge] = useState(false);
-  const [ageChecked, setAgeChecked] = useState(false);
-  const [oauthAgePending, setOauthAgePending] = useState(false);
-
-  const refreshBackup = useCallback(async () => {
-    try {
-      const response = await fetch("/api/identity/oauth/session", { cache: "no-store" });
-      if (!response.ok) {
-        setBackup(undefined);
-        return;
-      }
-      const payload = (await response.json()) as {
-        idp?: BackupIdp;
-        linked?: boolean;
-        hypermeshWallet?: string | null;
-      };
-      const hypermeshWallet =
-        typeof payload.hypermeshWallet === "string" && payload.hypermeshWallet
-          ? payload.hypermeshWallet
-          : null;
-      setBackup({
-        idp: payload.idp ?? null,
-        linked: payload.linked === true,
-        hypermeshWallet,
-      });
-    } catch {
-      setBackup(undefined);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshBackup();
-  }, [refreshBackup]);
-
-  useEffect(() => {
-    setHypermeshDeclined(sessionStorage.getItem(HYPERMESH_WALLET_DECLINE_KEY) === "no");
-  }, []);
-
-  useEffect(() => {
-    const flag = new URLSearchParams(window.location.search).get("oauth");
-    if (flag === "unconfigured") setMessage("Hypermesh sign-in is not configured.");
-    if (flag === "denied") setMessage("Hypermesh sign-in did not finish.");
-    if (flag === "conflict") setMessage("That Hypermesh account is already linked to another wallet.");
-    if (flag === "age") {
-      setNeedsAge(true);
-      setOauthAgePending(true);
-    }
-  }, []);
-
   useEffect(() => {
     void detectPrfAvailability().then((result) => {
       setPrfAvailable(result.available);
@@ -368,187 +291,6 @@ function IdentityBarInner() {
     ],
   );
   const mineUser = useMineUserOverlay(overlayPrincipal, overlayLookups);
-
-  const injected = connectors.find((connector) => connector.id === "injected") ?? connectors[0];
-  const walletConnectConnector = connectors.find(
-    (connector) => connector.id === "walletConnect",
-  );
-  const smartWalletConnector = connectors.find(
-    (connector) => connector.id === "coinbaseWalletSDK",
-  );
-  const wcConfigured = Boolean(walletConnectConnector);
-
-  async function onConnect() {
-    setMessage(null);
-    if (!injected || !hasInjectedProvider()) {
-      setMessage("No injected wallet found.");
-      return;
-    }
-    try {
-      await connect({ connector: injected });
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Connect failed.");
-    }
-  }
-
-  async function onWalletConnect() {
-    setMessage(null);
-    if (!walletConnectConnector) return;
-    try {
-      await connect({ connector: walletConnectConnector });
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Connect failed.");
-    }
-  }
-
-  async function onPasskeyWallet() {
-    setMessage(null);
-    if (!smartWalletConnector) return;
-    try {
-      await connect({ connector: smartWalletConnector });
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Connect failed.");
-    }
-  }
-
-  async function onSignIn(signingAddress?: string) {
-    const wallet = signingAddress || address;
-    if (!wallet) {
-      setMessage("Connect a wallet first.");
-      return;
-    }
-    setBusy(true);
-    setMessage(null);
-    try {
-      const walletChainId = chainId ?? (await readInjectedChainId()) ?? 1;
-      let verifyOk = false;
-      const verifyBody = await walletAttempt.current.submit<SessionPayload & { error?: string }>({
-        key: `${window.location.origin}:${wallet.toLowerCase()}:${walletChainId}`,
-        ageConfirmed: ageChecked,
-        sign: async () => {
-          const nonceRes = await fetch("/api/identity/nonce", { cache: "no-store" });
-          const nonceBody = (await nonceRes.json()) as { nonce?: string; error?: string };
-          if (!nonceRes.ok || !nonceBody.nonce) throw new Error(nonceBody.error || "Could not issue a nonce.");
-          const message = buildSiweMessage({
-            domain: window.location.host, address: wallet, uri: window.location.origin,
-            chainId: walletChainId, nonce: nonceBody.nonce,
-            expirationTime: new Date(Date.now() + SIWE_MESSAGE_TTL_MS),
-          });
-          return { message, signature: await signMessageAsync({ message }) };
-        },
-        verify: async (proof, ageConfirmed) => {
-          const response = await fetch("/api/identity/verify", {
-            method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ ...proof, ageConfirmed }),
-          });
-          verifyOk = response.ok;
-          return await response.json();
-        },
-      });
-      if (verifyBody.error === "age-confirmation-required") {
-        setNeedsAge(true);
-        setMessage(null);
-        return;
-      }
-      if (!verifyOk) {
-        throw new Error(verifyBody.error || "Verify failed.");
-      }
-      setNeedsAge(false);
-      setAgeChecked(false);
-      identitySessionChanged();
-      setMessage(null);
-      try {
-        const mesh = await ensureLocalMeshKey({
-          address: verifyBody.address,
-          domain: window.location.host,
-          uri: window.location.origin,
-          signMessage: (linkMessage) => signMessageAsync({ message: linkMessage }),
-        });
-        applyMeshRecord(
-          mesh.record,
-          setMeshKind,
-          setMeshLine,
-          mesh.created ? "Ready" : undefined,
-        );
-        if (isPlaintextMeshKeyRecord(mesh.record)) {
-          rememberUnlockedMeshPair(verifyBody.address, mesh.record.seaPair);
-        }
-        setUnlocked(false);
-      } catch (error) {
-        setMeshLine(error instanceof MeshKeySetupError ? error.message : "SEA key setup failed. Retry sign-in.");
-      }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Sign-in failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onConfirmAge() {
-    if (!ageChecked) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const response = await fetch("/api/identity/oauth/age", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ageConfirmed: true }),
-      });
-      const payload = (await response.json()) as { error?: string; conflict?: boolean };
-      if (payload.error === "age-confirmation-required") {
-        setNeedsAge(true);
-        return;
-      }
-      if (!response.ok) {
-        setMessage("Sign-in did not finish.");
-        return;
-      }
-      setNeedsAge(false);
-      setAgeChecked(false);
-      setOauthAgePending(false);
-      if (payload.conflict) {
-        setMessage("That Hypermesh account is already linked to another wallet.");
-      }
-      await refreshBackup();
-      const url = new URL(window.location.href);
-      url.searchParams.delete("oauth");
-      window.history.replaceState({}, "", `${url.pathname}${url.search}`);
-    } catch {
-      setMessage("Sign-in did not finish.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function onNoHypermeshWallet() {
-    sessionStorage.setItem(HYPERMESH_WALLET_DECLINE_KEY, "no");
-    setHypermeshDeclined(true);
-    setMessage(null);
-  }
-
-  async function onYesHypermeshWallet() {
-    const want = backup?.hypermeshWallet;
-    if (!want) return;
-    setMessage(null);
-    try {
-      let current = address ?? null;
-      if (!isConnected || !current) {
-        if (!injected || !hasInjectedProvider()) {
-          setMessage("No injected wallet found.");
-          return;
-        }
-        const connected = await connect({ connector: injected });
-        current = connected.accounts[0] ?? null;
-      }
-      if (!current || current.toLowerCase() !== want.toLowerCase()) {
-        setMessage(`Switch to ${truncateAddress(want)}, then choose Yes again.`);
-        return;
-      }
-      await onSignIn(current);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Connect failed.");
-    }
-  }
 
   async function onWrapWithPasskey() {
     if (!session) return;
@@ -834,10 +576,9 @@ function IdentityBarInner() {
     setBusy(true);
     setMessage(null);
     try {
-      await fetch("/api/identity/logout", { method: "POST" });
-      if (session?.address) forgetUnlockedMeshPair(session.address);
+      signOut();
+      forgetUnlockedMeshPair();
       identitySessionChanged();
-      await refreshBackup();
       setMeshLine(null);
       setMeshKind(null);
       setUnlocked(false);
@@ -859,12 +600,6 @@ function IdentityBarInner() {
     }
   }
 
-  const walletAsk = backup
-    ? walletPromptForOAuth({
-        hypermeshWallet: backup.hypermeshWallet,
-        declined: hypermeshDeclined,
-      })
-    : { kind: "none" as const };
   const showWrap =
     Boolean(session) && meshKind === "plaintext" && prfAvailable !== false;
   const showPrfMissing =
@@ -877,21 +612,6 @@ function IdentityBarInner() {
   return (
     <div className={`mt-10 ${panel}`}>
       <h2 className="text-lg font-semibold text-ink">{session ? "Your session" : "Sign in to s3r.ch"}</h2>
-      {needsAge ? (
-        <div>
-          <AgeConfirmation checked={ageChecked} disabled={busy} onChange={setAgeChecked} />
-          {needsAge ? (
-            <button
-              type="button"
-              className={`${btnPrimary} mt-3`}
-              disabled={busy || !ageChecked}
-              onClick={() => void (oauthAgePending ? onConfirmAge() : onSignIn())}
-            >
-              Continue
-            </button>
-          ) : null}
-        </div>
-      ) : null}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {session ? (
           <>
@@ -919,6 +639,19 @@ function IdentityBarInner() {
             <button type="button" disabled={busy} onClick={() => void onExportOwnerEvidence()} className={btnSecondary}>
               Export wallet-link evidence
             </button>
+            {!isConnected && connectors.map(connector => (
+              <button type="button" className={btnSecondary} key={connector.uid}
+                disabled={busy || connecting} onClick={async () => {
+                  setMessage(null);
+                  try {
+                    await connect({ connector });
+                  } catch {
+                    setMessage("Could not connect the wallet.");
+                  }
+                }}>
+                Connect {connector.name} for local keys
+              </button>
+            ))}
             {showWrap ? (
               <button
                 type="button"
@@ -949,35 +682,17 @@ function IdentityBarInner() {
                 Backup
               </button>
             ) : null}
-            {backup ? (
-              <p className="basis-full text-xs text-ink-muted">
-                {backupLabel(backup.idp)} · {backup.linked ? "linked" : "not linked"}
-              </p>
-            ) : null}
           </>
         ) : (
-          <SignInOptions
-            connected={isConnected}
-            address={address ? truncateAddress(address) : ""}
-            pending={busy || connecting}
-            walletConnectAvailable={wcConfigured}
-            smartWalletAvailable={Boolean(smartWalletConnector)}
-            accountLabel={backup ? backupLabel(backup.idp) : undefined}
-            linked={backup?.linked}
-            walletPrompt={walletAsk.kind === "none" ? undefined : walletAsk.copy}
-            useExistingWallet={walletAsk.kind === "hypermesh"}
-            onConnect={() => void onConnect()}
-            onWalletConnect={() => void onWalletConnect()}
-            onPasskeyWallet={() => void onPasskeyWallet()}
-            onSignIn={() => void onSignIn()}
-            onUseExisting={() => void onYesHypermeshWallet()}
-            onDeclineExisting={onNoHypermeshWallet}
-          />
+          <button type="button" className={btnPrimary} disabled={busy} onClick={() => {
+            setBusy(true);
+            void startLogin().catch(() => {
+              setMessage("Sign-in is unavailable.");
+              setBusy(false);
+            });
+          }}>Sign in with your account</button>
         )}
       </div>
-      <SeaIdentitySession />
-      <Link href="/identity/devices" className="text-sm underline">Add another device / receive identity</Link>
-      <StartupLinkedLogin address={session === undefined ? undefined : session?.address ?? null} />
       {showWrap ? (
         <label className="mt-3 flex items-center gap-2 text-xs text-ink-muted">
           <input
@@ -1095,50 +810,19 @@ function applyMeshRecord(
   setMeshLine(createdLine ?? "Ready");
 }
 
-async function fetchUnstoppableHeldClaim(
-  address: string,
-): Promise<UnstoppableHeldClaim> {
-  const response = await fetch(
-    `/api/identity/unstoppable?address=${encodeURIComponent(address)}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) return { name: null };
-  const body = (await response.json()) as { name?: string | null };
-  if (typeof body.name === "string" && body.name) {
-    return { name: body.name };
-  }
-  return { name: null };
+async function fetchUnstoppableHeldClaim(address: string) {
+  const { resolveUnstoppableHeldClaim, createPolygonUnstoppableClient } = await import("@/lib/identity/unstoppable");
+  return resolveUnstoppableHeldClaim({ address, client: createPolygonUnstoppableClient() });
 }
 
-async function fetchEnsHeldClaim(address: string): Promise<EnsHeldClaim> {
-  const response = await fetch(
-    `/api/identity/ens?address=${encodeURIComponent(address)}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) return { name: null };
-  const body = (await response.json()) as { name?: string | null };
-  if (typeof body.name === "string" && body.name) {
-    return { name: body.name };
-  }
-  return { name: null };
+async function fetchEnsHeldClaim(address: string) {
+  const { resolveEnsHeldClaim, createMainnetEnsClient } = await import("@/lib/identity/ens");
+  return resolveEnsHeldClaim({ address, client: createMainnetEnsClient() });
 }
 
-async function fetchPublicIndicators(address: string): Promise<PublicIndicators> {
-  const response = await fetch(
-    `/api/identity/indicators?address=${encodeURIComponent(address)}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) return emptyIndicators();
-  const body = (await response.json()) as Partial<PublicIndicators> | null;
-  return {
-    farcaster: { name: claimName(body?.farcaster?.name) },
-    lens: { name: claimName(body?.lens?.name) },
-    rss3: { name: claimName(body?.rss3?.name) },
-  };
-}
-
-function claimName(value: unknown): string | null {
-  return typeof value === "string" && value ? value : null;
+async function fetchPublicIndicators(address: string) {
+  const { resolvePublicIndicators, createIndicatorClients } = await import("@/lib/identity/indicators");
+  return resolvePublicIndicators({ address, clients: createIndicatorClients() });
 }
 
 function truncateAddress(address: string): string {

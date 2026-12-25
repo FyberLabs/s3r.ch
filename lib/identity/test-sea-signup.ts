@@ -2,7 +2,6 @@ import { lengthPrefixed, linkId, parseEncryptionPublicKey, parsePrincipalId, sig
 import type { SeaPair } from "./sea";
 
 export const TEST_SIGNUP_ORIGIN = "https://test.s3r.ch";
-export const TEST_SIGNUP_ROUTE = "/api/identity/sea-signup";
 
 export const TEST_SQUAD_FIXTURE = "X-S3RCH-Test-Squad-Fixture";
 export const TEST_SQUAD_ROLE = "X-S3RCH-Test-Squad-Role";

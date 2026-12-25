@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { hasExactFields } from "./identity/exact-fields";
 import {signMembershipAssent,membershipSoul} from "sociacl-ids/group-signing";
 import {parseMediaGroupScope,parseMediaGroupWriteState,type MediaGroupScope} from "./media-group";
@@ -21,13 +22,13 @@ export function parseMemberGroupRow(input:unknown,scope:MediaGroupScope,member:s
   return {kind:"membership" as const,soul:parsed.soul,record:parsed.row};
 }
 
-export function createMediaGroupMember(fetcher:typeof fetch=fetch,clock=()=>Date.now()/1000) {
+export function createMediaGroupMember(fetcher:typeof fetch= spanFetch,clock=()=>Date.now()/1000) {
   const current=(at:number)=>{if(at>clock()+1||clock()-at>4)return fail();};
   const objectOK=(object:string)=>{if(!object.startsWith("media_")||!isCanonicalObjectId(object))return fail();};
   async function request(action:"check"|"append",body:unknown,signal:AbortSignal) {
     const encoded=JSON.stringify(body);if(new TextEncoder().encode(encoded).length>12288)return fail();
     signal.throwIfAborted();
-    const response=await fetcher("/api/media/group-consent-"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",
+    const response=await fetcher("/media/group-consent-"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",
       headers:{"Content-Type":"application/json"},body:encoded,signal});
     if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
       await response.body?.cancel().catch(()=>{});return fail();

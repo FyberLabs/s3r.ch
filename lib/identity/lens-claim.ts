@@ -13,7 +13,7 @@
  */
 
 import { getAddress, type Address } from "viem";
-import { PUBLIC_FETCH_MS, PUBLIC_USER_AGENT } from "../public-fetch";
+import { publicLookup } from "./public-lookup";
 
 export const LENS_GRAPHQL_BASE =
   process.env.LENS_GRAPHQL_BASE ?? "https://api.lens.xyz/graphql";
@@ -171,22 +171,7 @@ async function lensGraphql(
   query: string,
   variables: Record<string, string>,
 ): Promise<Record<string, unknown> | null> {
-  const response = await fetch(graphqlBase, {
-    method: "POST",
-    headers: {
-      accept: "application/json",
-      "content-type": "application/json",
-      "user-agent": PUBLIC_USER_AGENT,
-    },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(PUBLIC_FETCH_MS),
-    redirect: "follow",
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(`lens graphql HTTP ${response.status}`);
-  }
-  const body: unknown = await response.json();
+  const body = await publicLookup(graphqlBase, JSON.stringify({ query, variables }));
   if (!isRecord(body)) {
     throw new Error("lens graphql unexpected payload");
   }

@@ -9,7 +9,7 @@ import { signForumRecord } from "../forum-sign";
 import { seaToPrincipalKey } from "./forum-check";
 import { FORUM_AUTHORITY_CONFIG } from "./forum-authority";
 import type { SeaPair } from "./sea";
-const req = (body: unknown, cookie = "", origin = "https://s3r.ch") => new Request("https://s3r.ch/api/squad/session", {
+const req = (body: unknown, cookie = "", origin = "https://s3r.ch") => new Request("https://s3r.ch/forums/session", {
   method: "POST", headers: { "Content-Type": "application/json", Origin: origin, Cookie: cookie }, body: JSON.stringify(body) });
 async function setup() {
   const pair = await createSeaPair(); const used = new Set<string>();
@@ -77,7 +77,7 @@ test("Squad challenge requires normalized TLS host and rejects forwarded-header 
   const { pair, handlers } = await setup();
   const canonical = { host: "s3r.ch", origin: "https://s3r.ch",
     "x-forwarded-host": "s3r.ch", "x-forwarded-proto": "https", "content-type": "application/json" };
-  const request = (headers: Record<string, string>) => new Request("http://internal:8080/api/squad/session", {
+  const request = (headers: Record<string, string>) => new Request("http://internal:8080/forums/session", {
     method: "POST", headers, body: JSON.stringify({ key: pair.pub }),
   });
   const accepted = await handlers.challenge(request(canonical));

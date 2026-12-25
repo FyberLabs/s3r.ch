@@ -1,4 +1,3 @@
-// Next owns web startup. The identity probe runs in its own worker.
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { readWalletJournalKey } = await import("./lib/identity/wallet-journal-key");
@@ -9,8 +8,6 @@ export async function register() {
         .then(({ observeStartupStatementKey }) => observeStartupStatementKey())
         .catch(() => {});
     }
-    const { startIdentityMonitor } = await import("./identity-monitor.cjs");
-    startIdentityMonitor();
     const { startRoomWebhookWorker } = await import("./lib/room-webhook-server");
     startRoomWebhookWorker();
     const { bootstrapForumOwnerChainFloorStore } = await import("./lib/identity/forum-authority-runtime");

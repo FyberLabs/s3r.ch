@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {openGroupEpochWrap} from "sociacl-ids/group-wrap";
 import {createGroupWrapClient} from "./media-group-wrap-client";
 import {parseGroupCommand,parseGroupCommandResult} from "./media-group-command";
@@ -10,11 +11,11 @@ const exact=(v:unknown,keys:readonly string[]):v is Record<string,unknown>=>!!v&
  * possession alone never authorizes an item; both reads use current joint ACL. */
 export async function openGroupItem(input:{principal:string;object:string;scope:MediaGroupScope;epriv:string;epub:string;
   fetcher?:typeof fetch;clock?:()=>number;signal:AbortSignal}){
-  const {principal,object,epriv,epub}=input,scope=parseMediaGroupScope(input.scope),fetcher=input.fetcher??fetch,clock=input.clock??(()=>Date.now()/1000);
+  const {principal,object,epriv,epub}=input,scope=parseMediaGroupScope(input.scope),fetcher=input.fetcher?? spanFetch,clock=input.clock??(()=>Date.now()/1000);
   const body=parseGroupCommand("item-wrap-read",{object,...scope},principal),signal=AbortSignal.any([input.signal,AbortSignal.timeout(4000)]);
   async function read(){
     signal.throwIfAborted();
-    const response=await fetcher('/api/media/groups/item-wrap-read',{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
+    const response=await fetcher('/media/groups/item-wrap-read',{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(response.status!==200||response.headers.get('content-type')?.split(';')[0]!=="application/json"){
       await response.body?.cancel().catch(()=>{});return fail();

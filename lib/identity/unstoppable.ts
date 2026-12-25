@@ -10,11 +10,6 @@
  *   2. forward: that name → `crypto.ETH.address` must be checksum-equal
  *      to the session address
  *
- * Prefer on-chain Polygon (UNS) via the official ProxyReader. Hosted
- * Resolution Service is a session-gated server fallback that needs
- * `UNSTOPPABLE_API_KEY`. Empty/unset key + on-chain miss = quiet empty
- * (same class as an RSS3 GI miss). Never send the key to the client.
- *
  * Either lookup failing, or a forward mismatch, is a quiet empty claim.
  * Do not surface an unverified reverse. Do not dump RPC / UD errors
  * into the `/feed` hero.
@@ -28,11 +23,10 @@ import {
   type Address,
 } from "viem";
 import { polygon } from "viem/chains";
-import { PUBLIC_FETCH_MS, PUBLIC_USER_AGENT } from "../public-fetch";
 
 /**
  * Narrow viem / Resolution surface so tests can mock without live RPC or UD.
- * Production uses {@link createUnstoppableLookupClient}.
+ * Production uses {@link createPolygonUnstoppableClient}.
  */
 export type UnstoppableLookupClient = {
   reverseNameOf: (args: { address: Address }) => Promise<string | null>;
@@ -66,9 +60,6 @@ export const POLYGON_UNS_PROXY_READER_LEGACY =
 
 export const CRYPTO_ETH_ADDRESS_KEY = "crypto.ETH.address";
 
-export const UNSTOPPABLE_RESOLVE_BASE =
-  "https://api.unstoppabledomains.com/resolve";
-
 export const UNS_PROXY_READER_ABI = [
   {
     type: "function",
@@ -88,17 +79,6 @@ export const UNS_PROXY_READER_ABI = [
     outputs: [{ name: "", type: "string" }],
   },
 ] as const;
-
-/**
- * Server-only Resolution Service key. Empty / unset → null.
- * Never expose via `NEXT_PUBLIC_*`.
- */
-export function unstoppableApiKey(
-  raw: string | undefined = process.env.UNSTOPPABLE_API_KEY,
-): string | null {
-  const trimmed = raw?.trim() ?? "";
-  return trimmed ? trimmed : null;
-}
 
 function trimName(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -142,83 +122,6 @@ export function createPolygonUnstoppableClient(): UnstoppableLookupClient {
   };
 }
 
-/**
- * Hosted Resolution Service (`api.unstoppabledomains.com/resolve`).
- * Bearer key is server-side only. Not for the browser (CORS + key).
- */
-export function createUnstoppableResolutionClient(
-  apiKey: string,
-  resolveBase: string = UNSTOPPABLE_RESOLVE_BASE,
-): UnstoppableLookupClient {
-  const base = resolveBase.replace(/\/$/, "");
-  return {
-    async reverseNameOf({ address }) {
-      const body = await fetchUnstoppableJson(
-        `${base}/reverse/${encodeURIComponent(address)}`,
-        apiKey,
-      );
-      const meta = asRecord(asRecord(body)?.meta);
-      return trimName(meta?.domain);
-    },
-    async getEthAddress({ name }) {
-      const body = await fetchUnstoppableJson(
-        `${base}/domains/${encodeURIComponent(name)}`,
-        apiKey,
-      );
-      const records = asRecord(asRecord(body)?.records);
-      const record = trimName(records?.[CRYPTO_ETH_ADDRESS_KEY]);
-      if (!record) return null;
-      try {
-        return getAddress(record);
-      } catch {
-        return null;
-      }
-    },
-  };
-}
-
-/**
- * On-chain first. A thrown RPC / HTTP error may fall back to Resolution
- * when a key exists. A successful empty reverse or forward is final —
- * do not shop a second source for a name the chain already denied.
- */
-export function createFallbackUnstoppableClient(opts: {
-  primary: UnstoppableLookupClient;
-  fallback: UnstoppableLookupClient | null;
-}): UnstoppableLookupClient {
-  return {
-    async reverseNameOf(args) {
-      try {
-        return await opts.primary.reverseNameOf(args);
-      } catch (error) {
-        if (!opts.fallback) throw error;
-        return opts.fallback.reverseNameOf(args);
-      }
-    },
-    async getEthAddress(args) {
-      try {
-        return await opts.primary.getEthAddress(args);
-      } catch (error) {
-        if (!opts.fallback) throw error;
-        return opts.fallback.getEthAddress(args);
-      }
-    },
-  };
-}
-
-export function createUnstoppableLookupClient(opts?: {
-  onChain?: UnstoppableLookupClient;
-  apiKey?: string | null;
-  resolveBase?: string;
-}): UnstoppableLookupClient {
-  const primary = opts?.onChain ?? createPolygonUnstoppableClient();
-  const key = opts?.apiKey !== undefined ? opts.apiKey : unstoppableApiKey();
-  const fallback = key
-    ? createUnstoppableResolutionClient(key, opts?.resolveBase)
-    : null;
-  return createFallbackUnstoppableClient({ primary, fallback });
-}
-
 export function unstoppableClaimAddressForSession(
   session: { address?: string } | null | undefined,
 ): string | null {
@@ -232,7 +135,7 @@ export function unstoppableClaimAddressForSession(
 
 /**
  * Gate: no SIWE session → do not call the lookup (no RPC, no
- * `/api/identity/unstoppable`).
+ * `public lookup`).
  */
 export async function lookupUnstoppableHeldClaimForSession(params: {
   session: { address?: string } | null | undefined;
@@ -307,7 +210,7 @@ export type UnstoppableClaimHttpResult =
   | UnstoppableClaimHttpErr;
 
 /**
- * Session-gated claim for `GET /api/identity/unstoppable`.
+ * Session-gated claim for `GET public lookup`.
  * Query `address` is optional; when present it must checksum-equal the session.
  * Never returns RPC / Resolution error text. Not an open UD proxy.
  */
@@ -342,28 +245,3 @@ export async function resolveSessionUnstoppableClaim(params: {
   return { status: 200, body: { name: claim.name } };
 }
 
-async function fetchUnstoppableJson(
-  url: string,
-  apiKey: string,
-): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: {
-      accept: "application/json",
-      authorization: `Bearer ${apiKey}`,
-      "user-agent": PUBLIC_USER_AGENT,
-    },
-    signal: AbortSignal.timeout(PUBLIC_FETCH_MS),
-    redirect: "follow",
-    cache: "no-store",
-  });
-  if (!response.ok) {
-    throw new Error(`unstoppable resolve HTTP ${response.status}`);
-  }
-  return response.json();
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}

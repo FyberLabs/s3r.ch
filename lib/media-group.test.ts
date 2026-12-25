@@ -79,7 +79,7 @@ test("stale or invalid views and lost writes never replay group appends",async()
   await assert.rejects(invalid.groupView(object,AbortSignal.abort()));
 });
 const config={origin:"https://gateway.example",tenant:"11111111-1111-4111-8111-111111111111",readers:[{principal:owner,apiKey:"fixed-owner-key"}]};
-const request=(body:unknown)=>new Request("https://s3r.ch/api/media/owner/group-view",{method:"POST",headers:{origin:"https://s3r.ch","content-type":"application/json"},body:JSON.stringify(body)});
+const request=(body:unknown)=>new Request("https://s3r.ch/media/owner/group-view",{method:"POST",headers:{origin:"https://s3r.ch","content-type":"application/json"},body:JSON.stringify(body)});
 const write={object,at:100,fence:view.fence,...draft};
 test("BFF binds group reads and writes to the authenticated fixed credential",async()=>{
   for(const [action,body,result] of [["group-view",{object},view],["group-append",write,{accepted:true}]] as const){

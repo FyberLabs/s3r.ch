@@ -1,4 +1,5 @@
 "use client";
+import { spanFetch } from "@/lib/spanopticon";
 import { roomAuthorityDiagnosticsBlock } from "@/lib/room-authority-diagnostics";
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -26,7 +27,7 @@ function controller(
   if (!config.squad) throw new Error("Squad context required for room authority");
   const squad = config.squad;
   const authority = createBrowserForumAuthority(config.config);
-  const browser = createSquadBrowserSource({ ...config, squad });
+  const browser = createSquadBrowserSource({ ...config, squad, fetch: spanFetch });
   const read = createHttpForumAuthorityReader({ endpoint: config.authorityEndpoint, squad });
   let generation = 0, active = true, pending = new AbortController();
   const signer = observeUnlockedForumSigner(pub => pub === session(), () => {
@@ -49,8 +50,8 @@ function controller(
       if (!active || !pair) return false;
       try {
         const result = await admitBrowserRoom({ item: { id: room.id, author: room.owner, ts: room.ts }, share,
-          pair, squad, config: config.config, endpoint: "/api/squad/room", read,
-          fetch, signal: pending.signal });
+          pair, squad, config: config.config, endpoint: "/forums/room", read,
+          fetch: spanFetch, signal: pending.signal });
         if (!active || epoch !== generation || signer.current() !== pair) return false;
         const refreshed = await authority.refresh(result.snapshot, result.at);
         return active && epoch === generation && signer.current() === pair && refreshed.ok && !roomAuthorityDiagnosticsBlock(refreshed.diagnostics, result.snapshot, authority.graph, room.id);

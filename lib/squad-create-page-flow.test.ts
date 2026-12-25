@@ -72,7 +72,7 @@ test("rotated session route fields drive page signer and create handler", async 
     },
   };
   const handler = createSquadForumHandler(async () => ({ key: currentKey }), source, () => time);
-  const response = await handler(new Request("https://s3r.ch/api/squad/create", {
+  const response = await handler(new Request("https://s3r.ch/forums/create", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ version: 1, label, forumId, rows }),

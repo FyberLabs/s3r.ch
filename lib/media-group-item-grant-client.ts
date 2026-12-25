@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {signPrivateMediaGrant} from "sociacl-ids/private-media";
 import {isSeaPubkey} from "./identity/forum-check";
 import {readBoundedIdentityJson} from "./identity/bounded-json";
@@ -9,14 +10,14 @@ export function parseSignedItemGrant(input:unknown,principal:string):SignedItemG
   if(!v||typeof v!=="object"||Array.isArray(v)||Object.keys(v).length!==2||typeof v.ownerPub!=="string"||!isSeaPubkey(v.ownerPub))return fail();
   return {ownerPub:v.ownerPub,body:parseItemGrantCommand("item-grant-append",v.body,principal)};
 }
-export function createItemGrantClient(principal:string,fetcher:typeof fetch=fetch,clock=()=>Date.now()/1000) {
+export function createItemGrantClient(principal:string,fetcher:typeof fetch= spanFetch,clock=()=>Date.now()/1000) {
   if(!isSeaPubkey(principal))return fail();
   const deadline=(signal?:AbortSignal)=>AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);
   async function request(action:ItemGrantAction,body:Record<string,unknown>,signal:AbortSignal) {
     const held=parseItemGrantCommand(action,body,principal),raw=JSON.stringify(held);
     if(new TextEncoder().encode(raw).length>(action==="item-grant-view"?2048:8192))return fail();
     signal.throwIfAborted();
-    const response=await fetcher("/api/media/groups/"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal,
+    const response=await fetcher("/media/groups/"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal,
       headers:{"Content-Type":"application/json"},body:raw});
     if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
       await response.body?.cancel().catch(()=>{});return fail();

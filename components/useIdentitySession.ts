@@ -1,9 +1,11 @@
 "use client";
 
+import { forgetUnlockedMeshPair } from "@/lib/identity/unlocked-mesh";
+import { readLogin } from "@/lib/identity/browser-login";
 import { useEffect } from "react";
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import {
-  parseIdentitySessionPayload,
+
   type IdentitySession,
 } from "@/lib/identity/session-client";
 
@@ -16,12 +18,8 @@ const client = new QueryClient();
 const key = ["identity-session"] as const;
 const changeKey = "s3rch-session-changed";
 
-async function refresh({ signal }: { signal: AbortSignal }) {
-  const response = await fetch("/api/identity/session", { cache: "no-store", signal });
-  if (response.status === 401) return null;
-  if (!response.ok) throw new Error("Identity service unavailable.");
-  const payload = await response.json();
-  return parseIdentitySessionPayload(payload);
+function refresh() {
+  return readLogin();
 }
 
 function invalidate() {
@@ -30,6 +28,11 @@ function invalidate() {
   window.dispatchEvent(new Event(changeKey));
   void client.invalidateQueries({ queryKey: key });
 }
+
+if (typeof window !== "undefined") window.addEventListener("s3rch-logout", () => {
+  forgetUnlockedMeshPair();
+  invalidate();
+});
 
 export function identitySessionChanged() {
   invalidate();

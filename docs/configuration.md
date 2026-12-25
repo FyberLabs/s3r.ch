@@ -57,20 +57,9 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `SPANOPTICON_PAYMENTS_BASE` | no | unset | no | Payments origin, or that origin plus the `/api/v1` prefix the hop already joins. |
 | `SPANOPTICON_TENANT_ID` | no | unset | no | Marketplace tenant UUID sent as `X-Tenant-ID`. An identifier. The process treats a missing value as unconfigured. |
 | `SPANOPTICON_TURN_BASE` | no | unset | no | TURN allocate origin, or that origin plus the `/api/v1` prefix the hop already joins. |
-| `S3RCH_FORUM_ADMITTED_OWNERS` | for blob forum | unset | no | JSON array of one to twelve explicitly admitted SEA principals, each with reserved capacity. Public sessions and invitations cannot add admissions. |
-| `S3RCH_FORUM_STORAGE` | no | file | no | Set to blob after initializing the empty principal store. Never falls back to file after a Blob error. |
-| `S3RCH_FORUM_BLOB_ACCOUNT` | for blob forum | unset | no | Existing Azure Storage account; managed identity only. |
-| `S3RCH_FORUM_BLOB_CONTAINER` | for blob forum | unset | no | Private container with initialized `forum-v2.json`. Run the packaged initializer before using Blob mode. |
+| `S3RCH_FORUM_STORAGE` | no | file | no | Local forum file tooling accepts file mode only. |
 | `S3RCH_FORUM` | no | `data/forum-v2.json` under the cwd (`/app/data/forum-v2.json` in the image) | no | A configured file base path gets the suffix `.v2`. The principal store starts empty. |
-| `S3RCH_IDENTITY_BLOB_ACCOUNT` | no for boot; required for production identity writes | unset | no | Azure Storage account name (3–24 lowercase letters and digits). |
-| `S3RCH_IDENTITY_BLOB_CONTAINER` | no for boot; required for production identity writes | unset | no | Private blob container that already exists. The blob name is `identity-links.json`. |
-| `S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING` | TEST emulator | unset | no | Public Azurite development account on the isolated Compose network. |
 | `S3RCH_TEST_SQUAD_SCHEDULER_JWK` | no | unset | no | Server-only P-384 public JWK from the Infra TEST Key Vault. The API requires its versioned key ID and ES384 signatures for Squad scheduler assertions. |
-| `S3RCH_TEST_MEDIA_OWNER_WALLET` | no | blank | no | Synthetic media fixture wallet on the canonical TEST App Service. Requires normal wallet sign-in from `https://test.s3r.ch` and uses no human age confirmation. |
-| `S3RCH_TEST_MEDIA_OWNER_PRINCIPAL` | no | blank | no | Declared SEA principal for the single allocated TEST media owner on `test.s3r.ch`. Requires the dedicated ACL credential. |
-| `S3RCH_TEST_MEDIA_ACL_API_KEY` | no | blank | yes | Server-only Key Vault reference to the synthetic TEST ACL caller key. The paired principal must match the protected ACL binding. |
-| `S3RCH_IDENTITY_LINKS` | no | `data/identity-links.json` when `NODE_ENV` is not production | no | Development identity file. Production does not read this path. |
-| `S3RCH_IDENTITY_WORKER_START_TIMEOUT_MS` | no | `60000` | no | How long the blob worker may take to start. An integer from 1000 through 120000 is used; anything else stays 60000. The background probe allows up to 200000 for that start, then adds 90 seconds for the blob call. |
 | `S3RCH_LOGIN_PROVIDERS` | no | SIWE, plus one provider id `spanopticon` built from `S3RCH_OAUTH_*` when the issuer is set | no | JSON array that replaces the default provider list. Include the SIWE entry. |
 | `S3RCH_SIWE_POLICY` | Server-only JSON: `allowed_hosts`, `allowed_origins`, `contract_chain_id` (1 only), optional `rpc_url` (HTTPS). Omit to preserve the built-in host policy and public mainnet RPC. Invalid configured policy refuses login. See [SIWE deployment policy](identity.md#siwe-deployment-policy). |
 | `S3RCH_LOGIN_PROVIDER_ISSUER_MOVE` | no | unset | no | `<provider id>:<issuer>` pairs, comma-separated, approving a pinned issuer move. Remove it after the next successful login. |
@@ -94,7 +83,6 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_TURN_URLS` | no | unset | no | Comma-separated `stun:`, `turn:`, and `turns:` URLs. Loopback and private addresses are dropped. |
 | `S3RCH_TURN_USERNAME` | only with the insecure flag | unset | yes | Fixed TURN username paired with `S3RCH_TURN_CREDENTIAL`. |
 
-`S3RCH_IDENTITY_STORAGE_ROOT` is not read. A user-assigned Azure identity also needs `AZURE_CLIENT_ID` (the client id, not a secret). The Azure SDK reads that name; this table does not, and the checker does not scan it.
 
 ## Session secrets and squad forums
 
@@ -119,11 +107,7 @@ source gets a separate status. See [Mastodon outbound](mastodon-outbound.md) and
 
 | Setting | Required | Default | Secret | Meaning |
 | --- | --- | --- | --- | --- |
-| `S3RCH_MEDIA_READER_BINDINGS` | for private media | unset | yes | Server-only JSON: fixed gateway origin, tenant UUID, and at most 64 `{principal, apiKey}` readers. Each dedicated key must authenticate a separate ACL subject bound to that enrolled reader. Keys cannot be shared across readers. Requires the protected media source; missing configuration disables private reads. |
-| `S3RCH_MEDIA_STORAGE_ORIGIN` | for media | unset | no | Fixed HTTPS Spanopticon gateway origin. Media routes remain unavailable until all three settings and trusted Squad authority are configured. |
-| `S3RCH_MEDIA_STORAGE_MODE` | optional | unset | no | Set `allocated-v1` only after registry/provider reconciliation and payload read/write scopes are staged. Ciphertext uses allocated payload routes; unset preserves legacy storage. Ownership registration confirms the existing protected allocation; protected-source capacity still applies. |
 | `S3RCH_MEDIA_STORAGE_TENANT_ID` | for media | unset | no | Dedicated s3r.ch storage tenant UUID. |
-| `S3RCH_MEDIA_STORAGE_API_KEY` | for media | unset | yes | Dedicated server-only key. Legacy mode uses storage:objects:read/write and storage:media:read/write; allocated-v1 uses storage:media:payload:read/write and fixed-subject ACL owner/read bindings. Never use the public-feed key. |
 | `S3RCH_FEED_STORAGE_BACKEND` | no | legacy filesystem until configured | no | `spanopticon` selects tenant records. Explicit `filesystem` is allowed only without any remote settings. Unknown or partial configurations fail closed for refreshes. |
 | `S3RCH_FEED_STORAGE_ORIGIN` | for Spanopticon | unset | no | Fixed HTTPS gateway origin with no path, credentials or alternate port. |
 | `S3RCH_FEED_STORAGE_TENANT_ID` | for Spanopticon | unset | no | s3r.ch tenant UUID for public-feed records. |
@@ -326,22 +310,7 @@ remaining access can be pending until the saved epoch and statuses are ready.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `S3RCH_CONTACT_READER_BINDINGS` | no | Server-only fixed principal/API-key bindings for the contacts service. |
 | `S3RCH_CONTACTS_RUN_API_KEY` | no | Server-only Contacts credential for the admitted TEST device-transfer run. |
-
-`S3RCH_CONTACT_READER_BINDINGS` is optional, server-only JSON using the media
-reader binding format (`origin`, `tenant`, `readers`). Each reader
-maps a stable SEA principal to a separately configured ACL API key. The tenant
-must match `S3RCH_STATEMENT_SOURCE_TENANT_ID`. Never use a peer-provided origin.
-Only the configured HTTPS origin is rendered to the contacts page; API keys
-stay on the server. Unset or invalid configuration leaves contacts unavailable.
-
-The ACL operator installs the protected contacts journal and owner bindings
-separately. The browser consumes signed public descriptors and stores contact
-keys, decisions, blocks and pending ciphertext in an encrypted, revisioned vault.
-Existing contact keyrings must be restored explicitly; this page does not create
-a replacement identity or contact secret. It uses the current unlocked identity
-and clears its private view when that identity changes or the page is hidden.
 
 ### Existing identity device transfer
 
@@ -396,23 +365,6 @@ The ACL service separately requires its configured subject binding, rotation
 scope and publication flag. Neither setting creates identities, issues a browser
 session, registers readers or sends private key/passphrase material to a server.
 
-### Vault ciphertext API
+### Browser services
 
-| Setting | Required | Default | Secret | Purpose |
-| --- | --- | --- | --- | --- |
-| `S3RCH_VAULT_STORAGE` | for vault sync | unset | yes | Shared storage configuration and independently provisioned owner/vault bindings. |
-
-`S3RCH_VAULT_STORAGE` is optional server-only JSON with `origin`, `tenant`,
-`apiKey`, and `bindings` (up to 128 `{owner, vaultId}` entries). The origin is
-an HTTPS Spanopticon origin; vault IDs are 64 lowercase hexadecimal characters.
-Use the same shared storage tenant in both products. The key needs vault read/write scopes. Immutable ciphertext uses vault-scoped
-create-only records, never tenant-wide object reads. Provision bindings independently; a caller
-cannot enroll a vault by supplying an owner field. Never expose this setting to
-browser bundles. Missing configuration leaves `/api/vault` unavailable. The
-existing configured identity and complete authority source are also required.
-
-On TEST only, the app binding can also include `authoritySource` with
-`origin`, `tenant`, `scope`, `apiKey`, and `authority`. Use the same tenant,
-the `s3rch-native-vault` ACL snapshot scope, a dedicated read credential, and
-the witness policy for that source. The dedicated source is used for vault
-identity resolution. Squad and media retain their own source.
+The public service collection URLs and token model are described in [Static client](features/static-client.md).

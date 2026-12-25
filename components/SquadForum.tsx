@@ -81,7 +81,7 @@ export function SquadForum({ live, reportParents, sessionKey = null }: { live?: 
   return <SquadForumView key={view.key} view={view} reportParents={reportParents} sessionKey={sessionKey} />;
 }
 function SquadForumView({ view, sessionKey, reportParents }: { view: SquadView; reportParents?: ReportParents; sessionKey: string | null }) {
-  const { memoryCurrent, sendCollection, ledgerReadable, ledgerWritable, sendLedger, forumId, forumLabel, authorLabel, seaPub, oauthLinked,
+  const { memoryCurrent, sendCollection, ledgerReadable, ledgerWritable, sendLedger, forumId, forumLabel, authorLabel, seaPub,
     vitals, setVitals,
     tab, setTab, filters, query, setQuery, setSelected, notice, draft, setDraft,
     offerBody, setOfferBody, roster, visible, active, chat, needs, offers,
@@ -122,10 +122,6 @@ function SquadForumView({ view, sessionKey, reportParents }: { view: SquadView; 
           <dd className="mt-1 font-data text-ink" title={walletAddress}>
             {wallet}
           </dd>
-        </div>
-        <div className="border border-rule bg-panel px-3 py-2">
-          <dt>Linked account</dt>
-          <dd className="mt-1 text-ink">{oauthLinked ? "linked" : "not linked"}</dd>
         </div>
       </dl>
       {!seaPub ? (

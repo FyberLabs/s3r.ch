@@ -40,7 +40,7 @@ test("consent projection refuses identity substitution, malformed ordering and h
 });
 test("browser request is bounded, scope-only and fresh",async()=>{
  const read=(fetcher:typeof fetch,signal?:AbortSignal)=>readMediaGroupConsent(object,scope,member,fetcher,signal,()=>100);
- assert.deepEqual(await read(async(url,init)=>{assert.equal(url,"/api/media/group-consent-view");assert.equal(init?.credentials,"same-origin");
+ assert.deepEqual(await read(async(url,init)=>{assert.equal(url,"/media/group-consent-view");assert.equal(init?.credentials,"same-origin");
    assert.deepEqual(JSON.parse(String(init?.body)),{object,...scope});return Response.json(value);}),value);
  for(const response of [new Response(null,{status:403}),new Response("bad"),Response.json({}),Response.json({...value,at:90,consent:{...value.consent,draft:{...value.consent.draft,issuedAt:90}}}),
    Response.json({...value,at:102,consent:{...value.consent,draft:{...value.consent.draft,issuedAt:102}}}),new Response(" ".repeat(32769),{headers:{"content-type":"application/json"}})])await assert.rejects(read(async()=>response));
@@ -48,7 +48,7 @@ test("browser request is bounded, scope-only and fresh",async()=>{
  for(const args of [["bad",member],[object,"bad"]])await assert.rejects(readMediaGroupConsent(args[0],scope,args[1],async()=>{throw Error("must not fetch");}));
 });
 const config={origin:"https://acl.example",tenant:"01234567-89ab-cdef-0123-456789abcdef",readers:[{principal:member,apiKey:"fixed-reader-key"}]};
-const request=(body:unknown)=>new Request("https://s3r.ch/api/media/group-consent-view",{method:"POST",headers:{origin:"https://s3r.ch","content-type":"application/json"},body:JSON.stringify(body)});
+const request=(body:unknown)=>new Request("https://s3r.ch/media/group-consent-view",{method:"POST",headers:{origin:"https://s3r.ch","content-type":"application/json"},body:JSON.stringify(body)});
 test("BFF pins the reader credential and refuses a changed session or stale response",async()=>{
  const service=createMediaWrapService(config,"https://s3r.ch",async()=>member,async(url,init)=>{
    assert.ok(String(url).endsWith("group-consent-view"));assert.equal(new Headers(init?.headers).get("X-Api-Key"),"fixed-reader-key");

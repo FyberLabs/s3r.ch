@@ -1,3 +1,4 @@
+import {mediaSessionFixture} from "./media-session-fixture.mjs";
 import {writeNightlyCaseResults} from "./nightly-case-results.mjs";
 // Synthetic reader UI/crypto contract; hosted identities and storage are separate.
 import assert from 'node:assert/strict';
@@ -30,7 +31,7 @@ if(kind!=='image'){
  execFileSync('/usr/bin/ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i',kind==='audio'?'sine=frequency=440:sample_rate=16000':'color=c=blue:s=64x64:r=10','-t','2',...(kind==='video'?['-c:v','libvpx','-an']:[]),file]);
  bytes64=readFileSync(file).toString('base64');
 }
-const result=await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {GrantedMediaFeed} from './components/GrantedMediaFeed';import {sealMediaFile} from './lib/media-file';import {groupFixture} from './scripts/group-granted-browser-fixture';import {rememberUnlockedMeshPair} from './lib/identity/unlocked-mesh';const {pair,bytes64,name,mediaType,kind,tenant,object,context,groupObject}=window.grantedFixture;rememberUnlockedMeshPair('ci-reader',pair);const root=createRoot(document.getElementById('root'));window.show=()=>root.render(<React.StrictMode><GrantedMediaFeed/></React.StrictMode>);window.hide=()=>root.render(null);window.seed=async()=>{const bytes=Uint8Array.from(atob(bytes64),c=>c.charCodeAt(0));const s=await sealMediaFile(bytes,{name,mediaType,...(kind==='audio'?{tags:['team','demo']}:{})},{tenant,object},context,[{account:pair.pub,pub:pair.pub,identityPub:pair.pub,epub:pair.epub}],[pair.pub]);return {...s,bytes:Array.from(s.bytes)};};window.groupSeed=()=>groupFixture(Uint8Array.from(atob(bytes64),c=>c.charCodeAt(0)),{name:'Group '+kind,mediaType},tenant,groupObject,pair);window.show();`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',define:{"process.env.NEXT_PUBLIC_MEDIA_TENANT_ID":JSON.stringify(tenant),'process.env.NODE_ENV':'"development"'}});
+const result=await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {GrantedMediaFeed} from './components/GrantedMediaFeed';import {sealMediaFile} from './lib/media-file';import {groupFixture} from './scripts/group-granted-browser-fixture';import {rememberUnlockedMeshPair} from './lib/identity/unlocked-mesh';const {pair,bytes64,name,mediaType,kind,tenant,object,context,groupObject}=window.grantedFixture;rememberUnlockedMeshPair('ci-reader',pair);const root=createRoot(document.getElementById('root'));window.show=()=>root.render(<React.StrictMode><GrantedMediaFeed/></React.StrictMode>);window.hide=()=>root.render(null);window.seed=async()=>{const bytes=Uint8Array.from(atob(bytes64),c=>c.charCodeAt(0));const s=await sealMediaFile(bytes,{name,mediaType,...(kind==='audio'?{tags:['team','demo']}:{})},{tenant,object},context,[{account:pair.pub,pub:pair.pub,identityPub:pair.pub,epub:pair.epub}],[pair.pub]);return {...s,bytes:Array.from(s.bytes)};};window.groupSeed=()=>groupFixture(Uint8Array.from(atob(bytes64),c=>c.charCodeAt(0)),{name:'Group '+kind,mediaType},tenant,groupObject,pair);window.show();`,resolveDir:process.cwd(),loader:'tsx'},plugins:[mediaSessionFixture(pair.pub)],bundle:true,write:false,platform:'browser',format:'iife',define:{"process.env.NEXT_PUBLIC_MEDIA_TENANT_ID":JSON.stringify(tenant),'process.env.NODE_ENV':'"development"'}});
 let seed,groupSeed,groupCatalog=false,groupAllowed=true,groupDownloads=0,allowed=true,catalog=true,downloads=0;const errors=[];
 const server=createServer(async(req,res)=>{
  const json=(value,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(value));};
@@ -38,24 +39,23 @@ const server=createServer(async(req,res)=>{
   if(req.url==='/'){res.setHeader('content-type','text/html');res.end('<!doctype html><div id="root"></div><script src="/app.js"></script>');return;}
   if(req.url==='/app.js'){res.setHeader('content-type','text/javascript');res.end(result.outputFiles[0].contents);return;}
   if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return;}
-  if(req.url==='/api/identity/sea/session'){json({enabled:true,principal:pair.pub,currentKey:pair.pub,expiresAt:Date.now()+120000});return;}
-  if(req.url==='/api/media/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:catalog?[object]:[],nextPage:1});return;}
-  if(req.url==='/api/media/groups/item-reader-catalog'){json({at:Math.floor(Date.now()/1000),entries:groupCatalog?[groupSeed.entry]:[],nextPage:1});return;}
-  if(req.url==='/api/media/groups/wrap-read'){json({...groupSeed.group,expires_at:Math.floor(Date.now()/1000)+2});return;}
-  if(req.url==='/api/media/groups/item-wrap-read'){
+  if(req.url==='/media/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:catalog?[object]:[],nextPage:1});return;}
+  if(req.url==='/media/groups/item-reader-catalog'){json({at:Math.floor(Date.now()/1000),entries:groupCatalog?[groupSeed.entry]:[],nextPage:1});return;}
+  if(req.url==='/media/groups/wrap-read'){json({...groupSeed.group,expires_at:Math.floor(Date.now()/1000)+2});return;}
+  if(req.url==='/media/groups/item-wrap-read'){
    if(!groupAllowed){json({},403);return;}
    json({...groupSeed.item,expires_at:Math.floor(Date.now()/1000)+2});return;
   }
-  if(decodeURIComponent(new URL(req.url,'https://fixture.invalid').pathname)==='/api/media/'+groupObject){
+  if(decodeURIComponent(new URL(req.url,'https://fixture.invalid').pathname)==='/media/'+groupObject){
    assert.deepEqual(Object.fromEntries(new URL(req.url,'https://fixture.invalid').searchParams),{predicate:groupSeed.entry.predicate,set:groupSeed.entry.set});
    assert.equal(req.method,'GET');groupDownloads++;
    res.writeHead(200,{'content-type':'application/octet-stream','content-length':groupSeed.bytes.length,etag:'"'+groupSeed.sha256+'"'});res.end(Buffer.from(groupSeed.bytes));return;
   }
-  if(req.url==='/api/media/read-wrap'){
+  if(req.url==='/media/read-wrap'){
    if(!allowed){json({},403);return;}
    json({context,readerEpub:pair.epub,expiresAt:Date.now()/1000+2,wrapBase64:Buffer.from(JSON.stringify({wrap:seed.wraps[0],reference:{sha256:seed.sha256,length:seed.bytes.length}})).toString('base64')});return;
   }
-  assert.equal(decodeURIComponent(req.url),'/api/media/'+object);assert.equal(req.method,'GET');downloads++;
+  assert.equal(decodeURIComponent(req.url),'/media/'+object);assert.equal(req.method,'GET');downloads++;
   res.writeHead(200,{'content-type':'application/octet-stream','content-length':seed.bytes.length,etag:'"'+seed.sha256+'"'});res.end(Buffer.from(seed.bytes));
  }catch(error){errors.push(String(error));json({},500);}
 });

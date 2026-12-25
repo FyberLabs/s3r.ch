@@ -1,3 +1,4 @@
+import {mediaSessionFixture} from "./media-session-fixture.mjs";
 // Synthetic reader UI/crypto contract; hosted identities and storage are separate.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -46,7 +47,7 @@ void (async()=>{
      [{account:pair.pub,pub:pair.pub,identityPub:pair.pub,epub:pair.epub}],[pair.pub]);
    return {...sealed,bytes:Array.from(sealed.bytes)};};
  window.show();
-})();`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,platform:'browser',format:'iife',define:{"process.env.NEXT_PUBLIC_MEDIA_TENANT_ID":JSON.stringify(tenant),'process.env.NODE_ENV':'"development"'}});
+})();`,resolveDir:process.cwd(),loader:'tsx'},plugins:[mediaSessionFixture(pair.pub)],bundle:true,write:false,platform:'browser',format:'iife',define:{"process.env.NEXT_PUBLIC_MEDIA_TENANT_ID":JSON.stringify(tenant),'process.env.NODE_ENV':'"development"'}});
 
 let seed,allowed=true,catalog=true,downloads=0;const errors=[];
 const server=createServer(async(req,res)=>{
@@ -56,18 +57,17 @@ const server=createServer(async(req,res)=>{
   if(req.url==='/app.js'){res.setHeader('content-type','text/javascript');res.end(result.outputFiles[0].contents);return;}
   if(req.url==='/fixture.json'){json({pair,owner,object,tenant,context,bytes64,name,mediaType});return;}
   if(req.url==='/favicon.ico'){res.writeHead(204);res.end();return;}
-  if(req.url==='/api/identity/sea/session'){json({enabled:true,principal:pair.pub,currentKey:pair.pub,expiresAt:Date.now()+120000});return;}
-  if(req.url==='/api/media/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:catalog?[object]:[],nextPage:1});return;}
-  if(req.url==='/api/media/owner/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:[object],nextPage:1});return;}
-  if(req.url==='/api/media/owner/status-view'){
+  if(req.url==='/media/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:catalog?[object]:[],nextPage:1});return;}
+  if(req.url==='/media/owner/catalog'){json({at:Math.floor(Date.now()/1000),principal:pair.pub,objects:[object],nextPage:1});return;}
+  if(req.url==='/media/owner/status-view'){
    const at=Math.floor(Date.now()/1000);json({at,fence:'a'.repeat(64),ownerPub:owner,status:{...context,accessor:pair.pub,grantRevision:1,stated:1,signedAt:at*1000,maxAgeMs:60000,zookie:{object,objectVersion:3,snapshotHash:'c'.repeat(64)}}});return;
   }
-  if(req.url==='/api/media/owner/mutate'){json({accepted:true});return;}
-  if(req.url==='/api/media/read-wrap'){
+  if(req.url==='/media/owner/mutate'){json({accepted:true});return;}
+  if(req.url==='/media/read-wrap'){
    if(!allowed){json({},403);return;}
    json({context,readerEpub:pair.epub,expiresAt:Date.now()/1000+2,wrapBase64:Buffer.from(JSON.stringify({wrap:seed.wraps[0],reference:{sha256:seed.sha256,length:seed.bytes.length}})).toString('base64')});return;
   }
-  assert.equal(decodeURIComponent(req.url),'/api/media/'+object);assert.equal(req.method,'GET');downloads++;
+  assert.equal(decodeURIComponent(req.url),'/media/'+object);assert.equal(req.method,'GET');downloads++;
   res.writeHead(200,{'content-type':'application/octet-stream','content-length':seed.bytes.length,etag:'"'+seed.sha256+'"'});res.end(Buffer.from(seed.bytes));
  }catch(error){errors.push(String(error));json({},500);}
 });

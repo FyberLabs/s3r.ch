@@ -51,7 +51,8 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
       return { principal: f.owner.pub, agent, delegationId };
     },
   });
-  const endpoint = origin + "/api/squad/" + f.forum + "/project";
+  const forums = "https://plane.fixture.test/forums";
+  const endpoint = origin + "/forums/" + f.forum + "/project";
   const browser = (body: object, key = f.owner.pub) => service(new Request(endpoint, {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", Cookie: key },
     body: JSON.stringify({ forum: f.forum, ...body }),
@@ -62,24 +63,24 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
     const pairFile = join(directory, token + ".key.json"), identityFile = join(directory, token + ".identity.json");
     const delegationId = grantIds.get(token);
     await writeFile(pairFile, JSON.stringify(pair), { mode: 0o600, flag: "wx" });
-    await writeFile(identityFile, JSON.stringify({ version: 1, origin, forum: f.forum, pairFile, delegationId }),
+    await writeFile(identityFile, JSON.stringify({ version: 1, origin, authUrl: "https://auth.fixture.test/agent", forum: f.forum, pairFile, delegationId }),
       { mode: 0o600, flag: "wx" });
     return openLocalSquadArtifactPublisher(identityFile, async (url, init) => {
       assert.equal(init?.credentials, "omit");
       assert.equal(init?.redirect, "error");
       const request = new Request(url, init);
-      if (String(url) === endpoint) {
+      if (String(url) === forums + "/" + f.forum + "/project") {
         if (captureSignature) signedRequests.push(request.clone());
-        return service(request);
+        return service(new Request(endpoint, init));
       }
-      if (String(url) === origin + "/api/identity/agent/challenge") {
+      if (String(url) === "https://auth.fixture.test/agent/challenge") {
         assert.deepEqual(await request.json(), { delegationId, forum: f.forum, scopes: [...LOCAL_SQUAD_ARTIFACT_SCOPES] });
         return Response.json({ challenge: "squad.fixture.challenge" });
       }
-      assert.equal(String(url), origin + "/api/identity/agent/exchange");
+      assert.equal(String(url), "https://auth.fixture.test/agent/exchange");
       assert.equal((await request.json()).forum, f.forum);
       return Response.json({ tokenType: "Bearer", token });
-    });
+    }, forums);
   }
 
   const first = await publisher("fixture.a", f.a), second = await publisher("fixture.b", f.b);

@@ -1,3 +1,4 @@
+import { deviceRequest, currentSession } from "./browser-login";
 import {finishForumRotation} from './forum-rotation-client';
 import {prepareRecoveryRotation} from './recovery-rotation-client';
 import {commitRecoveryCopy} from './recovery-store-commit';
@@ -23,7 +24,7 @@ import {createSeaSessionClient} from './sea-session-client';
 const fail=():never=>{throw Error('Device identity unavailable');};
 export type DeviceSession={wallet?:boolean;forumRotationEnabled?:boolean;linkedOidcEnabled?:boolean;recoveryStoreEnabled?:boolean;recoveryRotationEnabled?:boolean;scope:Scope;authorized:boolean;subject:string|null;context:string|null;expiresAt:number|null};
 export async function readDeviceSession(signal:AbortSignal=new AbortController().signal):Promise<DeviceSession>{
- const r=await fetch('/api/identity/device/config',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal});
+ const r=await deviceRequest('config',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal});
  if(!r.ok)return fail();return await readBoundedIdentityJson(r,8192,signal) as DeviceSession;
 }
 /** One mounted account context. Disposal fences every async operation, including
@@ -36,7 +37,7 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
  let source:Uint8Array|undefined,sourceIdentity:Identity|undefined;
  let rotation:Awaited<ReturnType<typeof prepareRecoveryRotation>>|undefined,rotationRevision=0;
  async function request(action:string,value:unknown){
-  guard();const r=await fetch('/api/identity/device/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Device-Context':session.context??''},body:JSON.stringify(value),credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:abort.signal});guard();
+  guard();const r=await deviceRequest(action,{method:'POST',headers:{'Content-Type':'application/json','X-Device-Context':session.context??''},body:JSON.stringify(value),credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:abort.signal});guard();
   if(!r.ok||r.redirected)return fail();const body=await readBoundedIdentityJson(r,action==='relay'?710000:4*1024*1024,abort.signal);guard();return {status:r.status,body};
  }
  const authority=createAuthority({scope:session.scope,request:async(action,value)=>(await request(action,value)).body});
@@ -172,7 +173,7 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
    try{
     guard();const state=await authority.keyringState(record.identity);guard();
     return await activateDeviceKeyring(bytes,record.identity,state,{current,
-     signIn:pair=>createSeaSessionClient({base:'/api/identity/sea',origin}).signIn(pair,abort.signal),
+     signIn:pair=>Promise.resolve(currentSession()?.currentKey === pair.pub),
      remember:pair=>rememberUnlockedMeshPair(record.address,pair)});
    }finally{bytes.fill(0);}
   },
@@ -195,7 +196,7 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
    try{
     guard();const state=await authority.keyringState(record.binding.identity);guard();
     return await activateDeviceKeyring(opened.keyring,record.binding.identity,state,{current,
-     signIn:pair=>createSeaSessionClient({base:'/api/identity/sea',origin}).signIn(pair,abort.signal),
+     signIn:pair=>Promise.resolve(currentSession()?.currentKey === pair.pub),
      remember:pair=>rememberUnlockedMeshPair(record.address,pair)});
    }finally{opened.keyring.fill(0);}
   },

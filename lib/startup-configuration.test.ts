@@ -8,8 +8,6 @@ test("startup reports names only and recognizes unresolved Key Vault references"
     S3RCH_RELEASE_COLOR: "test",
     APP_BUILD_REVISION: "a".repeat(40),
     S3RCH_SESSION_SIGNING_KEY: "@Microsoft.KeyVault(SecretUri=private-reference)",
-    S3RCH_IDENTITY_BLOB_ACCOUNT: "private-account",
-    S3RCH_IDENTITY_BLOB_CONTAINER: "private-container",
     S3RCH_MEDIA_SIGNING_KEY: "private-media",
     S3RCH_SERVICE_CREDENTIAL: "private-service",
     S3RCH_AUTHORITY_BACKEND: "acl",
@@ -28,8 +26,7 @@ test("inactive features and local startup do not emit feature requirements", () 
   const report = startupConfiguration(withSecretFiles({
     S3RCH_RELEASE_COLOR: "production", APP_BUILD_REVISION: "b".repeat(40),
     S3RCH_SESSION_SIGNING_KEY: "fixture", S3RCH_MEDIA_SIGNING_KEY: "fixture",
-    S3RCH_SERVICE_CREDENTIAL: "fixture", S3RCH_IDENTITY_BLOB_ACCOUNT: "fixture",
-    S3RCH_IDENTITY_BLOB_CONTAINER: "fixture",
+    S3RCH_SERVICE_CREDENTIAL: "fixture",
   }));
   assert.deepEqual(report?.missing, []);
 });

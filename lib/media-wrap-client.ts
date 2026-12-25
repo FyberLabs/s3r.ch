@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { hasExactFields } from "./identity/exact-fields";
 import {wrapItemDekToGroupEpoch} from "sociacl-ids/group-wrap";
 import {createGroupWrapClient} from "./media-group-wrap-client";
@@ -23,12 +24,12 @@ const fields = (value: unknown, names: string[]): value is Record<string, unknow
 
 /** The endpoint supplies current authorization independently of stored wrap labels.
  * It must be backed by the protected ACL source, never a public feed record. */
-export function createPrivateMediaReader(fetcher: typeof fetch = fetch, clock = () => Date.now() / 1000) {
+export function createPrivateMediaReader(fetcher: typeof fetch = spanFetch, clock = () => Date.now() / 1000) {
   const ciphertext = createMediaHttpClient(fetcher);
   async function delivery(object: string, epub: string, signal: AbortSignal): Promise<Delivery> {
     signal = AbortSignal.any([signal, AbortSignal.timeout(4000)]);
     signal.throwIfAborted();
-    const response = await fetcher("/api/media/read-wrap", { method: "POST", credentials: "same-origin",
+    const response = await fetcher("/media/read-wrap", { method: "POST", credentials: "same-origin",
       redirect: "error", cache: "no-store", signal, headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ object }) });
     // Fetch exposes decoded bytes even when Content-Encoding is retained. Bound

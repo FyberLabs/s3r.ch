@@ -1,3 +1,4 @@
+import { forumTarget } from "./nightly-squad-service";
 import { setTimeout as delay } from "node:timers/promises";
 import type { APIResponse, Browser, Page } from "playwright-core";
 import { hexToString, type Hex } from "viem";
@@ -7,7 +8,7 @@ import { MESH_LINK_STATEMENT, SIWE_STATEMENT } from "../lib/identity/config";
 import { isSeaPubkey } from "../lib/identity/forum-check";
 import { buildMeshLinkStatement } from "../lib/identity/mesh-link";
 import { parseSiweMessage } from "../lib/identity/siwe";
-import { TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE, TEST_SQUAD_FIXTURE, TEST_SQUAD_ROLE, parseTestSignupScope,
+import { TEST_SIGNUP_ORIGIN, TEST_SQUAD_FIXTURE, TEST_SQUAD_ROLE, parseTestSignupScope,
   signTestSeaSignup, type TestSquadAgentRole, type TestSquadRole } from "../lib/identity/test-sea-signup";
 import { testSquadFixtureToken } from "../lib/identity/test-squad-fixture-token";
 import { isSeaPair } from "../lib/identity/sea";
@@ -16,6 +17,7 @@ import { parseSiteSeaSessionStatus } from "../lib/identity/site-sea-session-stat
 import { squadView } from "../lib/squad-view";
 
 const origin = new URL(TEST_SIGNUP_ORIGIN);
+const TEST_SIGNUP_ROUTE = "/api/identity/sea-signup";
 const timeout = 20_000;
 type ReportStage = (stage: string) => void;
 
@@ -81,7 +83,7 @@ async function createSquad(page: Page, label: string, which: "first" | "second",
   await page.getByLabel("Name", { exact: true }).fill(label);
   reportStage(phase + "-submit");
   const [response] = await Promise.all([
-    page.waitForResponse(value => value.url() === origin.origin + "/api/squad/create" &&
+    page.waitForResponse(value => value.url() === forumTarget("/forums/create") &&
       value.request().method() === "POST", { timeout }),
     page.getByRole("button", { name: "Create squad", exact: true }).click(),
   ]);
@@ -302,7 +304,7 @@ export async function setupFreshSquadOwner(browser: Browser, tenant: string, fix
     page.on("response", response => {
       if (response.request().method() !== "GET") return;
       if (response.url() === origin.origin + "/api/identity/session") sessionStatus = response.status();
-      if (response.url() === origin.origin + "/api/squad/client-config") configStatus = response.status();
+      if (response.url() === forumTarget("/forums/client-config")) configStatus = response.status();
     });
     await page.getByRole("banner").getByRole("link", { name: "Feed", exact: true }).click();
     await page.getByRole("link", { name: "View squads", exact: true }).click();

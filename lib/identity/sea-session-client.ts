@@ -15,7 +15,7 @@ export type SeaSessionSigner = Readonly<{
 /** Explicit same-origin endpoints only. Session cookies remain HttpOnly; this
  * client never reads or persists bearer tokens. Callers must invalidate their
  * authority source on logout/key changes and renew via a fresh sign-in. */
-export function createSeaSessionClient(input: { base: string; origin: string; fetch?: typeof fetch; clock?: () => number }) {
+export function createSeaSessionClient(input: { base: string; origin: string; fetch?: typeof fetch; clock?: () => number; acceptBearer?: (token: string) => void }) {
   const origin = new URL(input.origin);
   if (origin.origin !== input.origin || origin.protocol !== "https:" || !/^\/[A-Za-z0-9/_-]+$/.test(input.base) || input.base.startsWith("//")) throw Error("Explicit HTTPS session scope required");
   const fetcher = input.fetch ?? fetch, base = input.base.replace(/\/$/, ""), clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
@@ -68,6 +68,12 @@ export function createSeaSessionClient(input: { base: string; origin: string; fe
       if (typeof signature !== "string" || signature.length > 16384 || !isForumSignature(signature)) return false;
       signal?.throwIfAborted();
       const result = await post("exchange", { challenge: reply.challenge, signature }, signal);
+      if (input.acceptBearer) {
+        if (result?.tokenType !== "Bearer" || typeof result.token !== "string" ||
+            !/^[A-Za-z0-9_.-]{1,8192}$/.test(result.token)) return false;
+        input.acceptBearer(result.token);
+        return true;
+      }
       return result?.ok === true && Object.keys(result).join() === "ok";
     } catch { return false; } finally { busy = false; }
   }

@@ -10,7 +10,7 @@ const config={origin:"https://gateway.example",tenant:"11111111-1111-4111-8111-1
   readers:[{principal,apiKey:"owner-only"},{principal:agent,apiKey:"agent-only"}]};
 const payload=(key:string)=>({context:{object,epoch:1,revisionId:"a".repeat(64)},
   readerEpub:key==="agent-only"?"fPJ7GI0DT36KUjgDBLUaw8CJaeJ38hs1pgtI_EdmmXg.B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E":"axfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpY.T-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU",expiresAt:102,wrapBase64:key==="agent-only"?"YWdlbnQ=":"b3duZXI="});
-const request=(body:unknown={object})=>new Request("https://s3r.ch/api/media/read-wrap",{method:"POST",
+const request=(body:unknown={object})=>new Request("https://s3r.ch/media/read-wrap",{method:"POST",
   headers:{origin:"https://s3r.ch","content-type":"application/json",authorization:"Bearer private"},body:JSON.stringify(body)});
 
 test("independent ACL credentials intersect rights and only agent material is returned",async()=>{

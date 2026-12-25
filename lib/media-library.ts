@@ -1,3 +1,4 @@
+import { mediaSession } from "./identity/browser-login";
 import type {GroupGrantedEntry} from "./media-group-item-catalog";
 import type {PendingItemWrap} from "./media-group-item-wrap-recovery";
 import type {PendingItemStatus} from "./media-group-item-status-recovery";
@@ -14,9 +15,8 @@ import type { MediaDeletionIntent } from "./media-deletion";
 import { readMemePngTags } from "./meme-png-tags";
 import { IPFS_RECORDING_TYPE } from "./ipfs-recording";
 import { mediaPreviewKind } from "./media-preview";
-import { createPrivateMediaBrowser } from "./media-browser-session";
+import { createPrivateMediaBrowser, mediaTransport } from "./media-browser-session";
 import { parseSiteSeaSessionStatus } from "./identity/site-sea-session-status";
-import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { isSeaPubkey } from "./identity/forum-check";
 import { subscribeUnlockedMeshPair } from "./identity/unlocked-mesh";
 
@@ -43,11 +43,11 @@ const empty = (): MediaLibraryState => ({busy:false,objects:[],page:0,nextPage:n
 
 /** Private, in-memory navigation. Never persists catalog entries or plaintext. */
 export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, options: {
-  fetcher?: typeof fetch; clock?: ()=>number;
+  session?: () => Promise<unknown>; fetcher?: typeof fetch; clock?: ()=>number;
   browser?: typeof createPrivateMediaBrowser;
   makeUrl?: (blob: Blob)=>string; revokeUrl?: (url: string)=>void;
 } = {}) {
-  const fetcher=options.fetcher ?? fetch, clock=options.clock ?? Date.now;
+  const fetcher=options.fetcher ?? mediaTransport, clock=options.clock ?? Date.now;
   const makeUrl=options.makeUrl ?? URL.createObjectURL, revokeUrl=options.revokeUrl ?? URL.revokeObjectURL;
   let state=empty(), key: string|null=null, principal: string|null=null, owner: string|null=null, expires=0, generation=0, disposed=false;
   let deletionIntent: MediaDeletionIntent|null=null;
@@ -61,18 +61,9 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
   }
   const unsubscribe=subscribeUnlockedMeshPair(()=>reset("Identity changed. Refresh your media."));
   async function session(signal: AbortSignal) {
-    let response:Response;
-    try {response=await fetcher("/api/identity/sea/session",{credentials:"same-origin",cache:"no-store",redirect:"error",signal});}
-    catch {throw new SessionUnavailable();}
-    if(response.status>=500 || response.status===429) {
-      await response.body?.cancel().catch(()=>{});throw new SessionUnavailable();
-    }
-    if(!response.ok || response.headers.get("content-type")?.split(";")[0]!=="application/json") {
-      await response.body?.cancel().catch(()=>{});throw Error("Sign in with your saved identity to view media.");
-    }
-    let raw:unknown;
-    try {raw=await readBoundedIdentityJson(response,4096,signal);}
-    catch {throw new SessionUnavailable();}
+    let raw: unknown;
+    try { raw = await (options.session ?? mediaSession)(); }
+    catch { throw new SessionUnavailable(); }
     signal.throwIfAborted();
     const value=parseSiteSeaSessionStatus(raw,clock());
     if(!value?.currentKey)throw Error("Sign in with your saved identity to view media.");

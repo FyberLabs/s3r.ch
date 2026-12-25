@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { hasExactFields } from "./identity/exact-fields";
 import { parseMediaGroupScope, type MediaGroupScope } from "./media-group";
 import { objectPrincipal } from "./identity/forum-authority-records";
@@ -44,12 +45,12 @@ export function parseMediaGroupConsent(input:unknown,scope:MediaGroupScope,membe
 }
 
 export async function readMediaGroupConsent(object:string,scope:MediaGroupScope,member:string,
-  fetcher:typeof fetch=fetch,signal?:AbortSignal,clock=()=>Date.now()/1000,withdraw=false) {
+  fetcher:typeof fetch= spanFetch,signal?:AbortSignal,clock=()=>Date.now()/1000,withdraw=false) {
   const held=parseMediaGroupScope(scope);
   if(!object.startsWith("media_")||!isCanonicalObjectId(object)||!isSeaPubkey(member))return fail();
   const deadline=AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);
   deadline.throwIfAborted();
-  const response=await fetcher(withdraw?"/api/media/group-withdrawal-view":"/api/media/group-consent-view",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",
+  const response=await fetcher(withdraw?"/media/group-withdrawal-view":"/media/group-consent-view",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",
     headers:{"Content-Type":"application/json"},body:JSON.stringify({object,...held}),signal:deadline});
   if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
     await response.body?.cancel().catch(()=>{});return fail();

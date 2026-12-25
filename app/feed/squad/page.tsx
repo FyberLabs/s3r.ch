@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect } from "react";
+import { squadProjectRequest, squadRosterRequest } from "@/lib/squad-operations";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SquadForum } from "@/components/SquadForum";
 import { SquadProjectPanel } from "@/components/SquadProjectPanel";
@@ -19,6 +21,17 @@ export default function SquadForumPage() {
   const pair = useSquadPageSigner(session ? sessionSigningKey(session) : null);
   const squad = config?.squad ?? null;
   const client = config && squad ? config : null;
+  useEffect(() => {
+    if (location.origin !== "https://test.s3r.ch" || !session || !squad) return;
+    // Next bundles the operations inside this page. Keep them bound to its active forum.
+    const operations = {
+      project: (body: object, signal: AbortSignal) => squadProjectRequest(squad.forumId, body, signal),
+      roster: (signal: AbortSignal) => squadRosterRequest(squad.forumId, signal),
+      forum: squad.forumId,
+    };
+    Object.defineProperty(window, "squadOperations", { value: operations, configurable: true });
+    return () => { Reflect.deleteProperty(window, "squadOperations"); };
+  }, [session, squad]);
 
   return (
     <ForumAuthorityProvider>
@@ -44,7 +57,6 @@ export default function SquadForumPage() {
               pair={pair}
               squad={squad}
               origin={client.origin}
-              sessionBase={client.sessionBase}
               authorityEndpoint={client.authorityEndpoint}
               statementEndpoint={client.statementEndpoint}
               config={client.config}

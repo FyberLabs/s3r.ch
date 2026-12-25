@@ -15,14 +15,6 @@ function copy(src, dest) {
 copy(path.join(__dirname, "..", ".next", "static"), path.join(standalone, ".next", "static"));
 copy(path.join(__dirname, "..", "public"), path.join(standalone, "public"));
 copy(path.join(standalone, "public/feed-cache/empty.json"), path.join(standalone, "public/feed-cache/snapshot.json"));
-copy(path.join(__dirname, "..", "public-feed-cache.cjs"), path.join(standalone, "public-feed-cache.cjs"));
-copy(path.join(__dirname, "..", "identity-storage.cjs"), path.join(standalone, "identity-storage.cjs"));
-copy(path.join(__dirname, "..", "identity-link-schema.cjs"), path.join(standalone, "identity-link-schema.cjs"));
-copy(path.join(__dirname, "..", "identity-blob.cjs"), path.join(standalone, "identity-blob.cjs"));
-copy(path.join(__dirname, "..", "identity-blob-worker.cjs"), path.join(standalone, "identity-blob-worker.cjs"));
-copy(path.join(__dirname, "..", "identity-health.cjs"), path.join(standalone, "identity-health.cjs"));
-copy(path.join(__dirname, "..", "identity-monitor.cjs"), path.join(standalone, "identity-monitor.cjs"));
-copy(path.join(__dirname, "..", "identity-probe-worker.cjs"), path.join(standalone, "identity-probe-worker.cjs"));
 console.log("[s3r.ch] standalone assets copied");
 
 // The same image can run the bootstrap peer without loading Next or identity.
@@ -49,9 +41,3 @@ async function copyPeerDependencies() {
 copy(path.join(__dirname, "..", ".next", "seed-peer.cjs"), path.join(standalone, "seed-peer.cjs"));
 copyPeerDependencies().catch(error => { console.error(error); process.exitCode = 1; });
 
-// Ship the create-only forum store initializer beside the standalone server and Blob worker.
-require("esbuild").buildSync({
-  entryPoints: [path.join(__dirname, "init-forum-store.ts")],
-  outfile: path.join(standalone, "init-forum-store.cjs"),
-  bundle: true, platform: "node", format: "cjs", packages: "external",
-});

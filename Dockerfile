@@ -14,6 +14,24 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # NEXT_PUBLIC_* is inlined at `next build`. Empty ARG omits WalletConnect;
 # injected + ungated Smart Wallet still ship.
+ARG NEXT_PUBLIC_TURN_URL
+ENV NEXT_PUBLIC_TURN_URL=$NEXT_PUBLIC_TURN_URL
+ARG NEXT_PUBLIC_MEDIA_URL
+ENV NEXT_PUBLIC_MEDIA_URL=$NEXT_PUBLIC_MEDIA_URL
+ARG NEXT_PUBLIC_CONTACTS_URL
+ENV NEXT_PUBLIC_CONTACTS_URL=$NEXT_PUBLIC_CONTACTS_URL
+ARG NEXT_PUBLIC_VAULT_URL
+ENV NEXT_PUBLIC_VAULT_URL=$NEXT_PUBLIC_VAULT_URL
+ARG NEXT_PUBLIC_GRANTS_URL
+ENV NEXT_PUBLIC_GRANTS_URL=$NEXT_PUBLIC_GRANTS_URL
+ARG NEXT_PUBLIC_FORUMS_URL
+ENV NEXT_PUBLIC_FORUMS_URL=$NEXT_PUBLIC_FORUMS_URL
+ARG NEXT_PUBLIC_DEVICE_URL
+ENV NEXT_PUBLIC_DEVICE_URL=$NEXT_PUBLIC_DEVICE_URL
+ARG NEXT_PUBLIC_LINKED_URL
+ENV NEXT_PUBLIC_LINKED_URL=$NEXT_PUBLIC_LINKED_URL
+ARG NEXT_PUBLIC_OIDC_ISSUER
+ENV NEXT_PUBLIC_OIDC_ISSUER=$NEXT_PUBLIC_OIDC_ISSUER
 ARG NEXT_PUBLIC_MEDIA_TENANT_ID
 ENV NEXT_PUBLIC_MEDIA_TENANT_ID=$NEXT_PUBLIC_MEDIA_TENANT_ID
 ARG NEXT_PUBLIC_SEED_PEER_URL
@@ -51,20 +69,12 @@ COPY --from=builder /app/edge/public-pages.mjs /app/edge-entry.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder /app/forum-agent ./forum-agent
-COPY --from=builder --chown=nextjs:nodejs /app/identity-storage.cjs ./identity-storage.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-link-schema.cjs ./identity-link-schema.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-blob.cjs ./identity-blob.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-blob-worker.cjs ./identity-blob-worker.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-health.cjs ./identity-health.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-monitor.cjs ./identity-monitor.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-probe-worker.cjs ./identity-probe-worker.cjs
 
 RUN mkdir -p /app/data && chown nextjs:nodejs /app/data /app/public/feed-cache
 ENV GUN_FILE=/app/data/radata
 ENV GUN_SNAPSHOT=/app/data/snapshot.json
 
-# Gun radisk, the seeder snapshot, and the forum file. Production identity
-# is an Azure Blob, not this directory. The process runs as nextjs (uid 1001).
+# Persistent data belongs to the seed peer.
 VOLUME /app/data
 USER nextjs
 EXPOSE 8080

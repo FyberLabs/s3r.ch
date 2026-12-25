@@ -9,12 +9,12 @@ const squad = { owner, forumId: `forum_${seaToPrincipalKey(owner)}_${"a".repeat(
 const snapshot = { completeThrough: 100, history: { completeThrough: 100, accounts: [], links: [] }, rows: [] };
 const envelope = { version: 1, forumId: squad.forumId, owner, evaluatedAt: 100, snapshot };
 const response = (value: unknown) => Response.json(value);
-const readWith = (fetcher: typeof fetch) => createHttpForumAuthorityReader({ endpoint: "/api/squad/authority", squad, fetch: fetcher });
+const readWith = (fetcher: typeof fetch) => createHttpForumAuthorityReader({ endpoint: "/forums/authority", squad, fetch: fetcher });
 
 test("authority request binds scope/time and requires same-origin session transport", async () => {
   const controller = new AbortController();
   const read = readWith(async (url, init) => {
-    assert.equal(url, "/api/squad/authority");
+    assert.equal(url, "/forums/authority");
     assert.equal(init?.mode, "same-origin"); assert.equal(init?.credentials, "same-origin");
     assert.equal(init?.redirect, "error"); assert.equal(init?.cache, "no-store");
     assert.equal(init?.signal, controller.signal); assert.equal(init?.method, "POST");

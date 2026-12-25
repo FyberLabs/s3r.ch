@@ -61,7 +61,7 @@ test("pulls and boots the immutable published digest, never the local rebuild or
   assert.deepEqual(r.calls.filter(args => args[0] === "legal-routes"), [["legal-routes","http://127.0.0.1:3921"]]);
   const runs = r.calls.filter(args => args[0] === "run");
   assert.ok(runs.some(args => args.includes("-d")), "actually boots the published image");
-  assert.ok(runs.some(args => args.some(a => a.includes("require.resolve('viem')"))));
+  assert.ok(runs.some(args => args.some(a => a.includes("require.resolve('gun')"))));
   assert.ok(runs.every(args => args.includes(`${image}@${digest}`)));
   assert.ok(!r.calls.flat().includes("s3rch:release"));
   assert.ok(!r.calls.flat().includes(`${image}:0.1.0`));

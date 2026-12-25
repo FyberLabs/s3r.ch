@@ -1,5 +1,6 @@
 "use client";
 
+import { spanFetch } from "../lib/spanopticon";
 import { useEffect, useRef, useState } from "react";
 import { isSeaPubkey } from "@/lib/identity/forum-check";
 import type { SeaPair } from "@/lib/identity/sea";
@@ -10,7 +11,7 @@ class EnrollmentCapacity extends Error {}
 class ContributorIdentityRequired extends Error {}
 
 async function request<T>(forum: string, payload: object, signal: AbortSignal, path = "enrollment"): Promise<T | null> {
-  const response = await fetch(`/api/squad/${encodeURIComponent(forum)}/${path}`, {
+  const response = await spanFetch(`/forums/${encodeURIComponent(forum)}/${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...payload, forum }), redirect: "error", credentials: "same-origin",
     cache: "no-store", signal,

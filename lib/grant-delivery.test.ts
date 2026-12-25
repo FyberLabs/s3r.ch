@@ -383,7 +383,7 @@ it("queues distinct inbox proofs beyond the concurrent read limit", async t => {
   });
   const owner = createMemorySeeAcl(), recipient = createMemorySeeAcl();
   const controller = new AbortController();
-  const receive = createGrantInboxReader(controller.signal);
+  const receive = createGrantInboxReader(controller.signal, fetch);
   const deliveries = Array.from({ length: 33 }, (_, index) => {
     const item = nativePost("queued grant", index.toString(16).padStart(4, "0"));
     admitNativePost(owner, item, ALICE_PRINCIPAL);
@@ -433,7 +433,7 @@ it("retries a revocation while authority is unavailable and stops when the inbox
     return status === 200 ? Response.json({ currentKey: ALICE }) : new Response(null, { status });
   });
   const controller = new AbortController();
-  const receive = createGrantInboxReader(controller.signal);
+  const receive = createGrantInboxReader(controller.signal, fetch);
   const submit = () => receive(row, BOB, revoke.kindKey, revoke.objectKey);
   const settle = () => new Promise<void>(resolve => setImmediate(resolve));
   try {

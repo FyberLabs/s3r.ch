@@ -22,7 +22,7 @@ test("registration and uploads send only bounded signed metadata or snapshotted 
   assert.deepEqual(calls[1].init.body, bytes);
   assert.deepEqual(Object.fromEntries(new Headers(calls[1].init.headers)), { "content-type": "application/octet-stream", "x-media-sha256": reference.sha256 });
   for (const call of calls) {
-    assert.equal(call.url, `/api/media/${object}`); assert.equal(call.init.credentials, "same-origin");
+    assert.equal(call.url, `/media/${object}`); assert.equal(call.init.credentials, "same-origin");
     assert.equal(call.init.redirect, "error"); assert.equal(call.init.cache, "no-store");
   }
 });

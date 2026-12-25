@@ -24,7 +24,7 @@ async function setup(challengeDomain?: string) {
   return { pair, squad, sessions, cookies, actions, fetcher };
 }
 test("browser client signs in with real SEA proof and clears cookies on logout", async () => {
-  const h = await setup(), client = createSquadSessionClient({ base: "/api/squad/session", origin: "https://s3r.ch", squad: h.squad, fetch: h.fetcher });
+  const h = await setup(), client = createSquadSessionClient({ base: "/forums/session", origin: "https://s3r.ch", squad: h.squad, fetch: h.fetcher });
   assert.equal(await client.signIn(h.pair), true);
   assert.deepEqual(await h.sessions.authenticate(h.cookies.get("__Host-s3rch-squad-session")!), { key: h.pair.pub });
   assert.equal(await client.logout(), true); assert.equal(h.cookies.size, 0);
@@ -33,7 +33,7 @@ test("browser client signs in with real SEA proof and clears cookies on logout",
 test("foreign-origin challenges and aborted sign-in never reach exchange", async () => {
   const h = await setup(); let exchanges = 0;
   const foreign = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin: "https://other.example", secret: "s".repeat(32), consume: async () => true });
-  const client = createSquadSessionClient({ base: "/api/squad/session", origin: "https://s3r.ch", squad: h.squad,
+  const client = createSquadSessionClient({ base: "/forums/session", origin: "https://s3r.ch", squad: h.squad,
     fetch: async url => { if (String(url).endsWith("exchange")) exchanges++; return Response.json({ challenge: await foreign.challenge(h.pair.pub) }); } });
   assert.equal(await client.signIn(h.pair), false); assert.equal(exchanges, 0);
   const controller = new AbortController(); controller.abort();
@@ -43,7 +43,7 @@ test("foreign-origin challenges and aborted sign-in never reach exchange", async
 
 test("browser signing intent accepts a backend-bound challenge through the existing cookie exchange", async () => {
   const h = await setup("a".repeat(64));
-  const client = createSquadSessionClient({ base: "/api/squad/session", origin: "https://s3r.ch", squad: h.squad, fetch: h.fetcher });
+  const client = createSquadSessionClient({ base: "/forums/session", origin: "https://s3r.ch", squad: h.squad, fetch: h.fetcher });
   assert.equal(await client.signIn(h.pair), true);
   assert.deepEqual(await h.sessions.authenticate(h.cookies.get("__Host-s3rch-squad-session")!), { key: h.pair.pub });
   assert.deepEqual(h.actions, ["challenge", "exchange"]);
@@ -56,7 +56,7 @@ test("browser refuses malformed challenge domains and non-challenge token types 
     "s3rch-identity-challenge-v1:" + "A".repeat(64), "s3rch-identity-challenge-v1:" + "a".repeat(65)]) {
     let exchanges = 0;
     const challenge = await new SignJWT(payload).setProtectedHeader({ alg: "HS256", typ }).sign(new TextEncoder().encode("s".repeat(32)));
-    const client = createSquadSessionClient({ base: "/api/squad/session", origin: "https://s3r.ch", squad: h.squad,
+    const client = createSquadSessionClient({ base: "/forums/session", origin: "https://s3r.ch", squad: h.squad,
       fetch: async url => { if (String(url).endsWith("exchange")) exchanges++; return Response.json({ challenge }); } });
     assert.equal(await client.signIn(h.pair), false, typ); assert.equal(exchanges, 0);
   }

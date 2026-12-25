@@ -167,7 +167,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
   }), [authority, forumId, view.owner, graphAt]);
   const businessRoles = useMemo(() => createBusinessRoles(forumId, proofs.valid), [proofs]);
   const [seaPub, setSeaPub] = useState<string | null>(null);
-  const [oauthLinked, setOauthLinked] = useState(false);
+
   const [vitals, setVitals] = useState<VitalsMode>("auto");
   const [readReports, setReadReports] = useState(new Set<string>());
   const [tab, setTab] = useState<ForumTab>("board");
@@ -268,25 +268,6 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
       if (result !== "signed") retryOnNextRefresh();
     }, retryOnNextRefresh);
   }, [session, liveEnabled, forumId, forumLabel, view.owner, seaPub, aclRev, proofs]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/identity/oauth/session", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) return false;
-        const body = (await response.json()) as { linked?: unknown };
-        return body.linked === true;
-      })
-      .then((linked) => {
-        if (!cancelled) setOauthLinked(linked);
-      })
-      .catch(() => {
-        if (!cancelled) setOauthLinked(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function noteNeedHighWater(need: ForumNeed) {
     // Called only after signature and admission checks. Never promote the
@@ -1678,7 +1659,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
   const ledgerWritable = !!(ledgerReadable && viewer && authority?.graph.checkPost(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
   const memoryCurrent = () => !!(sessionKey && proofs.ready() && viewer && signingPrincipal() === viewer && authority?.graph.checkForumSee(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
   const displayForumLabel = meshName ?? forumLabel;
-  return { memoryCurrent, sendCollection: (body: string) => onSend(false, body), ledgerReadable, ledgerWritable, sendLedger: (body: string) => onSend(false, body), forumId, forumLabel: displayForumLabel, liveEnabled, authorLabel, seaPub, oauthLinked,
+  return { memoryCurrent, sendCollection: (body: string) => onSend(false, body), ledgerReadable, ledgerWritable, sendLedger: (body: string) => onSend(false, body), forumId, forumLabel: displayForumLabel, liveEnabled, authorLabel, seaPub,
     vitals, setVitals,
     tab, setTab, filters, query, setQuery, setSelected, notice, draft, setDraft,
     offerBody, setOfferBody, roster, visible, active, chat, needs, offers,

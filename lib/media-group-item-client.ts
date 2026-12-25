@@ -9,7 +9,7 @@ export async function readGroupItemContext(object:string,scope:MediaGroupScope,o
   fetcher:typeof fetch,clock:()=>number,signal:AbortSignal):Promise<GroupItemContext>{
   const body=parseGroupCommand("item-view",{object,...scope},owner);
   const held=AbortSignal.any([signal,AbortSignal.timeout(4000)]);held.throwIfAborted();
-  const response=await fetcher("/api/media/groups/item-view",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal:held,
+  const response=await fetcher("/media/groups/item-view",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal:held,
     headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
     await response.body?.cancel().catch(()=>{});throw Error("Group item context unavailable");
@@ -28,7 +28,7 @@ export async function readGroupItemEpochPlan(object:string,scope:MediaGroupScope
   fetcher:typeof fetch,clock:()=>number,signal:AbortSignal){
   const body=parseGroupCommand("item-epoch-view",{object,...scope},owner);
   const held=AbortSignal.any([signal,AbortSignal.timeout(4000)]);held.throwIfAborted();
-  const response=await fetcher("/api/media/groups/item-epoch-view",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal:held,
+  const response=await fetcher("/media/groups/item-epoch-view",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal:held,
     headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
     await response.body?.cancel().catch(()=>{});throw Error("Group item epoch unavailable");

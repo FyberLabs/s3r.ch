@@ -1,3 +1,5 @@
+import {groupTransport} from "./media-group-request";
+import { spanFetch } from "./spanopticon";
 import {parseGroupKeySnapshot,signPrivateGroupEpoch,signPrivateGroupFinalization} from "sociacl-ids/private-media";
 import {parseMediaGroupScope,type MediaGroupScope} from "./media-group";
 import {parseGroupCommand,parseGroupCommandResult,groupRequestLimit,groupResponseLimit,type GroupCommandAction} from "./media-group-command";
@@ -11,21 +13,9 @@ export function parseSignedGroupKeyCommand(input:unknown,principal:string):Signe
 }
 
 /** Uses current protected preparation. Exact replay never creates another key/signature. */
-export function createGroupKeyClient(principal:string,fetcher:typeof fetch=fetch,clock=()=>Date.now()/1000) {
+export function createGroupKeyClient(principal:string,fetcher:typeof fetch= spanFetch,clock=()=>Date.now()/1000) {
   if(!isSeaPubkey(principal))return fail();
-  const deadline=(signal?:AbortSignal)=>AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);
-  async function request(action:GroupCommandAction,body:Record<string,unknown>,signal:AbortSignal){
-    const parsed=parseGroupCommand(action,body,principal),raw=JSON.stringify(parsed);
-    if(new TextEncoder().encode(raw).length>groupRequestLimit(action))return fail();
-    signal.throwIfAborted();
-    const response=await fetcher("/api/media/groups/"+action,{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",signal,
-      headers:{"Content-Type":"application/json"},body:raw});
-    if(response.status!==200||response.headers.get("content-type")?.split(";")[0]!=="application/json"){
-      await response.body?.cancel().catch(()=>{});return fail();
-    }
-    const result=parseGroupCommandResult(action,await readBoundedIdentityJson(response,groupResponseLimit(action),signal),parsed,clock(),principal);
-    signal.throwIfAborted();return result;
-  }
+  const {deadline,request}=groupTransport(principal,fetcher,clock,fail);
   return Object.freeze({
     async allocate(scope:MediaGroupScope,signal?:AbortSignal){
       await request("allocate",parseMediaGroupScope(scope),deadline(signal));

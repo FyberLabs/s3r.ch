@@ -71,9 +71,9 @@ test("owner identity and local storage refusal prevent mutation",async()=>{
   f.deny(true);await assert.rejects(applyEpochDelivery({...f.input,expected:(await pendingEpochDelivery(f.input))!}));
 });
 test("owner-maintenance proxy is authenticated and returns bounded opaque context",async()=>{
-  const f=await setup(),response=await f.input.fetcher('/api/media/groups/item-owner-wrap-read',{body:JSON.stringify(target)}),value=await response.json();
+  const f=await setup(),response=await f.input.fetcher('/media/groups/item-owner-wrap-read',{body:JSON.stringify(target)}),value=await response.json();
   let calls=0;const service=createMediaGroupService({origin:'https://acl.example',tenant,readers:[{principal:owner,apiKey:'private'}]},'https://site.example',async()=>owner,async()=>{calls++;return Response.json(value);},()=>100);
-  const request=(body:unknown)=>new Request('https://site.example/api/media/groups/item-owner-wrap-read',{method:'POST',headers:{Origin:'https://site.example','Content-Type':'application/json'},body:JSON.stringify(body)});
+  const request=(body:unknown)=>new Request('https://site.example/media/groups/item-owner-wrap-read',{method:'POST',headers:{Origin:'https://site.example','Content-Type':'application/json'},body:JSON.stringify(body)});
   assert.equal((await service('item-owner-wrap-read',request(target))).status,200);
   assert.equal((await service('item-owner-wrap-read',request({...target,reader}))).status,400);assert.equal(calls,1);
 });

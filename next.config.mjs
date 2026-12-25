@@ -13,12 +13,6 @@ const nextConfig = {
     "@faker-js/faker",
     "@farcaster/core",
     "undici",
-    "@azure/identity",
-    "@azure/storage-blob",
-    // Identity workers load identity-link-schema.cjs, which require()s viem
-    // outside the Next bundle. Keep viem external so standalone tracing
-    // copies its CommonJS build (node_modules/viem/_cjs).
-    "viem",
   ],
   // TypeScript 7 ships the native tsc CLI, not the JS compiler API
   // Next's default typecheck backend still calls. Use the project tsc.
@@ -41,10 +35,4 @@ const nextConfig = {
   },
 };
 
-export default async function config(phase) {
-  if (phase === "phase-development-server") {
-    const { restorePublicFeed } = await import("./public-feed-cache.cjs");
-    restorePublicFeed(process.cwd(), process.env.GUN_SNAPSHOT || "data/snapshot.json");
-  }
-  return nextConfig;
-}
+export default nextConfig;
