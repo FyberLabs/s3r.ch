@@ -16,9 +16,10 @@ import {
   forumAuthorityRotationResignComplete,
   planForumAuthorityRotationResign,
 } from "./forum-authority-rotation-resign";
-import { publishSquadForumAuthorityResign } from "../squad-forum-authority-resign";
+import { finishForumRotation } from "./forum-rotation-client";
+import { handleForumRotation } from "../squad-forum-authority-resign";
 import type { BotStatementSource } from "../forum-bot-statement-admission";
-import { roomAuthorityReadDiagnosticsBlock } from "../room-authority-diagnostics";
+import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "../room-authority-diagnostics";
 
 const b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
 const secret = (n: number) => {
@@ -289,20 +290,28 @@ test("publishSquadForumAuthorityResign appends current-key replacements", async 
       return true;
     },
   };
-  const result = await publishSquadForumAuthorityResign({
-    forumId: forum,
-    owner,
-    writerKey: pub(2),
-    secret: secret(2),
-    source,
-    clock: () => time,
-  });
-  assert.equal(result, "appended");
+  const origin = "https://test.s3r.ch";
+  const pair = { pub: pub(2), priv: b64(secret(2)), epub: "", epriv: "" };
+  const send: typeof fetch = async (url, init) => {
+    assert.ok(!String(init?.body).includes(pair.priv));
+    const request = new Request(new URL(String(url), origin), init);
+    request.headers.set("origin", origin);
+    return handleForumRotation(request, {
+      origin, source, authenticate: async () => ({ key: pair.pub }), clock: () => time,
+    });
+  };
+  const finish = () => finishForumRotation(owner, pair, AbortSignal.timeout(5000), () => {}, send);
+  await assert.rejects(finishForumRotation(helper, pair, AbortSignal.timeout(5000), () => {}, send));
+  assert.equal(fence, "0");
+  await finish();
+  await finish();
+  assert.equal(fence, "1");
   const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
   const refreshed = await authority.refresh(snapshot, time);
   assert.ok(refreshed.ok);
   assert.equal(authority.graph.ownerOf(forum, time), owner);
   assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, true);
+  assert.equal(roomAuthorityDiagnosticsBlock(refreshed.diagnostics, snapshot, authority.graph, forum, time), false);
   assert.equal(roomAuthorityReadDiagnosticsBlock(refreshed.diagnostics, snapshot, authority.graph, time), false);
 });
 

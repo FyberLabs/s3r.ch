@@ -24,7 +24,7 @@ export type ForumAuthorityResignIntent = Readonly<{
   fields: Readonly<Record<string, unknown>>;
 }>;
 
-function authorityPrincipal(row: ParsedAuthority): string {
+export function authorityPrincipal(row: ParsedAuthority): string {
   return row.kind === "object" ? row.row.owner : row.signer;
 }
 

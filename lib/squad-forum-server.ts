@@ -180,7 +180,7 @@ export function createSquadForumServer(
           if (clock() > at) continue;
           const { graph } = authority;
           if (clock() !== at || !verified.ok) break;
-          if (roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) break;
+          if (roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at)) break;
           return {
             current: () => clock() === at && !signal.aborted,
             principal(key) {

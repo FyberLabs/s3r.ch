@@ -1,3 +1,4 @@
+import {finishForumRotation} from './forum-rotation-client';
 import {prepareRecoveryRotation} from './recovery-rotation-client';
 import {commitRecoveryCopy} from './recovery-store-commit';
 import {signRecoveryCurrentPut,signRecoveryCommit} from 'sociacl-ids/recovery';
@@ -13,7 +14,7 @@ import {createAuthority} from 'acl-sea-device-authority';
 import {createRelay} from 'auth-sea-relay';
 import {reconcile,type Identity,type Scope} from 'sea-device-link';
 import type {Adapters} from 'sea-device-link-ui';
-import {importKeyring,exportKeyring,closeKeyring} from 'sociacl-ids/keyring';
+import {importKeyring,exportCurrentPair,exportKeyring,closeKeyring} from 'sociacl-ids/keyring';
 import {createDeviceStorage,deviceRecords,prepareDeviceProtection,unlockDeviceRecord,same,type DeviceRecord} from './device-storage';
 import {readBoundedIdentityJson} from './bounded-json';
 import {readSingleUnlockedIdentity,readUnlockedMeshRevision,rememberUnlockedMeshPair} from './unlocked-mesh';
@@ -120,6 +121,9 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
      const currentState=()=>{guard();return state();},handle=importKeyring(held.keyring,held.identity,currentState);
      try{return use(handle,currentState);}finally{closeKeyring(handle);}
     }
+    const pair=await withKeyring((handle,state)=>exportCurrentPair(handle,state));
+    await finishForumRotation(row.principal,pair,abort.signal,guard);
+    guard();
     return await commitRecoveryCopy(row,{current,signal:abort.signal,
      read:async slot=>(await request('recovery-read',{slot})).body,
      authorize:async()=>{await withKeyring(()=>undefined);},

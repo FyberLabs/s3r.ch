@@ -92,7 +92,7 @@ export function createVaultApiResolver(
     const authority = getProductionForumAuthority(site.config, clock);
     const result = await authority.refresh(snapshot, at);
     signal.throwIfAborted();
-    if (!result.ok || roomAuthorityReadDiagnosticsBlock(result.diagnostics, snapshot) || clock() !== at) return null;
+    if (!result.ok || roomAuthorityReadDiagnosticsBlock(result.diagnostics, snapshot, authority.graph, at) || clock() !== at) return null;
     const owner = authority.graph.principalForKey(session.key, at);
     return owner ? { owner, key: session.key } : null;
   };

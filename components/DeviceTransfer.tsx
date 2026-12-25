@@ -111,7 +111,7 @@ function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
     })}>Replace restored keys with confirmed rotation</button>
    </div>}
    {session.recoveryStoreEnabled&&session.recoveryRotationEnabled&&<div>
-    <p>After restoring the confirmed new keys, select the pending file again to make it your current stored backup. This replaces the previous stored backup and clears the pending slot. Keep your downloaded copy.</p>
+    <p>Sign in with the confirmed new keys, then select the pending file again. This re-signs forum permissions before making the backup current. Retry with the same file if interrupted. This replaces the previous stored backup and clears the pending slot. Keep your downloaded copy.</p>
     <button disabled={busy||!recoveryFile} onClick={()=>void work(async()=>{
      const selected=recoveryFile;setRecoveryFile(null);let bytes:Uint8Array|undefined;
      try{

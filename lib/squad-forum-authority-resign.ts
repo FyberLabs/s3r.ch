@@ -1,111 +1,124 @@
 import type { BotStatementSource } from "./forum-bot-statement-admission";
 import {
-  FORUM_SNAPSHOT_RESPONSE_BYTE_CAP,
-  FORUM_SNAPSHOT_ROW_CAP,
-  forumOwnerQuotaExceeded,
-  forumSnapshotResponseBytes,
+  FORUM_SNAPSHOT_RESPONSE_BYTE_CAP, FORUM_SNAPSHOT_ROW_CAP,
+  forumOwnerQuotaExceeded, forumSnapshotResponseBytes,
 } from "./forum-statement-owner-quota";
 import {
-  forumAuthorityResignDiagnosticsBlock,
+  appendForumAuthorityRotationResign, authorityPrincipal, forumAuthorityResignDiagnosticsBlock,
   forumAuthorityRotationResignComplete,
-  planForumAuthorityRotationResign,
-  type ForumAuthorityResignIntent,
 } from "./identity/forum-authority-rotation-resign";
 import { getProductionForumAuthority, FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority-runtime";
 import { parseForumAuthority } from "./identity/forum-authority-records";
-import { signForumAuthorityRow } from "./identity/forum-authority-sign";
+import { forumRowEdgeContext, verifyForumAuthorityRowAtEdge } from "./identity/forum-edge-verify";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { readBoundedIdentityJson } from "./identity/bounded-json";
+import { matchesBrowserOrigin } from "./request-origin";
 
-type AuthorityRow = ForumAuthoritySnapshot["rows"][number];
+type Source = {
+  source: BotStatementSource;
+  authenticate(request: Request): Promise<{ key: string } | null>;
+  origin: string;
+  clock?: () => number;
+};
 
-export type SquadForumAuthorityResignErrorCode = "unavailable" | "not-owner" | "conflict" | "incomplete";
-
-export class SquadForumAuthorityResignError extends Error {
-  readonly code: SquadForumAuthorityResignErrorCode;
-  constructor(code: SquadForumAuthorityResignErrorCode) {
-    super(code);
-    this.name = "SquadForumAuthorityResignError";
-    this.code = code;
-  }
+function owned(row: ForumAuthoritySnapshot["rows"][number], principal: string) {
+  const parsed = parseForumAuthority(row.kind, row.record);
+  return parsed && authorityPrincipal(parsed) === principal;
 }
 
-async function verifyResignSnapshot(
-  forumId: string,
-  principal: string,
-  currentKey: string,
-  at: number,
-  snapshot: ForumAuthoritySnapshot,
-  clock: () => number,
-): Promise<void> {
+async function checkSnapshot(snapshot: ForumAuthoritySnapshot, principal: string, writerKey: string,
+  at: number, clock: () => number, requireComplete: boolean) {
   const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
   const verified = await authority.refresh(snapshot, at);
-  if (!verified.ok || forumAuthorityResignDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, principal, currentKey, at) ||
-      authority.graph.ownerOf(forumId, at) !== principal) {
-    throw new SquadForumAuthorityResignError("incomplete");
-  }
+  if (!verified.ok || clock() !== at || authority.graph.principalForKey(writerKey, at) !== principal ||
+      authority.graph.writerKey(principal, at, at) !== writerKey) throw Error("Rotation authority unavailable");
+  if (!requireComplete) return;
+  const diagnostics = verified.diagnostics.filter(d => owned(snapshot.rows[d.index], principal));
+  if (forumAuthorityResignDiagnosticsBlock(diagnostics, snapshot, authority.graph, principal, writerKey, at) ||
+      !forumAuthorityRotationResignComplete(snapshot, principal, writerKey, at)) throw Error("Incomplete rotation");
 }
 
-/** Re-sign retired-key forum ownership, grants, memberships, and cancels after owner rotation. */
+// Recompute the entire batch from fresh server state. The browser supplies only
+// signatures, never replacement fields, a principal's private key, or a fence.
 export async function publishSquadForumAuthorityResign(input: {
-  forumId: string;
-  owner: string;
-  writerKey: string;
-  secret: Uint8Array;
-  source: BotStatementSource;
-  clock?: () => number;
-}): Promise<"complete" | "appended"> {
-  const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  source: BotStatementSource; principal: string; writerKey: string; issuedAt: number;
+  signatures: readonly string[]; signal: AbortSignal; clock: () => number;
+}) {
+  const { source, principal, writerKey, issuedAt, signatures, signal, clock } = input;
   const at = clock();
-  const held = await input.source.read(at, AbortSignal.timeout(5000));
-  const snapshot = structuredClone(held.snapshot);
-  const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
-  const current = await authority.refresh(snapshot, at);
-  if (!current.ok) throw new SquadForumAuthorityResignError("unavailable");
-  const principal = input.owner;
-  if (authority.graph.principalForKey(input.writerKey, at) !== principal ||
-      authority.graph.writerKey(principal, at, at) !== input.writerKey) {
-    throw new SquadForumAuthorityResignError("not-owner");
-  }
-  if (forumAuthorityRotationResignComplete(snapshot, principal, input.writerKey, at)) return "complete";
-  const guard = () => { if (clock() !== at) throw new SquadForumAuthorityResignError("unavailable"); };
-  const sign = async (intent: ForumAuthorityResignIntent): Promise<ForumAuthoritySnapshot["rows"][number]> => {
-    guard();
-    const sig = signForumAuthorityRow(intent.kind, intent.fields, input.secret, input.writerKey);
-    return { kind: intent.kind, soul: intent.soul, record: { ...intent.fields, sig } };
+  const guard = () => {
+    signal.throwIfAborted();
+    if (clock() !== at || !Number.isSafeInteger(issuedAt) || issuedAt > at || at - issuedAt > 60)
+      throw Error("Stale rotation");
   };
-  const planRows = planForumAuthorityRotationResign(snapshot, principal, input.writerKey, at);
-  const identity = (row: ForumAuthoritySnapshot["rows"][number]) => {
-    const parsed = parseForumAuthority(row.kind, row.record);
-    if (!parsed) throw new SquadForumAuthorityResignError("unavailable");
-    return JSON.stringify([parsed.kind, parsed.soul, Buffer.from(parsed.bytes).toString("base64")]);
-  };
-  const signed: AuthorityRow[] = [];
-  for (const intent of planRows) signed.push(await sign(intent));
-  const seen = new Set(snapshot.rows.map(identity));
-  const fresh = signed.filter(row => {
-    const key = identity(row);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const next = { ...snapshot, rows: [...snapshot.rows, ...fresh] };
-  if (next.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
-      forumSnapshotResponseBytes(input.forumId, principal, at, next) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP) {
-    throw new SquadForumAuthorityResignError("unavailable");
-  }
-  const enrolled = new Set(snapshot.history.accounts.map(account => account.principal));
-  if (!enrolled.has(principal) || forumOwnerQuotaExceeded(next, principal, enrolled.size)) {
-    throw new SquadForumAuthorityResignError("unavailable");
-  }
-  await verifyResignSnapshot(input.forumId, principal, input.writerKey, at, next, clock);
-  if (fresh.length === 0) return "complete";
   guard();
-  const committed = await input.source.append(held.fence, fresh, guard, AbortSignal.timeout(5000));
-  if (!committed) throw new SquadForumAuthorityResignError("conflict");
-  const after = await input.source.read(at, AbortSignal.timeout(5000));
-  if (!forumAuthorityRotationResignComplete(after.snapshot, principal, input.writerKey, at)) {
-    throw new SquadForumAuthorityResignError("incomplete");
+  const { snapshot, fence } = await source.read(at, signal);
+  await checkSnapshot(snapshot, principal, writerKey, at, clock, false);
+  const edge = forumRowEdgeContext(snapshot, principal, at, writerKey);
+  let index = 0;
+  const result = await appendForumAuthorityRotationResign({
+    snapshot, fence, principal, currentKey: writerKey, at: issuedAt, signal, guard,
+    sign: async intent => {
+      const record = { ...intent.fields, sig: signatures[index++] };
+      if (!verifyForumAuthorityRowAtEdge(intent.kind, record, edge)) throw Error("Invalid rotation signature");
+      return { kind: intent.kind, soul: intent.soul, record };
+    },
+    append: async (expected, rows, check, abort) => {
+      const next = { ...snapshot, rows: [...snapshot.rows, ...rows] };
+      if (index !== signatures.length || next.rows.length > FORUM_SNAPSHOT_ROW_CAP ||
+          forumSnapshotResponseBytes(principal, principal, at, next) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP ||
+          forumOwnerQuotaExceeded(next, principal, snapshot.history.accounts.length)) throw Error("Invalid rotation batch");
+      await checkSnapshot(next, principal, writerKey, at, clock, true);
+      check();
+      return source.append(expected, rows, check, abort);
+    },
+  });
+  if (result === "conflict" || index !== signatures.length) throw Error("Rotation changed");
+  guard();
+  const after = result === "complete" ? snapshot : (await source.read(at, signal)).snapshot;
+  await checkSnapshot(after, principal, writerKey, at, clock, true);
+  guard();
+  return result;
+}
+
+export async function handleForumRotation(request: Request, input: Source) {
+  const reply = (status: number, body: unknown) => Response.json(body, {
+    status, headers: { "Cache-Control": "private, no-store" },
+  });
+  if (request.method !== "POST" || !matchesBrowserOrigin(request, new URL(input.origin)) ||
+      request.headers.has("authorization") || request.headers.get("content-type") !== "application/json")
+    return reply(403, null);
+  const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
+  try {
+    const session = await input.authenticate(request);
+    if (!session) return reply(403, null);
+    const body = await readBoundedIdentityJson(new Response(request.body), 160 * 1024, signal);
+    if (!body || typeof body !== "object" || !("principal" in body) || typeof body.principal !== "string")
+      return reply(400, null);
+    const principal = body.principal, writerKey = session.key;
+    if ("signatures" in body) {
+      if (!Array.isArray(body.signatures) || body.signatures.length > FORUM_SNAPSHOT_ROW_CAP ||
+          body.signatures.some(sig => typeof sig !== "string" || sig.length !== 128) ||
+          !("issuedAt" in body) || typeof body.issuedAt !== "number") return reply(400, null);
+      await publishSquadForumAuthorityResign({ source: input.source, principal, writerKey,
+        issuedAt: body.issuedAt, signatures: body.signatures, signal, clock });
+      return reply(200, { complete: true });
+    }
+    const at = clock();
+    const { snapshot } = await input.source.read(at, signal);
+    await checkSnapshot(snapshot, principal, writerKey, at, clock, false);
+    const account = snapshot.history.accounts.find(a => a.principal === principal);
+    if (!account || snapshot.rows.length > FORUM_SNAPSHOT_ROW_CAP) return reply(409, null);
+    // Return only this signer's rows and rotation chain for independent local planning.
+    const view: ForumAuthoritySnapshot = {
+      completeThrough: at, rows: snapshot.rows.filter(row => owned(row, principal)),
+      history: { completeThrough: at, links: [], accounts: [
+        { principal, rotations: account.rotations, genesisEpubBindings: [], revocations: [] },
+      ] },
+    };
+    return reply(200, view);
+  } catch {
+    return reply(409, { error: "rotation-incomplete" });
   }
-  await verifyResignSnapshot(input.forumId, principal, input.writerKey, at, after.snapshot, clock);
-  return "appended";
 }

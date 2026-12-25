@@ -72,7 +72,7 @@ export async function readSquadProjectAuthority(
     const verified = await authority.refresh(snapshot, at);
     signal.throwIfAborted();
     if (clock() > at) continue;
-    if (clock() !== at || !verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return null;
+    if (clock() !== at || !verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at)) return null;
     return { graph: authority.graph, at };
   }
   return null;
