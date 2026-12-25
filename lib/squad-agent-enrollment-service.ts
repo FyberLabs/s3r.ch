@@ -96,7 +96,7 @@ export function createSquadAgentEnrollmentService(input: {
         const verified = await authority.refresh(snapshot, at);
         signal.throwIfAborted();
         if (clock() > at) continue;
-        if (clock() !== at || !verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot))
+        if (clock() !== at || !verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at))
           return reply(503, { error: "authority-unavailable" });
         const owner = authority.graph.ownerOf(forumId, at);
         if (!owner || authority.graph.principalForKey(key, at) !== owner)

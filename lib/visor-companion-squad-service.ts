@@ -68,7 +68,7 @@ export function createVisorCompanionSquadService(input: {
           !snapshot.history || !Number.isSafeInteger(snapshot.completeThrough)) return reply(503, { error: "authority-unavailable" });
       const authority = getProductionForumAuthority(config, clock);
       const verified = await authority.refresh(snapshot, evaluatedAt);
-      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) {
+      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, evaluatedAt)) {
         return reply(503, { error: "authority-unavailable" });
       }
       if (authority.graph.ownerOf(forum, evaluatedAt) !== agent.principal ||

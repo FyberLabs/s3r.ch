@@ -13,8 +13,8 @@ export function rotationsAtOrBefore(rotations: readonly unknown[], bound: number
 
 type VerifiedRotations = AuthenticatedForumHistory["rotations"];
 
-/** Identify the retired signer from the authenticated chain and exact row signature. */
-export function retiredCancellationSigner(row: ParsedAuthority, rotations: VerifiedRotations): string | undefined {
+/** Identify which retired chain key signed a row, from authenticated history only. */
+export function retiredAuthoritySigner(row: ParsedAuthority, rotations: VerifiedRotations): string | undefined {
   const principal = parsePrincipalId(row.signer);
   if (!principal.ok) return;
   const message = ownerSignOffBytes(principal.value, forumAuthorityRowPurpose(row.kind, row.bytes), row.bytes);
@@ -25,6 +25,9 @@ export function retiredCancellationSigner(row: ParsedAuthority, rotations: Verif
   })?.prevKey;
 }
 
+/** @deprecated Use {@link retiredAuthoritySigner}. */
+export const retiredCancellationSigner = retiredAuthoritySigner;
+
 /** Compare only transitions from the authenticated owner chain. */
 export function isSuccessorSigningKey(earlierKey: string, laterKey: string, rotations: VerifiedRotations): boolean {
   const first = rotations.findIndex(rotation => rotation.prevKey === earlierKey);
@@ -32,6 +35,21 @@ export function isSuccessorSigningKey(earlierKey: string, laterKey: string, rota
 }
 
 type VerifiedRow = ParsedAuthority & { verifiedKey: string };
+
+/** Deterministic signed HAM merge: higher state, cancellation, smaller bytes. */
+export function forumAuthorityArbitrationWins(
+  next: ParsedAuthority,
+  prev: ParsedAuthority | undefined,
+): boolean {
+  if (!prev) return true;
+  if (!("hamState" in next.row) || !("hamState" in prev.row)) return next.row.issuedAt > prev.row.issuedAt;
+  if (next.row.hamState !== prev.row.hamState) return next.row.hamState > prev.row.hamState;
+  if (next.row.stated !== prev.row.stated) return next.row.stated === 0;
+  for (let i = 0; i < Math.min(next.bytes.length, prev.bytes.length); i++) {
+    if (next.bytes[i] !== prev.bytes[i]) return next.bytes[i] < prev.bytes[i];
+  }
+  return next.bytes.length < prev.bytes.length;
+}
 
 /** A group cancellation must be signed by the target's signer at the same or a later key epoch. */
 export function groupCancelAdmitsOverTarget(

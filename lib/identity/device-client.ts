@@ -1,3 +1,4 @@
+import {finishForumRotation} from './forum-rotation-client';
 import {prepareRecoveryRotation} from './recovery-rotation-client';
 import {commitRecoveryCopy} from './recovery-store-commit';
 import {signRecoveryCurrentPut,signRecoveryCommit} from 'sociacl-ids/recovery';
@@ -13,14 +14,14 @@ import {createAuthority} from 'acl-sea-device-authority';
 import {createRelay} from 'auth-sea-relay';
 import {reconcile,type Identity,type Scope} from 'sea-device-link';
 import type {Adapters} from 'sea-device-link-ui';
-import {importKeyring,exportKeyring,closeKeyring} from 'sociacl-ids/keyring';
+import {importKeyring,exportCurrentPair,exportKeyring,closeKeyring} from 'sociacl-ids/keyring';
 import {createDeviceStorage,deviceRecords,prepareDeviceProtection,unlockDeviceRecord,same,type DeviceRecord} from './device-storage';
 import {readBoundedIdentityJson} from './bounded-json';
 import {readSingleUnlockedIdentity,readUnlockedMeshRevision,rememberUnlockedMeshPair} from './unlocked-mesh';
 import {exportDeviceSource} from './device-source';
 import {createSeaSessionClient} from './sea-session-client';
 const fail=():never=>{throw Error('Device identity unavailable');};
-export type DeviceSession={wallet?:boolean;linkedOidcEnabled?:boolean;recoveryStoreEnabled?:boolean;recoveryRotationEnabled?:boolean;scope:Scope;authorized:boolean;subject:string|null;context:string|null;expiresAt:number|null};
+export type DeviceSession={wallet?:boolean;forumRotationEnabled?:boolean;linkedOidcEnabled?:boolean;recoveryStoreEnabled?:boolean;recoveryRotationEnabled?:boolean;scope:Scope;authorized:boolean;subject:string|null;context:string|null;expiresAt:number|null};
 export async function readDeviceSession(signal:AbortSignal=new AbortController().signal):Promise<DeviceSession>{
  const r=await fetch('/api/identity/device/config',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',signal});
  if(!r.ok)return fail();return await readBoundedIdentityJson(r,8192,signal) as DeviceSession;
@@ -108,7 +109,7 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
      write:async operation=>(await request('recovery-put',operation)).body});
    }finally{opened?.keyring.fill(0);}
   },
-  async commitEncryptedCopy(file:Uint8Array){
+  async commitEncryptedCopy(file:Uint8Array,approve:(details:string)=>Promise<boolean>){
    guard();if(!session.recoveryStoreEnabled||!session.recoveryRotationEnabled)return fail();
    const row=recoveryFileRow(new Uint8Array(file));
    let opened:Awaited<ReturnType<typeof adapters.unlock>>|undefined;
@@ -125,6 +126,11 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
      authorize:async()=>{await withKeyring(()=>undefined);},
      sign:async view=>{
       if(!view.pending)return fail();const pending=recoveryRowEnvelope(view.pending);
+      if(session.forumRotationEnabled){
+       const pair=await withKeyring((handle,state)=>exportCurrentPair(handle,state));
+       await finishForumRotation(row.principal,pair,abort.signal,guard,approve);
+      }
+      guard();
       return withKeyring((handle,state)=>signRecoveryCommit(handle,{generation:view.generation,head:view.head,
        current:view.current?recoveryRowEnvelope(view.current):null,pending},state));
      },

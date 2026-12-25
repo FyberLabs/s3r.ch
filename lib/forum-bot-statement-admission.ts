@@ -109,11 +109,11 @@ export function createBotStatementAdmission(input: { origin: string; config: For
           forumSnapshotResponseBytes(forumId, owner, at, snapshot) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP) return reply(507);
       const authority = getProductionForumAuthority(config, clock), verified = await authority.refresh(snapshot, at);
       const principal = authority.graph.principalForKey(session.key, at);
-      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) || !principal ||
+      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at) || !principal ||
           authority.graph.ownerOf(forumId, at) !== owner ||
           !authority.graph.checkForumSee(forumId, principal, at).allowed || !authority.graph.checkPost(forumId, principal, at).allowed)
         return reply(403);
-      if (body.rows.length === 0) return reply(roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) ? 403 : 200); // Authenticated provider readiness; no mutation.
+      if (body.rows.length === 0) return reply(roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at) ? 403 : 200); // Authenticated provider readiness; no mutation.
       if (!isUpdate && objectKind === "stmt" && planePrincipals.has(principal)) return reply(403);
       if (proof && roster[proof.botId] !== principal) return reply(403);
       const parsed = body.rows.map((row: any) => {
@@ -194,7 +194,7 @@ export function createBotStatementAdmission(input: { origin: string; config: For
             const refreshed = await authority.refresh(snapshot, evaluatedAt);
             signal.throwIfAborted();
             const graph = authority.graph;
-            return refreshed.ok && clock() === evaluatedAt && !roomAuthorityReadDiagnosticsBlock(refreshed.diagnostics, snapshot) &&
+            return refreshed.ok && clock() === evaluatedAt && !roomAuthorityReadDiagnosticsBlock(refreshed.diagnostics, snapshot, graph, evaluatedAt) &&
               graph.ownerOf(forumId, evaluatedAt) === owner && graph.principalForKey(current.key, evaluatedAt) === principal &&
               graph.checkForumSee(forumId, principal, evaluatedAt).allowed && graph.checkPost(forumId, principal, evaluatedAt).allowed;
           };

@@ -4,6 +4,7 @@ import { withConfiguredTerminalHandler } from "@/lib/identity/terminal-configure
 import { getSquadForumServer } from "@/lib/squad-forum-server";
 import { configuredSquadAgentEnrollment } from "@/lib/squad-agent-enrollment-service";
 import { createSquadContributorAdmission } from "@/lib/squad-contributor-admission";
+import { handleForumRotation } from "@/lib/squad-forum-authority-resign";
 import { createSquadForumHandler } from "@/lib/squad-forum-create";
 import { readSeaRequestSessionResult } from "@/lib/identity/sea-request-session";
 import { squadForumClientConfig } from "@/lib/squad-forum-client-config";
@@ -64,6 +65,11 @@ async function nativePOST(request: Request, context: { params: Promise<{ path: s
         authenticate: server.services.authenticate, read: server.source.read,
       });
       return enrollment ? await enrollment(request) : deny(503);
+    }
+    if (path.length === 1 && path[0] === "rotation") {
+      return handleForumRotation(request, {
+        source: server.statements, authenticate: server.services.authenticate, origin: server.origin,
+      });
     }
     if (path.length === 1 && path[0] === "create") {
       return createSquadForumHandler(server.services.authenticate, server.statements)(request);

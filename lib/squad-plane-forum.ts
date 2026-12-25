@@ -80,7 +80,7 @@ export function createSquadPlaneForum(input: {
     if (!Array.isArray(snapshot.rows) || snapshot.rows.length > 1024) throw Error("Forum authority unavailable");
     const authority = getProductionForumAuthority(config, clock);
     const verified = await authority.refresh(snapshot, at);
-    if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot) ||
+    if (!verified.ok || clock() !== at || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at) ||
         authority.graph.ownerOf(squad.forumId, at) !== squad.owner) throw Error("Forum authority unavailable");
     return authority.graph.principalForKey(key, at) === squad.owner ? { graph: authority.graph, at } : null;
   }

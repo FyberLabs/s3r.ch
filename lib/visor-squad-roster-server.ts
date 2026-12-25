@@ -37,7 +37,7 @@ export function createVisorSquadRosterHandler(input: {
       const verified = await authority.refresh(snapshot, at);
       signal.throwIfAborted();
       if (clock() !== at) continue;
-      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) return deny(503);
+      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at)) return deny(503);
 
       const owner = authority.graph.ownerOf(forum, at);
       const reader = authority.graph.principalForKey(key, at);

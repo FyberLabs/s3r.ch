@@ -1,3 +1,4 @@
+import { planForumAuthorityRotationResign } from "./forum-authority-rotation-resign";
 import { witnessFixture } from "./fixtures/witness";
 import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { offerForumHelp, acceptForumOffer, declineForumOffer, continueForumOfferCancellation } from "./forum-transitions";
@@ -690,6 +691,16 @@ for (const kind of ["membership", "object-set"] as const) {
     const authority = createTestForumAuthority(config, () => time);
 
     for (const ordered of [[historical, ...rows], [...rows, historical]]) {
+      const planned = planForumAuthorityRotationResign(rotatedSnapshot(ordered), owner, pub(2), time);
+      assert.ok(!planned.some(intent => intent.kind === "cancel"));
+      const first = mintOwnerForumRotation({ at: time - 30 });
+      const second = mintOwnerForumRotation({ prev: 2, next: 4, seq: 2, at: time - 5, prevId: ownerRotateChainTip([first]) });
+      const base = rotatedSnapshot(ordered);
+      const accounts = base.history.accounts.map(account => account.principal === owner
+        ? { ...account, rotations: [first, second] } : account);
+      const next = planForumAuthorityRotationResign({ ...base, history: { ...base.history, accounts } }, owner, pub(4), time);
+      assert.ok(next.some(intent => intent.kind === kind));
+      assert.ok(!next.some(intent => intent.kind === "cancel"));
       const refreshed = await authority.refresh(rotatedSnapshot(ordered), time);
       assert.ok(refreshed.ok);
       assert.deepEqual(refreshed.diagnostics, []);

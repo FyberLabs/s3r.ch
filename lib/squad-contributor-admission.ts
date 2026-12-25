@@ -54,7 +54,7 @@ export function createSquadContributorAdmission({
       const { snapshot, fence } = await source.read(at, signal);
       const authority = getProductionForumAuthority(config, clock);
       const verified = await authority.refresh(snapshot, at);
-      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot)) {
+      if (!verified.ok || roomAuthorityReadDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, at)) {
         return reply(503, { error: "authority-unavailable" });
       }
       const owner = authority.graph.ownerOf(forum, at);
@@ -101,7 +101,7 @@ export function createSquadContributorAdmission({
           forumOwnerQuotaExceeded(next, owner, snapshot.history.accounts.length)) return reply(429, { error: "capacity" });
 
       const updated = await authority.refresh(next, at);
-      if (!updated.ok || roomAuthorityReadDiagnosticsBlock(updated.diagnostics, next) ||
+      if (!updated.ok || roomAuthorityReadDiagnosticsBlock(updated.diagnostics, next, authority.graph, at) ||
           !authority.graph.checkForumSee(forum, body.contributor, at).allowed ||
           !authority.graph.checkPost(forum, body.contributor, at).allowed) return reply(409, { error: "grant-changed" });
       guard();
