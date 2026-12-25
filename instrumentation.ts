@@ -10,9 +10,6 @@ export async function register() {
     }
     const { bootstrapForumOwnerChainFloorStore } = await import("./lib/identity/forum-authority-runtime");
     await bootstrapForumOwnerChainFloorStore();
-    if (outbound?.invalid.length || outbound?.authorityUnavailable) {
-      console.warn(JSON.stringify({ event: "s3rch.startup.outbound_owner", ...outbound }));
-    }
   }
 }
 
