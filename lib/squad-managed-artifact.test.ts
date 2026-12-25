@@ -94,10 +94,11 @@ test("Visor publication uses ACL's exact Plane decision and commits only to the 
     publication: { assignment_id: string } };
   let changeSubmission: ((body: PublicationRequest) => void) | undefined;
   let challenge: string, lastProjectStatus = 0;
+  const routes = { authUrl: "https://auth.example/agent", forumsUrl: "https://plane.example/forums" };
   const fetchSite: typeof fetch = async (url, init) => {
     const request = new Request(url, init);
-    const path = new URL(request.url).pathname;
-    if (path === "/api/identity/sea/challenge") {
+    assert.equal(request.headers.get("cookie"), null);
+    if (request.url === routes.authUrl + "/challenge") {
       assert.deepEqual(await request.json(), { key: f.a.pub });
       const now = Math.floor(Date.now() / 1000);
       challenge = await new SignJWT({}).setProtectedHeader({ alg: "HS256", typ: "s3rch-identity-challenge-v1" })
@@ -105,16 +106,18 @@ test("Visor publication uses ACL's exact Plane decision and commits only to the 
         .setExpirationTime(now + 60).sign(new Uint8Array(32));
       return Response.json({ challenge });
     }
-    if (path === "/api/identity/sea/exchange") {
+    if (request.url === routes.authUrl + "/exchange") {
       const proof = await request.json();
       assert.equal(proof.challenge, challenge);
       assert.equal(await readForumSignature(proof.signature, f.a.pub), challenge);
-      return Response.json({ ok: true }, { headers: { "Set-Cookie": cookie + "=proof; Path=/; Secure; HttpOnly" } });
+      return Response.json({ tokenType: "Bearer", token: "fixture.proof" });
     }
-    assert.equal(path, "/forums/" + forum + "/project");
+    assert.equal(request.url, routes.forumsUrl + "/" + forum + "/project");
+    assert.equal(request.headers.get("authorization"), "Bearer fixture.proof");
     const body = await request.json();
     if (body.action === "managed-artifact") changeSubmission?.(body);
-    const response = await service(new Request(request.url, { ...init, body: JSON.stringify(body) }));
+    const response = await service(new Request(origin + "/forums/" + forum + "/project", { method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", Cookie: cookie + "=proof" }, body: JSON.stringify(body) }));
     lastProjectStatus = response.status;
     return response;
   };
@@ -125,7 +128,7 @@ test("Visor publication uses ACL's exact Plane decision and commits only to the 
   writeFileSync(configFile, JSON.stringify({ version: 1, tenant, botId: f.botA, forumId: forum, principal: f.a.pub,
     owner: f.owner.pub, origin, peer: origin + "/gun", pairFile, stateDirectory, readers: [],
     authority: FORUM_AUTHORITY_CONFIG }), { mode: 0o600 });
-  let reporter = openVisorForumReporter(configFile, fetchSite);
+  let reporter = openVisorForumReporter(configFile, fetchSite, routes);
   const brief = { kind: "brief", draft: { taskId, artifactId: randomUUID(), revisionId: randomUUID(), base: null,
     markdown: "# Partner pilot\nTen seats." } };
   const workbook = { kind: "workbook", draft: { taskId, artifactId: randomUUID(), revisionId: randomUUID(),
@@ -178,7 +181,7 @@ test("Visor publication uses ACL's exact Plane decision and commits only to the 
       duringDecision = undefined;
     }
     assert.deepEqual(await publish(artifact), receipt);
-    if (artifact === brief) reporter = openVisorForumReporter(configFile, fetchSite);
+    if (artifact === brief) reporter = openVisorForumReporter(configFile, fetchSite, routes);
     const saved = await store.read(signal);
     assert.deepEqual(await publish(artifact), receipt);
     assert.deepEqual(await store.read(signal), saved);
