@@ -31,3 +31,14 @@ test("count each dependency and client credential independently", () => {
   assert.equal(changes([...hits, hits[0]], hits).length, 1);
   assert.deepEqual(findings("lib/public.ts", "import.meta.env.VITE_TENANT_ID"), []);
 });
+
+test("inventory named and computed service keys at every use", () => {
+  const source = `const ENV_API_KEY = "SPANOPTICON_API_KEY";
+    serviceSecret(env, ENV_API_KEY);
+    env[ENV_API_KEY];
+    serviceSecret(env, key);
+    serviceSecret(env, "CUSTOM_CREDENTIAL");`;
+  assert.deepEqual(findings("lib/client.ts", source), [
+    "setting SPANOPTICON_API_KEY", "service credential", "service credential", "setting SPANOPTICON_API_KEY",
+  ]);
+});
