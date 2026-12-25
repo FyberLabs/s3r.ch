@@ -22,11 +22,14 @@ export function findings(path, source) {
     dependency(match[1]);
   }
   if (!/^(?:scripts|tools)\//.test(path) && !/\.(?:test|spec)\./.test(path)) {
-    const env = /\b(?:process|import\.meta)\s*\.\s*env\s*(?:\??\.\s*|\[\s*["'])(\w+)/g;
+    for (const [, key] of source.matchAll(/\bserviceSecret\s*\(\s*[\w.]+\s*,\s*["'](\w+)/g)) {
+      if (sensitive.test(key)) hits.push("setting " + key);
+    }
+    const env = /\benv\s*(?:\??\.\s*|\[\s*["'])(\w+)/g;
     for (const [, key] of source.matchAll(env)) {
       if (sensitive.test(key)) hits.push("setting " + key);
     }
-    for (const [, keys] of source.matchAll(/\{([^{}]+)\}\s*=\s*(?:process|import\.meta)\.env\b/g)) {
+    for (const [, keys] of source.matchAll(/\{([^{}]+)\}\s*=\s*(?:(?:process|import\.meta)\.)?env\b/g)) {
       for (const key of keys.split(",")) {
         const name = key.trim().split(/[:=\s]/)[0];
         if (sensitive.test(name)) hits.push("setting " + name);
