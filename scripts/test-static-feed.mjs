@@ -152,7 +152,9 @@ try {
   assert.deepEqual(await feedRows.allTextContents(), anonymousRows);
 
   const forumReads = () => requests.filter(url => url === "/api/forum").length;
+  const forumSession = page.waitForResponse(res => new URL(res.url()).pathname === "/api/identity/session");
   await page.goto(origin + "/forum");
+  await forumSession;
   const identityReads = requests.filter(url => url === "/api/identity/session").length;
   await delay(8500);
   assert.equal(forumReads(), 0);
