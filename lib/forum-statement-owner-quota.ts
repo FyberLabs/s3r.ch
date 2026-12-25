@@ -70,6 +70,12 @@ export function forumOwnerQuotaExceeded(
   );
   if (roomObjects.size > 32) return true;
   if (rows.length <= rowQuota && bytes <= byteQuota) return false;
+  // The owner quotas allocate half the snapshot. Reserve at most the
+  // same share for replaced history, including across interrupted rotations.
+  if (rows.length > 2 * rowQuota || bytes > 2 * byteQuota) return true;
   const charged = chargeableRows(snapshot, principal, rows);
-  return charged.length > rowQuota || Buffer.byteLength(JSON.stringify(charged), "utf8") > byteQuota;
+  if (charged.length > rowQuota || Buffer.byteLength(JSON.stringify(charged), "utf8") > byteQuota) return true;
+  const active = new Set(charged);
+  const retained = rows.filter(row => !active.has(row));
+  return retained.length > rowQuota || Buffer.byteLength(JSON.stringify(retained), "utf8") > byteQuota;
 }

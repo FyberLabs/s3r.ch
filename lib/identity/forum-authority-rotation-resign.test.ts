@@ -434,6 +434,10 @@ test("post-rotation writes charge current rows and unreplaced history only", () 
   const write = sign("post", { ...fields, issuedAt: time - 1, hamState: 3 }, 2);
   // 256 enrolled principals give each owner two slots.
   assert.equal(forumOwnerQuotaExceeded(rotatedSnapshot([original, replacement, write]), owner, 256), false);
+  const history = [original, sign("see", { ...fields, hamState: 6 })];
+  assert.equal(forumOwnerQuotaExceeded(rotatedSnapshot([...history, replacement]), owner, 256), false);
+  history.push(sign("see", { ...fields, hamState: 7 }));
+  assert.equal(forumOwnerQuotaExceeded(rotatedSnapshot([...history, replacement]), owner, 256), true);
   const edit = sign("see", { ...fields, issuedAt: time - 2, hamState: 4 }, 2);
   assert.equal(forumOwnerQuotaExceeded(rotatedSnapshot([replacement, edit, write]), owner, 256), true);
   const unrelated = sign("see", { ...fields, accessor: pub(4), hamState: 5 });
