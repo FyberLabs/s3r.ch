@@ -86,7 +86,8 @@ export async function fetchTurnAllocate(
       credentials: "omit",
       redirect: "error",
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ ttlSec: 300 }),
     });
     if (!response.ok) return null;
     const allocation = parseAllocateResponse(await response.json());
