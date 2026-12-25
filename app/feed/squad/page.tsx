@@ -30,7 +30,7 @@ export default function SquadForumPage() {
           How groups work
         </a>
       </p>
-      {session && !pair && <IdentityBar />}
+      {!pair && <IdentityBar />}
       <GunPeerProvider>
         {config && session && (
           <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={selectSquad} />
@@ -47,7 +47,7 @@ export default function SquadForumPage() {
               statementEndpoint={client.statementEndpoint}
               config={client.config}
             />
-          : <SquadForum live={undefined} />}
+          : session && <SquadForum live={undefined} />}
       </GunPeerProvider>
     </section>
     </ForumAuthorityProvider>

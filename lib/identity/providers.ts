@@ -33,7 +33,7 @@ import { withoutTrailingSlashes } from "../url-path";
  */
 
 import { createHash } from "node:crypto";
-import { OAUTH_CLIENT_ID } from "./config";
+import { OAUTH_CLIENT_ID } from "./pkce-redirect";
 
 export type EnvLike = Record<string, string | undefined>;
 
