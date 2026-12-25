@@ -1,4 +1,5 @@
 import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { forumAuthorityRetiredKeyDiagnosticUnresolved } from "./identity/forum-authority-rotation-resign";
 import { parseForumAuthority } from "./identity/forum-authority-records";
 
 /** Call only after successful refresh of complete authenticated history.
@@ -21,6 +22,12 @@ export function roomAuthorityDiagnosticsBlock(diagnostics: readonly { index: num
  * The caller must separately require current parent ownership and reader access.
  * Unlike write admission, this does not certify any child ownership. */
 export function roomAuthorityReadDiagnosticsBlock(diagnostics: readonly { index: number; reason: string }[],
-  snapshot: ForumAuthoritySnapshot): boolean {
-  return diagnostics.some(diagnostic => diagnostic.reason !== "retired-key" || snapshot.rows[diagnostic.index]?.kind !== "object");
+  snapshot: ForumAuthoritySnapshot, graph?: ForumAuthorityGraph, at = snapshot.completeThrough): boolean {
+  return diagnostics.some(diagnostic => {
+    if (diagnostic.reason !== "retired-key") return true;
+    const kind = snapshot.rows[diagnostic.index]?.kind;
+    if (kind === "object") return false;
+    if (!graph) return true;
+    return forumAuthorityRetiredKeyDiagnosticUnresolved(diagnostic.index, snapshot, graph, at);
+  });
 }

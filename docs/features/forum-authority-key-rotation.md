@@ -30,9 +30,10 @@ further replacements are required.
 
 Squad forums publish through `publishSquadForumAuthorityResign`
 (`lib/squad-forum-authority-resign.ts`), which checks the graph after planning and
-after append. Verification uses `forumAuthorityResignDiagnosticsBlock`, which allows
-benign `retired-key` history beside current-key replacements (unlike room admission’s
-stricter `roomAuthorityDiagnosticsBlock`).
+after append. Protected reads and statement admission use `roomAuthorityReadDiagnosticsBlock` with the
+refreshed graph so benign `retired-key` grant history beside current-key replacements is
+allowed (object rows remain historical-only). Squad re-sign verification uses
+`forumAuthorityResignDiagnosticsBlock`.
 
 ## Rotation workflow
 

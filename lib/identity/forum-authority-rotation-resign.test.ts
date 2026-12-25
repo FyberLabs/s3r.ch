@@ -18,6 +18,7 @@ import {
 } from "./forum-authority-rotation-resign";
 import { publishSquadForumAuthorityResign } from "../squad-forum-authority-resign";
 import type { BotStatementSource } from "../forum-bot-statement-admission";
+import { roomAuthorityReadDiagnosticsBlock } from "../room-authority-diagnostics";
 
 const b64 = (x: Uint8Array) => Buffer.from(x).toString("base64url");
 const secret = (n: number) => {
@@ -233,6 +234,45 @@ test("grant revoke re-grant history stays ordered after rotation re-sign", async
   assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, true);
 });
 
+test("equal hamState revocation wins over grant after rotation re-sign", async () => {
+  const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
+  const forumObject = sign("object", { object: forum, owner });
+  const grant = sign("see", {
+    owner,
+    object: forum,
+    accessor: helper,
+    stated: 1,
+    hamState: 2,
+    from: 0,
+    until: time + 100,
+    issuedAt: time - 41,
+  });
+  const revoke = sign("see", {
+    owner,
+    object: forum,
+    accessor: helper,
+    stated: 0,
+    hamState: 2,
+    from: 0,
+    until: time + 100,
+    issuedAt: time - 40,
+  });
+  const before = rotatedSnapshot([forumObject, grant, revoke]);
+  await authority.refresh(before, time);
+  assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, false);
+  const currentKey = pub(2);
+  const plan = planForumAuthorityRotationResign(before, owner, currentKey, time);
+  const signedRows: AuthorityRow[] = [];
+  for (const intent of plan) {
+    const sig = signForumAuthorityRow(intent.kind, intent.fields, secret(2), currentKey);
+    signedRows.push({ kind: intent.kind, soul: intent.soul, record: { ...intent.fields, sig } });
+  }
+  const after = { ...before, rows: [...before.rows, ...signedRows] };
+  const refreshed = await authority.refresh(after, time);
+  assert.ok(refreshed.ok);
+  assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, false);
+});
+
 test("publishSquadForumAuthorityResign appends current-key replacements", async () => {
   const held = rotatedSnapshot([
     sign("object", { object: forum, owner }),
@@ -259,9 +299,11 @@ test("publishSquadForumAuthorityResign appends current-key replacements", async 
   });
   assert.equal(result, "appended");
   const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
-  await authority.refresh(snapshot, time);
+  const refreshed = await authority.refresh(snapshot, time);
+  assert.ok(refreshed.ok);
   assert.equal(authority.graph.ownerOf(forum, time), owner);
   assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, true);
+  assert.equal(roomAuthorityReadDiagnosticsBlock(refreshed.diagnostics, snapshot, authority.graph, time), false);
 });
 
 test("appendForumAuthorityRotationResign is idempotent", async () => {

@@ -128,6 +128,7 @@ function rowNeedsResign(
 ): ParsedAuthority | null {
   const parsed = parseForumAuthority(envelope.kind, envelope.record);
   if (!parsed || authorityPrincipal(parsed) !== principal) return null;
+  if (parsed.kind === "cancel" && parsed.row.issuedAt === 0) return null;
   const ctx = ownerChainContext(at);
   const verified = verifyOwnerRow(parsed, rotations, ctx);
   if (verified.ok) return verified.value.key === currentKey ? null : parsed;
@@ -183,7 +184,9 @@ function resignFields(
 
 function resignSortKey(row: ParsedAuthority, index: number): readonly [number, number, number] {
   const ham = "hamState" in row.row ? row.row.hamState : 0;
-  return [ham, row.row.issuedAt, index];
+  const cancellationRank =
+    row.kind === "cancel" || ("stated" in row.row && row.row.stated === 0) ? 1 : 0;
+  return [ham, cancellationRank, index];
 }
 
 /** Rows still signed by a retired owner key and not superseded by a current-key winner. */
@@ -230,6 +233,30 @@ export function planForumAuthorityRotationResign(
   return Object.freeze(intents);
 }
 
+/** True when a `retired-key` diagnostic is still unresolved and should block admission. */
+export function forumAuthorityRetiredKeyDiagnosticUnresolved(
+  index: number,
+  snapshot: ForumAuthoritySnapshot,
+  graph: ForumAuthorityGraph,
+  at: number,
+): boolean {
+  const envelope = snapshot.rows[index];
+  if (!envelope) return true;
+  const parsed = parseForumAuthority(envelope.kind, envelope.record);
+  if (!parsed) return true;
+  if (parsed.kind === "object") {
+    return graph.ownerOf(parsed.row.object, at) !== parsed.row.owner;
+  }
+  const principal = authorityPrincipal(parsed);
+  const currentKey = graph.writerKey(principal, at, at);
+  if (!currentKey) return true;
+  const account = snapshot.history?.accounts?.find(entry => entry.principal === principal);
+  const rotations = account?.rotations ?? [];
+  if (hasCurrentReplacement(snapshot, parsed, rotations, at, currentKey)) return false;
+  if (supersededByCurrentKeyWinner(snapshot, parsed, rotations, at, currentKey)) return false;
+  return true;
+}
+
 /** Diagnostics gate for post–re-sign snapshots (allows benign retired-key history). */
 export function forumAuthorityResignDiagnosticsBlock(
   diagnostics: readonly { index: number; reason: string }[],
@@ -239,21 +266,16 @@ export function forumAuthorityResignDiagnosticsBlock(
   currentKey: string,
   at: number,
 ): boolean {
-  const account = snapshot.history?.accounts?.find(entry => entry.principal === principal);
-  const rotations = account?.rotations ?? [];
   return diagnostics.some(diagnostic => {
     if (diagnostic.reason !== "retired-key") return true;
     const envelope = snapshot.rows[diagnostic.index];
     if (!envelope) return true;
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
     if (!parsed) return true;
-    if (parsed.kind === "object") {
-      return graph.ownerOf(parsed.row.object, at) !== parsed.row.owner;
+    if (authorityPrincipal(parsed) !== principal || graph.writerKey(principal, at, at) !== currentKey) {
+      return true;
     }
-    if (authorityPrincipal(parsed) !== principal) return true;
-    if (hasCurrentReplacement(snapshot, parsed, rotations, at, currentKey)) return false;
-    if (supersededByCurrentKeyWinner(snapshot, parsed, rotations, at, currentKey)) return false;
-    return true;
+    return forumAuthorityRetiredKeyDiagnosticUnresolved(diagnostic.index, snapshot, graph, at);
   });
 }
 
