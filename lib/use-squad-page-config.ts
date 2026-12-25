@@ -5,14 +5,14 @@ import type { LiveSquadSpec } from "./squad-view";
 
 type SessionConfig = { session: IdentitySession; config: RoomAuthorityConfig };
 
-export function useSquadPageConfig(session: IdentitySession | null) {
+export function useSquadPageConfig(session: IdentitySession | null, fetcher?: typeof fetch) {
   const [loaded, setLoaded] = useState<SessionConfig | null>(null);
   useEffect(() => {
     if (!session) return;
     const controller = new AbortController();
     const { signal } = controller;
     const forum = new URL(window.location.href).searchParams.get("forum");
-    void readRoomAuthorityConfig(signal, undefined, forum ?? undefined).then(config => {
+    void readRoomAuthorityConfig(signal, fetcher, forum ?? undefined).then(config => {
       if (signal.aborted) return;
       if (!config?.origin) {
         setLoaded(null);
@@ -25,7 +25,7 @@ export function useSquadPageConfig(session: IdentitySession | null) {
       if (!signal.aborted) setLoaded(null);
     });
     return () => controller.abort();
-  }, [session]);
+  }, [session, fetcher]);
 
   const current = loaded?.session === session ? loaded : null;
   return {
