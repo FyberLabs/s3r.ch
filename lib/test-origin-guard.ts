@@ -10,7 +10,7 @@ export function testOriginAllowed(
 ): boolean {
   if (expected === undefined) return true;
   if (!originId.test(expected)) return false;
-  if (http?.method === "GET" && http.pathname === "/api/health") return true;
+  if (http?.method === "GET" && http.pathname === "/version.json") return true;
   return typeof received === "string" && originId.test(received) &&
     timingSafeEqual(Buffer.from(expected), Buffer.from(received));
 }

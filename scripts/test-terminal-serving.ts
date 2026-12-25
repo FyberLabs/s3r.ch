@@ -197,7 +197,7 @@ try {
   assert.equal((await browser("f".repeat(64)).request("/api/identity/device/authorize")).status, 302);
   assert.equal((await browser("c".repeat(64)).request("/api/identity/startup/availability")).status, 503); // no private startup mapping
   assert.equal((await browser("c".repeat(64)).request("/api/unknown")).status, 503);
-  assert.equal((await fetch(local + "/api/health")).status, 200);
+  assert.equal((await fetch(local + "/version.json")).status, 200);
 } finally { await stop(); }
 // Real protected startup file, without substituting the configuration reader.
 const directory = await mkdtemp(path.join(tmpdir(), "s3rch-terminal-startup-"));

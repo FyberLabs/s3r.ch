@@ -76,7 +76,7 @@ async function verifyPublicTestFooter(revision) {
       const options = { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000) };
       const [page, version] = await Promise.all([
         fetch(`${origin}/?footer-check=${revision}`, options),
-        fetch(`${origin}/api/version`, options),
+        fetch(`${origin}/version.json`, options),
       ]);
       assert.equal(page.status, 200);
       assert.equal(version.status, 200);

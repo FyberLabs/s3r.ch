@@ -18,7 +18,7 @@ export function proxy(request: NextRequest) {
     if (!config) return next;
     const cookies = request.headers.get("cookie") ?? "";
     // Container liveness is read-only and must remain available on localhost.
-    if (request.method === "GET" && new URL(request.url).pathname === "/api/health" && !cookies) return next;
+    if (request.method === "GET" && new URL(request.url).pathname === "/version.json" && !cookies) return next;
     if (cookies.length > 16384) throw Error("Terminal cookie bound");
     const originRequest = headers ? new Request(request.url, { headers }) : request;
     if (!matchesRequestOrigin(originRequest, new URL(config.origin))) throw Error("Terminal origin unavailable");
