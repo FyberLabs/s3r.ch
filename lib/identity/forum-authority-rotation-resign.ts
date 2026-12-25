@@ -92,7 +92,7 @@ function hasCurrentReplacement(
   const ctx = ownerChainContext(at);
   for (const envelope of snapshot.rows) {
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
-    if (!parsed || !sameAdmittedShape(parsed, row)) continue;
+    if (!parsed || ignoredCancellation(parsed) || !sameAdmittedShape(parsed, row)) continue;
     const verified = verifyOwnerRow(parsed, rotations, ctx);
     if (verified.ok && verified.value.key === currentKey) return true;
   }
@@ -119,7 +119,7 @@ function supersededByCurrentKeyWinner(
   const ctx = ownerChainContext(at);
   for (const envelope of snapshot.rows) {
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
-    if (!parsed) continue;
+    if (!parsed || ignoredCancellation(parsed)) continue;
     const successorTarget = targetsGroupGrant(row, parsed);
     if (!successorTarget && !sameAuthoritySlot(parsed, row)) continue;
     const verified = verifyOwnerRow(parsed, rotations, ctx);
@@ -129,6 +129,10 @@ function supersededByCurrentKeyWinner(
     if (successorTarget || row.kind !== "cancel") return true;
   }
   return false;
+}
+
+function ignoredCancellation(row: ParsedAuthority): boolean {
+  return row.cancellation && row.row.issuedAt === 0;
 }
 
 function rowNeedsResign(
@@ -141,7 +145,7 @@ function rowNeedsResign(
 ): ParsedAuthority | null {
   const parsed = parseForumAuthority(envelope.kind, envelope.record);
   if (!parsed || authorityPrincipal(parsed) !== principal) return null;
-  if (parsed.cancellation && parsed.row.issuedAt === 0) return null;
+  if (ignoredCancellation(parsed)) return null;
   const ctx = ownerChainContext(at);
   const verified = verifyOwnerRow(parsed, rotations, ctx);
   if (verified.ok) return verified.value.key === currentKey ? null : parsed;
@@ -258,6 +262,7 @@ export function forumAuthorityRetiredKeyDiagnosticUnresolved(
   if (!envelope) return true;
   const parsed = parseForumAuthority(envelope.kind, envelope.record);
   if (!parsed) return true;
+  if (ignoredCancellation(parsed)) return false;
   if (parsed.kind === "object") {
     return graph.ownerOf(parsed.row.object, at) !== parsed.row.owner;
   }

@@ -13,6 +13,7 @@ import { checkForumSee } from "./check";
 import { seaToPrincipalKey } from "./forum-check";
 import {
   appendForumAuthorityRotationResign,
+  forumAuthorityResignDiagnosticsBlock,
   forumAuthorityRotationResignComplete,
   planForumAuthorityRotationResign,
 } from "./forum-authority-rotation-resign";
@@ -394,4 +395,18 @@ test("rotation respects both ACL transport caps and publishes winners first", ()
   assert.equal(batches[0].length, 65);
   assert.deepEqual(batches.flat(), rows.reverse());
   assert.ok(batches.every(batch => batch.length <= 65 && Buffer.byteLength(JSON.stringify(batch)) <= 65536));
+});
+
+test("ignored zero-time revocations need no replacement to complete recovery", async () => {
+  const held = rotatedSnapshot([sign("see", {
+    owner, object: forum, accessor: helper, stated: 0, issuedAt: 0, hamState: 1, from: 0, until: time + 100,
+  })]);
+  const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
+  const refreshed = await authority.refresh(held, time);
+  assert.ok(refreshed.ok);
+  assert.equal(forumAuthorityRotationResignComplete(held, owner, pub(2), time), true);
+  const diagnostics = [{ index: 0, reason: "retired-key" }];
+  assert.equal(forumAuthorityResignDiagnosticsBlock(diagnostics, held, authority.graph, owner, pub(2), time), false);
+  assert.equal(roomAuthorityDiagnosticsBlock(diagnostics, held, authority.graph), false);
+  assert.equal(roomAuthorityReadDiagnosticsBlock(diagnostics, held, authority.graph, time), false);
 });
