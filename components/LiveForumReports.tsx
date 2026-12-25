@@ -54,16 +54,19 @@ export function LiveForumReports(props: Props) {
   const now = clock();
   const viewer = graph.principalForKey(sessionKey, now);
   const sources = props.rows.filter(row => viewer && props.valid(row) && canReadHop(graph, path, "squad", row, viewer, now));
+  const forwardKey = (signer: string, issuedAt: number) =>
+    graph.writerKey(signer, issuedAt, now) ?? graph.signingKeyAt(signer, issuedAt, now);
   const proofs = new Set<string>();
   for (const row of sources) {
+    const issuedAt = row.ts;
     for (const wire of Object.values(props.evidence(row) ?? {})) {
-      const key = wire && graph.writerKey(wire.signer, now, now);
+      const key = wire && forwardKey(wire.signer, issuedAt);
       if (wire && key) proofs.add(proofId(key, wire.sig));
     }
   }
   const decoded = useSignatures(JSON.stringify([...proofs].sort(compareStrings)));
   function payload(wire: Fields["fleet"], at: number) {
-    const key = wire && graph.writerKey(wire.signer, at, at);
+    const key = wire && forwardKey(wire.signer, at);
     return wire && key ? decoded.get(proofId(key, wire.sig)) : undefined;
   }
   function accepted(row: BoardSource, hop: ForwardHop, parent: string | null, at: number) {

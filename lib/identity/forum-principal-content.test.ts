@@ -20,9 +20,12 @@ import { seaToPrincipalKey } from "./forum-check";
 const time = 500;
 const owner = forumRotationTestPub(1);
 const next = forumRotationTestPub(2);
-const observerParsed = parsePrincipalId(forumRotationTestPub(7));
-const observer = observerParsed.ok ? observerParsed.value : (() => { throw new Error("observer"); })();
 const audience = "s3rch-content-test";
+function testObserver() {
+  const parsed = parsePrincipalId(forumRotationTestPub(7));
+  assert.ok(parsed.ok);
+  return parsed.value;
+}
 const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = (n: number) => {
   const k = p384.getPublicKey(secret(n), false);
@@ -46,14 +49,14 @@ function observedAcceptance(
   assert.ok(bytes.ok);
   return {
     acceptedAt,
-    observerKey: observer,
+    observerKey: testObserver(),
     sig: Buffer.from(p384.sign(bytes.value, secret(7), { prehash: true, lowS: true, format: "compact" })).toString("base64url"),
   };
 }
 
 test("pre-rotation forum content verifies with owner bind and acceptance receipt", async () => {
   const rotation = mintOwnerForumRotation({ at: time - 50 });
-  const authority = createTestForumAuthority({ acceptance: { audience, observerKeys: [observer] } }, () => time);
+  const authority = createTestForumAuthority({ acceptance: { audience, observerKeys: [testObserver()] } }, () => time);
   const object = `stmt_${seaToPrincipalKey(owner)}_${"a".repeat(32)}`;
   const snapshot: ForumAuthoritySnapshot = {
     completeThrough: time,
@@ -85,7 +88,7 @@ test("pre-rotation forum content verifies with owner bind and acceptance receipt
 
 test("backdated acceptance after rotation does not authenticate retired-key content", async () => {
   const rotation = mintOwnerForumRotation({ at: time - 30 });
-  const authority = createTestForumAuthority({ acceptance: { audience, observerKeys: [observer] } }, () => time);
+  const authority = createTestForumAuthority({ acceptance: { audience, observerKeys: [testObserver()] } }, () => time);
   const snapshot: ForumAuthoritySnapshot = {
     completeThrough: time,
     rows: [],
