@@ -653,10 +653,10 @@ function waitForGrantKeyRetry(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-async function retryInboxGrantKey(owner: string, issuedAt: number, signal: AbortSignal): Promise<string | null> {
+async function retryInboxGrantKey(owner: string, issuedAt: number, signal: AbortSignal, fetcher?: typeof fetch): Promise<string | null> {
   let delay = 500;
   while (!signal.aborted) {
-    const result = await readGrantKey(owner, issuedAt, signal);
+    const result = await readGrantKey(owner, issuedAt, signal, fetcher);
     if (result.status === "ready") return result.key;
     if (result.status === "denied") break;
     await waitForGrantKeyRetry(delay, signal);
@@ -668,7 +668,7 @@ async function retryInboxGrantKey(owner: string, issuedAt: number, signal: Abort
 type QueuedGrantProof = { address: string; retracted: boolean; run: () => Promise<void>; cancel: () => void };
 
 /** Bound work from the public inbox and preserve delivery order per address. */
-export function createGrantInboxReader(signal: AbortSignal) {
+export function createGrantInboxReader(signal: AbortSignal, fetcher?: typeof fetch) {
   const waiting: QueuedGrantProof[] = [];
   const active = new Set<string>();
   const scheduled = new Set<string>();
@@ -681,7 +681,7 @@ export function createGrantInboxReader(signal: AbortSignal) {
     const address = `${owner}/${issuedAt}`;
     const existing = keyReads.get(address);
     if (existing) return existing;
-    const read = retryInboxGrantKey(owner, issuedAt, signal).finally(() => keyReads.delete(address));
+    const read = retryInboxGrantKey(owner, issuedAt, signal, fetcher).finally(() => keyReads.delete(address));
     keyReads.set(address, read);
     return read;
   }

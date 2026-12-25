@@ -11,7 +11,7 @@ import {
   ALLOCATE_OK_BODY,
   ALLOCATE_OK_NO_STUN,
 } from "./turn-allocate.fixtures";
-import { parseAllocateResponse } from "./turn-allocate";
+import { parseAllocateResponse } from "./turn-allocation-contract";
 import {
   REALLOCATE_LEAD_MS,
   TURN_ALLOCATE_PATH,
@@ -36,7 +36,7 @@ function jsonResponse(status: number, body: unknown): Response {
 }
 
 describe("browser allocate consume", () => {
-  it("POSTs the same-origin hop and admits the fixture", async () => {
+  it("POSTs the configured operation and admits the fixture", async () => {
     const seen: { url: string; init?: RequestInit }[] = [];
     const expiresAt = new Date(Date.now() + 300_000).toISOString();
     const allocation = { ...ALLOCATE_OK_BODY, expiresAt };
@@ -45,10 +45,12 @@ describe("browser allocate consume", () => {
       seen.push({ url: String(url), init });
       return jsonResponse(200, allocation);
     }, controller.signal);
-    assert.equal(TURN_ALLOCATE_PATH, "/api/turn/allocate");
+    assert.equal(TURN_ALLOCATE_PATH, "/turn");
     assert.equal(seen[0].url, TURN_ALLOCATE_PATH);
     assert.equal(seen[0].init?.method, "POST");
-    assert.equal(seen[0].init?.credentials, "same-origin");
+    assert.equal(new Headers(seen[0].init?.headers).get("content-type"), "application/json");
+    assert.deepEqual(JSON.parse(String(seen[0].init?.body)), {ttlSec: 300});
+    assert.equal(seen[0].init?.credentials, "omit");
     assert.equal(seen[0].init?.redirect, "error");
     assert.deepEqual(allocated, parseAllocateResponse(allocation));
     controller.abort();

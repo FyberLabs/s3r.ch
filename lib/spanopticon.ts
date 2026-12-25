@@ -19,6 +19,7 @@ export function serviceTarget(resource: string, routes: Record<string, string | 
 export const spanFetch: typeof fetch = async (resource, init) => {
   if (typeof resource !== "string") throw Error("Expected a service operation");
   const url = serviceTarget(resource, {
+    turn: process.env.NEXT_PUBLIC_TURN_URL,
     media: process.env.NEXT_PUBLIC_MEDIA_URL,
     contacts: process.env.NEXT_PUBLIC_CONTACTS_URL,
     vault: process.env.NEXT_PUBLIC_VAULT_URL,

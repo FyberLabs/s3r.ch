@@ -14,6 +14,8 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # NEXT_PUBLIC_* is inlined at `next build`. Empty ARG omits WalletConnect;
 # injected + ungated Smart Wallet still ship.
+ARG NEXT_PUBLIC_TURN_URL
+ENV NEXT_PUBLIC_TURN_URL=$NEXT_PUBLIC_TURN_URL
 ARG NEXT_PUBLIC_MEDIA_URL
 ENV NEXT_PUBLIC_MEDIA_URL=$NEXT_PUBLIC_MEDIA_URL
 ARG NEXT_PUBLIC_CONTACTS_URL

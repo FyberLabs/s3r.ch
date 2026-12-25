@@ -42,7 +42,7 @@ test('signed vault publication crosses authenticated API and scoped storage befo
  const service=createVaultApiService({origin,bindings:[{owner,vaultId}],transport:()=>store,resolve:async()=>authenticated?{owner,key:owner}:null,clock:()=>20});
  const fetcher=(async(url,init)=>{
   const headers=new Headers(init?.headers);headers.set('Origin',origin);
-  const response=await service(new Request(url,{...init,headers}));
+  const response=await service(new Request(new URL(String(url),origin),{...init,headers}));
   const action=JSON.parse(init!.body as string).op.action;
   if(action==='write'&&response.ok&&lost){lost=false;await response.body?.cancel();throw Error('Simulated lost committed response');}
   return response;

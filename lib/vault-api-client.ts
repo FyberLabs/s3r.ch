@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { VAULT_API_LIMIT, vaultOperationBytes, type VaultOperation } from './vault-api-contract';
 import { readBoundedIdentityJson } from './identity/bounded-json';
 import type { VaultHeadTransport } from './vault-storage-client';
@@ -11,7 +12,7 @@ function tag(value:unknown):string{if(typeof value!=='string'||!/^[a-f0-9]{64}$/
 /** Supply this to createVaultStorageClient. sign uses local owner custody;
  * cookies gate transport but never replace the owner proof. */
 export function createVaultApiTransport(input:{origin:string;owner:string;vaultId:string;sign(bytes:Uint8Array):Promise<string>;fetch?:typeof fetch;clock?:()=>number}):VaultHeadTransport{
-  const {origin,owner,vaultId,sign}=input,fetcher=input.fetch??fetch,clock=input.clock??(()=>Math.floor(Date.now()/1000));
+  const {origin,owner,vaultId,sign}=input,fetcher=input.fetch?? spanFetch,clock=input.clock??(()=>Math.floor(Date.now()/1000));
   if(new URL(origin).origin!==origin||new URL(origin).protocol!=='https:')throw Error('Invalid vault origin');
   async function call(action:VaultOperation['action'],id:string,data:Uint8Array|undefined,expected:string|null,signal?:AbortSignal){
     const abort=signal?AbortSignal.any([signal,AbortSignal.timeout(120_000)]):AbortSignal.timeout(120_000);
@@ -22,7 +23,7 @@ export function createVaultApiTransport(input:{origin:string;owner:string;vaultI
     const issuedAt=clock(),op:VaultOperation={v:1,origin,owner,vaultId,action,id,digest,expected,issuedAt,expiresAt:issuedAt+60};
     const sig=await sign(vaultOperationBytes(op));abort.throwIfAborted();
     if(clock()<issuedAt||clock()>=op.expiresAt)throw Error('Expired vault operation');
-    const response=await fetcher(origin+'/api/vault',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',signal:abort,
+    const response=await fetcher('/vault',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',signal:abort,
       headers:{'Content-Type':'application/json'},body:JSON.stringify({op,sig,bytes:bytes?encode(bytes):null})});
     if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0]!=='application/json'){
       await response.body?.cancel();throw Error('Vault API unavailable');

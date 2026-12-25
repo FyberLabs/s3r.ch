@@ -60,7 +60,7 @@ function App(){
  useEffect(()=>{peer.register(gun);return()=>peer.register(null)},[peer.register]);
  useEffect(()=>{if(see.ready){admitNativePost(see.acl,item,owner);setReady(true)}},[see.ready]);
  useEffect(()=>{
-   const pending = new AbortController(), readEvidence = createGrantInboxReader(pending.signal);
+   const pending = new AbortController(), readEvidence = createGrantInboxReader(pending.signal, fetch);
    async function receive(){
      const principal=viewer==='wallet'?'0x'+'a'.repeat(40):accessor;
      const evidence=lastDelivery?await readEvidence(lastDelivery.data,principal,lastDelivery.kind,lastDelivery.key):null;
@@ -84,7 +84,7 @@ createRoot(document.getElementById('root')).render(<SeeAclProvider><GunPeerProvi
 ` }, logLevel: "silent", bundle: true, write: false, platform: "browser", format: "iife", jsx: "automatic" });
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
-  if (url.pathname === "/api/identity/grant-key") {
+  if (url.pathname === "/grants") {
     if (url.searchParams.get("principal") !== owner) { res.writeHead(404); res.end(); return; }
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ currentKey: owner }));

@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import {lengthPrefixed,signWithKeyring,parsePrincipalId} from 'sociacl-ids';
 import type {SeaPair} from './identity/sea';
 import {readBoundedIdentityJson} from './identity/bounded-json';
@@ -15,11 +16,11 @@ export function contactBase64(bytes:Uint8Array){let raw='';for(let i=0;i<bytes.l
  * A prepared CAS retains ciphertext; ambiguous writes reconcile before signing
  * again. It never overwrites an intervening contact/block update. */
 export async function openContactDocuments(pair:SeaPair,current:()=>boolean,signal:AbortSignal,
-  fetcher:typeof fetch=fetch,clock=()=>Math.floor(Date.now()/1000)){
+  fetcher:typeof fetch= spanFetch,clock=()=>Math.floor(Date.now()/1000)){
   const held={...pair};let configuration:ContactConfiguration;
   const guard=(signal:AbortSignal)=>{signal.throwIfAborted();if(!current())return fail();};
   async function request(action:ContactAction,body:Record<string,unknown>,signal:AbortSignal){
-    guard(signal);const response=await fetcher('/api/contacts/'+action,{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal,
+    guard(signal);const response=await fetcher('/contacts/'+action,{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal,
       headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     guard(signal);
     if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0]!=='application/json'){await response.body?.cancel();return fail();}
