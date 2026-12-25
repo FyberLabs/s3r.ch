@@ -10,7 +10,7 @@ export function findings(path, source) {
   function dependency(name) {
     if (forbidden.test(name)) hits.push("module " + name);
   }
-  if (/(^|\/)(?:app|pages)\/api\/|(^|\/)route\.[cm]?[jt]sx?$/.test(path)) hits.push("route");
+  if (/(^|\/)(?:app|pages)\/api\/.*/.test(path) || /(^|\/)route\.[cm]?[jt]sx?$/.test(path)) hits.push("route");
   if (/(^|\/)package\.json$/.test(path)) {
     const pkg = JSON.parse(source);
     for (const key of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
@@ -21,7 +21,7 @@ export function findings(path, source) {
   for (const match of source.matchAll(/\b(?:from|import|require)\s*(?:\(\s*)?["'`]([^"'`]+)["'`]/g)) {
     dependency(match[1]);
   }
-  if (!/^(?:scripts|tools)\/|\.(?:test|spec)\./.test(path)) {
+  if (!/^(?:scripts|tools)\//.test(path) && !/\.(?:test|spec)\./.test(path)) {
     const env = /\b(?:process|import\.meta)\s*\.\s*env\s*(?:\??\.\s*|\[\s*["'])(\w+)/g;
     for (const [, key] of source.matchAll(env)) {
       if (sensitive.test(key)) hits.push("setting " + key);
@@ -37,13 +37,13 @@ export function findings(path, source) {
 }
 
 export function inventory() {
-  const files = execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" });
+  const files = execFileSync("/usr/bin/git", ["ls-files", "-z"], { encoding: "utf8" });
   const result = [];
   for (const path of files.split("\0").filter(Boolean)) {
     const source = /\.[cm]?[jt]sx?$|package\.json$/.test(path) ? readFileSync(path, "utf8") : "";
     for (const hit of findings(path, source)) result.push(path + " " + hit);
   }
-  return result.sort();
+  return result;
 }
 
 export function changes(actual, remaining) {
