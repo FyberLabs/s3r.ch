@@ -1,5 +1,4 @@
 import { createSeaPair } from "@/lib/identity/sea";
-import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -7,27 +6,20 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LiveSquadForum } from "../components/LiveSquadForum";
 import { createSquadConnection } from "./squad-connection";
-import { createIdentitySessions } from "./identity/sea-session";
-import { createSquadSessionHandlers } from "./identity/squad-session-http";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import { FORUM_AUTHORITY_CONFIG } from "./identity/forum-authority";
 import type { SeaPair } from "./identity/sea";
 async function setup() {
   const pair = await createSeaPair(), squad = { owner: pair.pub, forumId: `forum_${seaToPrincipalKey(pair.pub)}_${"a".repeat(32)}`, label: "Connected test Squad" };
-  const options = { squad, origin: "https://s3r.ch", sessionBase: "/api/squad/session", authorityEndpoint: "/api/squad/authority", assignmentBase: "/api/squad/assignment",
+  const identity = {currentKey:pair.pub, expiresAt:Date.now()+300000};
+  const options = { squad, origin: "https://s3r.ch", session: () => identity, authorityEndpoint: "/forums/authority", assignmentBase: "/forums/assignment",
     config: FORUM_AUTHORITY_CONFIG };
-  const sessions = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, ...options, secret: "s".repeat(32), consume: async () => true });
-  const handlers = createSquadSessionHandlers({ ...options, sessions });
-  const cookies = new Map<string, string>(), actions: string[] = [];
-  const fetcher: typeof fetch = async (url, init) => {
-    const action = String(url).split("/").at(-1)!; actions.push(action);
-    if (action === "abort") return Response.json({ ok: true });
-    const headers = new Headers(init?.headers); headers.set("origin", options.origin); headers.set("cookie", [...cookies].map(([k,v]) => `${k}=${v}`).join("; "));
-    const response = await handlers[action as "challenge" | "exchange" | "logout"](new Request(options.origin + url, { ...init, headers }));
-    for (const row of response.headers.getSetCookie()) { const [k,v] = row.split(";")[0].split("="); if (v) cookies.set(k,v); else cookies.delete(k); }
-    return response;
+  const actions: string[] = [];
+  const fetcher: typeof fetch = async url => {
+    actions.push(String(url));
+    return Response.json({ ok: true });
   };
-  return { pair, options, cookies, actions, fetcher, scope: { forum: squad.forumId, owner: pair.pub } };
+  return { pair, options, actions, fetcher, scope: { forum: squad.forumId, owner: pair.pub } };
 }
 test("connection gates transport before sign-in and withdraws synchronously on disconnect", async () => {
   const h = await setup(), states: string[] = [];
@@ -39,15 +31,17 @@ test("connection gates transport before sign-in and withdraws synchronously on d
   const logout = c.selectKey(null); assert.equal(states.at(-1), "disconnected");
   assert.equal(c.sessionKey(), null);
   await assert.rejects(c.source.assignments!.abort(h.scope, "a".repeat(32)));
-  assert.equal(await logout, true); assert.equal(h.cookies.size, 0); c.dispose();
+  assert.equal(await logout, true); assert.equal(h.actions.length, 1); c.dispose();
 });
 test("superseded login cannot reactivate authority after logout or disposal", async () => {
   const h = await setup(); let release: (() => void) | undefined;
   const gate = new Promise<void>(r => { release = r; });
   const c = createSquadConnection({ ...h.options, fetch: async (url, init) => { await gate; return h.fetcher(url, init); } });
-  const login = c.selectKey(h.pair); await Promise.resolve();
-  const logout = c.selectKey(null); release!();
-  assert.equal(await login, false); await logout;
+  assert.equal(await c.selectKey(h.pair), true);
+  const pending = c.source.assignments!.abort(h.scope, "a".repeat(32));
+  await c.selectKey(null);
+  release!();
+  await assert.rejects(pending);
   await assert.rejects(c.source.assignments!.abort(h.scope, "a".repeat(32)));
   c.dispose(); assert.equal(await c.selectKey(h.pair), false);
 });
@@ -64,4 +58,17 @@ test("live wrapper renders empty and disconnected before client authentication",
   const html = renderToStaticMarkup(createElement(LiveSquadForum, { ...h.options, pair: null }));
   assert.match(html, /Disconnected/); assert.match(html, /Connect Squad/); assert.match(html, /Connected test Squad/);
   assert.doesNotMatch(html, /Squad · preview/);
+});
+
+test("Squad refuses mismatched keys and withdraws on login replacement", async () => {
+  const h = await setup();
+  let identity = h.options.session();
+  const c = createSquadConnection({...h.options, fetch:h.fetcher, session:()=>identity});
+  assert.equal(await c.selectKey(await createSeaPair()), false);
+  assert.equal(await c.selectKey(h.pair), true);
+  identity = {...identity};
+  assert.equal(c.sessionKey(), null);
+  await assert.rejects(c.source.assignments!.abort(h.scope, "a".repeat(32)));
+  assert.deepEqual(h.actions, []);
+  c.dispose();
 });

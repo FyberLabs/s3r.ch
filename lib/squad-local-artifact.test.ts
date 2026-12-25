@@ -62,7 +62,7 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
     const pairFile = join(directory, token + ".key.json"), identityFile = join(directory, token + ".identity.json");
     const delegationId = grantIds.get(token);
     await writeFile(pairFile, JSON.stringify(pair), { mode: 0o600, flag: "wx" });
-    await writeFile(identityFile, JSON.stringify({ version: 1, origin, forum: f.forum, pairFile, delegationId }),
+    await writeFile(identityFile, JSON.stringify({ version: 1, origin, authUrl: "https://auth.fixture.test/agent", forum: f.forum, pairFile, delegationId }),
       { mode: 0o600, flag: "wx" });
     return openLocalSquadArtifactPublisher(identityFile, async (url, init) => {
       assert.equal(init?.credentials, "omit");
@@ -72,11 +72,11 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
         if (captureSignature) signedRequests.push(request.clone());
         return service(request);
       }
-      if (String(url) === origin + "/api/identity/agent/challenge") {
+      if (String(url) === "https://auth.fixture.test/agent/challenge") {
         assert.deepEqual(await request.json(), { delegationId, forum: f.forum, scopes: [...LOCAL_SQUAD_ARTIFACT_SCOPES] });
         return Response.json({ challenge: "squad.fixture.challenge" });
       }
-      assert.equal(String(url), origin + "/api/identity/agent/exchange");
+      assert.equal(String(url), "https://auth.fixture.test/agent/exchange");
       assert.equal((await request.json()).forum, f.forum);
       return Response.json({ tokenType: "Bearer", token });
     });
