@@ -1,6 +1,6 @@
 /**
  * OAuth without a signing wallet cannot touch Gun.
- * A bound hyperme.sh wallet is Panopticon `GET /auth/siwe/me`
+ * A bound hyperme.sh wallet is Spanopticon `GET /auth/siwe/me`
  * (`user_wallet_bindings`). Yes starts SIWE for that address.
  * No wallet, or No, does not mint a key.
  */

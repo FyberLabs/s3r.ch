@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Boot a local image with no Panopticon settings.
+# Boot a local image with no Spanopticon settings.
 # GET /api/health must return 200, and packages required outside Next.js
 # (including viem) must resolve inside the image.
 set -euo pipefail
@@ -77,8 +77,8 @@ docker run -d --name "$name" -p "127.0.0.1:${port}:8080" \
   --mount "type=bind,src=$key_file,dst=/run/secrets/session,readonly" -e S3RCH_SESSION_SIGNING_KEY_FILE=/run/secrets/session \
   "$image" >/dev/null
 
-# The image must not carry Panopticon configuration.
-docker exec "$name" node -e 'const keys=Object.keys(process.env).filter((key)=>key.startsWith("PANOPTICON_")); if (keys.length) { console.error(keys.join(" ")); process.exit(1); }'
+# The image must not carry Spanopticon configuration.
+docker exec "$name" node -e 'const keys=Object.keys(process.env).filter((key)=>key.startsWith("SPANOPTICON_")); if (keys.length) { console.error(keys.join(" ")); process.exit(1); }'
 
 web_ready=false
 for _ in $(seq 1 40); do
@@ -90,7 +90,7 @@ for _ in $(seq 1 40); do
   if body="$(curl --max-time 5 -fsS "http://127.0.0.1:${port}/api/health" 2>/dev/null)"; then
     printf '%s\n' "$body"
     printf '%s\n' "$body" | grep -Fq '"status":"ok"'
-    printf '%s\n' "$body" | grep -Fq '"panopticon":{"status":"not-configured"'
+    printf '%s\n' "$body" | grep -Fq '"spanopticon":{"status":"not-configured"'
     printf '%s\n' "$body" | grep -Fq '"gun":{"status":"external"'
     web_ready=true
     break

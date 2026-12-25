@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Session-gated hop to Panopticon `POST /api/v1/payments/v0/receipt`.
+ * Session-gated hop to Spanopticon `POST /api/v1/payments/v0/receipt`.
  * SIWE stays on this origin. Product API key stays on the server.
  * Empty env / hop fail → 503; plane 200 (ok true or false) is passed through.
  * Never create a SociACL grant. Do not hard-paywall.

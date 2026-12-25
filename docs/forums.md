@@ -115,7 +115,7 @@ The contract and receive-path descriptions below document the retained,
 unit-tested implementation. Unauthenticated primary ACL ownership and grants fail
 closed for every object; there is no unsigned fallback.
 
-Identity is the GunDB SEA pubkey. A wallet and a Panopticon OAuth subject are linked header credentials. They are not the forum principal.
+Identity is the GunDB SEA pubkey. A wallet and a Spanopticon OAuth subject are linked header credentials. They are not the forum principal.
 
 Squad display names are **not** SociACL `object-set` rows. The owner signs an ordinary mesh field at `s3rch/forums/<forumId>/name` containing only `{ forumId, label }` (the same bounded label grammar as create). Coordination admits the row when the signer is the graph-derived forum owner and live Check grants post on the forum. Unsigned or non-owner rows are ignored; readers fall back to `Squad` until a verified name arrives. The create API accepts a label for the initial response only; the owner may publish the mesh name when the squad view label is not the default. Same-owner create is idempotent when bootstrap rows already match the snapshot. SociACL continues to enforce forum ownership and grants only.
 

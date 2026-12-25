@@ -20,10 +20,10 @@ import {
   ENV_TURN_BASE,
   allocateHopHeaders,
   allocateRequestBody,
-  hopPanopticonAllocate,
+  hopSpanopticonAllocate,
   iceServerHasTurn,
   isPublicIceUrl,
-  panopticonAllocateUrl,
+  spanopticonAllocateUrl,
   parseAllocateResponse,
   readTurnAllocateEnv,
   sanitizeClientHint,
@@ -47,21 +47,21 @@ describe("readTurnAllocateEnv", () => {
     assert.equal(
       readTurnAllocateEnv({
         ...HOP_ENV,
-        PANOPTICON_TURN_BASE: "",
+        SPANOPTICON_TURN_BASE: "",
       }),
       null,
     );
     assert.equal(
       readTurnAllocateEnv(withSecretFiles({
         ...HOP_ENV,
-        PANOPTICON_API_KEY: "  ",
+        SPANOPTICON_API_KEY: "  ",
       })),
       null,
     );
     assert.equal(
       readTurnAllocateEnv({
         ...HOP_ENV,
-        PANOPTICON_TURN_BASE: "ftp://turn.example.com",
+        SPANOPTICON_TURN_BASE: "ftp://turn.example.com",
       }),
       null,
     );
@@ -71,36 +71,36 @@ describe("readTurnAllocateEnv", () => {
     const cfg = readTurnAllocateEnv(HOP_ENV);
     assert.deepEqual(cfg, {
       base: "https://api.test.hyperme.sh",
-      tenantId: HOP_ENV.PANOPTICON_TENANT_ID,
-      apiKey: HOP_ENV.PANOPTICON_API_KEY,
+      tenantId: HOP_ENV.SPANOPTICON_TENANT_ID,
+      apiKey: HOP_ENV.SPANOPTICON_API_KEY,
     });
     const local = readTurnAllocateEnv({
       ...HOP_ENV,
-      PANOPTICON_TURN_BASE: "http://localhost:8012/",
+      SPANOPTICON_TURN_BASE: "http://localhost:8012/",
     });
     assert.equal(local?.base, "http://localhost:8012");
-    assert.equal(ENV_TURN_BASE, "PANOPTICON_TURN_BASE");
-    assert.equal(ENV_TENANT_ID, "PANOPTICON_TENANT_ID");
-    assert.equal(ENV_API_KEY, "PANOPTICON_API_KEY");
+    assert.equal(ENV_TURN_BASE, "SPANOPTICON_TURN_BASE");
+    assert.equal(ENV_TENANT_ID, "SPANOPTICON_TENANT_ID");
+    assert.equal(ENV_API_KEY, "SPANOPTICON_API_KEY");
   });
 });
 
-describe("panopticonAllocateUrl", () => {
+describe("spanopticonAllocateUrl", () => {
   it("joins the locked path A URI from origin or /api/v1 prefix", () => {
     assert.equal(
-      panopticonAllocateUrl("https://api.test.hyperme.sh"),
+      spanopticonAllocateUrl("https://api.test.hyperme.sh"),
       "https://api.test.hyperme.sh/api/v1/turn/allocate",
     );
     assert.equal(
-      panopticonAllocateUrl("http://localhost:8012/api/v1"),
+      spanopticonAllocateUrl("http://localhost:8012/api/v1"),
       "http://localhost:8012/api/v1/turn/allocate",
     );
     assert.equal(
-      panopticonAllocateUrl("https://api.test.hyperme.sh/api/v1/turn"),
+      spanopticonAllocateUrl("https://api.test.hyperme.sh/api/v1/turn"),
       "https://api.test.hyperme.sh/api/v1/turn/allocate",
     );
     assert.equal(
-      panopticonAllocateUrl("https://api.test.hyperme.sh/api/v1/turn/allocate"),
+      spanopticonAllocateUrl("https://api.test.hyperme.sh/api/v1/turn/allocate"),
       "https://api.test.hyperme.sh/api/v1/turn/allocate",
     );
   });
@@ -111,8 +111,8 @@ describe("allocate hop headers and hint", () => {
     const cfg = readTurnAllocateEnv(HOP_ENV);
     assert.ok(cfg);
     const headers = allocateHopHeaders(cfg);
-    assert.equal(headers["X-Tenant-ID"], HOP_ENV.PANOPTICON_TENANT_ID);
-    assert.equal(headers["X-Api-Key"], HOP_ENV.PANOPTICON_API_KEY);
+    assert.equal(headers["X-Tenant-ID"], HOP_ENV.SPANOPTICON_TENANT_ID);
+    assert.equal(headers["X-Api-Key"], HOP_ENV.SPANOPTICON_API_KEY);
     assert.equal("Authorization" in headers, false);
     const src = helperSource();
     assert.equal(src.includes("NEXT_PUBLIC_TURN"), false);
@@ -222,8 +222,8 @@ describe("sessionGatedAllocate", () => {
     assert.equal(seen[0].url, "https://api.test.hyperme.sh/api/v1/turn/allocate");
     assert.equal(seen[0].init?.method, "POST");
     const headers = seen[0].init?.headers as Record<string, string>;
-    assert.equal(headers["X-Tenant-ID"], HOP_ENV.PANOPTICON_TENANT_ID);
-    assert.equal(headers["X-Api-Key"], HOP_ENV.PANOPTICON_API_KEY);
+    assert.equal(headers["X-Tenant-ID"], HOP_ENV.SPANOPTICON_TENANT_ID);
+    assert.equal(headers["X-Api-Key"], HOP_ENV.SPANOPTICON_API_KEY);
     const body = JSON.parse(String(seen[0].init?.body)) as {
       ttlSec: number;
       clientHint: string;
@@ -252,10 +252,10 @@ describe("sessionGatedAllocate", () => {
     }
   });
 
-  it("hopPanopticonAllocate is null on empty body", async () => {
+  it("hopSpanopticonAllocate is null on empty body", async () => {
     const cfg = readTurnAllocateEnv(HOP_ENV);
     assert.ok(cfg);
-    const missed = await hopPanopticonAllocate({
+    const missed = await hopSpanopticonAllocate({
       cfg,
       fetchImpl: async () => jsonResponse(200, { nope: true }),
     });

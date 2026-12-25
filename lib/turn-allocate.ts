@@ -1,15 +1,15 @@
 import { serviceSecret } from "./service-secret";
 import { withoutTrailingSlashes } from "./url-path";
 /**
- * Server hop: s3r.ch SEA proof session → Panopticon TURN allocate.
+ * Server hop: s3r.ch SEA proof session → Spanopticon TURN allocate.
  *
- * Contract: FyberLabs/panopticon `products/turn/docs/turn-allocate-v0.md`.
+ * Contract: FyberLabs/spanopticon `products/turn/docs/turn-allocate-v0.md`.
  * `POST /api/v1/turn/allocate` → `{ iceServers, expiresAt }`.
  *
  * Env (server-only, empty = STUN-only):
- *   PANOPTICON_TURN_BASE   origin or origin+/api/v1[/turn]
- *   PANOPTICON_TENANT_ID   marketplace tenant UUID (`X-Tenant-ID`)
- *   PANOPTICON_API_KEY     product API key (`X-Api-Key`). Never NEXT_PUBLIC_*.
+ *   SPANOPTICON_TURN_BASE   origin or origin+/api/v1[/turn]
+ *   SPANOPTICON_TENANT_ID   marketplace tenant UUID (`X-Tenant-ID`)
+ *   SPANOPTICON_API_KEY     product API key (`X-Api-Key`). Never NEXT_PUBLIC_*.
  *
  * Optional static fallback (server-only), used when the hop above is not
  * configured or fails:
@@ -40,15 +40,15 @@ export { iceServerHasTurn, isPublicIceUrl, parseAllocateResponse } from "./turn-
 export type { TurnAllocateOk, TurnIceServer } from "./turn-allocation-contract";
 import { recordIntegrationHop } from "./dependency-health";
 
-export const PANOPTICON_ALLOCATE_PATH = "/api/v1/turn/allocate";
+export const SPANOPTICON_ALLOCATE_PATH = "/api/v1/turn/allocate";
 export const DEFAULT_ALLOCATE_TTL_SEC = 300;
 export const DEFAULT_CLIENT_HINT = "s3rch-peer";
 export const ALLOCATE_FETCH_MS = 8_000;
 export const ALLOCATE_USER_AGENT = "s3r.ch-turn-allocate/0.1 (Fyber Labs)";
 
-export const ENV_TURN_BASE = "PANOPTICON_TURN_BASE";
-export const ENV_TENANT_ID = "PANOPTICON_TENANT_ID";
-export const ENV_API_KEY = "PANOPTICON_API_KEY";
+export const ENV_TURN_BASE = "SPANOPTICON_TURN_BASE";
+export const ENV_TENANT_ID = "SPANOPTICON_TENANT_ID";
+export const ENV_API_KEY = "SPANOPTICON_API_KEY";
 export const ENV_STATIC_TURN_URLS = "S3RCH_TURN_URLS";
 export const ENV_STATIC_TURN_USERNAME = "S3RCH_TURN_USERNAME";
 export const ENV_STATIC_TURN_CREDENTIAL = "S3RCH_TURN_CREDENTIAL";
@@ -76,7 +76,7 @@ export function trimEnv(value: string | undefined): string {
 
 /**
  * All three must be non-empty. Base must be http(s). Localhost is allowed
- * so a lab Panopticon on :8012 works. Empty / invalid = not configured.
+ * so a lab Spanopticon on :8012 works. Empty / invalid = not configured.
  */
 export function readTurnAllocateEnv(env: EnvLike = process.env): TurnAllocateEnv | null {
   const tenantId = trimEnv(env[ENV_TENANT_ID]);
@@ -99,12 +99,12 @@ export function normalizeTurnBase(raw: string): string | null {
 }
 
 /** Join operator base to the fixed allocate path. */
-export function panopticonAllocateUrl(base: string): string {
+export function spanopticonAllocateUrl(base: string): string {
   const trimmed = withoutTrailingSlashes(base);
-  if (trimmed.endsWith(PANOPTICON_ALLOCATE_PATH)) return trimmed;
+  if (trimmed.endsWith(SPANOPTICON_ALLOCATE_PATH)) return trimmed;
   if (trimmed.endsWith("/api/v1/turn")) return `${trimmed}/allocate`;
   if (trimmed.endsWith("/api/v1")) return `${trimmed}/turn/allocate`;
-  return `${trimmed}${PANOPTICON_ALLOCATE_PATH}`;
+  return `${trimmed}${SPANOPTICON_ALLOCATE_PATH}`;
 }
 
 export function allocateHopHeaders(cfg: TurnAllocateEnv): Record<string, string> {
@@ -117,7 +117,7 @@ export function allocateHopHeaders(cfg: TurnAllocateEnv): Record<string, string>
   };
 }
 
-/** Panopticon username id: `[A-Za-z0-9._-]`, max 64. */
+/** Spanopticon username id: `[A-Za-z0-9._-]`, max 64. */
 export function sanitizeClientHint(raw: string | undefined): string {
   const cleaned = (raw ?? "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 64);
   return cleaned || DEFAULT_CLIENT_HINT;
@@ -133,13 +133,13 @@ export function allocateRequestBody(clientHint?: string): {
   };
 }
 
-export async function hopPanopticonAllocate(input: {
+export async function hopSpanopticonAllocate(input: {
   cfg: TurnAllocateEnv;
   clientHint?: string;
   fetchImpl?: typeof fetch;
 }): Promise<TurnAllocateOk | null> {
   const fetchImpl = input.fetchImpl ?? fetch;
-  const url = panopticonAllocateUrl(input.cfg.base);
+  const url = spanopticonAllocateUrl(input.cfg.base);
   try {
     const response = await fetchImpl(url, {
       method: "POST",
@@ -265,7 +265,7 @@ export async function sessionGatedAllocate(input: {
     if (fallback) return { status: 200, body: fallback };
     return { status: 503, body: { error: "turn-unconfigured" } };
   }
-  const allocated = await hopPanopticonAllocate({
+  const allocated = await hopSpanopticonAllocate({
     cfg,
     clientHint: DEFAULT_CLIENT_HINT,
     fetchImpl: input.fetchImpl,

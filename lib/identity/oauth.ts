@@ -73,7 +73,7 @@ export class OAuthFlowError extends Error {
 export type BackupSession = {
   sub: string;
   idp: OAuthIdp | null;
-  /** Checksummed address from Panopticon `GET /auth/siwe/me`. Not a key. */
+  /** Checksummed address from Spanopticon `GET /auth/siwe/me`. Not a key. */
   hypermeshWallet: string | null;
   iat: number;
   exp: number;
@@ -495,7 +495,7 @@ export async function beginOAuth(
   if (requested === "invalid") return appRedirect("/feed?oauth=denied");
   if (oidcProviders(env).length === 0) return appRedirect("/feed?oauth=unconfigured");
   // Links without ?provider= predate configurable providers and carry
-  // Panopticon broker hints, so they only go to the default provider.
+  // Spanopticon broker hints, so they only go to the default provider.
   const provider = findOidcProvider(env, requested ?? DEFAULT_OIDC_PROVIDER_ID);
   if (!provider) return appRedirect("/feed?oauth=denied");
 

@@ -33,7 +33,7 @@ function serviceStatus(service: IntegrationService, configured: boolean) {
   return { status: (last.ok ? "ok" : "unreachable") as ServiceStatus, lastHopAt: last.at };
 }
 
-export function panopticonHealth(env: EnvLike = process.env) {
+export function spanopticonHealth(env: EnvLike = process.env) {
   const services = {
     payments: serviceStatus("payments", readPaymentsAccessEnv(env) !== null),
     oracles: serviceStatus("oracles", readOraclesAttestEnv(env) !== null),

@@ -553,7 +553,7 @@ jobs:
           node scripts/test-static-feed.mjs
 
   image:
-    # Builds the release Dockerfile and boots it with no Panopticon settings.
+    # Builds the release Dockerfile and boots it with no Spanopticon settings.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -584,5 +584,5 @@ jobs:
       - name: Check the static frontend inside the image
         run: docker run --rm -i --network none --entrypoint node s3rch:ci --input-type=module < scripts/check-edge-payload.mjs
 
-      - name: Boot image without Panopticon
+      - name: Boot image without Spanopticon
         run: bash scripts/smoke-image.sh s3rch:ci

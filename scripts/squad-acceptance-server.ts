@@ -1,7 +1,7 @@
 /** Local acceptance harness only. Never import into the Next application.
  * Fresh synthetic keys, private durable SQLite storage and loopback binding.
  * This source knows the complete isolated history because no external writer is
- * admitted. It is not a claim of production Gun/Panopticon completeness. */
+ * admitted. It is not a claim of production Gun/Spanopticon completeness. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { DatabaseSync } from "node:sqlite";

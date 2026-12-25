@@ -28,7 +28,7 @@ type Props = {
 type AccountOption = { key: string; mark: Provider; label: string; href: string };
 
 const START = "/api/identity/oauth/start";
-const DEFAULT_OIDC_ID = "panopticon";
+const DEFAULT_OIDC_ID = "spanopticon";
 
 /** Brokered sign-ins on the default provider, plus one entry per other provider. */
 export function accountOptions(providers: readonly PublicProvider[]): AccountOption[] {

@@ -1,7 +1,7 @@
 import { forumHealth } from "@/lib/forum-health";
 import { gunHealth } from "@/lib/gun-health";
 import { identityHealth } from "../../../identity-health.cjs";
-import { panopticonHealth } from "@/lib/dependency-health";
+import { spanopticonHealth } from "@/lib/dependency-health";
 import { publicFeedTelemetry } from "@/lib/feed-telemetry";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,7 @@ export async function GET(request: Request) {
           checkedAt: identity.checkedAt,
           nextRetryAt: identity.nextRetryAt,
         },
-        panopticon: panopticonHealth(),
+        spanopticon: spanopticonHealth(),
       },
       ...(includeTelemetry ? { telemetry: { version: 1, feed: peer ? null : publicFeedTelemetry() } } : {}),
     },

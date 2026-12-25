@@ -6,7 +6,7 @@ import { beginStartupOAuth, finishStartupOAuth, readStartupCredential, hasStartu
 import { createStartupLinkedLogin } from "./startup-linked-login";
 import { parseStartupLoginConfig, TEST_GITHUB_MEMBER_ENDPOINT, TEST_NIGHTLY_MEMBER_ENDPOINT } from "./startup-login-config";
 import { startupPendingName, startupCredentialName } from "./startup-login-cookies";
-const env = { NODE_ENV: "test", S3RCH_STARTUP_LOGIN_PROVIDER: "panopticon",
+const env = { NODE_ENV: "test", S3RCH_STARTUP_LOGIN_PROVIDER: "spanopticon",
   S3RCH_STARTUP_AUTH_URL: "https://auth.example.invalid/auth/startup/identity",
   S3RCH_OAUTH_ISSUER: "https://startup.example.invalid/realms/isolated", S3RCH_OAUTH_CLIENT_ID: "s3rch-web" };
 const base = "http://127.0.0.1:3000";

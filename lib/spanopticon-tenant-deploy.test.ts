@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(
-  new URL("../scripts/require-panopticon-tenant-id.sh", import.meta.url),
+  new URL("../scripts/require-spanopticon-tenant-id.sh", import.meta.url),
 );
 const SAMPLE = "11111111-2222-4333-8444-555555555555";
 
@@ -16,8 +16,8 @@ function runRequire(
   opts?: { githubActions?: boolean; outPath?: string },
 ) {
   const env: NodeJS.ProcessEnv = { ...process.env };
-  if (value === undefined) delete env.S3RCH_PANOPTICON_TENANT_ID;
-  else env.S3RCH_PANOPTICON_TENANT_ID = value;
+  if (value === undefined) delete env.S3RCH_SPANOPTICON_TENANT_ID;
+  else env.S3RCH_SPANOPTICON_TENANT_ID = value;
   env.GITHUB_ACTIONS = opts?.githubActions ? "true" : "";
   return spawnSync("bash", [SCRIPT, ...(opts?.outPath ? [opts.outPath] : [])], {
     encoding: "utf8",
@@ -25,17 +25,17 @@ function runRequire(
   });
 }
 
-describe("require-panopticon-tenant-id", () => {
+describe("require-spanopticon-tenant-id", () => {
   it("fails when the GitHub variable is unset and writes no id file", () => {
-    const dir = mkdtempSync(join(tmpdir(), "panopticon-tenant-"));
+    const dir = mkdtempSync(join(tmpdir(), "spanopticon-tenant-"));
     const outPath = join(dir, "id");
     try {
       const result = runRequire(undefined, { outPath });
       assert.notEqual(result.status, 0);
       const text = `${result.stdout}${result.stderr}`;
-      assert.match(text, /S3RCH_PANOPTICON_TENANT_ID is unset/);
+      assert.match(text, /S3RCH_SPANOPTICON_TENANT_ID is unset/);
       assert.match(text, /repository variable or a prod environment variable/);
-      assert.match(text, /PANOPTICON_TENANT_ID is not cleared/);
+      assert.match(text, /SPANOPTICON_TENANT_ID is not cleared/);
       assert.equal(result.stdout, "");
       assert.equal(existsSync(outPath), false);
     } finally {
@@ -59,7 +59,7 @@ describe("require-panopticon-tenant-id", () => {
   });
 
   it("accepts a UUID and writes it only to the requested file", () => {
-    const dir = mkdtempSync(join(tmpdir(), "panopticon-tenant-"));
+    const dir = mkdtempSync(join(tmpdir(), "spanopticon-tenant-"));
     const outPath = join(dir, "id");
     try {
       const result = runRequire(`  ${SAMPLE}\n`, { outPath });
@@ -89,8 +89,8 @@ describe("merge deployment is isolated from production tenant settings", () => {
     assert.match(workflow, /environment: test/);
     assert.match(deploy, /dispatch-static-publish\.mjs refresh/);
     assert.doesNotMatch(deploy, /az webapp/);
-    assert.doesNotMatch(deploy, /appsettings set|PANOPTICON_TENANT_ID|(?:app|web|peer)=s3rch-fyberlabs-prod/);
-    assert.doesNotMatch(workflow, /environment: prod\b|S3RCH_PANOPTICON_TENANT_ID/);
+    assert.doesNotMatch(deploy, /appsettings set|SPANOPTICON_TENANT_ID|(?:app|web|peer)=s3rch-fyberlabs-prod/);
+    assert.doesNotMatch(workflow, /environment: prod\b|S3RCH_SPANOPTICON_TENANT_ID/);
     assert.doesNotMatch(workflow, /publish-acr:[\s\S]*environment: production/);
     assert.match(job("smoke"), /needs: build-image/);
     assert.doesNotMatch(job("smoke"), /publish-acr/);

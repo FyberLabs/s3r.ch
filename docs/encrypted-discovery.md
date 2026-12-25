@@ -6,7 +6,7 @@ Status: draft design. No code in this change. Nothing here changes current behav
 
 All s3r.ch social data lives on one shared GunDB network. Every non-public item is encrypted. SociACL decides who may read each item. Peers connect and replicate across the whole network, so a reader needs an efficient way to find the items it is allowed to read, without the network learning who can read what.
 
-Panopticon is optional. It is one login provider among several (`S3RCH_LOGIN_PROVIDERS`). Nothing in this design depends on it.
+Spanopticon is optional. It is one login provider among several (`S3RCH_LOGIN_PROVIDERS`). Nothing in this design depends on it.
 
 ## What exists today
 
@@ -219,7 +219,7 @@ The user decides on each revoke. The UI asks: **rotate going forward only** (new
 
 ## Federation
 
-- **Identity:** a principal is its current SEA pub. The login provider or wallet attests that pub as the head of the account-key log. A hop, a status statement, and a chat node do not mint a grant and do not change that pub. Accounts are `provider:encoded-id` (see the provider-ID encoding in #106). Any login provider in `S3RCH_LOGIN_PROVIDERS` (Panopticon, Entra, another org's OIDC) produces a SEA binding the same way SIWE does today.
+- **Identity:** a principal is its current SEA pub. The login provider or wallet attests that pub as the head of the account-key log. A hop, a status statement, and a chat node do not mint a grant and do not change that pub. Accounts are `provider:encoded-id` (see the provider-ID encoding in #106). Any login provider in `S3RCH_LOGIN_PROVIDERS` (Spanopticon, Entra, another org's OIDC) produces a SEA binding the same way SIWE does today.
 - **Cross-org sharing:** an owner wraps to any SEA pub, regardless of the reader's provider. CHECK accessor ids carry the provider prefix, so grants never collide across providers.
 - **Org-run relays:** each org can run its own seed/mailbox relay; Gun peers replicate across them. Org policy (who may write to members' lanes) is enforced at that org's relay and by CHECK.
 - **Org groups:** v2 groups may be owned by an org principal; membership still hop 1.

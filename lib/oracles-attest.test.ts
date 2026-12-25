@@ -18,11 +18,11 @@ import {
   ENV_API_KEY,
   ENV_ORACLES_BASE,
   ENV_TENANT_ID,
-  PANOPTICON_ATTEST_PATH,
+  SPANOPTICON_ATTEST_PATH,
   attestHopHeaders,
-  hopPanopticonAttest,
+  hopSpanopticonAttest,
   isPublicHttpsSubject,
-  panopticonAttestUrl,
+  spanopticonAttestUrl,
   parseAttestRequest,
   parseAttestResponse,
   readOraclesAttestEnv,
@@ -46,13 +46,13 @@ describe("readOraclesAttestEnv", () => {
   it("uses a complete dedicated tenant/key pair and refuses a partial override", () => {
     const dedicated = {
       ...ATTEST_HOP_ENV,
-      PANOPTICON_ORACLES_TENANT_ID: "oracles-tenant",
-      PANOPTICON_ORACLES_API_KEY: "fixture.oracles",
+      SPANOPTICON_ORACLES_TENANT_ID: "oracles-tenant",
+      SPANOPTICON_ORACLES_API_KEY: "fixture.oracles",
     };
     assert.equal(readOraclesAttestEnv(dedicated)?.apiKey, "fixture.oracles");
     assert.equal(readOraclesAttestEnv(dedicated)?.tenantId, "oracles-tenant");
-    assert.equal(readOraclesAttestEnv({...dedicated, PANOPTICON_ORACLES_API_KEY: undefined}), null);
-    assert.equal(readOraclesAttestEnv({...dedicated, PANOPTICON_ORACLES_TENANT_ID: ""}), null);
+    assert.equal(readOraclesAttestEnv({...dedicated, SPANOPTICON_ORACLES_API_KEY: undefined}), null);
+    assert.equal(readOraclesAttestEnv({...dedicated, SPANOPTICON_ORACLES_TENANT_ID: ""}), null);
   });
 
   it("is null when any of the three server env names is empty", () => {
@@ -60,29 +60,29 @@ describe("readOraclesAttestEnv", () => {
     assert.equal(
       readOraclesAttestEnv({
         ...ATTEST_HOP_ENV,
-        PANOPTICON_ORACLES_BASE: "",
+        SPANOPTICON_ORACLES_BASE: "",
       }),
       null,
     );
     assert.equal(
       readOraclesAttestEnv(withSecretFiles({
         ...ATTEST_HOP_ENV,
-        PANOPTICON_API_KEY: "  ",
+        SPANOPTICON_API_KEY: "  ",
       })),
       null,
     );
     assert.equal(
       readOraclesAttestEnv({
         ...ATTEST_HOP_ENV,
-        PANOPTICON_ORACLES_BASE: "ftp://oracles.example.com",
+        SPANOPTICON_ORACLES_BASE: "ftp://oracles.example.com",
       }),
       null,
     );
     assert.equal(
       readOraclesAttestEnv(withSecretFiles({
-        PANOPTICON_TURN_BASE: "https://api.test.hyperme.sh",
-        PANOPTICON_TENANT_ID: ATTEST_HOP_ENV.PANOPTICON_TENANT_ID,
-        PANOPTICON_API_KEY: ATTEST_HOP_ENV.PANOPTICON_API_KEY,
+        SPANOPTICON_TURN_BASE: "https://api.test.hyperme.sh",
+        SPANOPTICON_TENANT_ID: ATTEST_HOP_ENV.SPANOPTICON_TENANT_ID,
+        SPANOPTICON_API_KEY: ATTEST_HOP_ENV.SPANOPTICON_API_KEY,
       })),
       null,
     );
@@ -94,7 +94,7 @@ describe("readOraclesAttestEnv", () => {
       const result = await sessionGatedAttest({
         sessionAddress: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
         body: { kind: "public_relay", subject: ATTEST_RELAY_SUBJECT },
-        env: { ...ATTEST_HOP_ENV, PANOPTICON_ORACLES_BASE: "https://api.test.hyperme.sh" + suffix },
+        env: { ...ATTEST_HOP_ENV, SPANOPTICON_ORACLES_BASE: "https://api.test.hyperme.sh" + suffix },
         fetchImpl: async () => {
           calls++;
           return jsonResponse(404, {});
@@ -109,43 +109,43 @@ describe("readOraclesAttestEnv", () => {
     const cfg = readOraclesAttestEnv(ATTEST_HOP_ENV);
     assert.deepEqual(cfg, {
       base: "https://api.test.hyperme.sh",
-      tenantId: ATTEST_HOP_ENV.PANOPTICON_TENANT_ID,
-      apiKey: ATTEST_HOP_ENV.PANOPTICON_API_KEY,
+      tenantId: ATTEST_HOP_ENV.SPANOPTICON_TENANT_ID,
+      apiKey: ATTEST_HOP_ENV.SPANOPTICON_API_KEY,
     });
     const local = readOraclesAttestEnv({
       ...ATTEST_HOP_ENV,
-      PANOPTICON_ORACLES_BASE: "http://localhost:8013/",
+      SPANOPTICON_ORACLES_BASE: "http://localhost:8013/",
     });
     assert.equal(local?.base, "http://localhost:8013");
-    assert.equal(ENV_ORACLES_BASE, "PANOPTICON_ORACLES_BASE");
-    assert.equal(ENV_TENANT_ID, "PANOPTICON_TENANT_ID");
-    assert.equal(ENV_API_KEY, "PANOPTICON_API_KEY");
+    assert.equal(ENV_ORACLES_BASE, "SPANOPTICON_ORACLES_BASE");
+    assert.equal(ENV_TENANT_ID, "SPANOPTICON_TENANT_ID");
+    assert.equal(ENV_API_KEY, "SPANOPTICON_API_KEY");
   });
 });
 
-describe("panopticonAttestUrl", () => {
+describe("spanopticonAttestUrl", () => {
   it("joins the locked attest URI from origin or /api/v1 prefix", () => {
     assert.equal(
-      panopticonAttestUrl("https://api.test.hyperme.sh"),
+      spanopticonAttestUrl("https://api.test.hyperme.sh"),
       "https://api.test.hyperme.sh/api/v1/oracles/v0/attest",
     );
     assert.equal(
-      panopticonAttestUrl("http://localhost:8013/api/v1"),
+      spanopticonAttestUrl("http://localhost:8013/api/v1"),
       "http://localhost:8013/api/v1/oracles/v0/attest",
     );
     assert.equal(
-      panopticonAttestUrl("https://api.test.hyperme.sh/api/v1/oracles"),
+      spanopticonAttestUrl("https://api.test.hyperme.sh/api/v1/oracles"),
       "https://api.test.hyperme.sh/api/v1/oracles/v0/attest",
     );
     assert.equal(
-      panopticonAttestUrl("https://api.test.hyperme.sh/api/v1/oracles/v0"),
+      spanopticonAttestUrl("https://api.test.hyperme.sh/api/v1/oracles/v0"),
       "https://api.test.hyperme.sh/api/v1/oracles/v0/attest",
     );
     assert.equal(
-      panopticonAttestUrl("https://api.test.hyperme.sh/api/v1/oracles/v0/attest"),
+      spanopticonAttestUrl("https://api.test.hyperme.sh/api/v1/oracles/v0/attest"),
       "https://api.test.hyperme.sh/api/v1/oracles/v0/attest",
     );
-    assert.equal(PANOPTICON_ATTEST_PATH, "/api/v1/oracles/v0/attest");
+    assert.equal(SPANOPTICON_ATTEST_PATH, "/api/v1/oracles/v0/attest");
   });
 });
 
@@ -154,8 +154,8 @@ describe("attest hop headers and hint", () => {
     const cfg = readOraclesAttestEnv(ATTEST_HOP_ENV);
     assert.ok(cfg);
     const headers = attestHopHeaders(cfg);
-    assert.equal(headers["X-Tenant-ID"], ATTEST_HOP_ENV.PANOPTICON_TENANT_ID);
-    assert.equal(headers["X-Api-Key"], ATTEST_HOP_ENV.PANOPTICON_API_KEY);
+    assert.equal(headers["X-Tenant-ID"], ATTEST_HOP_ENV.SPANOPTICON_TENANT_ID);
+    assert.equal(headers["X-Api-Key"], ATTEST_HOP_ENV.SPANOPTICON_API_KEY);
     assert.equal("Authorization" in headers, false);
     const src = helperSource();
     assert.equal(src.includes("NEXT_PUBLIC_ORACLES"), false);
@@ -286,8 +286,8 @@ describe("sessionGatedAttest", () => {
     assert.equal(seen[0].url, "https://api.test.hyperme.sh/api/v1/oracles/v0/attest");
     assert.equal(seen[0].init?.method, "POST");
     const headers = seen[0].init?.headers as Record<string, string>;
-    assert.equal(headers["X-Tenant-ID"], ATTEST_HOP_ENV.PANOPTICON_TENANT_ID);
-    assert.equal(headers["X-Api-Key"], ATTEST_HOP_ENV.PANOPTICON_API_KEY);
+    assert.equal(headers["X-Tenant-ID"], ATTEST_HOP_ENV.SPANOPTICON_TENANT_ID);
+    assert.equal(headers["X-Api-Key"], ATTEST_HOP_ENV.SPANOPTICON_API_KEY);
     const body = JSON.parse(String(seen[0].init?.body)) as {
       kind: string;
       subject: string;
@@ -336,10 +336,10 @@ describe("sessionGatedAttest", () => {
     }
   });
 
-  it("hopPanopticonAttest is null on empty body", async () => {
+  it("hopSpanopticonAttest is null on empty body", async () => {
     const cfg = readOraclesAttestEnv(ATTEST_HOP_ENV);
     assert.ok(cfg);
-    const missed = await hopPanopticonAttest({
+    const missed = await hopSpanopticonAttest({
       cfg,
       request: {
         kind: "public_attestation",

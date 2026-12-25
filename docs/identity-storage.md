@@ -2,7 +2,7 @@
 
 Account links are account data. They must survive a new container and an App
 Service recycle. The preferred home is a control-plane account service. No such
-API exists on the Panopticon routes this app already calls, so production stores
+API exists on the Spanopticon routes this app already calls, so production stores
 the same JSON document in one private Azure Blob behind `LinkStore`.
 `BlobLinkStore` is that adapter. Development and tests keep `FileLinkStore`.
 A later account API can replace the class without changing link rules. The same
@@ -14,7 +14,7 @@ differs from the pin unless `S3RCH_LOGIN_PROVIDER_ISSUER_MOVE` approves it.
 
 These are the routes checked:
 
-- TURN allocate, oracles attest, and payments receipt/intent (`PANOPTICON_TURN_BASE`, `PANOPTICON_ORACLES_BASE`, `PANOPTICON_PAYMENTS_BASE`, plus the shared tenant id and API key). They allocate relays, attestations, and payment receipts. They do not read or write an account link.
+- TURN allocate, oracles attest, and payments receipt/intent (`SPANOPTICON_TURN_BASE`, `SPANOPTICON_ORACLES_BASE`, `SPANOPTICON_PAYMENTS_BASE`, plus the shared tenant id and API key). They allocate relays, attestations, and payment receipts. They do not read or write an account link.
 - `GET /auth/siwe/me` and `POST /auth/siwe/bind`. They bind one wallet to the Keycloak subject of a bearer token. This app does not keep that token, a wallet-only sign-in has no Keycloak subject, and the record is one address per subject rather than the handles on one checksummed owner.
 - User-service organization identity-provider links. They bind an enterprise organization after an admin proves control of that organization. They are not a wallet or OAuth-subject handle store.
 
@@ -59,7 +59,7 @@ worker thread in the background:
   passes, writes are enabled again without a restart.
 
 `/api/health` always answers 200 while the process serves requests. It lists
-`gun`, `identity` and `panopticon` separately.
+`gun`, `identity` and `spanopticon` separately.
 
 The deploy workflow checks the two settings before it builds or deploys.
 `WEBSITES_ENABLE_APP_SERVICE_STORAGE`, `S3RCH_IDENTITY_STORAGE_ROOT`, and

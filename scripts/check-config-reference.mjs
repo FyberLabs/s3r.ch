@@ -1,5 +1,5 @@
 /**
- * Fail when server or deploy code reads an S3RCH_*, PANOPTICON_*, or GUN_*
+ * Fail when server or deploy code reads an S3RCH_*, SPANOPTICON_*, or GUN_*
  * setting that docs/configuration.md does not list, or when that doc lists
  * a setting the scanned code does not read.
  *
@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOC = path.join(ROOT, "docs", "configuration.md");
-const NAME = "(?:S3RCH_|PANOPTICON_|GUN_)[A-Z0-9_]+";
+const NAME = "(?:S3RCH_|SPANOPTICON_|GUN_)[A-Z0-9_]+";
 
 function collectMatches(text, pattern) {
   const found = new Set();
@@ -76,7 +76,7 @@ export function collectReads(root = ROOT) {
 function documentedNames(text) {
   const names = new Set();
   for (const line of text.split("\n")) {
-    const match = line.match(/^\|\s*`((?:S3RCH_|PANOPTICON_|GUN_)[A-Z0-9_]+)`\s*\|/);
+    const match = line.match(/^\|\s*`((?:S3RCH_|SPANOPTICON_|GUN_)[A-Z0-9_]+)`\s*\|/);
     if (match) names.add(match[1]);
   }
   return names;
@@ -88,20 +88,20 @@ function selfTest() {
       'export const S3RCH_ROOT = "s3rch";',
       "const file = process.env.GUN_FILE;",
       "const forum = env.S3RCH_FORUM;",
-      'export const ENV_API_KEY = "PANOPTICON_API_KEY";',
-      "export const PANOPTICON_ALLOCATE_PATH = \"/api/v1/turn/allocate\";",
+      'export const ENV_API_KEY = "SPANOPTICON_API_KEY";',
+      "export const SPANOPTICON_ALLOCATE_PATH = \"/api/v1/turn/allocate\";",
     ].join("\n"),
     false,
   );
-  const expectStrict = ["GUN_FILE", "S3RCH_FORUM", "PANOPTICON_API_KEY"];
+  const expectStrict = ["GUN_FILE", "S3RCH_FORUM", "SPANOPTICON_API_KEY"];
   for (const name of expectStrict) {
     if (!strict.has(name)) throw new Error(`self-test missed ${name}`);
   }
-  if (strict.has("S3RCH_ROOT") || strict.has("PANOPTICON_ALLOCATE_PATH")) {
+  if (strict.has("S3RCH_ROOT") || strict.has("SPANOPTICON_ALLOCATE_PATH")) {
     throw new Error(`self-test treated a constant as a setting: ${[...strict].join(",")}`);
   }
-  const broad = readsInSource('echo "$S3RCH_PANOPTICON_TENANT_ID"', true);
-  if (!broad.has("S3RCH_PANOPTICON_TENANT_ID")) throw new Error("self-test missed shell name");
+  const broad = readsInSource('echo "$S3RCH_SPANOPTICON_TENANT_ID"', true);
+  if (!broad.has("S3RCH_SPANOPTICON_TENANT_ID")) throw new Error("self-test missed shell name");
 }
 
 function main() {

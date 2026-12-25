@@ -34,7 +34,7 @@ export const OAUTH_CALLBACK_PATH = "/api/identity/oauth/callback";
 
 /**
  * Exact redirect URIs registered on `s3rch-web`.
- * Keep in sync with panopticon `infra/keycloak/s3rch_web.py`.
+ * Keep in sync with spanopticon `infra/keycloak/s3rch_web.py`.
  */
 export const OAUTH_REDIRECT_URIS = [
   `https://s3r.ch${OAUTH_CALLBACK_PATH}`,

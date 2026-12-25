@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * Session-gated hop to Panopticon `POST /api/v1/payments/v0/intent`.
+ * Session-gated hop to Spanopticon `POST /api/v1/payments/v0/intent`.
  * Optional quote hop — a client that already knows pay-to can skip this.
  * SIWE stays on this origin. Product API key stays on the server.
  * Empty env / hop fail → 503; plane 200 (ok true or false) is passed through.

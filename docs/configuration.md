@@ -1,10 +1,10 @@
 # Configuration reference
 
-This is the list of every `S3RCH_*`, `PANOPTICON_*`, and `GUN_*` setting the server or the deploy scripts read. `scripts/check-config-reference.mjs` fails when code reads a name that is not in the table, and when the table names a setting the scanned code does not read.
+This is the list of every `S3RCH_*`, `SPANOPTICON_*`, and `GUN_*` setting the server or the deploy scripts read. `scripts/check-config-reference.mjs` fails when code reads a name that is not in the table, and when the table names a setting the scanned code does not read.
 
-Operator walkthroughs, including SIWE, TURN, backup, and optional Panopticon login, are [install-minimal.md](install-minimal.md) and [install-panopticon.md](install-panopticon.md). Published images are [release.md](release.md).
+Operator walkthroughs, including SIWE, TURN, backup, and optional Spanopticon login, are [install-minimal.md](install-minimal.md) and [install-spanopticon.md](install-spanopticon.md). Published images are [release.md](release.md).
 
-Panopticon is optional at runtime. With every `PANOPTICON_*` name unset, the process still serves and `GET /api/health` reports `dependencies.panopticon.status` as `not-configured`.
+Spanopticon is optional at runtime. With every `SPANOPTICON_*` name unset, the process still serves and `GET /api/health` reports `dependencies.spanopticon.status` as `not-configured`.
 
 Identity in the browser is a Gun SEA public key. Wallet addresses and OAuth subjects are linked credentials on the identity document. They are not that key. The document format is in [install-minimal.md](install-minimal.md#identity-storage).
 
@@ -50,13 +50,13 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_FORUM_ACCEPTANCE_POLICY` | optional | unset | no | JSON object with an `audience` and one to eight independent P-384 `observerKeys`. Install only after the owning ACL source supplies durable acceptance receipts for both grants and cancellations. This is public receipt trust, separate from owner-chain rotation. |
 | `GUN_FILE` | no | `data/radata` under the process cwd; the image sets `/app/data/radata` | no | Directory for this process's Gun radisk. Create it on a persistent volume. |
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
-| `PANOPTICON_API_KEY` | no | unset | yes | `X-Api-Key` for the TURN, oracles, and payments hops. All three of this key, `PANOPTICON_TENANT_ID`, and that hop's base must be set or the hop stays unconfigured. |
-| `PANOPTICON_ORACLES_BASE` | no | unset | no | Attest origin, or that origin plus the `/api/v1` prefix the hop already joins. |
-| `PANOPTICON_ORACLES_TENANT_ID` | no | unset | no | Tenant for the Oracles-only product key. Set both Oracles credential settings together. |
-| `PANOPTICON_ORACLES_API_KEY` | no | unset | yes | Server-only Oracles product key. A partial dedicated pair disables the hop. When both settings are absent Oracles uses the shared product credentials. |
-| `PANOPTICON_PAYMENTS_BASE` | no | unset | no | Payments origin, or that origin plus the `/api/v1` prefix the hop already joins. |
-| `PANOPTICON_TENANT_ID` | no | unset | no | Marketplace tenant UUID sent as `X-Tenant-ID`. An identifier. The process treats a missing value as unconfigured. |
-| `PANOPTICON_TURN_BASE` | no | unset | no | TURN allocate origin, or that origin plus the `/api/v1` prefix the hop already joins. |
+| `SPANOPTICON_API_KEY` | no | unset | yes | `X-Api-Key` for the TURN, oracles, and payments hops. All three of this key, `SPANOPTICON_TENANT_ID`, and that hop's base must be set or the hop stays unconfigured. |
+| `SPANOPTICON_ORACLES_BASE` | no | unset | no | Attest origin, or that origin plus the `/api/v1` prefix the hop already joins. |
+| `SPANOPTICON_ORACLES_TENANT_ID` | no | unset | no | Tenant for the Oracles-only product key. Set both Oracles credential settings together. |
+| `SPANOPTICON_ORACLES_API_KEY` | no | unset | yes | Server-only Oracles product key. A partial dedicated pair disables the hop. When both settings are absent Oracles uses the shared product credentials. |
+| `SPANOPTICON_PAYMENTS_BASE` | no | unset | no | Payments origin, or that origin plus the `/api/v1` prefix the hop already joins. |
+| `SPANOPTICON_TENANT_ID` | no | unset | no | Marketplace tenant UUID sent as `X-Tenant-ID`. An identifier. The process treats a missing value as unconfigured. |
+| `SPANOPTICON_TURN_BASE` | no | unset | no | TURN allocate origin, or that origin plus the `/api/v1` prefix the hop already joins. |
 | `S3RCH_FORUM_ADMITTED_OWNERS` | for blob forum | unset | no | JSON array of one to twelve explicitly admitted SEA principals, each with reserved capacity. Public sessions and invitations cannot add admissions. |
 | `S3RCH_FORUM_STORAGE` | no | file | no | Set to blob after initializing the empty principal store. Never falls back to file after a Blob error. |
 | `S3RCH_FORUM_BLOB_ACCOUNT` | for blob forum | unset | no | Existing Azure Storage account; managed identity only. |
@@ -71,13 +71,13 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_TEST_MEDIA_ACL_API_KEY` | no | blank | yes | Server-only Key Vault reference to the synthetic TEST ACL caller key. The paired principal must match the protected ACL binding. |
 | `S3RCH_IDENTITY_LINKS` | no | `data/identity-links.json` when `NODE_ENV` is not production | no | Development identity file. Production does not read this path. |
 | `S3RCH_IDENTITY_WORKER_START_TIMEOUT_MS` | no | `60000` | no | How long the blob worker may take to start. An integer from 1000 through 120000 is used; anything else stays 60000. The background probe allows up to 200000 for that start, then adds 90 seconds for the blob call. |
-| `S3RCH_LOGIN_PROVIDERS` | no | SIWE, plus one provider id `panopticon` built from `S3RCH_OAUTH_*` when the issuer is set | no | JSON array that replaces the default provider list. Include the SIWE entry. |
+| `S3RCH_LOGIN_PROVIDERS` | no | SIWE, plus one provider id `spanopticon` built from `S3RCH_OAUTH_*` when the issuer is set | no | JSON array that replaces the default provider list. Include the SIWE entry. |
 | `S3RCH_SIWE_POLICY` | Server-only JSON: `allowed_hosts`, `allowed_origins`, `contract_chain_id` (1 only), optional `rpc_url` (HTTPS). Omit to preserve the built-in host policy and public mainnet RPC. Invalid configured policy refuses login. See [SIWE deployment policy](identity.md#siwe-deployment-policy). |
 | `S3RCH_LOGIN_PROVIDER_ISSUER_MOVE` | no | unset | no | `<provider id>:<issuer>` pairs, comma-separated, approving a pinned issuer move. Remove it after the next successful login. |
 | `S3RCH_OAUTH_CLIENT_ID` | no | `s3rch-web` | no | Client id for the single default OIDC provider. Public PKCE. No client secret. |
 | `S3RCH_OAUTH_ISSUER` | no | unset | no | Issuer for that default provider. Unset, and with `S3RCH_LOGIN_PROVIDERS` unset, means SIWE only. |
 | `S3RCH_OAUTH_WALLET_URL` | no | unset | no | Optional HTTPS URL the default provider calls to read a bound wallet. The access token is dropped after that read. |
-| `S3RCH_PANOPTICON_TENANT_ID` | bootstrap validation only | unset | no | Legacy bootstrap helper validates the UUID. Release promotion preserves the existing App Service `PANOPTICON_TENANT_ID`; it does not rewrite it. |
+| `S3RCH_SPANOPTICON_TENANT_ID` | bootstrap validation only | unset | no | Legacy bootstrap helper validates the UUID. Release promotion preserves the existing App Service `SPANOPTICON_TENANT_ID`; it does not rewrite it. |
 | `S3RCH_TERMINAL_SEA_PUBS` | CI only | unset | no | Comma-separated SEA public keys for the terminal-serving router fixture ACL snapshot stub. Not a runtime setting. |
 | `S3RCH_TERMINAL_ACL_SNAPSHOT` | CI only | unset | no | JSON overlay merged into the terminal fixture SociACL snapshot so built-server CI exercises the ACL floor CAS transport. Not a runtime setting. |
 | `S3RCH_UPLOAD_FIXTURE` | CI only | unset | no | Select `meme`, `audio`, or `video` for a prepared-file private-upload browser contract; unset runs the ordinary upload fixture. Not a runtime setting. |
