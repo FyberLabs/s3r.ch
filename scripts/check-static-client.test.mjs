@@ -39,7 +39,7 @@ test("inventory named and computed service keys at every use", () => {
     serviceSecret(env, key);
     serviceSecret(env, "CUSTOM_CREDENTIAL");`;
   assert.deepEqual(findings("lib/client.ts", source), [
-    "setting SPANOPTICON_API_KEY", "service credential", "service credential", "setting SPANOPTICON_API_KEY",
+    "setting SPANOPTICON_API_KEY", "service credential", "setting CUSTOM_CREDENTIAL", "setting SPANOPTICON_API_KEY",
   ]);
 });
 
