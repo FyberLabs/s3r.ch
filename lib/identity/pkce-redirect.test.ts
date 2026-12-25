@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { pkceRedirect } from "./pkce-redirect";
 
 test("all 39 registered redirects preserve the slash and omit navigation state", () => {
@@ -20,4 +21,10 @@ test("unregistered origins and near misses cannot become PKCE callbacks", () => 
   for (const pathname of ["//", "/feed//", "/Forum", "/feed%2Fsquad", "/media/edit", "/api/identity/oauth/callback"]) {
     assert.throws(() => pkceRedirect({ origin: "https://test.s3r.ch", pathname }), /Unregistered/);
   }
+});
+
+test("Workers Assets serves the static app for sign-in navigations", () => {
+  const config = JSON.parse(readFileSync(new URL("../../edge/wrangler.jsonc", import.meta.url), "utf8"));
+  assert.equal(config.assets.directory, "../dist");
+  assert.equal(config.assets.not_found_handling, "single-page-application");
 });

@@ -8,12 +8,14 @@ Changing a credential must not create an identity or merge two existing identiti
 
 ## Current implementation
 
-The existing `/api/identity/oauth/start` and `/api/identity/oauth/callback` routes
-provide the backup OAuth credential flow. They use the configured provider,
-PKCE, state and an exact registered callback URI. The backup cookie contains
-credential metadata, not provider tokens or SEA authority. Existing wallet-handoff
-and legacy handle-link records do not establish a signed SociACL link or grant
-access to an owner's objects. An unlinked OAuth account is not an owner.
+The static client uses [browser PKCE](features/static-client.md#browser-login).
+The issuer returns to the exact page that started sign-in. The client keeps the
+access token in memory. An unlinked OAuth account cannot establish SEA ownership.
+
+## Historical server flows
+
+The removed site handlers previously handled backup credential and startup callbacks.
+The following sections describe those earlier contracts.
 
 The startup callback is a separate flow for an independently declared existing
 SEA identity. Its mapping and broker metadata are not general signed-link login
@@ -60,11 +62,9 @@ the public PKCE client `s3rch-web`. s3r.ch is a client of that IdP, not a second
 Keycloak deployment. The existing broker aliases are `microsoft`, `github` and
 `google`; their upstream callbacks remain on the Keycloak host.
 
-The application's exact callback URIs are declared in
-`lib/identity/config.ts` as `OAUTH_REDIRECT_URIS`. Keep the Keycloak client
-registration consistent with that list. A missing or invalid provider
-configuration refuses the OAuth flow. Tokens must not be published to Gun or
-persisted in the credential cookie.
+The static application's exact callback origins and paths are defined in
+`lib/identity/pkce-redirect.ts`. Keycloak registers both trailing-slash forms of
+each non-root page. Never publish tokens to Gun or persist them in a cookie.
 
 The Hypermesh wallet handoff can suggest connecting an already bound wallet.
 It is credential coordination only: accepting or declining that suggestion does

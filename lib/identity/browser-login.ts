@@ -1,8 +1,7 @@
-import { pkceRedirect } from "./pkce-redirect";
+import { OAUTH_CLIENT_ID as clientId, pkceRedirect } from "./pkce-redirect";
 import { base64url, createRemoteJWKSet, jwtVerify } from "jose";
 import { parseIdentitySessionPayload, type IdentitySession } from "./session-client";
 
-const clientId = "s3rch-web";
 const pendingKey = "s3rch.pkce";
 let active: { session: IdentitySession; token: string } | undefined;
 let completing: Promise<IdentitySession | null> | undefined;
