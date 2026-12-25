@@ -32,7 +32,7 @@ test("switching identities aborts stale config reads and fences squad selection"
     return reply.promise;
   });
 
-  const ui = renderHook(({ session }: { session: IdentitySession | null }) => useSquadPageConfig(session), {
+  const ui = renderHook(({ session }: { session: IdentitySession | null }) => useSquadPageConfig(session, fetch), {
     initialProps: { session: a },
   });
   const currentConfig = () => ui.result.current.config;
