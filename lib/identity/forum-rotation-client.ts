@@ -7,7 +7,7 @@ import type { SeaPair } from "./sea";
 // Re-plan from the owner's signed history locally. Never sign server-provided
 // replacement fields or send keyring material to the statement service.
 export async function finishForumRotation(principal: string, pair: SeaPair, signal: AbortSignal,
-  guard: () => void, send: typeof fetch = fetch) {
+  guard: () => void, approve: (details: string) => Promise<boolean>, send: typeof fetch = fetch) {
   const post = async (body: unknown) => {
     guard();
     const response = await send("/api/squad/rotation", {
@@ -24,6 +24,11 @@ export async function finishForumRotation(principal: string, pair: SeaPair, sign
   if (!Number.isSafeInteger(issuedAt) || !Array.isArray(view.rows) || view.rows.length > 1024)
     throw Error("Invalid forum rotation snapshot");
   const intents = planForumAuthorityRotationResign(view, principal, pair.pub, issuedAt);
+  if (intents.length) {
+    const details = JSON.stringify(intents.map(({ kind, fields }) => ({ kind, fields })), null, 2);
+    if (await approve(details) !== true) throw Error("Forum rotation declined");
+    guard();
+  }
   const secret = Buffer.from(pair.priv, "base64url");
   try {
     const signatures = intents.map(({ kind, fields }) => signForumAuthorityRow(kind, fields, secret, pair.pub));

@@ -300,8 +300,12 @@ test("publishSquadForumAuthorityResign appends current-key replacements", async 
       origin, source, authenticate: async () => ({ key: pair.pub }), clock: () => time,
     });
   };
-  const finish = () => finishForumRotation(owner, pair, AbortSignal.timeout(5000), () => {}, send);
-  await assert.rejects(finishForumRotation(helper, pair, AbortSignal.timeout(5000), () => {}, send));
+  const finish = () => finishForumRotation(owner, pair, AbortSignal.timeout(5000), () => {}, async () => true, send);
+  await assert.rejects(finishForumRotation(helper, pair, AbortSignal.timeout(5000), () => {}, async () => true, send));
+  await assert.rejects(finishForumRotation(owner, pair, AbortSignal.timeout(5000), () => {}, async details => {
+    assert.ok(details.includes(helper));
+    return false;
+  }, send), /declined/);
   assert.equal(fence, "0");
   await finish();
   await finish();

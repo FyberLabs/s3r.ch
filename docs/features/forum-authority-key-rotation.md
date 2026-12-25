@@ -38,7 +38,7 @@ allowed (object rows remain historical-only). Squad re-sign verification uses
 ## Rotation workflow
 
 1. Publish the wallet-witnessed rotation, protect the new keyring locally and sign in with the new key.
-2. On sites with the ACL backend enabled, making the pending backup current first calls the authenticated squad rotation endpoint. The browser plans replacements from the owner's rows and rotation chain and returns only signatures. The server independently rebuilds the batch and checks the current session, signatures, quotas and candidate graph.
+2. On sites with the ACL backend enabled, making the pending backup current first calls the authenticated squad rotation endpoint. The browser plans replacements from the owner's rows and rotation chain and presents the full batch for owner approval. Cancelling leaves the backup pending without signing any rows. Only approved signatures return to the server. The server independently rebuilds the batch and checks the current session, signatures, quotas and candidate graph.
 3. The server appends the batch atomically against the source fence and verifies the resulting history. A conflict or incomplete read leaves the pending backup available for retry. Re-selecting the same file resumes from current ACL state.
 
 Bulk chat, statements, drawers, and other content anchoring is tracked separately

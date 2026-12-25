@@ -109,7 +109,7 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
      write:async operation=>(await request('recovery-put',operation)).body});
    }finally{opened?.keyring.fill(0);}
   },
-  async commitEncryptedCopy(file:Uint8Array){
+  async commitEncryptedCopy(file:Uint8Array,approve:(details:string)=>Promise<boolean>){
    guard();if(!session.recoveryStoreEnabled||!session.recoveryRotationEnabled)return fail();
    const row=recoveryFileRow(new Uint8Array(file));
    let opened:Awaited<ReturnType<typeof adapters.unlock>>|undefined;
@@ -121,16 +121,16 @@ export function createDeviceClient(session:DeviceSession,origin:string,onStored:
      const currentState=()=>{guard();return state();},handle=importKeyring(held.keyring,held.identity,currentState);
      try{return use(handle,currentState);}finally{closeKeyring(handle);}
     }
-    if(session.forumRotationEnabled){
-     const pair=await withKeyring((handle,state)=>exportCurrentPair(handle,state));
-     await finishForumRotation(row.principal,pair,abort.signal,guard);
-    }
-    guard();
     return await commitRecoveryCopy(row,{current,signal:abort.signal,
      read:async slot=>(await request('recovery-read',{slot})).body,
      authorize:async()=>{await withKeyring(()=>undefined);},
      sign:async view=>{
       if(!view.pending)return fail();const pending=recoveryRowEnvelope(view.pending);
+      if(session.forumRotationEnabled){
+       const pair=await withKeyring((handle,state)=>exportCurrentPair(handle,state));
+       await finishForumRotation(row.principal,pair,abort.signal,guard,approve);
+      }
+      guard();
       return withKeyring((handle,state)=>signRecoveryCommit(handle,{generation:view.generation,head:view.head,
        current:view.current?recoveryRowEnvelope(view.current):null,pending},state));
      },

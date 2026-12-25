@@ -37,6 +37,15 @@ function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
   const value=createDeviceClient(session,location.origin,refresh);setClient(value);refresh();
   return ()=>{active=false;value.dispose();};
  },[session]);
+ const [review,setReview]=useState<{details:string;decide:(approved:boolean)=>void}>();
+ const reviewRef=useRef<((approved:boolean)=>void)|undefined>(undefined);
+ useEffect(()=>()=>reviewRef.current?.(false),[]);
+ function approveForumRows(details:string){
+  return new Promise<boolean>(resolve=>{
+   reviewRef.current=resolve;
+   setReview({details,decide:approved=>{reviewRef.current=undefined;setReview(undefined);resolve(approved);}});
+  });
+ }
  const recoveryPassphrase=useRef<HTMLInputElement>(null),newPassphrase=useRef<HTMLInputElement>(null),confirmPassphrase=useRef<HTMLInputElement>(null),accountHandle=useRef<HTMLInputElement>(null);
  const [download,setDownload]=useState<string>();
  const recoveryCopy=useRef<Uint8Array|undefined>(undefined);
@@ -111,12 +120,19 @@ function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
     })}>Replace restored keys with confirmed rotation</button>
    </div>}
    {session.recoveryStoreEnabled&&session.recoveryRotationEnabled&&<div>
+    {review&&<section aria-label="Review forum permissions">
+     <h3>Review permissions from the retired key</h3>
+     <p>A lost or compromised key may have granted access to someone else. Check every recipient, group, permission and cancellation before signing with your new key.</p>
+     <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all">{review.details}</pre>
+     <button type="button" onClick={()=>review.decide(false)}>Cancel and keep backup pending</button>
+     <button type="button" onClick={()=>review.decide(true)}>Approve and sign these forum permissions</button>
+    </section>}
     <p>Sign in with the confirmed new keys, then select the pending file again. This re-signs forum permissions before making the backup current. Retry with the same file if interrupted. This replaces the previous stored backup and clears the pending slot. Keep your downloaded copy.</p>
     <button disabled={busy||!recoveryFile} onClick={()=>void work(async()=>{
      const selected=recoveryFile;setRecoveryFile(null);let bytes:Uint8Array|undefined;
      try{
       if(!selected||selected.size>710000)throw Error();bytes=new Uint8Array(await selected.arrayBuffer());
-      const result=await client.commitEncryptedCopy(bytes);
+      const result=await client.commitEncryptedCopy(bytes,approveForumRows);
       return result==='committed'?'Pending recovery copy is now current and has been read back successfully.':'This exact recovery copy is already current; the pending slot is clear.';
      }finally{bytes?.fill(0);}
     })}>Make pending recovery copy current</button>
