@@ -49,3 +49,12 @@ The selected SEA key must match the current verified browser login. A replaced l
 Master builds upload the checked `dist/` tree as the `site-assets` artifact. This workflow does not deploy the site or promote a release.
 
 Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.
+
+### TEST sign-in
+
+Infra deploys the reviewed static build to `test.s3r.ch` and runs
+`scripts/test-pkce-browser.mjs` in deployment CI. Each of `/forum` and
+`/forum/` starts in a fresh headless browser context. The check requires
+the exact S256 return URI, TEST issuer login, a successful browser token
+exchange and the signed-in session on the original path. The declared TEST
+fixture arrives over stdin. No traces or screenshots are saved.
