@@ -67,7 +67,6 @@ import { ComposeForm } from "@/components/ComposeForm";
 import { DiscoverPanel } from "@/components/DiscoverPanel";
 import { useGunPeer, type FeedGun } from "@/components/GunPeerProvider";
 import { IngestForm } from "@/components/IngestForm";
-import { OutboundPostControls } from "@/components/OutboundPostControls";
 import { PostSeeGrantControls } from "@/components/PostSeeGrantControls";
 import { PostContent, postCardClassName } from "@/components/PostContent";
 import { GrantedMediaFeed } from "@/components/GrantedMediaFeed";
@@ -1260,7 +1259,6 @@ function FeedItems({
               .filter((item) => ownsNativePost(item, sessionAddress))
               .map((item) => (
                 <div key={`own-${item.id}`}>
-                  <OutboundPostControls item={item} />
                   <PostSeeGrantControls
                     address={sessionAddress}
                     item={item}
@@ -1355,7 +1353,6 @@ function FeedCard({
             </>
           )}
         </div>
-        <OutboundPostControls item={item} />
         <PostSeeGrantControls address={sessionAddress} item={item} />
       </div>
     );

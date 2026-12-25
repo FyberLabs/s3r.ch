@@ -556,6 +556,7 @@ jobs:
           tags: s3rch:ci
           build-args: |
             VERSION=ci
+            NEXT_PUBLIC_TURN_URL=${{ vars.NEXT_PUBLIC_TURN_URL }}
             NEXT_PUBLIC_MEDIA_URL=${{ vars.NEXT_PUBLIC_MEDIA_URL }}
             NEXT_PUBLIC_CONTACTS_URL=${{ vars.NEXT_PUBLIC_CONTACTS_URL }}
             NEXT_PUBLIC_VAULT_URL=${{ vars.NEXT_PUBLIC_VAULT_URL }}

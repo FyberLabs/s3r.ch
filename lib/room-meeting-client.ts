@@ -213,7 +213,7 @@ export function startRoomMeeting(input: MeetingScope & {
       }
       capture = stream;
       const allocation = input.allowRelay
-        ? await fetchTurnAllocate(fetcher, AbortSignal.any([signal, AbortSignal.timeout(requestDeadline)]))
+        ? await fetchTurnAllocate(input.fetcher, AbortSignal.any([signal, AbortSignal.timeout(requestDeadline)]))
         : null;
       signal.throwIfAborted();
       const ice = rtcOptionsFromAllocation(allocation);

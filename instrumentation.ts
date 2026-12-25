@@ -8,8 +8,6 @@ export async function register() {
         .then(({ observeStartupStatementKey }) => observeStartupStatementKey())
         .catch(() => {});
     }
-    const { startRoomWebhookWorker } = await import("./lib/room-webhook-server");
-    startRoomWebhookWorker();
     const { bootstrapForumOwnerChainFloorStore } = await import("./lib/identity/forum-authority-runtime");
     await bootstrapForumOwnerChainFloorStore();
     const { outboundOwnerStartup } = await import("./lib/outbound-owner-startup");
