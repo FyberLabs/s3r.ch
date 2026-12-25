@@ -16,7 +16,7 @@ export function validAuthorization(url, path) {
     Boolean(params.get("code_challenge") && params.get("state") && params.get("nonce"));
 }
 
-async function verify(browser, path, username, password) {
+async function verify(browser, path, username, password, firstEnrollment) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   let stage = "static page";
   try {
@@ -34,8 +34,10 @@ async function verify(browser, path, username, password) {
         !validAuthorization(new URL(page.url()), path)) throw Error();
     await form.locator("#username").fill(username);
     await form.locator("#password").fill(password);
+    stage = "token exchange and first enrollment";
     const [token] = await Promise.all([
       page.waitForResponse(r => r.url() === oidc + "/token" && r.request().method() === "POST"),
+      firstEnrollment(page),
       form.locator("#kc-login").click(),
     ]);
     stage = "token exchange";
@@ -55,12 +57,15 @@ async function verify(browser, path, username, password) {
 }
 
 async function main() {
-  const { username, password } = JSON.parse(readFileSync(0, "utf8"));
-  if (!username || !password) throw Error();
+  const { firstEnrollment } = await import("./sea-first-login.mjs");
+  const actors = JSON.parse(readFileSync(0, "utf8"));
+  if (!Array.isArray(actors) || actors.length !== 2 || actors[0].username === actors[1].username ||
+      actors.some(a => !a.username || !a.password)) throw Error();
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const path of ["/forum", "/forum/"]) {
-      if (!await verify(browser, path, username, password)) process.exitCode = 1;
+    for (const [i, path] of ["/forum", "/forum/"].entries()) {
+      const {username, password} = actors[i];
+      if (!await verify(browser, path, username, password, firstEnrollment)) process.exitCode = 1;
     }
   } finally {
     await browser.close();

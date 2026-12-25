@@ -64,7 +64,7 @@ jobs:
         run: node --check scripts/test-assignment-acceptance.mjs && node scripts/test-assignment-acceptance.mjs
 
       - name: Browser identity and Squad session contracts
-        run: node --import tsx --test lib/squad-connection.test.ts
+        run: node --import tsx --test lib/squad-connection.test.ts lib/identity/browser-enrollment.test.ts
 
       - name: Install isolated browser for media contracts
         run: |
