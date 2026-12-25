@@ -57,20 +57,11 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `SPANOPTICON_PAYMENTS_BASE` | no | unset | no | Payments origin, or that origin plus the `/api/v1` prefix the hop already joins. |
 | `SPANOPTICON_TENANT_ID` | no | unset | no | Marketplace tenant UUID sent as `X-Tenant-ID`. An identifier. The process treats a missing value as unconfigured. |
 | `SPANOPTICON_TURN_BASE` | no | unset | no | TURN allocate origin, or that origin plus the `/api/v1` prefix the hop already joins. |
-| `S3RCH_FORUM_ADMITTED_OWNERS` | for blob forum | unset | no | JSON array of one to twelve explicitly admitted SEA principals, each with reserved capacity. Public sessions and invitations cannot add admissions. |
-| `S3RCH_FORUM_STORAGE` | no | file | no | Set to blob after initializing the empty principal store. Never falls back to file after a Blob error. |
-| `S3RCH_FORUM_BLOB_ACCOUNT` | for blob forum | unset | no | Existing Azure Storage account; managed identity only. |
-| `S3RCH_FORUM_BLOB_CONTAINER` | for blob forum | unset | no | Private container with initialized `forum-v2.json`. Run the packaged initializer before using Blob mode. |
+| `S3RCH_FORUM_STORAGE` | no | file | no | Local forum file tooling accepts file mode only. |
 | `S3RCH_FORUM` | no | `data/forum-v2.json` under the cwd (`/app/data/forum-v2.json` in the image) | no | A configured file base path gets the suffix `.v2`. The principal store starts empty. |
-| `S3RCH_IDENTITY_BLOB_ACCOUNT` | no for boot; required for production identity writes | unset | no | Azure Storage account name (3–24 lowercase letters and digits). |
-| `S3RCH_IDENTITY_BLOB_CONTAINER` | no for boot; required for production identity writes | unset | no | Private blob container that already exists. The blob name is `identity-links.json`. |
-| `S3RCH_IDENTITY_BLOB_DEV_CONNECTION_STRING` | TEST emulator | unset | no | Public Azurite development account on the isolated Compose network. |
 | `S3RCH_TEST_SQUAD_SCHEDULER_JWK` | no | unset | no | Server-only P-384 public JWK from the Infra TEST Key Vault. The API requires its versioned key ID and ES384 signatures for Squad scheduler assertions. |
-| `S3RCH_TEST_MEDIA_OWNER_WALLET` | no | blank | no | Synthetic media fixture wallet on the canonical TEST App Service. Requires normal wallet sign-in from `https://test.s3r.ch` and uses no human age confirmation. |
 | `S3RCH_TEST_MEDIA_OWNER_PRINCIPAL` | no | blank | no | Declared SEA principal for the single allocated TEST media owner on `test.s3r.ch`. Requires the dedicated ACL credential. |
 | `S3RCH_TEST_MEDIA_ACL_API_KEY` | no | blank | yes | Server-only Key Vault reference to the synthetic TEST ACL caller key. The paired principal must match the protected ACL binding. |
-| `S3RCH_IDENTITY_LINKS` | no | `data/identity-links.json` when `NODE_ENV` is not production | no | Development identity file. Production does not read this path. |
-| `S3RCH_IDENTITY_WORKER_START_TIMEOUT_MS` | no | `60000` | no | How long the blob worker may take to start. An integer from 1000 through 120000 is used; anything else stays 60000. The background probe allows up to 200000 for that start, then adds 90 seconds for the blob call. |
 | `S3RCH_LOGIN_PROVIDERS` | no | SIWE, plus one provider id `spanopticon` built from `S3RCH_OAUTH_*` when the issuer is set | no | JSON array that replaces the default provider list. Include the SIWE entry. |
 | `S3RCH_SIWE_POLICY` | Server-only JSON: `allowed_hosts`, `allowed_origins`, `contract_chain_id` (1 only), optional `rpc_url` (HTTPS). Omit to preserve the built-in host policy and public mainnet RPC. Invalid configured policy refuses login. See [SIWE deployment policy](identity.md#siwe-deployment-policy). |
 | `S3RCH_LOGIN_PROVIDER_ISSUER_MOVE` | no | unset | no | `<provider id>:<issuer>` pairs, comma-separated, approving a pinned issuer move. Remove it after the next successful login. |
@@ -94,7 +85,6 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_TURN_URLS` | no | unset | no | Comma-separated `stun:`, `turn:`, and `turns:` URLs. Loopback and private addresses are dropped. |
 | `S3RCH_TURN_USERNAME` | only with the insecure flag | unset | yes | Fixed TURN username paired with `S3RCH_TURN_CREDENTIAL`. |
 
-`S3RCH_IDENTITY_STORAGE_ROOT` is not read. A user-assigned Azure identity also needs `AZURE_CLIENT_ID` (the client id, not a secret). The Azure SDK reads that name; this table does not, and the checker does not scan it.
 
 ## Session secrets and squad forums
 

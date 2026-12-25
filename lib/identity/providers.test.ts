@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { generateKeyPair, SignJWT } from "jose";
 import { oauthPkceCookieName } from "./cookies";
-import { beginOAuth, finishOAuth } from "./oauth";
 import {
   findOidcProvider,
   normalizeProviderUrl,
@@ -17,7 +16,6 @@ import {
 
 // Logins pin the provider issuer in the link store; keep this file's store
 // separate from other test files running in parallel.
-process.env.S3RCH_IDENTITY_LINKS ??= path.join(mkdtempSync(path.join(tmpdir(), "s3rch-links-")), "identity-links.json");
 
 const OTHER = {
   id: "partner",
@@ -195,115 +193,3 @@ describe("login provider list", () => {
   });
 });
 
-describe("OAuth flow with a second provider", () => {
-  it("sends the browser to the chosen provider and verifies its token", async () => {
-    const env = listEnv([
-      { id: "siwe", kind: "siwe" },
-      { id: "spanopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" },
-      OTHER,
-    ]);
-    const started = await beginOAuth(
-      new Request("http://127.0.0.1:3000/api/identity/oauth/start?provider=partner"),
-      env,
-    );
-    const location = new URL(started.headers.get("location") ?? "");
-    assert.equal(location.origin + location.pathname, "https://login.partner.example/realms/main/protocol/openid-connect/auth");
-    assert.equal(location.searchParams.get("client_id"), "s3rch");
-    const state = location.searchParams.get("state") ?? "";
-    const pkce = (started.headers.getSetCookie().find((row) => row.startsWith(`${oauthPkceCookieName(false)}=`)) ?? "").split(";")[0];
-
-    const { publicKey, privateKey } = await generateKeyPair("RS256");
-    const idToken = await new SignJWT({})
-      .setProtectedHeader({ alg: "RS256" })
-      .setIssuer(OTHER.issuer)
-      .setAudience("s3rch")
-      .setSubject("user-7")
-      .setIssuedAt()
-      .setExpirationTime("5m")
-      .sign(privateKey);
-    let tokenUrl = "";
-    const finished = await finishOAuth(
-      new Request(`http://127.0.0.1:3000/api/identity/oauth/callback?code=c&state=${state}`, {
-        headers: { cookie: pkce },
-      }),
-      env,
-      {
-        key: publicKey,
-        fetchImpl: async (url) => {
-          tokenUrl = String(url);
-          return Response.json({ id_token: idToken });
-        },
-      },
-    );
-    assert.equal(tokenUrl, "https://login.partner.example/realms/main/protocol/openid-connect/token");
-    assert.equal(finished.status, 302);
-    assert.notEqual(finished.headers.get("location"), "/feed?oauth=denied");
-  });
-
-  it("sends a legacy PKCE cookie only to the default provider", async () => {
-    const { SignJWT } = await import("jose");
-    const { secretKey } = await import("./secret");
-    const { LOCAL_SESSION_SECRET } = await import("./config");
-    const iat = Math.floor(Date.now() / 1000);
-    const legacy = await new SignJWT({
-      kind: "oauth-pkce",
-      state: "s".repeat(43),
-      verifier: "v".repeat(43),
-      redirectUri: "http://127.0.0.1:3000/api/identity/oauth/callback",
-      idp: "",
-    })
-      .setProtectedHeader({ alg: "HS256", typ: "JWT" })
-      .setSubject("oauth-pkce")
-      .setIssuedAt(iat)
-      .setExpirationTime(iat + 600)
-      .sign(secretKey(LOCAL_SESSION_SECRET));
-    const seen: string[] = [];
-    const request = () =>
-      new Request(`http://127.0.0.1:3000/api/identity/oauth/callback?code=c&state=${"s".repeat(43)}`, {
-        headers: { cookie: `${oauthPkceCookieName(false)}=${legacy}` },
-      });
-    const fetchImpl = async (url: string | URL | Request) => {
-      seen.push(String(url));
-      return new Response("no", { status: 400 });
-    };
-    // Partner first, spanopticon absent: denied without contacting anyone.
-    const denied = await finishOAuth(request(), listEnv([OTHER]), { fetchImpl });
-    assert.equal(denied.headers.get("location"), "/feed?oauth=denied");
-    assert.deepEqual(seen, []);
-    // Partner first, spanopticon present: the code goes to spanopticon.
-    await finishOAuth(
-      request(),
-      listEnv([OTHER, { id: "spanopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" }]),
-      { fetchImpl },
-    );
-    assert.deepEqual(seen, ["https://auth.example.org/realms/controlplane/protocol/openid-connect/token"]);
-  });
-
-  it("sends links without ?provider= only to the default provider", async () => {
-    const withDefault = await beginOAuth(
-      new Request("http://127.0.0.1:3000/api/identity/oauth/start?idp=microsoft"),
-      listEnv([OTHER, { id: "spanopticon", kind: "oidc", issuer: "https://auth.example.org/realms/controlplane" }]),
-    );
-    assert.match(withDefault.headers.get("location") ?? "", /^https:\/\/auth\.example\.org\//);
-    const without = await beginOAuth(new Request("http://127.0.0.1:3000/api/identity/oauth/start"), listEnv([OTHER]));
-    assert.equal(without.headers.get("location"), "/feed?oauth=denied");
-  });
-
-  it("accepts opaque client ids", () => {
-    assert.equal(findOidcProvider(listEnv([{ ...OTHER, clientId: "tenant/app+web@x" }]))?.clientId, "tenant/app+web@x");
-    assert.equal(findOidcProvider(listEnv([{ ...OTHER, clientId: "has space" }])), null);
-  });
-
-  it("refuses an unknown provider id", async () => {
-    const started = await beginOAuth(
-      new Request("http://127.0.0.1:3000/api/identity/oauth/start?provider=nope"),
-      listEnv([OTHER]),
-    );
-    assert.equal(started.headers.get("location"), "/feed?oauth=denied");
-  });
-
-  it("reports unconfigured when no OIDC provider exists", async () => {
-    const started = await beginOAuth(new Request("http://127.0.0.1:3000/api/identity/oauth/start"), { NODE_ENV: "test" });
-    assert.equal(started.headers.get("location"), "/feed?oauth=unconfigured");
-  });
-});

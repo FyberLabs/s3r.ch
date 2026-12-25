@@ -1,5 +1,5 @@
 /**
- * Packages require()'d from the seed peer and identity workers, outside the
+ * Packages require()'d from the seed peer only, outside the
  * Next.js server bundle. Prints one package name per line.
  */
 import fs from "node:fs";
@@ -35,25 +35,17 @@ function walk(file, seen, packages) {
   }
 }
 
-function seeds() {
-  const files = [path.join(ROOT, "lib/gun-server.ts")];
-  for (const name of fs.readdirSync(ROOT)) {
-    if (name.startsWith("identity-") && name.endsWith(".cjs")) files.push(path.join(ROOT, name));
-  }
-  return files;
-}
-
 export function startupPackages() {
   const packages = new Set();
   const seen = new Set();
-  for (const file of seeds()) walk(file, seen, packages);
+  walk(path.join(ROOT, "lib/gun-server.ts"), seen, packages);
   return [...packages].sort((a, b) => a.localeCompare(b));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const packages = startupPackages();
-  if (!packages.includes("viem")) {
-    console.error("startup package list does not include viem");
+  if (!packages.includes("gun")) {
+    console.error("startup package list does not include gun");
     process.exit(1);
   }
   for (const name of packages) console.log(name);

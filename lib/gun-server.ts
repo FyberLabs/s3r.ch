@@ -1,6 +1,7 @@
 import { serviceSecret } from "./service-secret";
 import { mkdirSync, renameSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { publishPublicFeed } from "../public-feed-cache.cjs";
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { dirname } from "node:path";
 import type { IncomingMessage, Server } from "node:http";
 import { testOriginAllowed } from "./test-origin-guard";
@@ -305,4 +306,16 @@ function loadGun(): GunFactory {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const mod = require("gun") as GunFactory | { default: GunFactory };
   return typeof mod === "function" ? mod : mod.default;
+}
+
+// Only the independent seed process publishes the public projection.
+export function publishPublicFeed(root: string, snapshot: FeedSnapshot) {
+  const destination = join(root, "public", "feed-cache", "snapshot.json");
+  const temporary = destination + "." + randomUUID();
+  const { items, seededAt, sourcesOk, sourcesTried, error } = snapshot;
+  writeFileSync(temporary, JSON.stringify({
+    items, seededAt, sourcesOk, sourcesTried,
+    error: error ? "The last public feed refresh failed." : null,
+  }));
+  renameSync(temporary, destination);
 }

@@ -51,20 +51,12 @@ COPY --from=builder /app/edge/public-pages.mjs /app/edge-entry.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder /app/forum-agent ./forum-agent
-COPY --from=builder --chown=nextjs:nodejs /app/identity-storage.cjs ./identity-storage.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-link-schema.cjs ./identity-link-schema.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-blob.cjs ./identity-blob.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-blob-worker.cjs ./identity-blob-worker.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-health.cjs ./identity-health.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-monitor.cjs ./identity-monitor.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/identity-probe-worker.cjs ./identity-probe-worker.cjs
 
 RUN mkdir -p /app/data && chown nextjs:nodejs /app/data /app/public/feed-cache
 ENV GUN_FILE=/app/data/radata
 ENV GUN_SNAPSHOT=/app/data/snapshot.json
 
-# Gun radisk, the seeder snapshot, and the forum file. Production identity
-# is an Azure Blob, not this directory. The process runs as nextjs (uid 1001).
+# Persistent data belongs to the seed peer.
 VOLUME /app/data
 USER nextjs
 EXPOSE 8080

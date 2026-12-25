@@ -5,14 +5,13 @@ import { createReadStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { buildRevision } from "../lib/build-revision";
 import { handleSeed as seed } from "../lib/seed-request";
-import { attachGunWeb, snapshotPath } from "../lib/gun-server";
+import { attachGunWeb, publishPublicFeed, listSnapshot } from "../lib/gun-server";
 import { restoreTenantFeedCache } from "../lib/tenant-feed-cache-server";
-import { restorePublicFeed } from "../public-feed-cache.cjs";
 import { publicFeedTelemetry } from "../lib/feed-telemetry";
 import { testOriginAllowed } from "../lib/test-origin-guard";
 
 const snapshot = "public/feed-cache/snapshot.json";
-restorePublicFeed(process.cwd(), snapshotPath());
+publishPublicFeed(process.cwd(), listSnapshot());
 
 async function serve(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? "/", "http://localhost");
