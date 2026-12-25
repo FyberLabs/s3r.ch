@@ -18,7 +18,7 @@
 
 import { getAddress, type Address } from "viem";
 import { FARCASTER_HUB_BASE, usernameFromUserData } from "../farcaster";
-import { fetchPublicJson } from "../public-fetch";
+import { publicLookup } from "./public-lookup";
 
 export type FarcasterHeldClaim = {
   name: string | null;
@@ -154,7 +154,7 @@ function parseIdRegistryEvent(value: unknown): FarcasterIdRegistryEvent | null {
 }
 
 async function fetchHubJson(url: URL): Promise<Record<string, unknown>> {
-  const body = await fetchPublicJson(url, { httpLabel: `hub ${url.pathname}` });
+  const body = await publicLookup(url);
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new Error(`hub ${url.pathname} unexpected payload`);
   }
