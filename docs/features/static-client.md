@@ -69,5 +69,5 @@ Infra deploys the reviewed static build to `test.s3r.ch` and runs
 `scripts/test-pkce-browser.mjs` in deployment CI. Each of `/forum` and
 `/forum/` starts in a fresh headless browser context. The check requires
 the exact S256 return URI, TEST issuer login, a successful browser token
-exchange and the signed-in session on the original path. The declared TEST
-fixture arrives over stdin. No traces or screenshots are saved.
+exchange and the signed-in session on the original path. Two distinct disposable TEST actors arrive over stdin. The deployment job
+provides the pinned Spanopticon first-enrollment assertion beside the driver. No traces or screenshots are saved.
