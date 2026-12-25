@@ -30,7 +30,13 @@ export async function startLogin() {
     client_id: clientId, response_type: "code", scope: "openid", redirect_uri: redirect,
     code_challenge_method: "S256", code_challenge: challenge, state, nonce,
   }).toString();
-  sessionStorage.setItem(pendingKey, JSON.stringify({ state, verifier, nonce, redirect, created: Date.now() }));
+  const returnUrl = new URL(location.href);
+  for (const key of ["code", "state", "session_state", "iss", "error", "error_description"]) {
+    returnUrl.searchParams.delete(key);
+  }
+  sessionStorage.setItem(pendingKey, JSON.stringify({
+    state, verifier, nonce, redirect, returnUrl: returnUrl.href, created: Date.now(),
+  }));
   location.assign(url);
 }
 
@@ -39,7 +45,7 @@ async function completeLogin(code: string, state: string | null) {
   active = undefined;
   const raw = sessionStorage.getItem(pendingKey);
   sessionStorage.removeItem(pendingKey);
-  history.replaceState(null, "", location.pathname);
+  history.replaceState(null, "", location.origin + location.pathname);
   if (!raw || !state || !code) throw Error("Missing sign-in transaction");
   const pending = JSON.parse(raw);
   if (pending.state !== state || pending.redirect !== location.origin + location.pathname ||
@@ -47,6 +53,9 @@ async function completeLogin(code: string, state: string | null) {
     throw Error("Invalid sign-in transaction");
   }
   const base = issuer() + "/protocol/openid-connect";
+  const destination = new URL(pending.returnUrl ?? pending.redirect);
+  if (destination.origin !== location.origin || destination.pathname !== location.pathname ||
+      destination.username || destination.password) throw Error("Invalid login destination");
   const response = await fetch(base + "/token", {
     method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
     signal: AbortSignal.timeout(10000),
@@ -71,6 +80,7 @@ async function completeLogin(code: string, state: string | null) {
   const expiresAt = Math.min(payload.exp! * 1000, Date.now() + result.expires_in * 1000);
   const session = parseIdentitySessionPayload({ ...payload, expiresAt });
   if (!session || attempt !== generation) throw Error("No active SEA principal");
+  history.replaceState(null, "", destination.href);
   active = { session, token: result.access_token };
   return session;
 }
