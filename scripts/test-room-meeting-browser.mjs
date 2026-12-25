@@ -29,6 +29,7 @@ try {
     "./RoomAuthorityProvider": "export const useRoomAuthority = () => ({current:{meetingTenant:" + JSON.stringify(tenant) + "}});",
     "./useIdentitySession": "export const useIdentitySession = () => window.fixtureIdentity;",
     "./turn-ice": "export const fetchTurnAllocate = async () => null, iceHasTurn = () => false, rtcOptionsFromAllocation = () => ({iceServers:[]});",
+    "./spanopticon": "export const spanFetch = fetch.bind(globalThis);",
   };
   const script = (await build({
     stdin: { contents: 'import {createRoot} from "react-dom/client"; import {RoomMeeting} from "./components/RoomMeeting";' +
@@ -36,7 +37,7 @@ try {
     loader: "tsx", resolveDir: process.cwd() },
     platform: "browser", format: "iife", bundle: true, write: false, jsx: "automatic",
     plugins: [{ name: "controlled-room-meeting-fixture", setup(plugin) {
-      plugin.onResolve({ filter: /^\.\/(RoomAuthorityProvider|useIdentitySession|turn-ice)$/ }, args => ({
+      plugin.onResolve({ filter: /^\.\/(RoomAuthorityProvider|useIdentitySession|turn-ice|spanopticon)$/ }, args => ({
         path: args.path, namespace: "fixture-runtime",
       }));
       plugin.onLoad({ filter: /.*/, namespace: "fixture-runtime" }, args => ({ contents: substitutions[args.path] }));
