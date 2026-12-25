@@ -10,12 +10,8 @@ During the cut, `scripts/static-client-remaining.json` names every existing exce
 
 The web build emits `/version.json` with the public build revision. The independent bootstrap peer answers its own version probe. Read the public feed at `/feed-cache/snapshot.json`. The browser reads Global Privacy Control directly. Set `NEXT_PUBLIC_MEDIA_TENANT_ID` to a public tenant UUID during the build. Invalid or missing values disable tenant-specific media.
 
-<<<<<<< HEAD
-The forum page links to the squad workspace. Legacy desktop snapshots, browser crash intake, homepage experiments and held-confirmation forms are retired. The TEST signup route stays with its caller until the browser login cutover.
+The forum page links to the squad workspace. Legacy desktop snapshots, browser crash intake, homepage experiments and held-confirmation forms are retired. Keep TEST signup until its caller retires.
 
 ## Account and forum storage
 
 No web process owns a durable account map, provider issuer pin, age record, forum file or snapshot worker. Removing these stores also retires the wallet verification and backup sign-in handlers that require them. Authentication must enforce enrollment at the issuer. The peer alone publishes its public projection atomically.
-=======
-The forum page links to the squad workspace. Legacy desktop snapshots, browser crash intake, homepage experiments and held-confirmation forms are retired. Keep the age confirmation and TEST enrollment routes until their sign-in flows retire together.
->>>>>>> codex/912-static
