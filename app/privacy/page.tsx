@@ -1,6 +1,5 @@
-import type { Metadata } from "next";
 import { PrivacyPreferences } from "@/components/PrivacyPreferences";
-export const metadata: Metadata = { title: "Privacy Policy | s3r.ch" };
+export const metadata = { title: "Privacy Policy | s3r.ch" };
 export default function PrivacyPage() {
   return <article className="mx-auto max-w-3xl space-y-5 px-6 py-12 text-sm leading-relaxed">
     <h1 className="text-3xl font-semibold">Privacy Policy</h1>

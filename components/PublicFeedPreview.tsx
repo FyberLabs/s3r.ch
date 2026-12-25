@@ -3,7 +3,6 @@ import PublicFeedMedia from "./PublicFeedMedia";
 import FeedConversation from "./FeedConversation";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useBrand } from "@/components/brand";
 import {
   isFeedSource,
@@ -108,18 +107,18 @@ export function PublicFeedPreview() {
     return (
       <p className="mt-6 text-sm text-ink-muted">
         No public posts in this snapshot yet.{" "}
-        <Link href="/feed" className="font-semibold text-ink hover:text-signal">
+        <a href="/feed" className="font-semibold text-ink hover:text-signal">
           Open feed
-        </Link>
+        </a>
       </p>
     );
   }
 
   const open = (
     <p className="mt-6 text-sm text-ink-muted">
-      <Link href="/feed" className="font-semibold text-ink hover:text-signal">
+      <a href="/feed" className="font-semibold text-ink hover:text-signal">
         Open feed
-      </Link>
+      </a>
     </p>
   );
 

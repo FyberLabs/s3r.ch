@@ -1,5 +1,4 @@
-import type { Metadata } from "next";
-export const metadata: Metadata = { title: "Terms of Use | s3r.ch" };
+export const metadata = { title: "Terms of Use | s3r.ch" };
 export default function TermsPage() {
   return <article className="mx-auto max-w-3xl space-y-5 px-6 py-12 text-sm leading-relaxed">
     <h1 className="text-3xl font-semibold">Terms of Use</h1>

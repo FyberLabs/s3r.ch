@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { squadDigest } from "./squad-digest";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { appendArtifactRevision, refuseArtifact as refuseBrief, requireDeliveredArtifactTask, type ArtifactRevision } from "./squad-artifact";
@@ -22,9 +22,9 @@ export type SignedBriefDraft = {
   artifactId: string; revisionId: string; taskId: string; base: string | null; markdown: string; signature: string;
 };
 
-export const briefDigest = (markdown: string) => createHash("sha256").update(markdown, "utf8").digest("hex");
+export const briefDigest = (markdown: string) => squadDigest(markdown);
 export const isBriefMarkdown = (value: unknown): value is string => typeof value === "string" && !!value.trim() &&
-  !value.includes("\0") && Buffer.byteLength(value, "utf8") <= 12 * 1024;
+  !value.includes("\0") && new TextEncoder().encode(value).byteLength <= 12 * 1024;
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
 export function parseBriefDraft(value: unknown): Omit<SignedBriefDraft, "signature"> | null {

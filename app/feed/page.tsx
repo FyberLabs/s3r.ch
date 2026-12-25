@@ -1,10 +1,8 @@
-import type { Metadata } from "next";
-import Link from "next/link";
 import { FeedStream } from "@/components/FeedStream";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SeeAclProvider } from "@/components/SeeAclProvider";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Feed — s3r.ch",
   description:
     "Posts and rooms for people and their agents. Mine, Public, Network, and Granted.",
@@ -18,13 +16,13 @@ export default function FeedPage() {
       </h1>
       <p className="mt-4 text-lg text-ink-muted">
         Posts and rooms for people and their agents.{" "}
-        <Link href="/features/groups" className="font-semibold text-ink hover:text-signal">
+        <a href="/features/groups" className="font-semibold text-ink hover:text-signal">
           Groups and squads
-        </Link>
+        </a>
         {" · "}
-        <Link href="/feed/squad" className="font-semibold text-ink hover:text-signal">
+        <a href="/feed/squad" className="font-semibold text-ink hover:text-signal">
           View squads
-        </Link>
+        </a>
       </p>
 
       <SeeAclProvider>
@@ -35,9 +33,9 @@ export default function FeedPage() {
       </SeeAclProvider>
 
       <p className="mt-10 text-sm text-ink-muted">
-        <Link href="/" className="font-semibold text-ink hover:text-signal">
+        <a href="/" className="font-semibold text-ink hover:text-signal">
           Back to s3r.ch
-        </Link>
+        </a>
       </p>
     </section>
   );

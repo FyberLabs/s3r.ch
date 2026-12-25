@@ -4,18 +4,15 @@
   "private": true,
   "license": "Apache-2.0",
   "scripts": {
-    "dev": "next dev",
-    "build": "tsx scripts/write-version.ts && next build && node scripts/copy-standalone-assets.cjs",
-    "start": "node .next/standalone/server.js",
-    "test": "node scripts/check-sociacl-contract.mjs && node scripts/check-config-reference.mjs && node scripts/check-release-template.mjs && node scripts/startup-packages.mjs && bash scripts/deploy-test.test.sh && node --test --test-timeout=120000 scripts/web-canary.test.mjs scripts/peer-canary.test.mjs scripts/startup-browser-fixture.test.mjs scripts/check-sociacl-contract.test.mjs edge/public-pages.test.mjs scripts/release-channels.test.mjs scripts/published-image.test.mjs scripts/container-registry.test.mjs scripts/resolve-immutable-sha-build.test.mjs scripts/publish-immutable-sha.test.mjs scripts/release-aliases.test.mjs scripts/ghcr-image-version.test.mjs scripts/require-release-gates.test.mjs scripts/version-tag-plan.test.mjs scripts/test-version.test.mjs scripts/dispatch-static-publish.test.mjs scripts/report-rollout.test.mjs scripts/site-promotion.test.mjs && node --experimental-test-module-mocks --import tsx --test --test-timeout=120000 lib/*.test.ts lib/identity/*.test.ts",
+    "dev": "vite",
+    "build": "tsx scripts/write-version.ts && vite build && node scripts/check-assets.mjs",
+    "test": "node scripts/check-sociacl-contract.mjs && node scripts/check-config-reference.mjs && node scripts/check-release-template.mjs && node scripts/check-static-client.mjs && bash scripts/deploy-test.test.sh && node --test --test-timeout=120000 scripts/web-canary.test.mjs scripts/peer-canary.test.mjs scripts/startup-browser-fixture.test.mjs scripts/check-sociacl-contract.test.mjs scripts/check-static-client.test.mjs scripts/release-channels.test.mjs scripts/static-assets.test.mjs scripts/container-registry.test.mjs scripts/resolve-immutable-sha-build.test.mjs scripts/publish-immutable-sha.test.mjs scripts/release-aliases.test.mjs scripts/ghcr-image-version.test.mjs scripts/require-release-gates.test.mjs scripts/version-tag-plan.test.mjs scripts/test-version.test.mjs scripts/dispatch-static-publish.test.mjs scripts/report-rollout.test.mjs scripts/site-promotion.test.mjs && node --experimental-test-module-mocks --import tsx --test --test-timeout=120000 lib/*.test.ts lib/identity/*.test.ts",
     "squad-agent": "tsx scripts/s3rch-squad-agent.ts",
     "forum-bot": "tsx scripts/s3rch-forum-bot.ts",
     "pull-relay": "tsx scripts/s3rch-pull-relay.ts",
-    "lint": "next lint"
+    "preview": "vite preview"
   },
   "dependencies": {
-    "@azure/identity": "^4.14.1",
-    "@azure/storage-blob": "^12.34.0",
     "@coinbase/wallet-sdk": "^4.4.0",
     "@growthbook/growthbook": "1.8.0",
     "@noble/curves": "2.5.0",
@@ -27,17 +24,16 @@
     "@walletconnect/ethereum-provider": "^2.26.2",
     "acl-sea-device-authority": "file:vendor/pairing/acl-sea-device-authority-0.0.0.tgz",
     "auth-sea-relay": "file:vendor/pairing/auth-sea-relay-0.0.0.tgz",
+    "fflate": "0.8.4",
     "gun": "^0.2020.1241",
     "hls.js": "1.7.5",
     "jose": "^6.3.1",
-    "next": "^16.5.1",
     "react": "^19",
     "react-dom": "^19",
     "sea-device-link": "file:vendor/pairing/sea-device-link-0.0.0.tgz",
     "sea-device-link-ui": "file:vendor/pairing/sea-device-link-ui-0.0.0.tgz",
     "siwe": "^3.0.0",
     "sociacl-ids": "file:vendor/pairing/sociacl-ids-0.12.0.tgz",
-    "undici": "8.14.1",
     "viem": "^2.58.13",
     "wagmi": "^3.7.12",
     "ws": "8.23.2"
@@ -57,7 +53,8 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.6"
   },
   "engines": {
     "node": ">=24"
@@ -66,9 +63,6 @@
     "axios": ">=1.18.0",
     "zod": "4.6.7",
     "sociacl-ids": "$sociacl-ids",
-    "@azure/core-xml": {
-      "fast-xml-parser": "5.12.1"
-    },
     "ethers": {
       "ws": "8.23.0"
     },

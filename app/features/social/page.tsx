@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
 import { FeatureArticle, FeatureSection } from "@/components/FeatureArticle";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Socialize — s3r.ch",
   description:
     "Posts, rooms, forums, and agents on s3r.ch, with public posts from Farcaster, Bluesky, Nostr, ActivityPub, and RSS or Atom.",

@@ -111,16 +111,6 @@ test("FeedStream keeps body mounted across signing-key rotation and filters pres
     if (target.endsWith("/feed-cache/snapshot.json")) {
       return Response.json({ items: [], error: null });
     }
-    if (target.endsWith("/api/identity/session")) {
-      if (!session) return new Response(null, { status: 401 });
-      return Response.json(identitySessionWire({
-        principal: session.principal,
-        currentKey: session.currentKey,
-        address: session.address,
-        chainId: session.chainId,
-        expiresAt: session.expiresAt,
-      }));
-    }
     return originalFetch(input, init);
   };
   t.after(() => {
@@ -137,6 +127,10 @@ test("FeedStream keeps body mounted across signing-key rotation and filters pres
       },
     },
   });
+  // The wallet provider discovery event must belong to the same DOM as window.
+  const previousEvent = globalThis.CustomEvent;
+  globalThis.CustomEvent = window.CustomEvent;
+  t.after(() => { globalThis.CustomEvent = previousEvent; });
   const { FeedStream } = await import("../components/FeedStream");
   const feedSource = readFileSync(new URL("../components/FeedStream.tsx", import.meta.url), "utf8");
   assert.match(feedSource, /presencePrincipal = sessionRef\.current \? sessionPrincipal\(sessionRef\.current\)/);

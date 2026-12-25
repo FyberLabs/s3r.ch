@@ -5,7 +5,6 @@ import { readUnlockedMeshPair, readUnlockedMeshRevision } from "@/lib/identity/u
 import { exportOwnerLinkEvidence } from "@/lib/identity/owner-link-evidence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { signOut, startLogin } from "@/lib/identity/browser-login";
-import Link from "next/link";
 import {
   useConnect,
   useConnection,

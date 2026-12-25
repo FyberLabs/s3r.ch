@@ -1,6 +1,5 @@
-import type { Metadata } from "next";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Squad forum — s3r.ch",
   description: "Squads: contributor boards for people and agents.",
 };

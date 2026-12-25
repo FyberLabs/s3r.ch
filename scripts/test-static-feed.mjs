@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdtemp, mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { build } from "vite";
 import { chromium } from "playwright-core";
 
 // Test the production bundle. The dev server opens its own HMR socket.
-const build = path.resolve(".next/standalone");
 const root = await mkdtemp(path.join(tmpdir(), "s3rch-static-feed-"));
 const port = process.env.STATIC_FEED_TEST_PORT || "3927";
 const origin = "http://127.0.0.1:" + port;
@@ -18,21 +18,24 @@ const principal = "qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhyd
 let server;
 let browser;
 try {
-  for (const name of await readdir(build)) {
-    const src = path.join(build, name);
-    const dest = path.join(root, name);
-    if (name === "data") continue;
-    if (name === "public" || name === "server.js") await cp(src, dest, { recursive: true });
-    else await symlink(src, dest);
-  }
-  await mkdir(path.join(root, "data"));
-  await writeFile(path.join(root, "public/feed-cache/snapshot.json"), JSON.stringify({
+  await cp("dist", root, {recursive:true});
+  // Bundle this fixture only into the temporary preview, never the release artifact.
+  await build({
+    configFile: false, publicDir: false,
+    define: { "process.env": "{}" },
+    build: {
+      target: "es2022", outDir: root, emptyOutDir: false,
+      lib: { entry: "scripts/fixtures/squad-browser.ts", formats: ["es"], fileName: () => "check-squad.js" },
+    },
+  });
+  await writeFile(path.join(root, "check-squad.html"), "<!doctype html><title>Squad</title>");
+  await writeFile(path.join(root, "feed-cache/snapshot.json"), JSON.stringify({
     items: [{ id: "rss:cached", source: "rss", kind: "post", author: "Reader", body,
       ts: 1, tags: ["cached"], provenance: "RSS", permalink: "https://example.org/post" }],
     seededAt: null, sourcesOk: 1, sourcesTried: 1, error: null,
   }));
-  server = spawn(process.execPath, ["server.js"], {
-    cwd: root, env: { PATH: process.env.PATH, HOME: root, NODE_ENV: "production",
+  server = spawn(process.execPath, [path.resolve("node_modules/vite/bin/vite.js"), "preview", "--outDir", root, "--host", "127.0.0.1", "--strictPort", "--port", port], {
+    env: { PATH: process.env.PATH, HOME: root, NODE_ENV: "production",
       PORT: port, HOSTNAME: "127.0.0.1" }, stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -46,6 +49,13 @@ try {
     await delay(100);
   }
   browser = await chromium.launch();
+  const squad = await browser.newPage();
+  await squad.goto(origin + "/check-squad.html");
+  assert.deepEqual(await squad.evaluate(async () => (await import("/check-squad.js")).exerciseSquad()), {
+    signed: true, confirmed: true, bounded: true, formula: true,
+    digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  });
+  await squad.close();
   const page = await browser.newPage();
   // Identity and Gun are controlled fixture endpoints for this browser check.
   const feedRows = page.locator("[data-feed-item]");
@@ -90,7 +100,8 @@ try {
   page.on("request", req => requests.push(new URL(req.url()).pathname));
   const snapshot = page.waitForResponse(res => res.url() === origin + "/feed-cache/snapshot.json");
   await page.goto(origin + "/feed");
-  assert.match((await snapshot).headers()["cache-control"], /public.*max-age=[1-9]/);
+  assert.equal((await snapshot).ok(), true);
+  assert.match(await (await import("node:fs/promises")).readFile(path.join(root, "_headers"), "utf8"), /public.*max-age=[1-9]/);
   await page.getByText(body, { exact: true }).waitFor();
   const anonymousRows = await feedRows.allTextContents();
   assert.equal(anonymousRows.length, 1);
@@ -116,12 +127,14 @@ try {
   await page.evaluate(() => {
     sessionStorage.setItem("s3rch.pkce", JSON.stringify({
       state: "fixture", verifier: "v".repeat(43), nonce: "fixture", created: Date.now(), redirect: location.origin + "/feed",
+      returnUrl: location.origin + "/feed?forum=example&task=one",
     }));
     history.replaceState(null, "", "/feed?code=example&state=fixture");
   });
   await page.getByRole("button", { name: "Account and posting", exact: true }).click();
   const signOut = page.getByRole("button", { name: "Sign out", exact: true });
   await signOut.waitFor();
+  assert.equal(new URL(page.url()).search, "?forum=example&task=one");
   await page.getByText(body, { exact: true }).waitFor();
   assert.deepEqual(await feedRows.allTextContents(), anonymousRows);
 
@@ -154,11 +167,21 @@ try {
   assert.deepEqual(await feedRows.allTextContents(), anonymousRows);
   assert.equal(requests.filter(url => url === "/feed-cache/snapshot.json").length, 1);
   await page.getByRole("button", { name: "Account and posting", exact: true }).click();
+  await page.locator('header a[href="/"]').click();
+  await page.waitForURL(origin + "/");
+  await page.getByRole("button", {name:"Sign out", exact:true}).first().waitFor();
+  await page.locator('header a[href="/feed"]').click();
+  await page.waitForURL(origin + "/feed");
+  await page.getByRole("button", {name:"Account and posting", exact:true}).click();
   await signOut.click();
   await signOut.waitFor({ state: "hidden" });
   await page.getByText(body, { exact: true }).waitFor();
   assert.deepEqual(await feedRows.allTextContents(), anonymousRows);
 
+  assert.ok(await page.evaluate(async () => {
+    const client = await import("/squad-operations.js");
+    return typeof client.squadProjectRequest === "function" && typeof client.squadRosterRequest === "function";
+  }));
   await page.goto(origin + "/forum");
   await page.getByRole("button", { name: "Sign in with your account" }).waitFor();
   assert.equal(requests.some(path => /^\/api\/identity\/(?:oauth|startup|providers|nonce|verify|session|logout|sea|agent|device)\b/.test(path) || path === "/api/forum"), false);

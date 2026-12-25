@@ -1,3 +1,4 @@
+import { base64url } from "jose";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { mintSquadForumId } from "./squad-forum-mint";
@@ -15,7 +16,7 @@ export async function squadForumBootstrapRows(
     const row = { issuedAt: at, ...fields, sig: "pending" };
     const parsed = parseForumAuthority(kind, row);
     if (!parsed) throw Error("Invalid bootstrap row");
-    row.sig = signForumAuthorityRow(kind, row, Buffer.from(pair.priv, "base64url"), pair.pub);
+    row.sig = signForumAuthorityRow(kind, row, base64url.decode(pair.priv), pair.pub);
     return { kind, soul: parsed.soul, record: row };
   };
   return [

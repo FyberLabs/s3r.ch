@@ -1,3 +1,4 @@
+import { base64url } from "jose";
 import {
   verifyOwnerGroupCancel,
   verifyOwnerMembershipAssent,
@@ -241,7 +242,7 @@ export function planForumAuthorityRotationResign(
       targetsGroupGrant(row, target.row) && isSuccessorSigningKey(signer, target.signer, chain)
     )) continue;
     const id = admitId(row);
-    const identity = JSON.stringify([row.kind, id, Buffer.from(row.bytes).toString("base64")]);
+    const identity = JSON.stringify([row.kind, id, base64url.encode(row.bytes)]);
     if (seen.has(identity)) continue;
     seen.add(identity);
     let hamState: number | undefined;
@@ -345,7 +346,7 @@ export async function appendForumAuthorityRotationResign(input: {
   const identity = (envelope: ForumAuthoritySnapshot["rows"][number]) => {
     const parsed = parseForumAuthority(envelope.kind, envelope.record);
     if (!parsed) throw Error("Invalid authority envelope");
-    return JSON.stringify([parsed.kind, parsed.soul, Buffer.from(parsed.bytes).toString("base64")]);
+    return JSON.stringify([parsed.kind, parsed.soul, base64url.encode(parsed.bytes)]);
   };
   const seen = new Set(input.snapshot.rows.map(identity));
   const additions = signed.filter(row => {

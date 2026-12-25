@@ -1,4 +1,4 @@
-import { crc32 } from "node:zlib";
+import { zipSync } from "fflate";
 import { pricingFormula, pricingSheet, pricingTotalCents, type PricingInputs } from "./workbook-pricing";
 
 export const xlsxContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -9,34 +9,9 @@ const xml = (content: string) => '<?xml version="1.0" encoding="UTF-8" standalon
 
 // XLSX is a ZIP package. These bounded, generated XML parts use stored entries.
 function zipParts(parts: Record<string, string>) {
-  const local: Buffer[] = [], central: Buffer[] = [];
-  let offset = 0;
-  for (const [path, content] of Object.entries(parts)) {
-    const name = Buffer.from(path), data = Buffer.from(xml(content)), crc = crc32(data);
-    const header = Buffer.alloc(30);
-    header.writeUInt32LE(0x04034b50);
-    header.writeUInt16LE(20, 4);
-    header.writeUInt16LE(33, 12); // January 1, 1980 in DOS format.
-    header.writeUInt32LE(crc, 14);
-    header.writeUInt32LE(data.length, 18);
-    header.writeUInt32LE(data.length, 22);
-    header.writeUInt16LE(name.length, 26);
-    const directory = Buffer.alloc(46);
-    directory.writeUInt32LE(0x02014b50);
-    directory.writeUInt16LE(20, 4);
-    header.copy(directory, 6, 4, 28);
-    directory.writeUInt32LE(offset, 42);
-    local.push(header, name, data);
-    central.push(directory, name);
-    offset += header.length + name.length + data.length;
-  }
-  const directory = Buffer.concat(central), end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50);
-  end.writeUInt16LE(central.length / 2, 8);
-  end.writeUInt16LE(central.length / 2, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...local, directory, end]);
+  const encoder = new TextEncoder();
+  const files = Object.entries(parts).map(([path, content]) => [path, encoder.encode(xml(content))]);
+  return zipSync(Object.fromEntries(files), { level: 0, mtime: new Date(1980, 0, 1) });
 }
 
 function cellLabel(row: number, label: string) {

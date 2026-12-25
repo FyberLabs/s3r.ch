@@ -1,279 +1,45 @@
-name: Deploy test
+name: Package static site
 on:
+  pull_request:
   push:
     branches: [master]
-    tags: ["v*"]
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build-image:
-    if: github.ref == 'refs/heads/master' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
-    concurrency:
-      group: s3rch-image-${{ github.ref }}
-      cancel-in-progress: false
-      queue: max
-    runs-on: [self-hosted, linux, x64]
-    environment: test
-    outputs:
-      image_digest: ${{ steps.final.outputs.digest }}
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      IMAGE: ghcr.io/fyberlabs/s3r.ch
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '24'
-      - name: Isolate credentials
-        run: |
-          mkdir -p "$RUNNER_TEMP/docker-config"
-          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
-      - uses: ./.github/actions/setup-gh
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Release script gates for version tags
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        run: node scripts/require-release-gates.mjs
-      - name: Resolve immutable sha publication
-        if: github.ref == 'refs/heads/master'
-        id: immutable
-        run: node scripts/resolve-immutable-sha-build.mjs
-      - id: label
-        run: echo "version=$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).version")" >> "$GITHUB_OUTPUT"
-      - name: Build candidate
-        id: build
-        if: github.ref == 'refs/heads/master' && steps.immutable.outputs.skip_build != 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
-          push: false
-          load: true
-          tags: s3rch:release
-          build-args: |
-            VERSION=${{ steps.label.outputs.version }}
-            NEXT_PUBLIC_FEED_MEDIA_URL=${{ vars.NEXT_PUBLIC_FEED_MEDIA_URL }}
-            NEXT_PUBLIC_CONVERSATION_URL=${{ vars.NEXT_PUBLIC_CONVERSATION_URL }}
-            NEXT_PUBLIC_LIVE_URL=${{ vars.NEXT_PUBLIC_LIVE_URL }}
-            NEXT_PUBLIC_INGEST_URL=${{ vars.NEXT_PUBLIC_INGEST_URL }}
-            NEXT_PUBLIC_TURN_URL=${{ vars.NEXT_PUBLIC_TURN_URL }}
-            NEXT_PUBLIC_MEDIA_URL=${{ vars.NEXT_PUBLIC_MEDIA_URL }}
-            NEXT_PUBLIC_CONTACTS_URL=${{ vars.NEXT_PUBLIC_CONTACTS_URL }}
-            NEXT_PUBLIC_VAULT_URL=${{ vars.NEXT_PUBLIC_VAULT_URL }}
-            NEXT_PUBLIC_GRANTS_URL=${{ vars.NEXT_PUBLIC_GRANTS_URL }}
-            NEXT_PUBLIC_FORUMS_URL=${{ vars.NEXT_PUBLIC_FORUMS_URL }}
-            NEXT_PUBLIC_DEVICE_URL=${{ vars.NEXT_PUBLIC_DEVICE_URL }}
-            NEXT_PUBLIC_LINKED_URL=${{ vars.NEXT_PUBLIC_LINKED_URL }}
-            NEXT_PUBLIC_OIDC_ISSUER=${{ vars.NEXT_PUBLIC_OIDC_ISSUER }}
-            NEXT_PUBLIC_MEDIA_TENANT_ID=${{ vars.NEXT_PUBLIC_MEDIA_TENANT_ID }}
-            SOURCE_REVISION=${{ github.sha }}
-            NEXT_PUBLIC_SEED_PEER_URL=${{ vars.NEXT_PUBLIC_SEED_PEER_URL }}
-            NEXT_PUBLIC_WC_PROJECT_ID=${{ vars.NEXT_PUBLIC_WC_PROJECT_ID }}
-      - name: Publish immutable sha tag
-        if: github.ref == 'refs/heads/master'
-        id: selected
-        env:
-          BUILT_DIGEST: ${{ steps.build.outputs.digest }}
-          IMAGE_DIGEST: ${{ steps.immutable.outputs.digest }}
-          LOCAL_TAG: s3rch:release
-        run: node scripts/publish-immutable-sha.mjs
-      - name: Isolate Azure credentials for version tags
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        run: |
-          mkdir -p "$RUNNER_TEMP/site-azure"
-          echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        with:
-          client-id: ${{ vars.S3RCH_TEST_DEPLOY_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: true
-      - name: Authenticate to the existing ACR for version tags
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
-          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
-        run: |
-          set -euo pipefail
-          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR login server}"
-          token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
-          echo "::add-mask::$token"
-          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
-      - name: Verify version tag publication
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        id: version
-        env:
-          VERSION_TAG: ${{ github.ref_name }}
-          ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3rch
-        run: node scripts/publish-version-tag.mjs
-      - name: Expose image digest
-        id: final
-        shell: bash
-        env:
-          MASTER_DIGEST: ${{ steps.selected.outputs.digest }}
-          VERSION_DIGEST: ${{ steps.version.outputs.digest }}
-        run: |
-          digest="${MASTER_DIGEST:-$VERSION_DIGEST}"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "IMAGE_DIGEST=$digest" >> "$GITHUB_ENV"
-
-  advance-latest:
-    needs: build-image
-    if: github.ref == 'refs/heads/master'
-    concurrency:
-      group: s3rch-advance-latest
-      cancel-in-progress: false
-    runs-on: [self-hosted, linux, x64]
-    environment: test
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-    env:
-      IMAGE: ghcr.io/fyberlabs/s3r.ch
-      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
-      ACR_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/s3rch
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '24'
-      - name: Isolate credentials
-        run: |
-          mkdir -p "$RUNNER_TEMP/docker-config" "$RUNNER_TEMP/site-azure"
-          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
-          echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/site-azure" >> "$GITHUB_ENV"
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-        with:
-          client-id: ${{ vars.S3RCH_TEST_DEPLOY_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: true
-      - name: Authenticate to the existing ACR
-        env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
-          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
-        run: |
-          set -euo pipefail
-          : "${ACR_NAME:?Missing ACR name}" "${ACR_LOGIN_SERVER:?Missing ACR login server}"
-          token=$(az acr login --name "$ACR_NAME" --expose-token --query accessToken --output tsv)
-          echo "::add-mask::$token"
-          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" --username 00000000-0000-0000-0000-000000000000 --password-stdin
-      - name: Advance latest from the immutable sha tag
-        run: node scripts/advance-registry-latest.mjs
-
-  smoke:
-    needs: build-image
-    if: github.ref == 'refs/heads/master'
+  # Preserve the required master check while validating the static site package.
+  image:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      IMAGE: ghcr.io/fyberlabs/s3r.ch
-      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Verify public package and smoke exact image
-        run: |
-          anonymous="$(mktemp -d)"
-          trap 'rm -rf "$anonymous"' EXIT
-          docker --config "$anonymous" pull "$IMAGE@$IMAGE_DIGEST"
-          bash scripts/smoke-image.sh "$IMAGE@$IMAGE_DIGEST"
-
-  deploy:
-    needs: build-image
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    permissions:
-      contents: read
-      packages: write
-    outputs:
-      image_digest: ${{ needs.build-image.outputs.image_digest }}
-      rollout_outcome: ${{ steps.rollout.outputs.rollout_outcome }}
-    env:
-      GH_TOKEN: ${{ github.token }}
-      IMAGE: ghcr.io/fyberlabs/s3r.ch
-      IMAGE_DIGEST: ${{ needs.build-image.outputs.image_digest }}
-    steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '24'
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Mint the Infra dispatch token on the hosted runner
-        id: refresh-dispatch
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        with:
-          app-id: ${{ vars.S3RCH_STATIC_DISPATCH_APP_ID }}
-          private-key: ${{ secrets.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY }}
-          owner: FyberLabs
-          repositories: infra
-          permission-actions: write
-      - name: Deploy and verify test.s3r.ch
-        id: rollout
+          node-version: "24"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/check-static-client.mjs
+      - run: npm run build
         env:
-          REFRESH_TOKEN: ${{ steps.refresh-dispatch.outputs.token }}
-        run: bash scripts/deploy-test.sh
-
-  static:
-    needs: build-image
-    if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7.0.1
+          APP_BUILD_REVISION: ${{ github.sha }}
+          NEXT_PUBLIC_CONTACTS_URL: ${{ vars.NEXT_PUBLIC_CONTACTS_URL }}
+          NEXT_PUBLIC_CONVERSATION_URL: ${{ vars.NEXT_PUBLIC_CONVERSATION_URL }}
+          NEXT_PUBLIC_DEVICE_URL: ${{ vars.NEXT_PUBLIC_DEVICE_URL }}
+          NEXT_PUBLIC_FEED_MEDIA_URL: ${{ vars.NEXT_PUBLIC_FEED_MEDIA_URL }}
+          NEXT_PUBLIC_FORUMS_URL: ${{ vars.NEXT_PUBLIC_FORUMS_URL }}
+          NEXT_PUBLIC_GRANTS_URL: ${{ vars.NEXT_PUBLIC_GRANTS_URL }}
+          NEXT_PUBLIC_INGEST_URL: ${{ vars.NEXT_PUBLIC_INGEST_URL }}
+          NEXT_PUBLIC_LINKED_URL: ${{ vars.NEXT_PUBLIC_LINKED_URL }}
+          NEXT_PUBLIC_LIVE_URL: ${{ vars.NEXT_PUBLIC_LIVE_URL }}
+          NEXT_PUBLIC_MEDIA_TENANT_ID: ${{ vars.NEXT_PUBLIC_MEDIA_TENANT_ID }}
+          NEXT_PUBLIC_MEDIA_URL: ${{ vars.NEXT_PUBLIC_MEDIA_URL }}
+          NEXT_PUBLIC_OIDC_ISSUER: ${{ vars.NEXT_PUBLIC_OIDC_ISSUER }}
+          NEXT_PUBLIC_SEED_PEER_URL: ${{ vars.NEXT_PUBLIC_SEED_PEER_URL }}
+          NEXT_PUBLIC_TURN_URL: ${{ vars.NEXT_PUBLIC_TURN_URL }}
+          NEXT_PUBLIC_VAULT_URL: ${{ vars.NEXT_PUBLIC_VAULT_URL }}
+          NEXT_PUBLIC_WC_PROJECT_ID: ${{ vars.NEXT_PUBLIC_WC_PROJECT_ID }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version: '24'
-      - name: Mint infra static dispatch token
-        id: static-dispatch
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
-        with:
-          app-id: ${{ vars.S3RCH_STATIC_DISPATCH_APP_ID }}
-          private-key: ${{ secrets.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY }}
-          owner: FyberLabs
-          repositories: infra
-          permission-actions: write
-      - name: Publish the TEST static frontend
-        env:
-          GH_TOKEN: ${{ steps.static-dispatch.outputs.token }}
-          DISPATCH_REVISION: ${{ github.sha }}
-          DISPATCH_RUN_ID: ${{ github.run_id }}
-        run: node scripts/dispatch-static-publish.mjs test
-      - name: Verify the public TEST release footer
-        run: node scripts/verify-release-footer.mjs "$GITHUB_SHA"
+          name: site-assets
+          path: dist/
+          if-no-files-found: error

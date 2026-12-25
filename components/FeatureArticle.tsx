@@ -1,4 +1,3 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { btnPrimary, btnSecondary } from "@/lib/brand-ui";
 
@@ -22,22 +21,22 @@ export function FeatureArticle({
   return (
     <article className="mx-auto max-w-3xl px-4 py-16">
       <p className="text-xs font-medium uppercase tracking-wide text-signal">
-        <Link href="/features" className="hover:text-ink">
+        <a href="/features" className="hover:text-ink">
           Features
-        </Link>
+        </a>
       </p>
       <h1 className="mt-3 text-4xl font-semibold tracking-tight text-ink">{title}</h1>
       <p className="mt-6 text-lg text-ink-muted">{lede}</p>
       {actions && actions.length > 0 ? (
         <p className="mt-8 flex flex-wrap gap-3">
           {actions.map((action) => (
-            <Link
+            <a
               key={`${action.href}-${action.label}`}
               href={action.href}
               className={`inline-flex ${action.tone === "secondary" ? btnSecondary : btnPrimary}`}
             >
               {action.label}
-            </Link>
+            </a>
           ))}
         </p>
       ) : null}

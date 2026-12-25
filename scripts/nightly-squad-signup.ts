@@ -47,7 +47,10 @@ async function run() {
           recordCase: name => { passed.add(name); },
           async openOwnerForum(target) {
             if (target !== `${TEST_SIGNUP_ORIGIN}/feed/squad?forum=${owner.forum}`) throw Error("Wrong owner forum");
-            await page.goto(target, { waitUntil: "domcontentloaded" });
+            await page.evaluate(url => {
+              history.pushState(null, "", url);
+              window.dispatchEvent(new PopStateEvent("popstate"));
+            }, target);
             await panel.waitFor({ state: "visible" });
           },
           async admitContributor(principal) {

@@ -1,3 +1,4 @@
+import { base64url } from "jose";
 import { spanFetch } from "../spanopticon";
 import { readBoundedIdentityJson } from "./bounded-json";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
@@ -42,7 +43,7 @@ export async function finishForumRotation(principal: string, pair: SeaPair, sign
     batch = fresh;
   }
   const { issuedAt, intents } = batch;
-  const secret = Buffer.from(pair.priv, "base64url");
+  const secret = base64url.decode(pair.priv);
   try {
     const signatures = intents.map(({ kind, fields }) => signForumAuthorityRow(kind, fields, secret, pair.pub));
     const confirmed = await post({ principal, issuedAt, signatures });

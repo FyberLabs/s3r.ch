@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { squadDigest } from "./squad-digest";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { appendArtifactRevision, refuseArtifact, requireDeliveredArtifactTask, type ArtifactAttribution, type ArtifactRevision } from "./squad-artifact";
@@ -14,9 +14,9 @@ export type SignedWorkbook = { artifactId: string; revisionId: string; taskId: s
 const exact = (value: unknown, fields: string): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value) &&
   Object.keys(value).sort((left, right) => left.localeCompare(right, "en")).join() === fields;
-const digest = (inputs: PricingInputs) => createHash("sha256").update(JSON.stringify([
+const digest = (inputs: PricingInputs) => squadDigest(JSON.stringify([
   "pricing-v1", pricingSheet, pricingTotalCell, pricingFormula, inputs.quantity, inputs.unitPriceCents, inputs.discountBps,
-])).digest("hex");
+]));
 
 export function parseWorkbookDraft(value: unknown): Omit<SignedWorkbook, "signature"> | null {
   if (!exact(value, "artifactId,inputs,revisionId,taskId") || !projectUuid(value.artifactId) ||

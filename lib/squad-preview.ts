@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { squadDigest } from "./squad-digest";
 import type { VerifiedForumUpdate } from "./forum-plane-update";
 import { verifyForumKeySignature } from "./identity/forum-key-signature";
 import { previewCsp, renderPartnerPreview, type PreviewCopy } from "./partner-preview-html";
@@ -27,7 +27,7 @@ const exact = (value: unknown, fields: string): value is Record<string, unknown>
 const text = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length <= max && value.trim() === value && !!value &&
   !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
-const digest = (value: readonly unknown[]) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const digest = (value: readonly unknown[]) => squadDigest(JSON.stringify(value));
 
 export function parsePreviewDraft(value: unknown): PreviewDraft | null {
   if (!exact(value, "artifactId,base,briefRevisionId,copy,revisionId,taskId,workbookRevisionId") ||
@@ -108,7 +108,7 @@ export function createSquadPreviewPublisher(store: ReturnType<typeof createSquad
   return async (draft: SignedPreview, update: VerifiedForumUpdate, signal: AbortSignal, authorize: () => Promise<boolean>) => {
     const { project, etag } = await store.read(signal);
     requireDeliveredArtifactTask(project, draft.taskId, update, "preview");
-    const submissionSha256 = createHash("sha256").update(previewDraftTranscript(update, draft)).digest("hex");
+    const submissionSha256 = squadDigest(previewDraftTranscript(update, draft));
     const changed = applyPreviewDraft(project, draft, {
       author: update.principal, createdAt: clock(), run: { taskId: update.taskId, deliveryId: update.deliveryId },
     }, submissionSha256);

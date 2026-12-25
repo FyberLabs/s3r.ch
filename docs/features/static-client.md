@@ -1,16 +1,16 @@
 # Static client
 
-The target for [#920](https://github.com/FyberLabs/s3r.ch/issues/920) is a static Vite + React 19 client served by Cloudflare Workers Assets with zero API routes. Spanopticon owns the backend and hosts the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
+The site is a static Vite + React 19 client served by Cloudflare Workers Assets with zero API routes. Spanopticon owns the backend and hosts the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
 
 The browser signs in directly through Spanopticon auth-service and Keycloak with PKCE. It calls acl-service, storage, plane, payment-service and events with user tokens. Tenant API keys and signing secrets stay out of the site. GunDB holds encrypted graph data under SociACL.
 
-During the cut, `scripts/static-client-remaining.json` names every existing exception by path and finding. Remove entries alongside their callers. CI rejects new locations, extra occurrences and stale entries. Once the last entry goes, remove the list. Check the boundary with `node scripts/check-static-client.mjs`. A new `app/api/example/route.ts` must fail even if another route was removed.
+CI rejects every API route or forbidden dependency. There are no exemptions.
 
 ## Static replacements
 
 The web build emits `/version.json` with the public build revision. The independent bootstrap peer answers its own version probe. Read the public feed at `/feed-cache/snapshot.json`. The browser reads Global Privacy Control directly. Set `NEXT_PUBLIC_MEDIA_TENANT_ID` to a public tenant UUID during the build. Invalid or missing values disable tenant-specific media.
 
-The forum page links to the squad workspace. Legacy desktop snapshots, browser crash intake, homepage experiments and held-confirmation forms are retired. The server TEST signup fixture retires with the cookie session. Scheduled signup needs a replacement backed by the identity owner before it can qualify a fresh account.
+The forum page links to the squad workspace. Legacy desktop snapshots, browser crash intake, homepage experiments, fixture signup and held-confirmation forms are retired.
 
 ## Account and forum storage
 
@@ -35,6 +35,17 @@ Set `NEXT_PUBLIC_TURN_URL` to the Spanopticon HTTPS allocation endpoint (`/api/v
 ## Public lookups
 
 ENS and Polygon UNS names require reverse and matching forward records. Farcaster, Lens and RSS3 are independent public requests. A timeout, denied CORS request or mismatch leaves the claim empty. These lookups do not confer authority. The MCP catalog request contacts only the official registry and validates active status and exact name. It never connects to a listed tool.
-Supply `NEXT_PUBLIC_MEDIA_URL` for signed-in media. Native Squad agent identity files require `authUrl`, the external Spanopticon HTTPS agent collection. The scheduled fixture reads `SQUAD_AGENT_AUTH_URL`.
+
+## Static build
+
+Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
+
+## Squad identity
+
+The selected SEA key must match the current verified browser login. A replaced login, sign-out or expired grant ends access. The native Squad agent uses its own delegation. Its private identity file must include `authUrl`, the absolute HTTPS Spanopticon agent collection for challenge and exchange. The scheduled fixture reads that value from `SQUAD_AGENT_AUTH_URL`. The site origin remains the signed artifact audience.
+
+## Publishing
+
+Master builds upload the checked `dist/` tree as the `site-assets` artifact. This workflow does not deploy the site or promote a release.
 
 Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.

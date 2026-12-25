@@ -1,10 +1,9 @@
 import { withSecretFiles } from "../scripts/secret-file-fixtures";
-import { ManagedIdentityCredential } from "@azure/identity";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatPrincipalKey, parseObjectId } from "sociacl-ids";
 import { ownerRotateId, signOwnerObjectRecord } from "sociacl-ids/owner-chain";
-import { createAclStatementSource, configuredAclStatementSource, StatementSourceConflict } from "./acl-statement-source-server";
+import { createAclStatementSource, StatementSourceConflict } from "./acl-statement-source-server";
 import { createForumAuthority } from "./identity/forum-authority";
 import { createAclForumOwnerChainFloorStore } from "./identity/forum-owner-chain-floor-acl";
 import type { ForumOwnerChainFloor } from "./identity/forum-owner-chain-floor";
@@ -95,18 +94,6 @@ test("fixed owner endpoints carry only service credentials and preserve snapshot
   assert.deepEqual(JSON.parse(String(requests[0].init.body)), { evaluatedAt: 100 });
   assert.equal(JSON.parse(String(requests[1].init.body)).fence, "a".repeat(64));
 });
-test("configuration is explicit and rejects unsafe endpoints and partial activation", () => {
-  assert.equal(configuredAclStatementSource({}), undefined);
-  assert.equal(configuredAclStatementSource({ S3RCH_AUTHORITY_BACKEND: "legacy" }), undefined);
-  for (const env of [{ S3RCH_AUTHORITY_BACKEND: "bad" }, { S3RCH_AUTHORITY_BACKEND: "acl" }]) assert.throws(() => configuredAclStatementSource(env));
-  for (const bad of [{ origin: "http://api.test" }, { origin: "https://user:secret@api.test" }, { origin: "https://api.test/path" },
-    { origin: "https://api.test:8443" }, { scope: "../other" }, { tenant: "wrong" }, { apiKey: "bad\nkey" }])
-    assert.throws(() => createAclStatementSource({ ...config, ...bad }));
-  for (const key of ["origin", "tenant", "scope", "apiKey"])
-    assert.throws(() => createAclStatementSource({ ...config, [key]: undefined } as any));
-  assert.ok(configuredAclStatementSource(withSecretFiles({ S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: config.origin,
-    S3RCH_STATEMENT_SOURCE_TENANT_ID: config.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: config.scope, S3RCH_SERVICE_CREDENTIAL: config.apiKey })));
-});
 test("changed or unavailable source never triggers a retry or legacy fallback", async () => {
   let calls = 0;
   const source = createAclStatementSource(config, async () => { calls++; return new Response(null, { status: 409 }); }, () => 100);
@@ -196,58 +183,3 @@ test("a late key cannot authorize a write against an expired statement fence", a
   assert.equal(await source.append("100." + "a".repeat(64), [{}], () => {}, signal()), false);
 });
 
-test("Vault-backed configuration reads its one key lazily and keeps credentials on their own origins", async (t) => {
-  t.mock.method(Date, "now", () => 100_000);
-  const token = t.mock.method(ManagedIdentityCredential.prototype, "getToken", async (scope: string | string[]) => {
-    assert.equal(scope, "https://vault.azure.net/.default");
-    return { token: "vault-token", expiresOnTimestamp: 200_000 };
-  });
-  const secretUri = "https://squad-test.vault.azure.net/secrets/forum-key";
-  let published = false;
-  const fetcher = t.mock.fn<typeof fetch>(async (url, init) => {
-    const headers = new Headers(init?.headers);
-    if (String(url) === secretUri + "?api-version=7.4") {
-      assert.equal(headers.get("authorization"), "Bearer vault-token");
-      assert.equal(headers.get("x-api-key"), null);
-      return published ? Response.json({ value: config.apiKey }) : new Response(null, { status: 404 });
-    }
-    assert.equal(String(url), config.origin + "/api/v1/acl/sociacl/statements/forum/snapshot");
-    assert.equal(headers.get("authorization"), null);
-    assert.equal(headers.get("x-api-key"), config.apiKey);
-    return answer();
-  });
-  const env = {
-    S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: config.origin,
-    S3RCH_STATEMENT_SOURCE_TENANT_ID: config.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: config.scope,
-    S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI: secretUri, AZURE_CLIENT_ID: "managed-client",
-  };
-  const source = configuredAclStatementSource(env, fetcher)!;
-  assert.equal(fetcher.mock.callCount(), 0);
-  await assert.rejects(source.read(100, signal()), /source unavailable/);
-  assert.equal(fetcher.mock.callCount(), 1);
-  published = true;
-  assert.deepEqual((await source.read(100, signal())).snapshot, snapshot);
-  assert.deepEqual((await source.read(100, signal())).snapshot, snapshot);
-  assert.equal(token.mock.callCount(), 2);
-  assert.throws(() => configuredAclStatementSource({ ...env, S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI: "https://example.test/secrets/forum-key" }), /Key Vault configuration/);
-});
-
-test("Vault-backed statement reads coexist with the shared service credential", async (t) => {
-  t.mock.method(Date, "now", () => 100_000);
-  const token = t.mock.method(ManagedIdentityCredential.prototype, "getToken", async () =>
-    ({ token: "vault-token", expiresOnTimestamp: 200_000 }));
-  const secretUri = "https://squad-test.vault.azure.net/secrets/forum-key";
-  const fetcher = t.mock.fn<typeof fetch>(async (url) => {
-    if (String(url).startsWith(secretUri)) return Response.json({ value: config.apiKey });
-    return answer();
-  });
-  const env = withSecretFiles({
-    S3RCH_AUTHORITY_BACKEND: "acl", S3RCH_STATEMENT_SOURCE_ORIGIN: config.origin,
-    S3RCH_STATEMENT_SOURCE_TENANT_ID: config.tenant, S3RCH_STATEMENT_SOURCE_SCOPE: config.scope,
-    S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI: secretUri, AZURE_CLIENT_ID: "managed-client",
-    S3RCH_SERVICE_CREDENTIAL: "shared-replay-credential",
-  });
-  const source = configuredAclStatementSource(env, fetcher)!;
-  assert.deepEqual((await source.read(100, signal())).snapshot, snapshot);
-  assert.equal(token.mock.callCount(), 1);
-});

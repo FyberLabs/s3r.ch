@@ -112,70 +112,7 @@ describe("fetchPublic", () => {
     assert.equal(calls, 0);
   });
 
-  it("follows a redirect only when the next hop is public", async () => {
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      assert.equal(init?.redirect, "manual");
-      const href = input instanceof URL ? input.href : String(input);
-      calls.push(href);
-      if (calls.length === 1) {
-        return new Response(null, {
-          status: 302,
-          headers: { location: "/next" },
-        });
-      }
-      return new Response("body", { status: 200 });
-    }) as typeof fetch;
-
-    const response = await fetchPublic("https://8.8.8.8/start");
-    assert.equal(await response.text(), "body");
-    assert.deepEqual(calls, ["https://8.8.8.8/start", "https://8.8.8.8/next"]);
-  });
-
-  it("refuses a redirect onto a metadata address", async () => {
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      calls.push(input instanceof URL ? input.href : String(input));
-      return new Response(null, {
-        status: 302,
-        headers: { location: "http://169.254.169.254/latest/meta-data/" },
-      });
-    }) as typeof fetch;
-    await assert.rejects(() => fetchPublic("https://1.1.1.1/feed"), /not allowed/);
-    assert.deepEqual(calls, ["https://1.1.1.1/feed"]);
-  });
-
-  it("applies the address policy before taking a redirected hop", async () => {
-    let calls = 0;
-    globalThis.fetch = async () => {
-      calls++;
-      return new Response(null, { status: 302, headers: { location: "https://[2001:db8::1]/feed" } });
-    };
-    await assert.rejects(fetchPublic("https://feeds.example/start"), /not allowed/);
-    assert.equal(calls, 1);
-  });
-
-  it("stops after too many redirects", async () => {
-    let calls = 0;
-    globalThis.fetch = (async () => {
-      calls += 1;
-      return new Response(null, {
-        status: 302,
-        headers: { location: "https://1.1.1.1/again" },
-      });
-    }) as typeof fetch;
-    await assert.rejects(() => fetchPublic("https://8.8.8.8/loop"), /Too many redirects/);
-    assert.equal(calls, 21);
-  });
-
-  it("fetches a public hostname after DNS answers are public", async () => {
-    const calls: string[] = [];
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      calls.push(input instanceof URL ? input.href : String(input));
-      return new Response("ok", { status: 200 });
-    }) as typeof fetch;
-    const response = await fetchPublic("https://example.com/feed.xml");
-    assert.equal(response.status, 200);
-    assert.deepEqual(calls, ["https://example.com/feed.xml"]);
+  it("cannot relay external URLs from Node", async () => {
+    await assert.rejects(fetchPublic("https://example.com"), /Browser HTTPS required/);
   });
 });
