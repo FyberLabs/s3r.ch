@@ -1,7 +1,7 @@
+import { OAUTH_CLIENT_ID as clientId, pkceRedirect } from "./pkce-redirect";
 import { base64url, createRemoteJWKSet, jwtVerify } from "jose";
 import { parseIdentitySessionPayload, type IdentitySession } from "./session-client";
 
-const clientId = "s3rch-web";
 const pendingKey = "s3rch.pkce";
 let active: { session: IdentitySession; token: string } | undefined;
 let completing: Promise<IdentitySession | null> | undefined;
@@ -23,14 +23,15 @@ export async function startLogin() {
   const verifier = random();
   const state = random();
   const nonce = random();
-  const redirect = location.origin + location.pathname;
+  const returnUrl = new URL(location.href);
+  const redirect = pkceRedirect(returnUrl);
   const challenge = base64url.encode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
   const url = new URL(issuer() + "/protocol/openid-connect/auth");
   url.search = new URLSearchParams({
     client_id: clientId, response_type: "code", scope: "openid", redirect_uri: redirect,
     code_challenge_method: "S256", code_challenge: challenge, state, nonce,
   }).toString();
-  const returnUrl = new URL(location.href);
+  if (location.href !== returnUrl.href) throw Error("Sign-in page changed");
   for (const key of ["code", "state", "session_state", "iss", "error", "error_description"]) {
     returnUrl.searchParams.delete(key);
   }
@@ -45,10 +46,11 @@ async function completeLogin(code: string, state: string | null) {
   active = undefined;
   const raw = sessionStorage.getItem(pendingKey);
   sessionStorage.removeItem(pendingKey);
-  history.replaceState(null, "", location.origin + location.pathname);
+  const redirect = pkceRedirect(location);
+  history.replaceState(null, "", redirect);
   if (!raw || !state || !code) throw Error("Missing sign-in transaction");
   const pending = JSON.parse(raw);
-  if (pending.state !== state || pending.redirect !== location.origin + location.pathname ||
+  if (pending.state !== state || pending.redirect !== redirect ||
       !Number.isFinite(pending.created) || Math.abs(Date.now() - pending.created) > 300000) {
     throw Error("Invalid sign-in transaction");
   }
@@ -60,7 +62,7 @@ async function completeLogin(code: string, state: string | null) {
     method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
     signal: AbortSignal.timeout(10000),
     body: new URLSearchParams({
-      client_id: clientId, grant_type: "authorization_code", code, redirect_uri: pending.redirect,
+      client_id: clientId, grant_type: "authorization_code", code, redirect_uri: redirect,
       code_verifier: pending.verifier,
     }),
   });

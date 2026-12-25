@@ -77,7 +77,7 @@ curl -sS http://127.0.0.1:8080/api/health
 
 The volume keeps Gun radisk and `snapshot.json` when the container is replaced. In this image the identity document is the Azure Blob named below, so the volume does not hold account links. `GET /api/health` is still 200. `dependencies.gun.status` is `external` in the web process. `dependencies.spanopticon.status` is `not-configured`. `dependencies.identity.status` becomes `unavailable` until `S3RCH_IDENTITY_BLOB_ACCOUNT`, `S3RCH_IDENTITY_BLOB_CONTAINER`, and a managed identity that can write that container are set. Wallet sign-in then answers 503 until that check passes.
 
-SIWE accepts the hostnames `s3r.ch`, `localhost`, and `127.0.0.1` (a port on those names is fine). OAuth callbacks are accepted only for `http://localhost:3000`, `http://127.0.0.1:3000`, `https://s3r.ch`, and `https://www.s3r.ch`, path `/api/identity/oauth/callback`. The reverse proxy serves the web app and routes `/gun` to the peer. Wallet sign-in on that port still needs a working identity store. OIDC on `localhost` uses port 3000.
+The static site uses [exact HTTPS PKCE redirects](features/static-client.md#browser-login). The shared client does not accept loopback or the retired site callback.
 
 ## Gun relay
 
@@ -152,7 +152,7 @@ Leave `S3RCH_OAUTH_ISSUER` unset, and leave `S3RCH_LOGIN_PROVIDERS` unset, for S
 
 Endpoints default to the Keycloak layout under the issuer (`/protocol/openid-connect/auth`, `/token`, and `/certs`). An IdP that uses other paths sets `authorizationEndpoint`, `tokenEndpoint`, and `jwksUri`. There is no client secret. The client is public PKCE. Default `clientId` is `s3rch-web` when the field is omitted.
 
-Example for a directory that is not Spanopticon. Register the redirect URI `http://localhost:3000/api/identity/oauth/callback` on that client for local sign-in.
+Historical provider configuration example. The shared `s3rch-web` client does not support local sign-in.
 
 ```json
 [
