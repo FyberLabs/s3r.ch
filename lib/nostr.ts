@@ -7,7 +7,7 @@ import { collectSourceWindows } from "./source-windows";
 /**
  * Nostr inbound (no outbound). NIP-01 REQ on a documented public relay
  * for kind 1 notes from documented pubkeys. Server-side WebSocket on
- * the seeder / `/api/ingest`. The allowlisted extension / relay may
+ * the seeder / `the public ingest gateway`. The allowlisted extension / relay may
  * open that documented `wss` itself. Empty / failed relays write
  * nothing. Direct browser-to-source CORS is unchanged in a naked tab.
  */

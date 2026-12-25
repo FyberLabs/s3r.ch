@@ -1,4 +1,5 @@
 "use client";
+import { gatewayFetch } from "@/lib/feed-gateway";
 
 import { useState } from "react";
 import {
@@ -44,14 +45,14 @@ export function IngestForm({
         const pulled = await requestPullRelay(body, via);
         return { items: pulled.items, error: pulled.error };
       } catch {
-        /* same-origin proxy stays valid */
+        /* configured gateway stays valid */
       }
     }
     if (!via && body && typeof body === "object" && "allowedSource" in body && body.allowedSource === "atproto") {
       const direct = await pullPublicBluesky();
       if (direct) return direct;
     }
-    const response = await fetch("/api/ingest", {
+    const response = await gatewayFetch("ingest", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),

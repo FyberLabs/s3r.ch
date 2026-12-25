@@ -1,6 +1,6 @@
 /**
  * Browser pull of the same documented public sources the lab seeder uses.
- * `/api/ingest` is the same-origin CORS proxy — direct browser-to-source
+ * `the public ingest gateway` is the same-origin CORS proxy — direct browser-to-source
  * still fails in a naked tab. An unpacked extension or 127.0.0.1 relay
  * (`lib/pull-relay.ts`) is an additive allowlisted fetch path, not a
  * CORS off-switch. Fetch is a handoff, not a grant. Dest re-authorizes

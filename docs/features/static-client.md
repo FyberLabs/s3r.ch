@@ -36,3 +36,5 @@ Set `NEXT_PUBLIC_TURN_URL` to the Spanopticon HTTPS allocation endpoint (`/api/v
 
 ENS and Polygon UNS names require reverse and matching forward records. Farcaster, Lens and RSS3 are independent public requests. A timeout, denied CORS request or mismatch leaves the claim empty. These lookups do not confer authority. The MCP catalog request contacts only the official registry and validates active status and exact name. It never connects to a listed tool.
 Supply `NEXT_PUBLIC_MEDIA_URL` for signed-in media. Native Squad agent identity files require `authUrl`, the external Spanopticon HTTPS agent collection. The scheduled fixture reads `SQUAD_AGENT_AUTH_URL`.
+
+Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.

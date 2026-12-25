@@ -1,8 +1,4 @@
 [
-  "app/api/feed/conversation/route.ts route",
-  "app/api/feed/media/route.ts route",
-  "app/api/ingest/route.ts route",
-  "app/api/live/route.ts route",
   "app/contacts/page.tsx module next",
   "app/features/groups/page.tsx module next",
   "app/features/gun/page.tsx module next",

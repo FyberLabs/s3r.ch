@@ -353,3 +353,5 @@ session, registers readers or sends private key/passphrase material to a server.
 ### Browser services
 
 The public service collection URLs and token model are described in [Static client](features/static-client.md).
+
+Public feed gateway endpoints are optional absolute HTTPS URLs on a separate origin. Configure `NEXT_PUBLIC_FEED_MEDIA_URL`, `NEXT_PUBLIC_LIVE_URL`, `NEXT_PUBLIC_CONVERSATION_URL` and `NEXT_PUBLIC_INGEST_URL` only for published Spanopticon operations. The gateway owns source admission, playlist rewriting and CORS. Without media configuration the UI offers original links.
