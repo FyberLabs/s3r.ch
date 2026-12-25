@@ -1,7 +1,6 @@
-import { spanFetch } from "./spanopticon";
 import { mediaSession } from "./identity/browser-login";
 import { privateMediaTags } from "./media-tags";
-import { createPrivateMediaBrowser } from "./media-browser-session";
+import { createPrivateMediaBrowser, mediaTransport } from "./media-browser-session";
 import { subscribeUnlockedMeshPair } from "./identity/unlocked-mesh";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { MediaQuotaExceeded } from "./media-client";
@@ -9,7 +8,7 @@ import { parseSiteSeaSessionStatus } from "./identity/site-sea-session-status";
 
 export type UploadPanelState={busy:boolean;message:string;allocationConfirmed:boolean;pending:{object:string;name:string}|null};
 export function createMediaUploadPanel(tenant:string,changed:(state:UploadPanelState)=>void,options:{session?: () => Promise<unknown>; fetcher?:typeof fetch;browser?:typeof createPrivateMediaBrowser;clock?:()=>number}={}) {
-  const fetcher=options.fetcher?? spanFetch,clock=options.clock??Date.now;
+  const fetcher=options.fetcher?? mediaTransport,clock=options.clock??Date.now;
   let key:string|null=null,expires=0,generation=0,disposed=false,controller:AbortController|null=null;
   let expiry:ReturnType<typeof setTimeout>|undefined;
   let state:UploadPanelState={busy:false,message:"",allocationConfirmed:false,pending:null};

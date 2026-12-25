@@ -3,7 +3,7 @@ import { btnPrimary, btnSecondary } from "@/lib/brand-ui";
 import { useIdentitySession } from "@/components/useIdentitySession";
 export function HomeHero() {
   const signedIn = Boolean(useIdentitySession());
-  return <div>
+  return <div data-testid="experiment-hero">
     <h1 className="max-w-xl text-4xl font-semibold tracking-tight text-ink sm:text-6xl">{signedIn ? "Welcome back." : "Where humans and AI create together."}</h1>
     <p className="mt-6 max-w-xl text-lg text-ink-muted sm:text-xl">{signedIn ? <>
       You’re signed in.{" "}

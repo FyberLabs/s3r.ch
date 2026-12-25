@@ -1,4 +1,3 @@
-import { spanFetch } from "./spanopticon";
 import { mediaSession } from "./identity/browser-login";
 import type {GroupGrantedEntry} from "./media-group-item-catalog";
 import type {PendingItemWrap} from "./media-group-item-wrap-recovery";
@@ -16,7 +15,7 @@ import type { MediaDeletionIntent } from "./media-deletion";
 import { readMemePngTags } from "./meme-png-tags";
 import { IPFS_RECORDING_TYPE } from "./ipfs-recording";
 import { mediaPreviewKind } from "./media-preview";
-import { createPrivateMediaBrowser } from "./media-browser-session";
+import { createPrivateMediaBrowser, mediaTransport } from "./media-browser-session";
 import { parseSiteSeaSessionStatus } from "./identity/site-sea-session-status";
 import { isSeaPubkey } from "./identity/forum-check";
 import { subscribeUnlockedMeshPair } from "./identity/unlocked-mesh";
@@ -48,7 +47,7 @@ export function createMediaLibrary(changed: (state: MediaLibraryState)=>void, op
   browser?: typeof createPrivateMediaBrowser;
   makeUrl?: (blob: Blob)=>string; revokeUrl?: (url: string)=>void;
 } = {}) {
-  const fetcher=options.fetcher ?? spanFetch, clock=options.clock ?? Date.now;
+  const fetcher=options.fetcher ?? mediaTransport, clock=options.clock ?? Date.now;
   const makeUrl=options.makeUrl ?? URL.createObjectURL, revokeUrl=options.revokeUrl ?? URL.revokeObjectURL;
   let state=empty(), key: string|null=null, principal: string|null=null, owner: string|null=null, expires=0, generation=0, disposed=false;
   let deletionIntent: MediaDeletionIntent|null=null;

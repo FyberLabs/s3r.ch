@@ -1,34 +1,35 @@
-import { createSeaPair } from "@/lib/identity/sea";
-import { fixtureUnrotatedPrincipal } from "./identity/sea-session.test-helpers";
 import assert from "node:assert/strict";
 import test from "node:test";
-
+import { SignJWT } from "jose";
+import { createSeaPair } from "./identity/sea";
+import { readForumSignature } from "./forum-sign";
 import { createBotSession } from "./forum-bot-session";
-import { createIdentitySessions } from "./identity/sea-session";
-import { createSeaSessionHandlers } from "./identity/sea-session-http";
-import type { SeaPair } from "./identity/sea";
-test("the bot establishes its own proof-bound session without borrowing browser cookies", async () => {
-  const pair = await createSeaPair(), origin = "https://bot.example.test";
-  const issuer = createIdentitySessions({ principalAuthority: fixtureUnrotatedPrincipal, origin, secret: "test-secret-".repeat(8), consume: async () => true });
-  const handlers = createSeaSessionHandlers({ origin, sessions: issuer }); let authenticated: string | null = null;
-  const session = createBotSession({ origin, pair, fetch: async (target, init) => {
-    const request = new Request(String(target), init);
-    assert.equal(request.headers.get("origin"), origin); assert.equal(request.headers.get("authorization"), null);
-    const action = new URL(request.url).pathname.split("/").at(-1)!;
-    if (action === "challenge" || action === "exchange" || action === "logout") return handlers[action](request);
-    authenticated = (await handlers.authenticate(request))?.key ?? null; return Response.json({ ok: !!authenticated });
-  } });
+
+test("independent bot proof sends only the exchanged bearer to the forum collection", async () => {
+  const pair = await createSeaPair(), origin = "https://site.example";
+  const authUrl = "https://auth.example/bot", forumsUrl = "https://plane.example/forums";
+  const now = Math.floor(Date.now() / 1000);
+  const challenge = await new SignJWT({}).setProtectedHeader({alg:"HS256",typ:"s3rch-identity-challenge-v1"})
+    .setIssuer(origin).setAudience(origin).setSubject(pair.pub).setJti("a".repeat(64))
+    .setIssuedAt(now).setExpirationTime(now + 60).sign(crypto.getRandomValues(new Uint8Array(32)));
+  const session = createBotSession({origin, pair, authUrl, forumsUrl, fetch: async (url, init) => {
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("cookie"), null);
+    assert.equal(init?.redirect, "error");
+    if (url === forumsUrl + "/authority") {
+      assert.equal(headers.get("authorization"), "Bearer bot.token");
+      return Response.json({});
+    }
+    assert.equal(headers.get("authorization"), null);
+    if (url === authUrl + "/challenge") return Response.json({challenge});
+    assert.equal(url, authUrl + "/exchange");
+    const body = JSON.parse(String(init?.body));
+    assert.equal(await readForumSignature(body.signature, pair.pub), challenge);
+    return Response.json({tokenType:"Bearer", token:"bot.token"});
+  }});
   assert.equal(await session.signIn(), true);
-  assert.equal((await session.fetch("/authority", { headers: { Cookie: "stolen-owner-cookie", Authorization: "Bearer owner" } })).status, 200);
-  assert.equal(authenticated, pair.pub);
-  await assert.rejects(session.fetch("https://other.test/authority"), /endpoint differs/);
-  await session.close(); await session.fetch("/authority"); assert.equal(authenticated, null);
-});
-test("foreign-domain or insecure issuer cookies are never sent onward", async () => {
-  const pair = await createSeaPair();
-  for (const cookie of ["__Host-s3rch-squad-session=x; Path=/; HttpOnly", "__Host-s3rch-squad-session=x; Path=/; Secure; HttpOnly; Domain=other.test"] ) {
-    const session = createBotSession({ origin: "https://bot.example.test", pair,
-      fetch: async () => new Response("{}", { headers: { "Content-Type": "application/json", "Set-Cookie": cookie } }) });
-    await assert.rejects(session.fetch("/authority"), /cookie/);
-  }
+  await session.fetch("/forums/authority", {headers:{Cookie:"ignored",Authorization:"ignored"}});
+  await assert.rejects(session.fetch("https://foreign.example/authority"));
+  await session.close();
+  await assert.rejects(session.fetch("/forums/authority"));
 });

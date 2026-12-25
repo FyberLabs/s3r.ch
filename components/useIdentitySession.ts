@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetUnlockedMeshPair } from "@/lib/identity/unlocked-mesh";
 import { readLogin } from "@/lib/identity/browser-login";
 import { useEffect } from "react";
 import { QueryClient, useQuery } from "@tanstack/react-query";
@@ -27,6 +28,11 @@ function invalidate() {
   window.dispatchEvent(new Event(changeKey));
   void client.invalidateQueries({ queryKey: key });
 }
+
+if (typeof window !== "undefined") window.addEventListener("s3rch-logout", () => {
+  forgetUnlockedMeshPair();
+  invalidate();
+});
 
 export function identitySessionChanged() {
   invalidate();
