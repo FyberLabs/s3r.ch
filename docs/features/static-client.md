@@ -48,7 +48,11 @@ The selected SEA key must match the current verified browser login. A replaced l
 
 ## Publishing
 
-Master builds upload the checked `dist/` tree as the `site-assets` artifact. This workflow does not deploy the site or promote a release.
+Master builds upload the checked `dist/` tree as the `site-assets` artifact. Infra owns Workers Assets delivery and production promotion. See
+[the delivery workflow](https://github.com/FyberLabs/infra/blob/main/config/spanopticon/README.md).
+The browser preserves the exact registered path, including the trailing slash.
+Spanopticon owns peer refresh. No site job sends a seed credential.
+Device transfer stays direct and the linked-wallet sign-in controller is retired.
 
 Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.
 

@@ -1,5 +1,9 @@
 import {getAddress} from 'viem';
-import type {LinkedWalletSelection} from './linked-wallet-client';
+/** Revisions must increase on every wallet/account/chain or session change,
+ * including away-and-back changes. The caller cancels on those events too. */
+export type LinkedWalletSelection = Readonly<{
+  address: string; chainId: string; walletRevision: number; sessionRevision: number;
+}>;
 export type RecoveryWalletProvider={request:(args:{method:string;params?:unknown[]})=>Promise<unknown>;
  on:(event:string,listener:()=>void)=>void;removeListener:(event:string,listener:()=>void)=>void};
 /** Event revisions catch away-and-back changes even while a wallet prompt is open. */
