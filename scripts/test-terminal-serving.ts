@@ -144,7 +144,6 @@ function browser(grant?: string) {
 let stop = await boot();
 try {
   const b = browser();
-  assert.equal((await b.request("/api/internal/nightly-run", {})).status, 404);
   b.jar.set(seaSessionCookieNames()[0], oldFixture);
   const bareSession = await (await b.request("/api/identity/session")).json();
   assert.equal(bareSession.principal, pair.pub);
@@ -160,7 +159,7 @@ try {
 } finally { await stop(); }
 stop = await boot("invalid");
 try {
-  for (const route of ["/", "/api/identity/session", "/api/experiments", "/api/internal/nightly-run"])
+  for (const route of ["/", "/api/identity/session"])
     assert.equal((await browser().request(route)).status, 503);
 } finally { await stop(); }
 parseTerminalOwnerConfig(JSON.stringify(config));
@@ -169,8 +168,6 @@ try {
   const b = browser();
   for (const route of ["/api/identity/verify", "/api/identity/oauth/start", "/api/identity/sea/linked-exchange"])
     assert.equal((await b.request(route, {}, { "x-nightly-run-grant": "c".repeat(64), "x-terminal-admitted": "true" })).status, 503);
-  assert.equal((await b.request("/api/experiments", { action: "consent", allowed: true })).status, 503);
-  assert.equal((await b.request("/api/internal/nightly-run", {})).status, 409);
   b.jar.set(seaSessionCookieNames()[0], oldFixture);
   assert.equal((await b.request("/api/identity/session")).status, 401);
   b.jar.set(seaSessionCookieNames()[0], oldUnrelated);
@@ -191,10 +188,6 @@ try {
     b.jar.delete("__Host-nightly-run-grant");
     assert.equal((await b.request("/api/identity/session")).status, 401);
   }));
-  const consent = browser("c".repeat(64));
-  assert.equal((await consent.request("/api/experiments", { action: "consent", allowed: true })).status, 200);
-  consent.jar.delete("__Host-nightly-run-grant");
-  assert.equal((await consent.request("/api/experiments", { action: "consent", allowed: false })).status, 503);
   const alias = browser("c".repeat(64));
   const aliasClient = createSeaSessionClient({ origin, base: "/api/identity/sea", fetch: async (url, init) => alias.request(new URL(String(url), origin).pathname, init?.body ? JSON.parse(String(init.body)) : undefined) });
   assert.equal(await aliasClient.signIn(pair), true);

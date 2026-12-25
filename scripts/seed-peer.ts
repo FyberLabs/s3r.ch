@@ -3,7 +3,7 @@ import { serviceSecret } from "../lib/service-secret";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createReadStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import { GET as version } from "../app/api/version/route";
+import { buildRevision } from "../lib/build-revision";
 import { handleSeed as seed } from "../lib/seed-request";
 import { attachGunWeb, snapshotPath } from "../lib/gun-server";
 import { restoreTenantFeedCache } from "../lib/tenant-feed-cache-server";
@@ -36,7 +36,7 @@ async function serve(request: IncomingMessage, response: ServerResponse) {
   }
   if (request.method === "GET" || request.method === "HEAD") {
     if (url.pathname === "/api/version") {
-      const result = version();
+      const result = Response.json({ revision: buildRevision() }, { headers: { "Cache-Control": "no-store" } });
       response.writeHead(result.status, Object.fromEntries(result.headers));
       response.end(request.method === "HEAD" ? undefined : await result.text());
       return;

@@ -25,7 +25,7 @@ test("only the read-only HTTP health probe can omit the configured origin header
 test("authenticated TEST Worker forwarding restores the public Host for the route", () => {
   const origin = new URL("https://test.s3r.ch");
   const host = "web.test-environment.azurecontainerapps.io";
-  const url = `https://${host}/api/identity/sea-signup`;
+  const url = `https://${host}/api/identity/verify`;
   const headers = {
     host, "x-forwarded-host": origin.host, "x-forwarded-proto": "https", "x-azure-fdid": expected,
   };

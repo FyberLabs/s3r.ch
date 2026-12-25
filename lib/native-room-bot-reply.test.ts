@@ -54,7 +54,7 @@ test("native bot replies require delegation and room post rights and reach signe
     author: f.a.pub, body: "A bot reply", ts: at, v: 1 as const, actor: "bot" as const };
   const sig = await signForumRecord({ domain: "s3rch-room-chat/v1", ...message }, f.a);
   assert.ok(sig);
-  const post = (token: string, body: unknown = { ...message, sig }) => reply(new Request("https://site.test/api/rooms/reply", {
+  const post = (token: string, body: unknown = { ...message, sig }) => reply(new Request("https://site.test/", {
     method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
   }));

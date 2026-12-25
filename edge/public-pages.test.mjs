@@ -27,7 +27,7 @@ test("origin receives the original method, credentials, query and router headers
   const env = { ASSETS: { fetch() { assert.fail("unexpected static asset lookup"); } } };
   for (const [path, init] of [
     ["/api/identity/session", { headers: { Cookie: "session=test" } }],
-    ["/api/forum", { method: "POST", body: "test" }],
+    ["/api/identity/logout", { method: "POST", body: "test" }],
     ["/api/seed", { method: "POST", headers: { Authorization: "Bearer test" } }],
     ["/feed-cache/snapshot.json", {}], ["/gun", { headers: { Upgrade: "websocket" } }],
     ["/features?_rsc=abc", {}], ["/views/example", { headers: { RSC: "1" } }],

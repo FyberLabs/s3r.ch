@@ -28,7 +28,7 @@ export function proxy(request: NextRequest) {
         (kind === "wallet-enrollment" || kind === "device" || kind === "contacts")) return next;
     if (kind === "unsupported" || kind === "api" && grant ||
         kind === "wallet-enrollment" && (!grant || !process.env.S3RCH_DEVICE_WALLET_CONFIG) ||
-        ["experiment", "device", "startup"].includes(kind) && !grant) throw Error("Terminal route unavailable");
+        ["device", "startup"].includes(kind) && !grant) throw Error("Terminal route unavailable");
     return next;
   } catch (error) {
     channel("s3rch.terminal.rejection").publish({ error });

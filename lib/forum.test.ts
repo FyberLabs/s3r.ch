@@ -657,20 +657,3 @@ describe("forum desktop feed", () => {
   });
 });
 
-describe("forum route", () => {
-  it("uses the SEA session and does not invent an API key", () => {
-    const route = readFileSync(
-      fileURLToPath(new URL("../app/api/forum/route.ts", import.meta.url)),
-      "utf8",
-    );
-    assert.equal(route.includes("readSeaRequestSession"), true);
-    assert.equal(route.includes("session.address"), true);
-    assert.equal(route.includes("ownerForWallet"), false);
-    assert.equal(route.includes("ownerForOAuth"), false);
-    assert.equal(route.includes("readForumBotToken"), false);
-    assert.equal(route.includes("x-s3rch-forum-token"), true);
-    assert.equal(route.includes("X-Api-Key"), false);
-    assert.equal(route.includes("authorization"), true);
-    assert.equal(route.includes("SEED_SECRET"), false);
-  });
-});

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseForumFile } from "./forum";
 import { parseLinkFile } from "../identity-link-schema.cjs";
-import { GET as version } from "../app/api/version/route";
+import { buildRevision } from "./build-revision";
 
 test("version-one identity documents preserve known additive fields across round trips",()=>{
   const owner="0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
@@ -26,9 +26,8 @@ test("version probe reports only the configured immutable build revision",async(
   const saved=process.env.APP_BUILD_REVISION;
   try{
     for(const value of ["a".repeat(40),"main","private", "A".repeat(40),""]){
-      process.env.APP_BUILD_REVISION=value;const response=version();
-      assert.equal(response.headers.get("cache-control"),"no-store");
-      assert.deepEqual(await response.json(),{revision:value==="a".repeat(40)?value:null});
+      process.env.APP_BUILD_REVISION=value;
+      assert.deepEqual({revision:buildRevision()},{revision:value==="a".repeat(40)?value:null});
     }
   }finally{if(saved===undefined)delete process.env.APP_BUILD_REVISION;else process.env.APP_BUILD_REVISION=saved;}
 });

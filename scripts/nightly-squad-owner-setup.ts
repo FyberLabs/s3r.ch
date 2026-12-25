@@ -7,7 +7,7 @@ import { MESH_LINK_STATEMENT, SIWE_STATEMENT } from "../lib/identity/config";
 import { isSeaPubkey } from "../lib/identity/forum-check";
 import { buildMeshLinkStatement } from "../lib/identity/mesh-link";
 import { parseSiweMessage } from "../lib/identity/siwe";
-import { TEST_SIGNUP_ORIGIN, TEST_SIGNUP_ROUTE, TEST_SQUAD_FIXTURE, TEST_SQUAD_ROLE, parseTestSignupScope,
+import { TEST_SIGNUP_ORIGIN, TEST_SQUAD_FIXTURE, TEST_SQUAD_ROLE, parseTestSignupScope,
   signTestSeaSignup, type TestSquadAgentRole, type TestSquadRole } from "../lib/identity/test-sea-signup";
 import { testSquadFixtureToken } from "../lib/identity/test-squad-fixture-token";
 import { isSeaPair } from "../lib/identity/sea";
@@ -16,6 +16,7 @@ import { parseSiteSeaSessionStatus } from "../lib/identity/site-sea-session-stat
 import { squadView } from "../lib/squad-view";
 
 const origin = new URL(TEST_SIGNUP_ORIGIN);
+const TEST_SIGNUP_ROUTE = "/api/identity/sea-signup";
 const timeout = 20_000;
 type ReportStage = (stage: string) => void;
 
