@@ -29,6 +29,7 @@ try {
     "./RoomAuthorityProvider": "export const useRoomAuthority = () => ({current:{meetingTenant:" + JSON.stringify(tenant) + "}});",
     "./useIdentitySession": "export const useIdentitySession = () => window.fixtureIdentity;",
     "./turn-ice": "export const fetchTurnAllocate = async () => null, iceHasTurn = () => false, rtcOptionsFromAllocation = () => ({iceServers:[]});",
+    "./spanopticon": "export const spanFetch = fetch.bind(globalThis);",
   };
   const script = (await build({
     stdin: { contents: 'import {createRoot} from "react-dom/client"; import {RoomMeeting} from "./components/RoomMeeting";' +
@@ -36,7 +37,7 @@ try {
     loader: "tsx", resolveDir: process.cwd() },
     platform: "browser", format: "iife", bundle: true, write: false, jsx: "automatic",
     plugins: [{ name: "controlled-room-meeting-fixture", setup(plugin) {
-      plugin.onResolve({ filter: /^\.\/(RoomAuthorityProvider|useIdentitySession|turn-ice)$/ }, args => ({
+      plugin.onResolve({ filter: /^\.\/(RoomAuthorityProvider|useIdentitySession|turn-ice|spanopticon)$/ }, args => ({
         path: args.path, namespace: "fixture-runtime",
       }));
       plugin.onLoad({ filter: /.*/, namespace: "fixture-runtime" }, args => ({ contents: substitutions[args.path] }));
@@ -44,7 +45,7 @@ try {
   })).outputFiles[0].contents;
   server = createServer({ key: await readFile(key), cert: await readFile(cert) }, async (incoming, response) => {
     try {
-      if (incoming.method === "POST" && incoming.url === "/api/squad/meeting") {
+      if (incoming.method === "POST" && incoming.url === "/forums/meeting") {
         const result = await signal(new Request(origin + incoming.url, {
           method: "POST", headers: incoming.headers, body: Readable.toWeb(incoming), duplex: "half",
         }));
@@ -100,7 +101,7 @@ try {
   async function leaveWaiting(page) {
     await page.getByText("Waiting for the other participant to join.").waitFor();
     await Promise.all([
-      page.waitForResponse(response => response.url() === origin + "/api/squad/meeting" &&
+      page.waitForResponse(response => response.url() === origin + "/forums/meeting" &&
         response.request().postDataJSON()?.operation === "cancel" && response.ok()),
       page.getByRole("button", { name: "Leave call" }).click(),
     ]);

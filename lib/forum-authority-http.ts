@@ -1,3 +1,4 @@
+import { spanFetch } from "./spanopticon";
 import { hasExactFields } from "./identity/exact-fields";
 import type { ForumAuthorityReader } from "./forum-authority-source";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
@@ -25,7 +26,7 @@ export function createHttpForumAuthorityReader(input: {
   const endpoint = input.endpoint;
   if (typeof endpoint !== "string" || !/^\/[A-Za-z0-9/_-]+$/.test(endpoint) || endpoint.startsWith("//"))
     throw Error("Same-origin authority endpoint required");
-  const fetcher = input.fetch ?? fetch;
+  const fetcher = input.fetch ?? spanFetch;
   return async (at, signal) => {
     if (!Number.isSafeInteger(at) || at < 0 || Object.is(at, -0)) return null;
     signal.throwIfAborted();

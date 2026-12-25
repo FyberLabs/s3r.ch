@@ -1,3 +1,4 @@
+import { spanFetch } from "../spanopticon";
 import { readBoundedIdentityJson } from "./bounded-json";
 import type { ForumAuthoritySnapshot } from "./forum-authority";
 import { planForumAuthorityRotationResign } from "./forum-authority-rotation-resign";
@@ -7,10 +8,10 @@ import type { SeaPair } from "./sea";
 // Re-plan from the owner's signed history locally. Never sign server-provided
 // replacement fields or send keyring material to the statement service.
 export async function finishForumRotation(principal: string, pair: SeaPair, signal: AbortSignal,
-  guard: () => void, approve: (details: string) => Promise<boolean>, send: typeof fetch = fetch) {
+  guard: () => void, approve: (details: string) => Promise<boolean>, send: typeof fetch = spanFetch) {
   const post = async (body: unknown) => {
     guard();
-    const response = await send("/api/squad/rotation", {
+    const response = await send("/forums/rotation", {
       method: "POST", mode: "same-origin", credentials: "same-origin", redirect: "error", cache: "no-store",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
     });

@@ -85,14 +85,14 @@ test("two owners cannot write each other's squad forums without a grant", async 
   assert.ok(parsed);
   row.sig = signForumAuthorityRow("object", row, Buffer.from(ownerB.priv, "base64url"), ownerB.pub);
   const stmtRow = { kind: "object" as const, soul: parsed.soul, record: row };
-  const bWriteA = await statementsB(new Request(origin + "/api/squad/statement", {
+  const bWriteA = await statementsB(new Request(origin + "/forums/statement", {
     method: "POST",
     headers: { Origin: origin, "Content-Type": "application/json" },
     body: JSON.stringify({ version: 1, forumId: forumA, owner: ownerA.pub, evaluatedAt: 100, rows: [stmtRow] }),
   }));
   assert.equal(bWriteA.status, 403);
 
-  const aReadB = await authority(new Request(origin + "/api/squad/authority", {
+  const aReadB = await authority(new Request(origin + "/forums/authority", {
     method: "POST",
     headers: { Origin: origin, "Content-Type": "application/json", Cookie: "ignored" },
     body: JSON.stringify({ version: 1, forumId: forumB, owner: ownerB.pub, evaluatedAt: 100 }),
@@ -139,7 +139,7 @@ test("project records and task ownership stay inside the requested Squad", async
     source: { read: async () => (await source.read()).snapshot },
     services: { authenticate: async (request: Request) => ({ key: request.headers.get("x-fixture-key")! }) } };
   const post = (key: string, forum: string, fields: object) => serveSquadProject(new Request(
-    origin + "/api/squad/" + forum + "/project", {
+    origin + "/forums/" + forum + "/project", {
       method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "X-Fixture-Key": key },
       body: JSON.stringify({ forum, ...fields }),
     }), forum, server, env, () => 100, transport);

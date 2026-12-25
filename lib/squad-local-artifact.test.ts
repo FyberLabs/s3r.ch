@@ -51,7 +51,8 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
       return { principal: f.owner.pub, agent, delegationId };
     },
   });
-  const endpoint = origin + "/api/squad/" + f.forum + "/project";
+  const forums = "https://plane.fixture.test/forums";
+  const endpoint = forums + "/" + f.forum + "/project";
   const browser = (body: object, key = f.owner.pub) => service(new Request(endpoint, {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", Cookie: key },
     body: JSON.stringify({ forum: f.forum, ...body }),
@@ -79,7 +80,7 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
       assert.equal(String(url), "https://auth.fixture.test/agent/exchange");
       assert.equal((await request.json()).forum, f.forum);
       return Response.json({ tokenType: "Bearer", token });
-    });
+    }, forums);
   }
 
   const first = await publisher("fixture.a", f.a), second = await publisher("fixture.b", f.b);

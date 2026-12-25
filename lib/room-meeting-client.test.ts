@@ -31,7 +31,7 @@ function fixture() {
   const sent: unknown[] = [];
   function fetcher(token: string): typeof fetch {
     return async (target, init) => {
-      assert.equal(target, "/api/squad/meeting");
+      assert.equal(target, "/forums/meeting");
       assert.equal(init?.mode, "same-origin");
       assert.equal(init?.credentials, "same-origin");
       assert.equal(init?.redirect, "error");

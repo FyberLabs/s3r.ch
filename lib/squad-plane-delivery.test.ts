@@ -75,7 +75,7 @@ test("owner-admitted Plane delivery binds current forum, task, agent and grant",
     authenticateAgent: async request => currentGrant && request.headers.get("authorization") === "Bearer agent.token"
       ? { principal: f.owner.pub, agent: principal, delegationId: currentGrant } : null,
   });
-  const invoke = (body: object, browser = false) => createService()(new Request(`${origin}/api/squad/${f.forum}/project`, {
+  const invoke = (body: object, browser = false) => createService()(new Request(`${origin}/forums/${f.forum}/project`, {
     method: "POST",
     headers: browser ? { "content-type": "application/json", origin, cookie: "fixture", authorization: "Bearer owner.plane.jwt" }
       : { "content-type": "application/json", authorization: "Bearer agent.token" },
