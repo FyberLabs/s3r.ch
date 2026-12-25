@@ -25,7 +25,7 @@ async function main() {
 import { createLinkedWalletClient } from './lib/identity/linked-wallet-client';
 window.exerciseWallet = async address => {
   let signatures = 0;
-  const client = createLinkedWalletClient({origin: location.origin, clock: () => 200,
+  const client = createLinkedWalletClient({fetch,origin: location.origin, clock: () => 200,
     current: () => ({address, chainId:'1', walletRevision:0, sessionRevision:0}),
     signMessage: async message => { signatures++; return (await (await fetch('/fixture/sign', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({message})})).json()).signature; }
   });
