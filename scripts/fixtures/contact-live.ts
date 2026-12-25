@@ -23,7 +23,7 @@ export async function contactLive(){
   let unlocked=true;const principal=pub(n),pair={pub:principal,priv:url64(scalar(n)),epub:encryptionPub(n+10),epriv:url64(scalar(n+10,32))};
   const fetcher=(async(input,init)=>{
    const url=String(input);
-   if(url.startsWith('/api/contacts/')){
+   if(url.startsWith('/contacts/')){
     if(!unlocked)return new Response(null,{status:403});const body=JSON.parse(String(init?.body)),action=url.split('/').at(-1);
     if(action==='config')return Response.json({at:now,tenant,source,principal,currentKey:principal,trust:{jwks,policy:fixture.context.policy,pinnedIss:[]}});
     if(body.owner!==principal&&body.kind!=='descriptor')return new Response(null,{status:403});

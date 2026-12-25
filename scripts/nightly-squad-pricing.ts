@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Page } from "playwright-core";
-import { TEST_SIGNUP_ORIGIN } from "../lib/identity/test-sea-signup";
+import { ownerOperation } from "./nightly-squad-service";
 import type { LocalArtifact } from "../lib/squad-local-artifact";
 import type { PreviewView } from "../lib/squad-preview";
 import type { WorkbookView } from "../lib/squad-workbook";
@@ -20,19 +20,9 @@ export async function proveSquadPricing({ page, forum, brief, owner, agent, publ
   handoff: () => Promise<{ agent: string; publish: PublishArtifact }>;
   recordCase: (name: PricingCase) => void;
 }) {
-  const endpoint = TEST_SIGNUP_ORIGIN + "/api/squad/" + forum + "/project";
   const { taskId } = brief;
   async function project<T>(data: object): Promise<T> {
-    const response = await page.request.post(endpoint, {
-      data: { forum, taskId, ...data }, headers: { Origin: TEST_SIGNUP_ORIGIN },
-      maxRedirects: 0, timeout: 12_000,
-    });
-    try {
-      assert.equal(response.status(), 200);
-      return await response.json() as T;
-    } finally {
-      await response.dispose();
-    }
+    return (await ownerOperation(page, forum, { taskId, ...data })).body as T;
   }
 
   const initial = { quantity: 10, unitPriceCents: 12_000, discountBps: 0 };

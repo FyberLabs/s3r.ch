@@ -1,6 +1,6 @@
 "use client";
 
-import { spanFetch } from "../lib/spanopticon";
+import { squadProjectRequest } from "../lib/squad-operations";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { btnSecondary, field } from "@/lib/brand-ui";
 import { shortSea } from "@/lib/forum-squad";
@@ -24,10 +24,7 @@ class ProjectRequestError extends Error {
   }
 }
 async function request(forum: string, body: object, signal: AbortSignal): Promise<Board> {
-  const response = await spanFetch(`/forums/${encodeURIComponent(forum)}/project`, { method: "POST", cache: "no-store", signal,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ forum, ...body }),
-  });
+  const response = await squadProjectRequest(forum, body, signal);
   const result = await response.json();
   if (!response.ok) throw new ProjectRequestError(response.status, result?.error);
   return result;

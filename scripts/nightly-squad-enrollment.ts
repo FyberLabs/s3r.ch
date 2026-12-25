@@ -1,3 +1,4 @@
+import { forumTarget, ownerOperation } from "./nightly-squad-service";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -42,7 +43,7 @@ type Journey = Readonly<{
 }>;
 
 async function post(path: string, body: object, bearer?: string) {
-  return fetch(path === "challenge" ? agentEndpoint(process.env.SQUAD_AGENT_AUTH_URL, "challenge") : ORIGIN + path, {
+  return fetch(path === "challenge" ? agentEndpoint(process.env.SQUAD_AGENT_AUTH_URL, "challenge") : forumTarget(path), {
     method: "POST",
     redirect: "error",
     credentials: "omit",
@@ -156,14 +157,7 @@ export async function requireSquadTaskResume(response: Response, task: TaskHando
 
 function ownerProjectWriter(page: Page, forum: string) {
   return async (body: object) => {
-    const response = await page.request.post(ORIGIN + "/api/squad/" + forum + "/project", {
-      data: { ...body, forum }, headers: { Origin: ORIGIN }, maxRedirects: 0, timeout: HTTP_TIMEOUT,
-    });
-    try {
-      if (response.status() !== 200) throw Error("Squad task setup refused");
-    } finally {
-      await response.dispose();
-    }
+    await ownerOperation(page, forum, body);
   };
 }
 
@@ -173,23 +167,17 @@ function publishLocalArtifact(identityFile: string, taskRevision: number) {
     publisher({ version: 1, taskRevision, artifact }, AbortSignal.timeout(20_000));
 }
 
-async function requireOwnerBrief(page: Page, endpoint: string, forum: string, task: TaskHandoff,
+async function requireOwnerBrief(page: Page, forum: string, task: TaskHandoff,
   draft: { artifactId: string; revisionId: string; markdown: string }) {
-  const response = await page.request.post(ORIGIN + endpoint, {
-    data: { action: "brief-read", forum, taskId: task.taskId, revisionId: draft.revisionId },
-    headers: { Origin: ORIGIN }, maxRedirects: 0, timeout: HTTP_TIMEOUT,
-  });
-  try {
-    if (response.status() !== 200) throw Error("Owner brief read refused");
-    const { brief } = await response.json();
-    if (brief?.id !== draft.artifactId || brief.taskId !== task.taskId ||
-        brief.selected?.id !== draft.revisionId || brief.selected.author !== task.agent ||
-        brief.selected.markdown !== draft.markdown || brief.selected.run !== null ||
-        !Array.isArray(brief.selected.sources) || brief.selected.sources.length !== 1 ||
+  const { body: { brief } } = await ownerOperation(page, forum, {
+    action: "brief-read", taskId: task.taskId, revisionId: draft.revisionId,
+});
+  if (brief?.id !== draft.artifactId || brief.taskId !== task.taskId ||
+      brief.selected?.id !== draft.revisionId || brief.selected.author !== task.agent ||
+      brief.selected.markdown !== draft.markdown || brief.selected.run !== null ||
+      !Array.isArray(brief.selected.sources) || brief.selected.sources.length !== 1 ||
         brief.selected.sources[0] !== task.source) throw Error("Unexpected published brief revision");
-  } finally {
-    await response.dispose();
-  }
+
 }
 
 /**
@@ -262,7 +250,7 @@ export async function proveSquadEnrollment({
     const bearer = await openSquadAgentIdentity(identityFile).session(undefined, visorScopes);
     const owner = requireSquadNestClaims(bearer, agent, delegationId);
 
-    const resolver = "/api/squad/" + forum + "/visor-companion";
+    const resolver = "/forums/" + forum + "/visor-companion";
     const coordinates = { tenant, machineId, setId: randomUUID(), setGeneration: randomUUID() };
     const request = (members: readonly VisorCompanionMemberRequest[]) => ({
       version: 1, ...coordinates, evaluatedAt: Math.floor(Date.now() / 1000), members,
@@ -302,21 +290,13 @@ export async function proveSquadEnrollment({
 
     stage = "signed-in-roster-response";
     const readStarted = new Date().toISOString();
-    const binding = await page.evaluate(async ({ forum, expected, timeout }) => {
-      const response = await fetch("/api/squad/" + encodeURIComponent(forum) + "/visor-roster", {
-        mode: "same-origin", credentials: "same-origin", cache: "no-store", redirect: "error",
-        signal: AbortSignal.timeout(timeout),
-      });
-      if (!response.ok) throw Error("Signed-in roster read failed");
-      const body = await response.json();
-      if (body?.forum !== forum || !Array.isArray(body.members) || body.members.length !== expected.length ||
-          !expected.every(member => body.members.some((row: VisorRosterMember) =>
-            row?.principal === member.principal && row.role === member.role))) {
-        throw Error("Signed-in roster members differ");
-      }
-      return response.headers.get("X-S3RCH-Roster-Binding");
-    }, { forum, expected: [...companions.map(({ principal, role }) => ({ principal, role })), external],
-      timeout: HTTP_TIMEOUT });
+    const { body, binding } = await ownerOperation(page, forum);
+    const expected = [...companions.map(({ principal, role }) => ({ principal, role })), external];
+    if (body?.forum !== forum || !Array.isArray(body.members) || body.members.length !== expected.length ||
+        !expected.every(member => body.members.some((row: VisorRosterMember) =>
+          row?.principal === member.principal && row.role === member.role))) {
+      throw Error("Signed-in roster members differ");
+    }
     if (binding === "dedicated") {
       console.log("Signed-in TEST Squad roster returned the exact fixture members via the dedicated binding",
         readStarted, new Date().toISOString());
@@ -342,7 +322,7 @@ export async function proveSquadEnrollment({
     await requireSquadResponse(await post("challenge", { ...challenge, forum: otherForum }), 403, "delegation");
 
     stage = "local-task-handoff";
-    const project = "/api/squad/" + forum + "/project";
+    const project = "/forums/" + forum + "/project";
     const write = ownerProjectWriter(page, forum);
     const task: TaskHandoff = {
       taskId: randomUUID(), taskRevision: 1, nodeId: randomUUID(), title: "Scheduled Squad source branch",
@@ -378,7 +358,7 @@ export async function proveSquadEnrollment({
     if (artifact?.kind !== "brief") throw Error("Invalid scheduled brief");
     const publish = publishLocalArtifact(identityFile, task.taskRevision);
     await publish(artifact);
-    await requireOwnerBrief(page, project, forum, task, artifact.draft);
+    await requireOwnerBrief(page, forum, task, artifact.draft);
     recordCase("squad-artifact-published");
 
     const nextTask: TaskHandoff = {
