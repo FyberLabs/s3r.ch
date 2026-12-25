@@ -163,6 +163,23 @@ test("successor signup forwards the signed role bound to the reservation and wal
   const disconnected = await siteTestSeaSignup(signup("POST", "successor-agent", proof), env,
     async () => { throw Error("private connection diagnostic"); });
   assert.equal(disconnected.headers.get("x-s3rch-signup-upstream"), "no-response");
+
+  let signupAttempts = 0;
+  const recovered = await siteTestSeaSignup(signup("POST", "successor-agent", proof), env, async () => {
+    signupAttempts++;
+    throw Error("private connection diagnostic");
+  });
+  assert.equal(signupAttempts, 2);
+  assert.equal(recovered.status, 503);
+  assert.equal(recovered.headers.get("x-s3rch-signup-upstream"), "no-response");
+  signupAttempts = 0;
+  const retried = await siteTestSeaSignup(signup("POST", "successor-agent", proof), env, async () => {
+    signupAttempts++;
+    if (signupAttempts === 1) throw Error("private connection diagnostic");
+    return Response.json({ created: true });
+  });
+  assert.equal(signupAttempts, 2);
+  assert.deepEqual(await retried.json(), { created: true });
 });
 
 test("controller waits to retire the exact pending Squad fixture and recovers its predecessor", async () => {
