@@ -1,4 +1,7 @@
-import type { ExperimentRecordStore } from "./experiment-outbox";
+type ExperimentRecordStore = {
+  read(name: string): Promise<{ value: string; revision: string } | null>;
+  write(name: string, value: string, revision: string | null): Promise<boolean>;
+};
 
 /** Separate keys are required for read-only flag bytes and mutable outbox data.
  * Construct only from server deployment settings, never request parameters. */

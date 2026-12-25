@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
 import { FeatureArticle, FeatureSection } from "@/components/FeatureArticle";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Gun graph — s3r.ch",
   description:
     "How s3r.ch uses Gun: a seed peer, browser peers, share and unshare, and room chat that stays with the peers who still have it.",

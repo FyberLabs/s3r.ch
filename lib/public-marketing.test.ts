@@ -82,7 +82,7 @@ describe("public marketing copy", () => {
     assert.equal(page.includes("<HomeHero />"), true);
     const home = page + read("../components/HomeHero.tsx");
     const preview = read("../components/PublicFeedPreview.tsx");
-    const layout = read("../app/layout.tsx");
+    const layout = read("../index.html");
     const agents = read("../public/llms.txt");
     assert.equal(home.includes("IdentityBar"), true);
     assert.equal(home.includes('href="#sign-in"'), true);
@@ -228,10 +228,7 @@ describe("public marketing copy", () => {
   });
 
   it("keeps the squad product route free of fixture demo copy", () => {
-    const smoke = read("../scripts/smoke-standalone.sh");
     const board = read("../components/SquadForum.tsx");
-    assert.equal(smoke.includes("local demonstration"), false);
-    assert.match(smoke, /have a squad yet/);
     assert.equal(board.includes("forum-coordination-test-vectors"), false);
     assert.equal(board.includes("HAWK-2"), false);
     assert.match(board, /data-testid="squad-unset"/);
@@ -242,13 +239,12 @@ describe("public marketing copy", () => {
     assert.match(unsetHtml, /create a squad you own/i);
     assert.equal(/coming soon/i.test(unsetHtml), false);
   });
-  it("publishes the security page from the features list, the footer, and the static export", () => {
+  it("publishes the security page from the features list, the footer, and the static client", () => {
     const page = read("../app/features/security/page.tsx");
+    assert.match(read("../main.tsx"), /import\.meta\.glob/);
     assert.equal(page.includes("P-384"), true);
     assert.equal(page.includes("github@fyberlabs.com"), true);
     assert.equal(read("../lib/features.ts").includes('href: "/features/security"'), true);
     assert.equal(read("../components/SiteFooter.tsx").includes('href="/features/security"'), true);
-    assert.equal(read("../scripts/export-public-pages.mjs").includes('"/features/security"'), true);
-    assert.equal(read("../scripts/check-edge-payload.mjs").includes('"features/security"'), true);
   });
 });

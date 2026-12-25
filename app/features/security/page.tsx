@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
 import { FeatureArticle, FeatureSection } from "@/components/FeatureArticle";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Security — s3r.ch",
   description:
     "How s3r.ch protects your identity and your posts: P-384 signatures, keys you hold, revocable see-grants, and a private channel for vulnerability reports.",

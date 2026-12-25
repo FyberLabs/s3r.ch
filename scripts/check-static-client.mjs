@@ -71,8 +71,7 @@ export function changes(actual, remaining) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const remaining = JSON.parse(readFileSync(new URL("./static-client-remaining.json", import.meta.url)));
-  const errors = changes(inventory(), remaining);
+  const errors = changes(inventory(), []);
   if (errors.length) {
     console.error(errors.join("\n"));
     process.exitCode = 1;

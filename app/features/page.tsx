@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
 import { FeatureCards } from "@/components/FeatureCards";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Features — s3r.ch",
   description:
     "What s3r.ch does today, and what is coming in v1, for people, developers, their agents, and the work and media they make together.",

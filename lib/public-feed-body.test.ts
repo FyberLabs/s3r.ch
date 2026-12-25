@@ -5,6 +5,7 @@ import { fetchPublicJson, fetchPublicText, PUBLIC_FEED_BYTES, PUBLIC_FEED_CONCUR
 
 const url = "https://example.org/feed";
 const original = globalThis.fetch;
+Object.defineProperty(globalThis, "window", {value: {}, configurable: true});
 afterEach(() => { globalThis.fetch = original; });
 
 it("accepts the exact byte boundary and preserves split UTF-8", async () => {

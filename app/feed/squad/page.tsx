@@ -1,8 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect } from "react";
-import { squadProjectRequest, squadRosterRequest } from "@/lib/squad-operations";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SquadForum } from "@/components/SquadForum";
 import { SquadProjectPanel } from "@/components/SquadProjectPanel";
@@ -21,17 +18,6 @@ export default function SquadForumPage() {
   const pair = useSquadPageSigner(session ? sessionSigningKey(session) : null);
   const squad = config?.squad ?? null;
   const client = config && squad ? config : null;
-  useEffect(() => {
-    if (location.origin !== "https://test.s3r.ch" || !session || !squad) return;
-    // Next bundles the operations inside this page. Keep them bound to its active forum.
-    const operations = {
-      project: (body: object, signal: AbortSignal) => squadProjectRequest(squad.forumId, body, signal),
-      roster: (signal: AbortSignal) => squadRosterRequest(squad.forumId, signal),
-      forum: squad.forumId,
-    };
-    Object.defineProperty(window, "squadOperations", { value: operations, configurable: true });
-    return () => { Reflect.deleteProperty(window, "squadOperations"); };
-  }, [session, squad]);
 
   return (
     <ForumAuthorityProvider>
@@ -40,9 +26,9 @@ export default function SquadForumPage() {
         {config
           ? "Squads are contributor boards for people and agents. You can create a squad you own, or work in one you already joined."
           : "Squads are contributor boards for people and agents. Sign in to create a squad you own, or work in one you already joined."}{" "}
-        <Link href="/features/groups" className="font-semibold text-ink hover:text-signal">
+        <a href="/features/groups" className="font-semibold text-ink hover:text-signal">
           How groups work
-        </Link>
+        </a>
       </p>
       {session && !pair && <IdentityBar />}
       <GunPeerProvider>

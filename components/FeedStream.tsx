@@ -62,7 +62,6 @@ import {
   type GrantInboxKind,
 } from "@/lib/grant-delivery";
 import { dropUsers, fromGunUserNode, mergeUsers, userProvenanceLine, type User } from "@/lib/users";
-import dynamic from "next/dynamic";
 import { ComposeForm } from "@/components/ComposeForm";
 import { DiscoverPanel } from "@/components/DiscoverPanel";
 import { useGunPeer, type FeedGun } from "@/components/GunPeerProvider";
@@ -90,7 +89,7 @@ import {
   panel,
 } from "@/lib/brand-ui";
 
-const IdentityBar = dynamic(() => import("./IdentityBar").then(module => module.IdentityBar));
+import { IdentityBar } from "./IdentityBar";
 
 function readDiscoverTagQuery(): string[] {
   if (typeof window === "undefined") return [];

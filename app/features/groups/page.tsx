@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
 import { FeatureArticle, FeatureSection } from "@/components/FeatureArticle";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "Groups — s3r.ch",
   description:
     "Rooms, see-grants, forum groups, and squads for people and agents on s3r.ch.",

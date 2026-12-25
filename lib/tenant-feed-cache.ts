@@ -1,5 +1,13 @@
 import { fromGunNode, type FeedItem, type SourcePull } from "./feed-types";
-import type { MemoryStore } from "./gun-server";
+import type { SourceCache } from "./source-windows";
+export type MemoryStore = SourceCache & {
+  tenantRecordInitialized?: boolean;
+  localSnapshotInvalid?: boolean;
+  seededAt: string | null;
+  sourcesOk: number;
+  sourcesTried: number;
+  error: string | null;
+};
 import { canonicalKey } from "./merge";
 import { reconcileSourceWindows } from "./source-windows";
 import { RECORD_BYTES_MAX, RecordConflict, type RecordStore } from "./record-store";

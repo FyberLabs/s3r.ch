@@ -6,7 +6,6 @@ import {ForumLedger} from "./ForumLedger";
 
 import {contactHref} from "@/lib/contact-link";
 
-import Link from "next/link";
 import { useSquadForumCoordination } from "@/lib/use-squad-forum-coordination";
 import { BusinessRoleStrips } from "@/components/BusinessRoleStrips";
 import { LiveForumReports } from "./LiveForumReports";
@@ -65,9 +64,9 @@ function SquadForumUnset() {
         You don&apos;t have a squad yet. Squads are shared boards where your group tracks needs, offers, and chat.
       </p>
       <p className="mt-4 text-sm text-ink-muted">
-        <Link href="/feed" className="font-semibold text-ink hover:text-signal">
+        <a href="/feed" className="font-semibold text-ink hover:text-signal">
           Sign in
-        </Link>
+        </a>
         {" "}to create a squad you own, or work in one you already joined.
       </p>
     </div>
@@ -126,9 +125,9 @@ function SquadForumView({ view, sessionKey, reportParents }: { view: SquadView; 
       </dl>
       {!seaPub ? (
         <p className="mt-2 text-sm text-ink-muted">
-          <Link href="/feed" className="font-semibold text-ink hover:text-signal">
+          <a href="/feed" className="font-semibold text-ink hover:text-signal">
             Unlock an identity on the feed
-          </Link>
+          </a>
           . The key stays on this browser.
         </p>
       ) : null}
@@ -432,7 +431,7 @@ function ChatColumn({
             <li key={item.id} className={`text-sm text-ink ${klass}`}>
               <span className="font-data text-xs text-ink-muted">
                 {formatClock(item.ts)} {authorLabel(item.author)}
-                {contactHref(item.author)&&<Link className="ml-2 underline" href={contactHref(item.author)!}>Message privately</Link>}
+                {contactHref(item.author)&&<a className="ml-2 underline" href={contactHref(item.author)!}>Message privately</a>}
               </span>
               {botMessage ? <ForumBotMessage message={botMessage} author={item.author} viewer={viewer}
                 onPrepareCancel={onPrepareCancel} /> : <p><ChatBody body={item.body} /></p>}

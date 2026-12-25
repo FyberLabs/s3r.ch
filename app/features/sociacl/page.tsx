@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
 import { FeatureArticle, FeatureSection } from "@/components/FeatureArticle";
 
-export const metadata: Metadata = {
+export const metadata = {
   title: "SociACL — s3r.ch",
   description:
     "Your s3r.ch identity is a public key you hold. Wallets and sign-ins are linked credentials. Posts start on Mine until you share them.",

@@ -237,7 +237,7 @@ test("allowlisted privileged modules do not declare S3RCH bypass env reads", () 
 
 test("squad runtime modules avoid env aliases and ad hoc globalThis harness hooks", () => {
   const scoped = [
-    "lib/squad-forum-server.ts",
+    "lib/squad-connection.ts",
     "lib/identity/forum-owner-chain-floor-resolve.ts",
     "lib/runtime-registry.ts",
   ];

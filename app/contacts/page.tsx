@@ -1,6 +1,5 @@
-import type {Metadata} from 'next';
 import {ContactsWorkspace} from '@/components/ContactsWorkspace';
-export const metadata:Metadata={title:'Contacts — s3r.ch',robots:{index:false,follow:false}};
+export const metadata={title:'Contacts — s3r.ch',robots:{index:false,follow:false}};
 export default function ContactsPage(){
  let origin:string|null=null;
  const target = process.env.NEXT_PUBLIC_CONTACTS_URL;

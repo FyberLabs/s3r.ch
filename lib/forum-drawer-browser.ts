@@ -1,3 +1,4 @@
+import { base64url } from "jose";
 import type { SeaPair } from "./identity/sea";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import type { DrawerRecord } from "./forum-drawer";
@@ -7,7 +8,7 @@ import { drawerRecordBytes, DRAWER_OWNER_SIGNOFF_PREFIX, DRAWER_SIGNOFF_PURPOSE,
 export function seaPairSigningSecret(pair: SeaPair): Uint8Array | null {
   if (typeof pair.priv !== "string" || !pair.priv.length) return null;
   try {
-    const secret = Buffer.from(pair.priv, "base64url");
+    const secret = base64url.decode(pair.priv);
     return secret.length === 48 ? secret : null;
   } catch {
     return null;

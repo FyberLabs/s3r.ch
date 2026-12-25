@@ -1,52 +1,20 @@
 # Configuration reference
 
-This is the list of every `S3RCH_*`, `SPANOPTICON_*`, and `GUN_*` setting the server or the deploy scripts read. `scripts/check-config-reference.mjs` fails when code reads a name that is not in the table, and when the table names a setting the scanned code does not read.
+## Public site
 
-Operator walkthroughs, including SIWE, TURN, backup, and optional Spanopticon login, are [install-minimal.md](install-minimal.md) and [install-spanopticon.md](install-spanopticon.md). Published images are [release.md](release.md).
+Vite embeds only the public endpoint names and identifiers listed in `vite.config.ts`. Use Node 24 and `npm run build`. Configure `NEXT_PUBLIC_OIDC_ISSUER` and the public Spanopticon service collections at build time. Configure `NEXT_PUBLIC_MEDIA_TENANT_ID` for the private media UI and `NEXT_PUBLIC_SEED_PEER_URL` for the hosted peer. Each site build contains public values only. Never give the build tenant credentials.
 
-Spanopticon is optional at runtime. With every `SPANOPTICON_*` name unset, the process still serves and `GET /api/health` reports `dependencies.spanopticon.status` as `not-configured`.
+## Supporting tools and historical deployment settings
 
-Identity in the browser is a Gun SEA public key. Wallet addresses and OAuth subjects are linked credentials on the identity document. They are not that key. The document format is in [install-minimal.md](install-minimal.md#identity-storage).
-
-Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and the outbound and confirm names) are in the install guide. Production reads a key of at least 32 characters from `S3RCH_SESSION_SIGNING_KEY_FILE` for session routes and uses `S3RCH_MEDIA_SIGNING_KEY_FILE` for public feed media admission. The image sets `PORT=8080`, `HOSTNAME=0.0.0.0`, and `NODE_ENV=production`.
+The configuration checker tracks references in tooling and deployment scripts separately from the browser bundle. These settings do not configure Workers Assets.
 
 | Setting | Required | Default | Secret | What it does |
 | --- | --- | --- | --- | --- |
 | `S3RCH_NIGHTLY_RUN_CONFIG` | no | unset | yes | Private TEST owner JSON with separate controller/owner keys and both declared suite scopes. Enables guarded Next entry routing when explicitly configured; absent preserves native handlers, malformed or changed configuration refuses. No credentials or reader cases are installed by source wiring. |
 | `S3RCH_MEDIA_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only media signing key. |
 | `S3RCH_SERVICE_CREDENTIAL_FILE` | for ACL and replay | unset | no | Path to the mounted service credential. |
-| `S3RCH_FEED_STORAGE_API_KEY_FILE` | peer | unset | no | Path to the read-only feed credential. |
 | `S3RCH_SESSION_SIGNING_KEY_FILE` | identity | unset | no | Path to the read-only session signing key. |
-| `S3RCH_WALLET_JOURNAL_KEY_FILE` | for wallet journal verification | unset | no | Path to the verifier key mounted read-only by the deployment. The signed request supplies run scope and expiry. |
 | `S3RCH_DEVICE_TRANSFER_CONFIG` | for device transfer | unset | no | Exact scope, Auth/ACL routes and existing OIDC provider; see below. |
-| `S3RCH_DEVICE_WALLET_CONFIG` | for wallet-backed device transfer | unset | no | Exact site scope and HTTPS ACL device-authority URL. |
-| `S3RCH_DEVICE_WALLET_ACL_KEY` | for wallet-backed device transfer | unset | yes | ACL service credential with an explicit wallet transfer binding. |
-| `S3RCH_RECOVERY_ROTATION_ENABLED` | no | unset | no | Enable person-authenticated wallet rotation signing/publication/readback and signed recovery promotion. ACL publication must also be configured. |
-| `S3RCH_RECOVERY_STORE_ENABLED` | no | unset | no | Explicitly enable person-authenticated recovery ciphertext reads and signed puts. |
-| `S3RCH_EXPERIMENTS_ENABLED` | no | unset | no | Set to 1 to enable the optional landing experiment. Withdrawal remains available after disabling. |
-| `S3RCH_LINKED_OIDC_CONFIG_FILE` | for linked OIDC proof | unset | yes | Absolute owner-only Auth broker configuration; requires matching existing-person provider and complete linked identity source. |
-| `S3RCH_LINKED_IDENTITY_CONFIG_FILE` | for linked identity | unset | yes | Absolute owner-only complete-source and witness-trust file; missing leaves linked login unavailable. |
-| `S3RCH_EXPERIMENT_ORIGIN` | for experiments | unset | no | Exact canonical HTTPS site origin. |
-| `S3RCH_EXPERIMENT_TENANT` | for experiments | unset | no | Nonzero tenant UUID for private experiment records. |
-| `S3RCH_EXPERIMENT_SECRET` | for experiments | unset | yes | Separate random 32-byte experiment root, encoded as 64 lowercase hex characters. |
-| `S3RCH_EXPERIMENT_PREVIOUS_SECRETS` | no | unset | yes | Up to three comma-separated previous experiment roots for bounded rotation. |
-| `S3RCH_EXPERIMENT_STORAGE_ORIGIN` | for experiments | unset | no | Exact HTTPS private Storage origin; not a browser-supplied endpoint. |
-| `S3RCH_EXPERIMENT_CACHE_KEY` | for experiments | unset | yes | Read-only storage:experiments:s3rch:cache:read credential. |
-| `S3RCH_EXPERIMENT_OUTBOX_KEY` | for experiments | unset | yes | Separate storage:experiments:s3rch:outbox:read/write credential. |
-| `S3RCH_EXPERIMENT_PUBLIC_KEY` | for experiments | unset | no | Ed25519 configuration verification PEM; no private signing key in this process. |
-| `S3RCH_EXPERIMENT_PRIMARY_V2` | no | unset | no | Set to 1 only when the primary first-party destination supports named conversion v2. |
-| `S3RCH_EXPERIMENT_SECONDARY_CONNECTION` | no | unset | yes | Optional secondary Application Insights connection string. Primary uses APPLICATIONINSIGHTS_CONNECTION_STRING. |
-| `S3RCH_EXPERIMENT_SECONDARY_V2` | no | unset | no | Set to 1 only when the configured secondary destination supports named conversion v2. |
-| `S3RCH_MEASUREMENTS_ENABLED` | no | unset | no | Exact 1 enables private server dependency observation; activation remains separately owned. |
-| `S3RCH_MEASUREMENTS_TENANT` | when measurements enabled | unset | no | Must equal the native experiment tenant. |
-| `S3RCH_MEASUREMENTS_SECRET_FILE` | when measurements enabled | unset | yes | Absolute private same-UID regular file for separate Azure ingestion client secret; no symlinks or group/world permissions. |
-| `S3RCH_MEASUREMENTS_RELAY_SECRET_FILE` | when measurements enabled | unset | yes | Separate private file containing the relay 64-hex bearer; must differ from current/previous experiment, identity and storage keys. |
-| `S3RCH_MEASUREMENTS_INGESTION_ENDPOINT` | when measurements enabled | unset | no | Dedicated HTTPS Azure Monitor ingestion origin; no arbitrary destination/path. |
-| `S3RCH_MEASUREMENTS_DCR_ID` | when measurements enabled | unset | no | Dedicated server measurement rule ID, dcr- plus 32 lowercase hex characters. |
-| `S3RCH_MEASUREMENTS_DIRECTORY` | when measurements enabled | unset | no | Azure credential directory UUID. |
-| `S3RCH_MEASUREMENTS_CLIENT_ID` | when measurements enabled | unset | no | Separate Azure server-ingestion client UUID. |
-| `S3RCH_MEASUREMENTS_RELAY_ORIGIN` | when measurements enabled | unset | no | Private HTTPS relay origin; operation and target shape are compiled server-side. |
-| `S3RCH_MEASUREMENTS_SAMPLE_EVERY` | no | 100 | no | UUID-based sampling divisor 1 through 10000; unsampled calls use the existing direct path. |
 | `S3RCH_FORUM_ACCEPTANCE_POLICY` | optional | unset | no | JSON object with an `audience` and one to eight independent P-384 `observerKeys`. Install only after the owning ACL source supplies durable acceptance receipts for both grants and cancellations. This is public receipt trust, separate from owner-chain rotation. |
 | `GUN_FILE` | no | `data/radata` under the process cwd; the image sets `/app/data/radata` | no | Directory for this process's Gun radisk. Create it on a persistent volume. |
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
@@ -67,10 +35,7 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `S3RCH_UPLOAD_FIXTURE` | CI only | unset | no | Select `meme`, `audio`, or `video` for a prepared-file private-upload browser contract; unset runs the ordinary upload fixture. Not a runtime setting. |
 | `S3RCH_GRANTED_FIXTURE` | CI only | image | no | Select `image`, `audio`, or `video` for the synthetic Granted playback and cleanup browser contract. Not a runtime setting. |
 | `S3RCH_ROOM_MEDIA_FIXTURE` | CI only | audio | no | Select `audio` or `video` for the synthetic signed-room reference playback and cleanup browser contract. Not a runtime setting. |
-| `S3RCH_STATIC_DISPATCH_APP_ID` | TEST deploy and stable release workflows | unset | no | Numeric id of the GitHub App that requests TEST app refresh and static publication in FyberLabs/infra. Repository variable. |
 | `S3RCH_RELEASE_CLIENT_ID` | production promotion workflow | unset | no | Azure federated client for production promotion writes to the s3r.ch ACR repository. GitHub `production` environment variable. |
-| `S3RCH_TEST_DEPLOY_CLIENT_ID` | merge image `advance-latest` workflow | unset | no | Azure federated client trusted for GitHub environment `test`. Mirrors default-branch merge images into ACR; see [release](release.md). |
-| `S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY` | TEST deploy and stable release workflows | unset | yes | Private key for that app. Repository secret. Each workflow mints a short-lived token limited to Actions on FyberLabs/infra. |
 
 
 ## Session secrets and squad forums
@@ -96,10 +61,6 @@ source gets a separate status. See [Mastodon outbound](mastodon-outbound.md) and
 
 | Setting | Required | Default | Secret | Meaning |
 | --- | --- | --- | --- | --- |
-| `S3RCH_MEDIA_STORAGE_TENANT_ID` | for media | unset | no | Dedicated s3r.ch storage tenant UUID. |
-| `S3RCH_FEED_STORAGE_BACKEND` | no | legacy filesystem until configured | no | `spanopticon` selects tenant records. Explicit `filesystem` is allowed only without any remote settings. Unknown or partial configurations fail closed for refreshes. |
-| `S3RCH_FEED_STORAGE_ORIGIN` | for Spanopticon | unset | no | Fixed HTTPS gateway origin with no path, credentials or alternate port. |
-| `S3RCH_FEED_STORAGE_TENANT_ID` | for Spanopticon | unset | no | s3r.ch tenant UUID for public-feed records. |
 | `S3RCH_FEED_STORAGE_API_KEY` | for Spanopticon | unset | yes | Dedicated server-only `storage:records:read` and `storage:records:write` key. Never use the media or Oracles key. |
 
 Setting all three remote values selects Spanopticon even without an explicit
@@ -121,8 +82,6 @@ retirement set and also retires local rows absent from the authoritative snapsho
 
 | Setting | Required | Default | Secret | Meaning |
 | --- | --- | --- | --- | --- |
-| `S3RCH_FEED_STORAGE_AZURE_ACCOUNT` | for explicit `azure` backend | unset | no | Self-hosted Azure account name, using the primary HTTPS endpoint. |
-| `S3RCH_FEED_STORAGE_AZURE_CONTAINER` | for explicit `azure` backend | unset | no | Existing private container; never created or made public by the adapter. |
 
 Self-hosted installations may set the backend to `azure`, the two values above,
 and the tenant ID. They use server-side DefaultAzureCredential (for example a
@@ -165,9 +124,7 @@ compact separators, ASCII escapes and trailing newline), produced by the shared
 
 | Setting | Meaning |
 | --- | --- |
-| `S3RCH_STARTUP_LOGIN_ENABLED` | Set to `1` only after the owner startup services are configured. |
 | `S3RCH_STARTUP_GITHUB_MEMBER_CONFIG` | Private Infra mapping for the TEST GitHub member. Use the dedicated TEST Auth endpoint and leave the operator configuration file unset. |
-| `S3RCH_STARTUP_NIGHTLY_MEMBER_CONFIG` | Optional private Infra mapping for the synthetic linked member on `test.s3r.ch`. The dedicated startup client uses the TEST broker and Auth endpoint. |
 | `S3RCH_STARTUP_LOGIN_PROVIDER` | Existing configured OIDC provider ID; issuer and client ID must match the private owner broker settings. |
 | `S3RCH_STARTUP_AUTH_URL` | Explicit HTTPS Auth endpoint ending in `/auth/startup/identity`; redirects are refused. |
 
@@ -203,7 +160,6 @@ a separate migration. Runtime activation waits for its dedicated credential.
 | `S3RCH_STATEMENT_SOURCE_ORIGIN` | Unset | Fixed HTTPS gateway origin, without path, credentials or alternate port. |
 | `S3RCH_STATEMENT_SOURCE_TENANT_ID` | Unset | The s3r.ch tenant UUID bound by the ACL owner. |
 | `S3RCH_STATEMENT_SOURCE_SCOPE` | Unset | Explicit operator-provisioned graph scope; never selected by a browser. |
-| `S3RCH_STATEMENT_SOURCE_KEY_VAULT_URI` | Unset | Optional versionless Azure Key Vault secret URI for statement reads/writes. When set, the vault key is used for ACL statement traffic while `S3RCH_SERVICE_CREDENTIAL` remains the shared credential for identity replay. Requires the configured `AZURE_CLIENT_ID` managed identity. |
 
 All four source settings are required when the ACL backend is selected. Source
 errors never cause an append retry or a fallback to the legacy journal. A changed
@@ -295,7 +251,6 @@ remaining access can be pending until the saved epoch and statuses are ready.
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `S3RCH_CONTACTS_RUN_API_KEY` | no | Server-only Contacts credential for the admitted TEST device-transfer run. |
 
 ### Existing identity device transfer
 
@@ -315,7 +270,6 @@ See [device transfer](device-transfer.md) for storage and acceptance boundaries.
 
 ### Complete linked-credential authority
 
-`S3RCH_LINKED_IDENTITY_CONFIG_FILE` is optional and absent by default. It points
 to an absolute owner-only, single-link regular file (at most 64 KiB). The file
 uses compact recursively sorted-key JSON plus a final newline. Its exact fields
 are `version: 1`, `origin` (this deployment's canonical HTTPS origin), `source`,
@@ -340,10 +294,8 @@ Auth #69's provider orchestration and #583's restoration browser flow are separa
 consumers. This setting alone does not activate them, provision credentials, or
 register reader cases. No private file is included in the image or this repository.
 
-Setting `S3RCH_RECOVERY_STORE_ENABLED` to `true` explicitly enables authenticated recovery current/pending reads and signed current-copy puts through the device-person session. It defaults off and requires the existing device-transfer configuration plus ACL signed-store subject bindings. Only ciphertext and public CAS metadata cross this boundary; the browser keeps passphrases and key material. This setting does not provision storage, enroll identities, enable rotation or register readers.
 
 
-`S3RCH_RECOVERY_ROTATION_ENABLED=true` separately permits public signed wallet
 rotation requests and exact readback through the existing device-person session.
 It also permits signed recovery promotion when recovery storage is enabled.
 The ACL service separately requires its configured subject binding, rotation

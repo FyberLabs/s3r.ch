@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
 import { ViewRoute } from "@/components/ViewRoute";
 
 export function SavedViewLink() {
-  const pathname = usePathname();
+  const pathname = window.location.pathname;
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;

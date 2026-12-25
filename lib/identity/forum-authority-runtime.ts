@@ -34,45 +34,6 @@ function serverForumAuthorityEnabled(): boolean {
   return process.env.S3RCH_AUTHORITY_BACKEND === "acl";
 }
 
-async function buildProductionFloorStore(): Promise<ForumOwnerChainFloorStore> {
-  if (!serverForumAuthorityEnabled()) {
-    throw new Error("Forum owner-chain floor store is required when S3RCH_AUTHORITY_BACKEND=acl");
-  }
-  const { aclStatementConfig } = await import("../acl-statement-source-server");
-  const { createAclForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-acl");
-  const config = aclStatementConfig();
-  if (!config) throw Error("Statement source not configured");
-  return createAclForumOwnerChainFloorStore(config);
-}
-
-/** Load the process-wide owner-chain floor store when ACL server authority is enabled. */
-export function bootstrapForumOwnerChainFloorStore(): Promise<ForumOwnerChainFloorStore | null> {
-  if (!serverForumAuthorityEnabled()) return Promise.resolve(null);
-  const existingStore = readForumAuthorityRuntimeFloorStore();
-  if (existingStore) return Promise.resolve(existingStore);
-  const inFlight = readForumAuthorityRuntimeFloorBootstrap();
-  if (inFlight) return inFlight;
-  return assignForumAuthorityRuntimeFloorBootstrap(
-    buildProductionFloorStore().then(async store => {
-      adoptForumOwnerChainFloorStore(store);
-      try {
-        const { isAclForumOwnerChainFloorStore } = await import("./forum-owner-chain-floor-acl");
-        registerRuntimeForumOwnerChainFloorStore(() => {
-          const live = readForumAuthorityRuntimeFloorStore();
-          if (!live) throw new Error("Forum owner-chain floor store is not initialized");
-          if (!isAclForumOwnerChainFloorStore(live)) {
-            throw new Error("Forum owner-chain floor store must be the ACL production store");
-          }
-          return live;
-        });
-      } catch (error) {
-        if (!(error instanceof Error) || !/already registered/.test(error.message)) throw error;
-      }
-      return store;
-    }),
-  );
-}
-
 export function getRuntimeForumOwnerChainFloorStore(): ForumOwnerChainFloorStore {
   try {
     return resolveForumOwnerChainFloorStore();

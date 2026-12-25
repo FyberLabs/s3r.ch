@@ -12,14 +12,11 @@ export function forumTarget(path: string) {
 export function ownerOperation(page: Page, forum: string, data?: object) {
   return page.evaluate(async ({ forum, data, origin }) => {
     if (location.origin !== origin) throw Error("Unexpected owner site");
-    const client = (window as Window & { squadOperations?: {
-      forum: string;
-      project: (data: object, signal: AbortSignal) => Promise<Response>;
-      roster: (signal: AbortSignal) => Promise<Response>;
-    } }).squadOperations;
-    if (client?.forum !== forum) throw Error("Owner forum unavailable");
+    const entry = "/squad-operations.js";
+    const client: typeof import("../lib/squad-operations") = await import(entry);
     const signal = AbortSignal.timeout(12_000);
-    const response = await (data ? client.project(data, signal) : client.roster(signal));
+    const response = await (data ? client.squadProjectRequest(forum, data, signal)
+      : client.squadRosterRequest(forum, signal));
     if (response.status !== 200) throw Error("Squad owner operation refused");
     return { body: await response.json(), binding: response.headers.get("X-S3RCH-Roster-Binding") };
   }, { forum, data, origin: TEST_SIGNUP_ORIGIN });

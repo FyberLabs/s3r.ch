@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { squadDigest } from "./squad-digest";
 import type { ProjectStage } from "./squad-project-stages";
 import type { RecordStore } from "./record-store";
 import type { ProjectBrief } from "./squad-brief";
@@ -89,7 +89,7 @@ export function validTaskDependencies(project: SquadProject, taskId: string, dep
   return true;
 }
 
-export const projectDigest = (value: object) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export const projectDigest = (value: object) => squadDigest(JSON.stringify(value));
 
 export function createSquadProjectStore(records: RecordStore, tenant: string, forum: string) {
   const name = "sqproj-" + projectDigest([tenant, forum]);

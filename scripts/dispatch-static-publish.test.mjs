@@ -122,29 +122,10 @@ test('success waits until the infra run completes', async () => {
   assert.equal(await dispatchAndWatch('test', env, fetchImpl, async () => {}, () => 0), 9);
 });
 
-test('TEST retains Infra static dispatch without a manual Release workflow', () => {
+test('static packaging does not dispatch or reserve tags', () => {
   const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
-  assert.equal(workflows(deploy).deploy, true);
-  assert.match(deploy, /actions\/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc/);
-  assert.match(deploy, /repositories: infra\r?\n\s+permission-actions: write/);
-  assert.match(deploy, /vars\.S3RCH_STATIC_DISPATCH_APP_ID/);
-  assert.match(deploy, /secrets\.S3RCH_STATIC_DISPATCH_APP_PRIVATE_KEY/);
-  assert.doesNotMatch(deploy, /BEGIN OPENSSH|ghp_/);
-  assert.match(deploy, /node scripts\/dispatch-static-publish\.mjs test/);
-  assert.match(deploy, /\n  static:\r?\n    needs: build-image/);
-  assert.doesNotMatch(deploy, /\n  static:\r?\n    needs:.*publish-acr/);
-  assert.doesNotMatch(deploy, /^  publish:/m);
-});
-
-test('default-branch publication no longer reserves git tags from CI', () => {
-  const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  const job = name => deploy.split('\n  ' + name + ':')[1]?.split(/^  [\w-]+:/m)[0];
-  assert.equal(job('version'), undefined);
-  assert.doesNotMatch(deploy, /TEST_PUBLICATION_APP/);
-  assert.match(deploy, /publish-immutable-sha\.mjs/);
-  for (const name of ['static', 'deploy', 'build-image', 'smoke', 'advance-latest']) {
-    assert.doesNotMatch(job(name) ?? '', /TEST_PUBLICATION_APP_PRIVATE_KEY/);
-  }
+  assert.match(deploy, /branches: \[master\]/);
+  assert.doesNotMatch(deploy, /workflow_dispatch|dispatch-static-publish|tags:|contents: write/);
 });
 
 test('TEST refresh dispatch binds the exact attempt and current channel digest', () => {

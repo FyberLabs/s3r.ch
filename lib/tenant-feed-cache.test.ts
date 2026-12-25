@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { encodeFeedCache, decodeFeedCache, tenantFeedCache } from "./tenant-feed-cache";
 import { RecordConflict, type RecordStore, type StoredRecord } from "./record-store";
-import type { MemoryStore } from "./gun-server";
+import type { MemoryStore } from "./tenant-feed-cache";
 import type { FeedItem, SourcePull } from "./feed-types";
 const row: FeedItem = {id:"post",source:"rss",kind:"post",author:"a",body:"old body",ts:1,permalink:"https://example.org/post",tags:[],provenance:"rss"};
 const state = (items: FeedItem[] = [row]): MemoryStore => ({items:new Map(items.map(x=>[x.id,x])),windows:new Map([["feed",items]]),retired:new Set(),seededAt:null,sourcesOk:1,sourcesTried:1,error:null});

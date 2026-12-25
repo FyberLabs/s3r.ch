@@ -64,7 +64,7 @@ html[data-ground="light"] {
   body {
     background: var(--ground);
     color: var(--ink);
-    font-family: var(--font-recursive), "IBM Plex Sans", ui-sans-serif, sans-serif;
+    font-family: var(--font-recursive, "Recursive"), "IBM Plex Sans", ui-sans-serif, sans-serif;
     font-variation-settings: "MONO" 0, "CASL" 0, "CRSV" 0;
     font-feature-settings: "kern" 1;
   }

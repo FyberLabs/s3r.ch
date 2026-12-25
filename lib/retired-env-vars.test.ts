@@ -20,8 +20,3 @@ test("retired deployment settings are not read by application code", () => {
   }
 });
 
-test("service credential module names the consolidated secret", () => {
-  const text = readFileSync(new URL("./acl-statement-source-server.ts", import.meta.url), "utf8");
-  assert.match(text, /S3RCH_SERVICE_CREDENTIAL/);
-  assert.doesNotMatch(text, /S3RCH_STATEMENT_SOURCE_API_KEY|S3RCH_IDENTITY_REPLAY_API_KEY/);
-});
