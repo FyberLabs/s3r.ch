@@ -23,7 +23,7 @@ export function mediaAdmission(key:string,items:readonly FeedItem[],now=Date.now
     if(!mediaIsAdmitted(items,root,rootKind))return null;
     return (url,childKind,childDepth)=>{
       const data=[url,childKind,String(childDepth),root,rootKind,expires];
-      return `/api/feed/media?${new URLSearchParams({url,kind:childKind,depth:String(childDepth),root,rootKind,expires:String(expires),signature:mac(key,JSON.stringify(data))})}`;
+      return `${new URL(request.url).pathname}?${new URLSearchParams({url,kind:childKind,depth:String(childDepth),root,rootKind,expires:String(expires),signature:mac(key,JSON.stringify(data))})}`;
     };
   };
 }

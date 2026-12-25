@@ -1,4 +1,5 @@
 "use client";
+import { gatewayFetch } from "@/lib/feed-gateway";
 import {useEffect,useRef,useState} from "react";
 import {fromGunNode,type FeedItem} from "@/lib/feed-types";
 import {parseFeedReference} from "@/lib/feed-reply";
@@ -19,7 +20,7 @@ export default function FeedConversation({item}:{item:FeedItem}){
   if(open){controller.current?.abort();setOpen(false);return;}setOpen(true);setError(false);setConversation(null);
   const current=new AbortController();controller.current?.abort();controller.current=current;
   try{
-   const response=await fetch(`/api/feed/conversation?${new URLSearchParams({source:item.source,id:item.id})}`,{signal:current.signal,credentials:"omit"});
+   const response=await gatewayFetch("conversation",{signal:current.signal,credentials:"omit"},new URLSearchParams({source:item.source,id:item.id}));
    if(!response.ok)throw Error();const reader=response.body?.getReader();if(!reader)throw Error();
    const buffer=new Uint8Array(512*1024);let used=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;if(value.length>buffer.length-used)throw Error();buffer.set(value,used);used+=value.length;}}

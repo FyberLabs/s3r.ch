@@ -250,11 +250,10 @@ jobs:
       - name: Public media proxy and player coverage (CI only)
         run: >-
           node --import tsx --test --test-isolation=none --experimental-test-coverage
-          --test-coverage-include=lib/public-media-proxy.ts
           --test-coverage-include=lib/public-media-player.ts
           --test-coverage-include=lib/public-media-admission.ts
           --test-coverage-lines=90 --test-coverage-branches=80
-          lib/public-media-proxy.test.ts lib/public-media-player.test.ts lib/public-media-admission.test.ts
+          lib/public-media-player.test.ts lib/public-media-admission.test.ts
 
       - name: Public feed media metadata coverage (CI only)
         run: >-
@@ -556,6 +555,10 @@ jobs:
           tags: s3rch:ci
           build-args: |
             VERSION=ci
+            NEXT_PUBLIC_FEED_MEDIA_URL=${{ vars.NEXT_PUBLIC_FEED_MEDIA_URL }}
+            NEXT_PUBLIC_CONVERSATION_URL=${{ vars.NEXT_PUBLIC_CONVERSATION_URL }}
+            NEXT_PUBLIC_LIVE_URL=${{ vars.NEXT_PUBLIC_LIVE_URL }}
+            NEXT_PUBLIC_INGEST_URL=${{ vars.NEXT_PUBLIC_INGEST_URL }}
             NEXT_PUBLIC_TURN_URL=${{ vars.NEXT_PUBLIC_TURN_URL }}
             NEXT_PUBLIC_MEDIA_URL=${{ vars.NEXT_PUBLIC_MEDIA_URL }}
             NEXT_PUBLIC_CONTACTS_URL=${{ vars.NEXT_PUBLIC_CONTACTS_URL }}

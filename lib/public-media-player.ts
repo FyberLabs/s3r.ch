@@ -12,7 +12,7 @@ export function attachPublicHls(element: HTMLVideoElement, source: string, origi
     player=new Hls({enableWorker:false,autoStartLoad:false,maxBufferLength:30,maxMaxBufferLength:60,
       xhrSetup:(_xhr,target)=>{
         const request=new URL(target,origin);
-        if(request.origin!==origin || request.pathname!=="/api/feed/media")throw new Error("Non-proxy media request refused");
+        if(request.origin!==origin || request.pathname!==new URL(source,origin).pathname || request.username || request.password)throw new Error("Non-proxy media request refused");
       }});
     player.on(Hls.Events.ERROR,(_event,data)=>{if(!disposed && data.fatal)failure();});
     player.attachMedia(element);player.loadSource(source);
