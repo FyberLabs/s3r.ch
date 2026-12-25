@@ -52,7 +52,7 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
     },
   });
   const forums = "https://plane.fixture.test/forums";
-  const endpoint = forums + "/" + f.forum + "/project";
+  const endpoint = origin + "/forums/" + f.forum + "/project";
   const browser = (body: object, key = f.owner.pub) => service(new Request(endpoint, {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", Cookie: key },
     body: JSON.stringify({ forum: f.forum, ...body }),
@@ -69,9 +69,9 @@ test("local Squad artifacts follow signed task assignment and retain exact prici
       assert.equal(init?.credentials, "omit");
       assert.equal(init?.redirect, "error");
       const request = new Request(url, init);
-      if (String(url) === endpoint) {
+      if (String(url) === forums + "/" + f.forum + "/project") {
         if (captureSignature) signedRequests.push(request.clone());
-        return service(request);
+        return service(new Request(endpoint, init));
       }
       if (String(url) === "https://auth.fixture.test/agent/challenge") {
         assert.deepEqual(await request.json(), { delegationId, forum: f.forum, scopes: [...LOCAL_SQUAD_ARTIFACT_SCOPES] });

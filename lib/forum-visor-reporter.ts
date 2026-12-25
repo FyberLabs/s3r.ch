@@ -144,7 +144,8 @@ async function publishVisorArtifact(report: Report, artifact: LocalArtifact, sen
   return { version: 1, taskId, artifactId, revisionId };
 }
 
-export function openVisorForumReporter(configFile: string, send: typeof fetch = fetch) {
+export function openVisorForumReporter(configFile: string, send: typeof fetch = fetch,
+  routes?: { authUrl: string; forumsUrl: string }) {
   const c = JSON.parse(readPrivateBotFile(configFile, 24576).toString("utf8")) as Config;
   if (!c || c.version !== 1 || !isManagedDeliveryId(c.tenant) || !isManagedDeliveryId(c.botId) ||
       !isForumObjectId(c.forumId, "forum") || !isSeaPubkey(c.owner) || !isSeaPubkey(c.principal) ||
@@ -158,7 +159,7 @@ export function openVisorForumReporter(configFile: string, send: typeof fetch = 
   if (peer.protocol !== "https:" || peer.username || peer.password || peer.search || peer.hash) {
     throw Error("An explicit HTTPS Gun peer is required");
   }
-  const session = createBotSession({ origin: c.origin, pair, fetch: send, timeoutMs: 8500 });
+  const session = createBotSession({ authUrl: routes?.authUrl, forumsUrl: routes?.forumsUrl, origin: c.origin, pair, fetch: send, timeoutMs: 8500 });
   const authority = getProductionForumAuthority(c.authority);
   const reader = createHttpForumAuthorityReader({ endpoint: "/forums/authority",
     squad: { forumId: c.forumId, owner: c.owner, label: "Visor forum" }, fetch: session.fetch });
