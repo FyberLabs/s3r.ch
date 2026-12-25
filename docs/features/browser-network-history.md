@@ -7,5 +7,6 @@ requires fetching history. Conflicting records at any observed sequence freeze
 that network across tabs and restarts. A higher sequence cannot clear a freeze.
 
 Only verified history may update this store. The floor alone cannot authorize
-peering. Browser sync remains unchanged pending the canonical verifier in
+peering. The Gun pool partitions connections and graph roots when given a NetworkId.
+Existing tenants retain their graph until the canonical verifier lands in
 [SociACL #279](https://github.com/FyberLabs/SociACL/issues/279).

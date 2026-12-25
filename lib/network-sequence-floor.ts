@@ -1,5 +1,9 @@
 // Only pass IDs from a verified, linked history. Never feed raw Gun messages
 // into the floor: an unauthenticated conflict could otherwise freeze a network.
+export function isNetworkId(value: unknown): value is string {
+  return typeof value === "string" && /^net:[0-9a-f]{64}$/.test(value);
+}
+
 export type VerifiedHead = Readonly<{
   networkId: string;
   seq: number;
@@ -25,7 +29,7 @@ export async function observeVerifiedHead(
   { networkId, seq, recordId }: VerifiedHead,
   factory: IDBFactory = indexedDB,
 ): Promise<FloorDecision> {
-  if (!/^net:[0-9a-f]{64}$/.test(networkId) || !Number.isSafeInteger(seq) ||
+  if (!isNetworkId(networkId) || !Number.isSafeInteger(seq) ||
       seq < 0 || !/^[0-9a-f]{64}$/.test(recordId)) throw Error("Invalid network history key");
   const db = await open(factory);
   try {
