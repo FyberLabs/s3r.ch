@@ -44,7 +44,6 @@ export default function SquadForumPage() {
               pair={pair}
               squad={squad}
               origin={client.origin}
-              sessionBase={client.sessionBase}
               authorityEndpoint={client.authorityEndpoint}
               statementEndpoint={client.statementEndpoint}
               config={client.config}

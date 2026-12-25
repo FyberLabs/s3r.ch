@@ -7,7 +7,6 @@ import type { LiveSquadSpec } from "./squad-view";
 export type RoomAuthorityConfig = {
   origin: string;
   config: ForumAuthorityConfig;
-  sessionBase: string;
   authorityEndpoint: string;
   statementEndpoint: string;
   squad: LiveSquadSpec | null;
@@ -19,7 +18,6 @@ function parseRoomAuthorityConfig(value: unknown): RoomAuthorityConfig | null {
   const config = value as Record<string, unknown>;
   if (config.authorityEndpoint !== "/forums/authority" ||
       config.statementEndpoint !== "/forums/statement" ||
-      config.sessionBase !== "/api/identity/sea" ||
       typeof config.origin !== "string" || !config.config ||
       (config.meetingTenant !== undefined && typeof config.meetingTenant !== "string") ||
       (config.squad !== null && (typeof config.squad !== "object" || Array.isArray(config.squad)))) return null;

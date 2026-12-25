@@ -112,7 +112,7 @@ const bundle = async () => (await build({
     };
     window.consume = async endpoint => {
       try {
-        const { bytes, description } = await createPrivateMediaReader().open(
+        const { bytes, description } = await createPrivateMediaReader(fetch).open(
           binding.object, binding.tenant, viewerKey.epriv, viewerKey.epub, undefined, endpoint,
         );
         return description.mediaType === "video/webm" && bytes.length === recording().length &&
@@ -157,14 +157,14 @@ try {
   app = createServer(tls, async (req, res) => {
     appRequests.push([req.method, req.url]);
     try {
-      if (req.method === "POST" && req.url === "/api/media/read-wrap") {
+      if (req.method === "POST" && req.url === "/media/read-wrap") {
         const reply = await readWrap(new Request(appOrigin + req.url, {
           method: req.method, headers: req.headers, body: Readable.toWeb(req), duplex: "half",
         }));
         res.writeHead(reply.status, Object.fromEntries(reply.headers));
         if (reply.body) await pipeline(Readable.fromWeb(reply.body), res);
         else res.end();
-      } else if (req.method === "GET" && req.url === "/api/media/" + binding.object) {
+      } else if (req.method === "GET" && req.url === "/media/" + binding.object) {
         if (!granted || await readerFor(new Request(appOrigin, { headers: req.headers })) !== viewerPub) {
           res.writeHead(403).end();
           return;
@@ -303,8 +303,8 @@ try {
   assert.equal(transfers.filter(row => row.path.endsWith("/put") && row.request > 0).length, blocks);
   assert.ok(transfers.filter(row => row.path.endsWith("/get") && row.response > 0).length >= 2 * blocks);
   assert.ok(successfulGrants >= 2 * (3 + blocks + 1), "delivery refreshed before blocks and playback");
-  assert.ok(appRequests.every(([method, path]) => method === "GET" && ["/", "/app.js", "/api/media/" + binding.object].includes(path) ||
-    method === "POST" && path === "/api/media/read-wrap"));
+  assert.ok(appRequests.every(([method, path]) => method === "GET" && ["/", "/app.js", "/media/" + binding.object].includes(path) ||
+    method === "POST" && path === "/media/read-wrap"));
   assert.equal(unexpected.length, 0);
   console.log(JSON.stringify({ kubo: "0.43.1", encryptedBlocks: blocks, producerClosedBeforeRead: true,
     grantGate: "site-read-wrap", aclAuthority: "isolated-fixture", refusedBeforeProvider: true,
