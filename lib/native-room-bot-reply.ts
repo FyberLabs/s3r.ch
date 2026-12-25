@@ -36,10 +36,13 @@ export function createNativeRoomBotReply(input: {
         throw Error("Room authority unavailable");
       }
       const owner = authority.graph.ownerOf(row.room, at);
-      const writer = authority.graph.writerKey(agent, row.ts, at);
+      // Admission verifies the canonical message and receipt separately.
+      // The authenticated bot reads as its current session identity.
+      const reader = authority.graph.writerKey(agent, at, at);
+      if (!reader || authority.graph.principalForKey(reader, at) !== agent) return null;
       const admission = createRoomChatAdmission({
         graph: authority.graph,
-        readerKey: () => (writer ? signingKeyFromPubkey(writer) : null),
+        readerKey: () => signingKeyFromPubkey(reader),
         parent: input.parent.id,
         clock,
       });

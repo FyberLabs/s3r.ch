@@ -7,7 +7,7 @@ import { forumNeedSoul, forumStatementSoul } from "@/lib/identity/forum-check";
 import type { SeaPair } from "@/lib/identity/sea";
 import { forumSoulNode } from "@/lib/forum-transport";
 import { readForumSignature, signForumRecord } from "@/lib/forum-sign";
-import { canForward, canReadBoard, canReadHop, forwardStatement, signedForward, sourceRevision, isNeed,
+import { forwardSigningKey, canForward, canReadBoard, canReadHop, forwardStatement, signedForward, sourceRevision, isNeed,
   withdrawalStatement, type forwardFields, type BoardLevel, type BoardSource, type ReportPath, type ForwardHop } from "@/lib/forum-report-forward";
 import { btnSecondary } from "@/lib/brand-ui";
 
@@ -57,13 +57,13 @@ export function LiveForumReports(props: Props) {
   const proofs = new Set<string>();
   for (const row of sources) {
     for (const wire of Object.values(props.evidence(row) ?? {})) {
-      const key = wire && graph.writerKey(wire.signer, now, now);
+      const key = wire && forwardSigningKey(graph, wire.signer, now);
       if (wire && key) proofs.add(proofId(key, wire.sig));
     }
   }
   const decoded = useSignatures(JSON.stringify([...proofs].sort(compareStrings)));
   function payload(wire: Fields["fleet"], at: number) {
-    const key = wire && graph.writerKey(wire.signer, at, at);
+    const key = wire && forwardSigningKey(graph, wire.signer, at);
     return wire && key ? decoded.get(proofId(key, wire.sig)) : undefined;
   }
   function accepted(row: BoardSource, hop: ForwardHop, parent: string | null, at: number) {

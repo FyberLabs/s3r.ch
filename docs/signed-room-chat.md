@@ -57,6 +57,11 @@ re-sign job in `docs/features/forum-authority-key-rotation.md` after owner
 rotation. Retired-key diagnostics remain on unchanged rows until that job appends
 current-key replacements.
 
+Pre-rotation **messages** can remain readable when each row carries an owner
+`OSF1:` bind and an observer acceptance receipt; see
+[pre-rotation content verification](features/pre-rotation-content-verification.md).
+New publishes include the owner bind at compose time when the local key is available.
+
 
 ## Bounded transport and overload
 

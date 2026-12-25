@@ -2,6 +2,7 @@
 import { compareStrings } from "../lib/compare-strings";
 import { RoomAuthorityProvider, useRoomAuthority } from "./RoomAuthorityProvider";
 import { isForumObjectId } from "@/lib/identity/forum-check";
+import { gunChatRow } from "@/lib/room-chat-admission";
 import { publishCurrentRoomChat, roomChatPublicationAllowed } from "@/lib/room-chat-publication";
 import { createRoomChatSubscription } from "@/lib/room-chat-receive-queue";
 import PublicFeedMedia from "./PublicFeedMedia";
@@ -711,7 +712,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
     setSharedRoomIds((prev) => prev.includes(room.id) ? prev : [...prev, room.id]);
     publishCurrentRoomChat({ room: room.id, currentRows: () => overlayChatRef.current,
       publicRoom: () => canMutate() && roomChatPublic(room.id), admission: roomAuthority.admission,
-      publish: row => { gun.get("s3rch").get("rooms").get(encodeKey(room.id)).get("chat").get(encodeKey(row.id)).put(row); } });
+      publish: row => { gun.get("s3rch").get("rooms").get(encodeKey(room.id)).get("chat").get(encodeKey(row.id)).put(gunChatRow(row)); } });
     for (const row of overlayPresence) {
       if (row.room !== room.id) continue;
       const preparedPresence = preparePublishRoomPresence(
@@ -944,7 +945,7 @@ function FeedStreamBody({ identity, publicSnapshot, snapshotError, tab, setTab, 
             publishCurrentRoomChat({ room: next.room, currentRows: () => [next],
               taskHistory: () => mergeChat(graphChat, overlayChatRef.current),
               publicRoom: () => canMutate() && roomChatPublic(next.room), admission: roomAuthority.admission,
-              publish: row => { gun.get("s3rch").get("rooms").get(encodeKey(row.room)).get("chat").get(encodeKey(row.id)).put(row); } });
+              publish: row => { gun.get("s3rch").get("rooms").get(encodeKey(row.room)).get("chat").get(encodeKey(row.id)).put(gunChatRow(row)); } });
           }}
         />
       ) : null}

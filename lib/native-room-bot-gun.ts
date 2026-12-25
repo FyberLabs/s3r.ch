@@ -1,7 +1,7 @@
 import { encodeKey } from "./identity/check";
 import { sameOriginGunPeerUrl } from "./gun-peer";
 import { fromGunRoomNode } from "./rooms";
-import type { SignedRoomChat } from "./room-chat-admission";
+import { gunChatRow, type SignedRoomChat } from "./room-chat-admission";
 
 type GunRef = {
   get(key: string): GunRef;
@@ -52,7 +52,7 @@ export function nativeRoomBotGun(origin: string) {
     },
     publish(message: SignedRoomChat, signal: AbortSignal) {
       return withGunAck<void>(signal, (resolve, reject) => {
-        roomRef(origin, message.room).get("chat").get(encodeKey(message.id)).put(message, ack => {
+        roomRef(origin, message.room).get("chat").get(encodeKey(message.id)).put(gunChatRow(message), ack => {
           if (ack?.err || !ack) reject(Error("Room peer refused reply"));
           else resolve();
         });

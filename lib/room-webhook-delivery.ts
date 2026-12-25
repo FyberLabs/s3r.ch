@@ -3,7 +3,8 @@ import { RECORD_BYTES_MAX, RecordConflict, type RecordStore } from "./record-sto
 import type { RoomWebhookEvent } from "./room-webhook-events";
 
 export type RoomWebhookSubscription = Readonly<{ id: string; room: string; owner: string; bot: string; url: string; createdAt: number }>;
-type Delivery = { subscription: string; event: RoomWebhookEvent; attempts: number; due: number; done: boolean; received?: boolean };
+import type { SignedRoomChat } from "./room-chat-admission";
+type Delivery = { proof?: SignedRoomChat; subscription: string; event: RoomWebhookEvent; attempts: number; due: number; done: boolean; received?: boolean };
 type State = { version: 1; subscriptions: RoomWebhookSubscription[]; deliveries: Delivery[] };
 
 const record = "room-webhook-delivery-v1";
@@ -35,7 +36,7 @@ export function createRoomWebhookDelivery(input: {
   records: RecordStore;
   secret: string;
   clock?: () => number;
-  canDeliver(subscription: RoomWebhookSubscription, signal: AbortSignal, event?: RoomWebhookEvent): Promise<boolean>;
+  canDeliver(subscription: RoomWebhookSubscription, signal: AbortSignal, event?: RoomWebhookEvent, proof?: SignedRoomChat): Promise<boolean>;
   send(subscription: RoomWebhookSubscription, body: string, signature: string, signal: AbortSignal): Promise<boolean>;
 }) {
   const clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
@@ -65,7 +66,7 @@ export function createRoomWebhookDelivery(input: {
   const sign = (id: string, body: string) =>
     "sha256=" + createHmac("sha256", Buffer.from(key(id), "hex")).update(body).digest("hex");
 
-  async function enqueueRoom(room: string, events: readonly RoomWebhookEvent[], signal: AbortSignal) {
+  async function enqueueRoom(room: string, events: readonly RoomWebhookEvent[], signal: AbortSignal, proofs?: ReadonlyMap<string, SignedRoomChat>) {
     if (!events.length) return;
     const eventTime = (event: RoomWebhookEvent) =>
       event.type === "room.message.created" ? event.message.createdAt : event.object.changedAt;
@@ -106,7 +107,7 @@ export function createRoomWebhookDelivery(input: {
           if (owned >= maxOwnerPending) break;
           const id = sub.id + ":" + event.id;
           if (!matches(event, sub) || existing.has(id)) continue;
-          state.deliveries.push({ subscription: sub.id, event, attempts: 0, due: at, done: false });
+          state.deliveries.push({ subscription: sub.id, event, proof: proofs?.get(event.id), attempts: 0, due: at, done: false });
           existing.add(id);
           remaining--;
           owned++;
@@ -195,7 +196,7 @@ export function createRoomWebhookDelivery(input: {
       const signature = sign(subscription.id, body);
       let done = false;
       try {
-        const authorized = await input.canDeliver(subscription, attemptSignal, event);
+        const authorized = await input.canDeliver(subscription, attemptSignal, event, claimed.proof);
         attemptSignal.throwIfAborted();
         done = !authorized || await input.send(subscription, body, signature, attemptSignal);
       } catch {
@@ -207,6 +208,7 @@ export function createRoomWebhookDelivery(input: {
         row.done = done || attempts > retries.length;
         row.due = clock() + (row.done ? 0 : retries[attempts - 1]);
         if (row.done) {
+          delete row.proof;
           state.deliveries.splice(state.deliveries.indexOf(row), 1);
           state.deliveries.push(row);
         }
