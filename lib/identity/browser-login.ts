@@ -88,10 +88,24 @@ export function readLogin() {
   return completing;
 }
 
-export function signOut() {
+function clearLogin() {
   generation++;
   active = undefined;
-  sessionStorage.removeItem(pendingKey);
+  try { sessionStorage.removeItem(pendingKey); } catch { /* No pending storage. */ }
+}
+
+const logoutKey = "s3rch-logout";
+if (typeof window !== "undefined") {
+  window.addEventListener?.("storage", event => {
+    if (event.key !== logoutKey || !event.newValue) return;
+    clearLogin();
+    window.dispatchEvent(new Event(logoutKey));
+  });
+}
+
+export function signOut() {
+  clearLogin();
+  try { localStorage.setItem(logoutKey, crypto.randomUUID()); } catch { /* Local sign-out still completes. */ }
 }
 
 export function accessToken() {
