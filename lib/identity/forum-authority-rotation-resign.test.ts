@@ -154,6 +154,83 @@ test("re-signing preserves a retired-key cancel together with its grant", async 
   assert.equal(authority.graph.ownerOf(forum, time), owner);
 });
 
+test("post-rotation revocation is not undone by re-signing the retired grant", async () => {
+  const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
+  const forumObject = sign("object", { object: forum, owner });
+  const see = sign("see", {
+    owner,
+    object: forum,
+    accessor: helper,
+    stated: 1,
+    hamState: 1,
+    from: 0,
+    until: time + 100,
+  });
+  const revoke = sign(
+    "see",
+    { owner, object: forum, accessor: helper, stated: 0, hamState: 2, from: 0, until: time + 100, issuedAt: time - 5 },
+    2,
+  );
+  const held = rotatedSnapshot([forumObject, see, revoke]);
+  await authority.refresh(held, time);
+  assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, false);
+  const currentKey = pub(2);
+  const plan = planForumAuthorityRotationResign(held, owner, currentKey, time);
+  assert.ok(!plan.some(intent => intent.kind === "see" && intent.fields.stated === 1));
+  assert.ok(plan.some(intent => intent.kind === "object"));
+});
+
+test("grant revoke re-grant history stays ordered after rotation re-sign", async () => {
+  const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);
+  const forumObject = sign("object", { object: forum, owner });
+  const grant = sign("see", {
+    owner,
+    object: forum,
+    accessor: helper,
+    stated: 1,
+    hamState: 1,
+    from: 0,
+    until: time + 100,
+  });
+  const revoke = sign("see", {
+    owner,
+    object: forum,
+    accessor: helper,
+    stated: 0,
+    hamState: 2,
+    from: 0,
+    until: time + 100,
+    issuedAt: time - 39,
+  });
+  const restore = sign("see", {
+    owner,
+    object: forum,
+    accessor: helper,
+    stated: 1,
+    hamState: 3,
+    from: 0,
+    until: time + 100,
+    issuedAt: time - 38,
+  });
+  const before = rotatedSnapshot([forumObject, grant, revoke, restore]);
+  await authority.refresh(before, time);
+  assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, false);
+  const currentKey = pub(2);
+  const plan = planForumAuthorityRotationResign(before, owner, currentKey, time);
+  const seePlans = plan.filter(intent => intent.kind === "see");
+  assert.equal(seePlans.length, 3);
+  const states = seePlans.map(intent => intent.fields.hamState as number);
+  assert.ok(states[0] < states[1] && states[1] < states[2]);
+  const signedRows: AuthorityRow[] = [];
+  for (const intent of plan) {
+    const sig = signForumAuthorityRow(intent.kind, intent.fields, secret(2), currentKey);
+    signedRows.push({ kind: intent.kind, soul: intent.soul, record: { ...intent.fields, sig } });
+  }
+  const after = { ...before, rows: [...before.rows, ...signedRows] };
+  await authority.refresh(after, time);
+  assert.equal(checkForumSee(authority.graph, forum, helper, time).allowed, true);
+});
+
 test("appendForumAuthorityRotationResign is idempotent", async () => {
   const held = rotatedSnapshot([
     sign("object", { object: forum, owner }),

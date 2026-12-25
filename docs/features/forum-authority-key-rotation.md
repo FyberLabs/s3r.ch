@@ -16,11 +16,12 @@ depend on an explicit re-sign path.
 
 `lib/identity/forum-authority-rotation-resign.ts` plans idempotent re-sign intents:
 
-- Detect rows signed by a retired key that still matter and lack a current-key
-  replacement in the same complete snapshot.
+- Detect rows signed by a retired key that still matter, lack a current-key
+  replacement in the same complete snapshot, and are not already superseded by a
+  current-key revocation or other winning row at `at`.
 - Re-sign with the owner’s **current** key at evaluation time `at`.
-- Bump `hamState` to one above the maximum already present for that grant or group
-  binding; bump `issuedAt` for object ownership rows.
+- For each grant or group slot, bump `hamState` monotonically (preserving historical
+  grant → revoke → re-grant order); bump `issuedAt` for object ownership rows.
 - Re-sign cancellations together with their grants so revoked access cannot return.
 
 `appendForumAuthorityRotationResign` signs and appends only rows not already present
@@ -29,7 +30,9 @@ further replacements are required.
 
 Squad forums publish through `publishSquadForumAuthorityResign`
 (`lib/squad-forum-authority-resign.ts`), which checks the graph after planning and
-after append.
+after append. Verification uses `forumAuthorityResignDiagnosticsBlock`, which allows
+benign `retired-key` history beside current-key replacements (unlike room admission’s
+stricter `roomAuthorityDiagnosticsBlock`).
 
 ## Rotation workflow
 

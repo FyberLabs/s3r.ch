@@ -1,4 +1,3 @@
-import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
 import {
   FORUM_SNAPSHOT_RESPONSE_BYTE_CAP,
@@ -7,6 +6,7 @@ import {
   forumSnapshotResponseBytes,
 } from "./forum-statement-owner-quota";
 import {
+  forumAuthorityResignDiagnosticsBlock,
   forumAuthorityRotationResignComplete,
   planForumAuthorityRotationResign,
   type ForumAuthorityResignIntent,
@@ -32,13 +32,14 @@ export class SquadForumAuthorityResignError extends Error {
 async function verifyResignSnapshot(
   forumId: string,
   principal: string,
+  currentKey: string,
   at: number,
   snapshot: ForumAuthoritySnapshot,
   clock: () => number,
 ): Promise<void> {
   const authority = getProductionForumAuthority(FORUM_AUTHORITY_CONFIG, clock);
   const verified = await authority.refresh(snapshot, at);
-  if (!verified.ok || roomAuthorityDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph) ||
+  if (!verified.ok || forumAuthorityResignDiagnosticsBlock(verified.diagnostics, snapshot, authority.graph, principal, currentKey, at) ||
       authority.graph.ownerOf(forumId, at) !== principal) {
     throw new SquadForumAuthorityResignError("incomplete");
   }
@@ -96,7 +97,7 @@ export async function publishSquadForumAuthorityResign(input: {
   if (!enrolled.has(principal) || forumOwnerQuotaExceeded(next, principal, enrolled.size)) {
     throw new SquadForumAuthorityResignError("unavailable");
   }
-  await verifyResignSnapshot(input.forumId, principal, at, next, clock);
+  await verifyResignSnapshot(input.forumId, principal, input.writerKey, at, next, clock);
   if (fresh.length === 0) return "complete";
   guard();
   const committed = await input.source.append(held.fence, fresh, guard, AbortSignal.timeout(5000));
@@ -105,6 +106,6 @@ export async function publishSquadForumAuthorityResign(input: {
   if (!forumAuthorityRotationResignComplete(after.snapshot, principal, input.writerKey, at)) {
     throw new SquadForumAuthorityResignError("incomplete");
   }
-  await verifyResignSnapshot(input.forumId, principal, at, after.snapshot, clock);
+  await verifyResignSnapshot(input.forumId, principal, input.writerKey, at, after.snapshot, clock);
   return "appended";
 }

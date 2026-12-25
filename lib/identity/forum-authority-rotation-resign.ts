@@ -6,7 +6,7 @@ import {
   verifyOwnerPostGrant,
   verifyOwnerSeeGrant,
 } from "sociacl-ids/owner-chain";
-import type { ForumAuthoritySnapshot } from "./forum-authority";
+import type { ForumAuthorityGraph, ForumAuthoritySnapshot } from "./forum-authority";
 
 type AuthorityRow = ForumAuthoritySnapshot["rows"][number];
 import {
@@ -56,8 +56,25 @@ function verifyOwnerRow(
   }
 }
 
+/** Same arbitration slot (ignores `stated` / `hamState`). */
+function sameAuthoritySlot(left: ParsedAuthority, right: ParsedAuthority): boolean {
+  return left.kind === right.kind && admitId(left) === admitId(right);
+}
+
+/** Mirrors forum authority HAM merge for resign planning only. */
+function arbitrationWins(next: ParsedAuthority, prev: ParsedAuthority | undefined): boolean {
+  if (!prev) return true;
+  if (!("hamState" in next.row) || !("hamState" in prev.row)) return next.row.issuedAt > prev.row.issuedAt;
+  if (next.row.hamState !== prev.row.hamState) return next.row.hamState > prev.row.hamState;
+  if (next.row.stated !== prev.row.stated) return next.row.stated === 0;
+  for (let i = 0; i < Math.min(next.bytes.length, prev.bytes.length); i++) {
+    if (next.bytes[i] !== prev.bytes[i]) return next.bytes[i] < prev.bytes[i];
+  }
+  return next.bytes.length < prev.bytes.length;
+}
+
 function sameAdmittedShape(left: ParsedAuthority, right: ParsedAuthority): boolean {
-  if (left.kind !== right.kind || admitId(left) !== admitId(right)) return false;
+  if (!sameAuthoritySlot(left, right)) return false;
   switch (left.kind) {
     case "see":
     case "post":
@@ -94,6 +111,25 @@ function hasCurrentReplacement(
   return false;
 }
 
+/** A current-key row in the same slot already wins over this retired row at `at`. */
+function supersededByCurrentKeyWinner(
+  snapshot: ForumAuthoritySnapshot,
+  row: ParsedAuthority,
+  rotations: readonly unknown[],
+  at: number,
+  currentKey: string,
+): boolean {
+  const ctx = ownerChainContext(at);
+  for (const envelope of snapshot.rows) {
+    const parsed = parseForumAuthority(envelope.kind, envelope.record);
+    if (!parsed || !sameAuthoritySlot(parsed, row)) continue;
+    const verified = verifyOwnerRow(parsed, rotations, ctx);
+    if (!verified.ok || verified.value.key !== currentKey) continue;
+    if (arbitrationWins(parsed, row)) return true;
+  }
+  return false;
+}
+
 function rowNeedsResign(
   envelope: ForumAuthoritySnapshot["rows"][number],
   principal: string,
@@ -109,6 +145,7 @@ function rowNeedsResign(
   if (verified.ok) return verified.value.key === currentKey ? null : parsed;
   if (verified.reason !== "retired-key") return null;
   if (hasCurrentReplacement(snapshot, parsed, rotations, at, currentKey)) return null;
+  if (supersededByCurrentKeyWinner(snapshot, parsed, rotations, at, currentKey)) return null;
   const signer = retiredAuthoritySigner(parsed, rotations as AuthenticatedForumHistory["rotations"]);
   if (!signer || signer === currentKey) return null;
   return parsed;
@@ -138,7 +175,12 @@ function nextObjectIssuedAt(snapshot: ForumAuthoritySnapshot, object: string, at
   return issuedAt;
 }
 
-function resignFields(row: ParsedAuthority, snapshot: ForumAuthoritySnapshot, at: number): Record<string, unknown> {
+function resignFields(
+  row: ParsedAuthority,
+  snapshot: ForumAuthoritySnapshot,
+  at: number,
+  hamState?: number,
+): Record<string, unknown> {
   const base = { ...row.row, sig: "pending" };
   if (row.kind === "object") {
     return { ...base, issuedAt: nextObjectIssuedAt(snapshot, row.row.object, at) };
@@ -147,8 +189,13 @@ function resignFields(row: ParsedAuthority, snapshot: ForumAuthoritySnapshot, at
   // Group cancels carry no hamState; only refresh the issue time and signature.
     return { ...base, issuedAt: at };
   }
-  const hamState = nextHamState(snapshot, admitId(row));
-  return { ...base, hamState, issuedAt: at };
+  const resolvedHam = hamState ?? nextHamState(snapshot, admitId(row));
+  return { ...base, hamState: resolvedHam, issuedAt: at };
+}
+
+function resignSortKey(row: ParsedAuthority, index: number): readonly [number, number, number] {
+  const ham = "hamState" in row.row ? row.row.hamState : 0;
+  return [ham, row.row.issuedAt, index];
 }
 
 /** Rows still signed by a retired owner key and not superseded by a current-key winner. */
@@ -164,23 +211,62 @@ export function planForumAuthorityRotationResign(
   if (!Array.isArray(rotations)) return [];
   const resolved = resolveForumOwnerAccount(principal, rotations, at, null);
   if (!resolved.ok || resolved.currentKey !== currentKey) return [];
-  const candidates = snapshot.rows.flatMap(envelope => {
+  const candidates: { row: ParsedAuthority; index: number }[] = [];
+  snapshot.rows.forEach((envelope, index) => {
     const parsed = rowNeedsResign(envelope, principal, rotations, at, currentKey, snapshot);
-    return parsed ? [parsed] : [];
+    if (parsed) candidates.push({ row: parsed, index });
+  });
+  candidates.sort((left, right) => {
+    const a = resignSortKey(left.row, left.index);
+    const b = resignSortKey(right.row, right.index);
+    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
   });
   const seen = new Set<string>();
+  const nextHamBySlot = new Map<string, number>();
   const intents: ForumAuthorityResignIntent[] = [];
-  for (const row of candidates) {
+  for (const { row } of candidates) {
     const id = admitId(row);
     const identity = JSON.stringify([row.kind, id, Buffer.from(row.bytes).toString("base64")]);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    const fields = resignFields(row, snapshot, at);
+    let hamState: number | undefined;
+    if (row.kind !== "object" && row.kind !== "cancel") {
+      hamState = nextHamBySlot.get(id) ?? nextHamState(snapshot, id);
+      nextHamBySlot.set(id, hamState + 1);
+    }
+    const fields = resignFields(row, snapshot, at, hamState);
     const reparsed = parseForumAuthority(row.kind, fields);
     if (!reparsed) continue;
     intents.push(Object.freeze({ kind: row.kind, soul: reparsed.soul, fields: Object.freeze(fields) }));
   }
   return Object.freeze(intents);
+}
+
+/** Diagnostics gate for post–re-sign snapshots (allows benign retired-key history). */
+export function forumAuthorityResignDiagnosticsBlock(
+  diagnostics: readonly { index: number; reason: string }[],
+  snapshot: ForumAuthoritySnapshot,
+  graph: ForumAuthorityGraph,
+  principal: string,
+  currentKey: string,
+  at: number,
+): boolean {
+  const account = snapshot.history?.accounts?.find(entry => entry.principal === principal);
+  const rotations = account?.rotations ?? [];
+  return diagnostics.some(diagnostic => {
+    if (diagnostic.reason !== "retired-key") return true;
+    const envelope = snapshot.rows[diagnostic.index];
+    if (!envelope) return true;
+    const parsed = parseForumAuthority(envelope.kind, envelope.record);
+    if (!parsed) return true;
+    if (parsed.kind === "object") {
+      return graph.ownerOf(parsed.row.object, at) !== parsed.row.owner;
+    }
+    if (authorityPrincipal(parsed) !== principal) return true;
+    if (hasCurrentReplacement(snapshot, parsed, rotations, at, currentKey)) return false;
+    if (supersededByCurrentKeyWinner(snapshot, parsed, rotations, at, currentKey)) return false;
+    return true;
+  });
 }
 
 /** True when no retired-key owner rows remain for this principal at `at`. */
