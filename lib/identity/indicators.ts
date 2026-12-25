@@ -110,7 +110,7 @@ export type IndicatorsHttpErr = {
 export type IndicatorsHttpResult = IndicatorsHttpOk | IndicatorsHttpErr;
 
 /**
- * Session-gated claims for `GET /api/identity/indicators`.
+ * Session-gated claims for `GET public lookup`.
  * Query `address` is optional; when present it must checksum-equal the session.
  * Never returns hub / GraphQL / GI error text.
  */

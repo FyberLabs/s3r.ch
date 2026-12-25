@@ -17,7 +17,7 @@
  */
 
 import { getAddress, type Address } from "viem";
-import { fetchPublicJson } from "../public-fetch";
+import { publicLookup } from "./public-lookup";
 import { GI_BASE } from "../rss3";
 
 export type Rss3HeldClaim = {
@@ -47,7 +47,7 @@ export function createRss3GiClient(giBase: string = GI_BASE): Rss3GiClient {
       const url = new URL(`/decentralized/${encodeURIComponent(account)}`, giBase);
       url.searchParams.set("limit", String(OVERLAY_LIMIT));
       url.searchParams.set("action_limit", "1");
-      const body = await fetchPublicJson(url, { httpLabel: "rss3 gi" });
+      const body = await publicLookup(url);
       if (!isRecord(body) || !Array.isArray(body.data)) {
         throw new Error("rss3 gi unexpected payload");
       }

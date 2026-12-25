@@ -56,7 +56,7 @@ export function ensClaimAddressForSession(
 }
 
 /**
- * Gate: no SIWE session → do not call the lookup (no RPC, no `/api/identity/ens`).
+ * Gate: no SIWE session → do not call the lookup (no RPC, no `public lookup`).
  */
 export async function lookupEnsHeldClaimForSession(params: {
   session: { address?: string } | null | undefined;
@@ -124,7 +124,7 @@ export type EnsClaimHttpErr = {
 export type EnsClaimHttpResult = EnsClaimHttpOk | EnsClaimHttpErr;
 
 /**
- * Session-gated claim for `GET /api/identity/ens`.
+ * Session-gated claim for `GET public lookup`.
  * Query `address` is optional; when present it must checksum-equal the session.
  * Never returns RPC error text.
  */
