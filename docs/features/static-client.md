@@ -10,7 +10,7 @@ During the cut, `scripts/static-client-remaining.json` names every existing exce
 
 The web build emits `/version.json` with the public build revision. The independent bootstrap peer answers its own version probe. Read the public feed at `/feed-cache/snapshot.json`. The browser reads Global Privacy Control directly. Set `NEXT_PUBLIC_MEDIA_TENANT_ID` to a public tenant UUID during the build. Invalid or missing values disable tenant-specific media.
 
-The forum page links to the squad workspace. Legacy desktop snapshots, browser crash intake, homepage experiments, fixture signup and held-confirmation forms are retired.
+The forum page links to the squad workspace. Legacy desktop snapshots, browser crash intake, homepage experiments and held-confirmation forms are retired. The server TEST signup fixture retires with the cookie session. Scheduled signup needs a replacement backed by the identity owner before it can qualify a fresh account.
 
 ## Account and forum storage
 
@@ -35,3 +35,4 @@ Set `NEXT_PUBLIC_TURN_URL` to the Spanopticon HTTPS allocation endpoint (`/api/v
 ## Public lookups
 
 ENS and Polygon UNS names require reverse and matching forward records. Farcaster, Lens and RSS3 are independent public requests. A timeout, denied CORS request or mismatch leaves the claim empty. These lookups do not confer authority. The MCP catalog request contacts only the official registry and validates active status and exact name. It never connects to a listed tool.
+Supply `NEXT_PUBLIC_MEDIA_URL` for signed-in media. Native Squad agent identity files require `authUrl`, the external Spanopticon HTTPS agent collection. The scheduled fixture reads `SQUAD_AGENT_AUTH_URL`.

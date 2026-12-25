@@ -29,7 +29,7 @@ export function createToolRegistryLookup(fetcher: typeof fetch = fetch) {
         }
       } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
       signal.throwIfAborted();
-      if (length !== null && size !== Number(length)) throw Error();
+      // CORS can hide Content-Encoding. Streamed bytes are decoded and can exceed the wire length.
       const bytes = new Uint8Array(size); let offset = 0;
       for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
       const value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), server = value?.server;

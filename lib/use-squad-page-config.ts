@@ -12,7 +12,7 @@ export function useSquadPageConfig(session: IdentitySession | null) {
     const controller = new AbortController();
     const { signal } = controller;
     const forum = new URL(window.location.href).searchParams.get("forum");
-    void readRoomAuthorityConfig(signal, fetch, forum ?? undefined).then(config => {
+    void readRoomAuthorityConfig(signal, undefined, forum ?? undefined).then(config => {
       if (signal.aborted) return;
       if (!config?.origin) {
         setLoaded(null);

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const forbidden = /^(?:next|@azure|pg|express|fastify|undici|node:worker_threads)(?:\/|$)/;
-const sensitive = /(?:_API_KEY$|_SECRET|^S3RCH_(?:SERVICE_CREDENTIAL_FILE|SESSION_SIGNING_KEY))/;
+const sensitive = /(?:_API_KEY$|_SECRET|^S3RCH_(?:SERVICE_CREDENTIAL|MEDIA_SIGNING_KEY|SESSION_SIGNING_KEY))/;
 
 export function findings(path, source) {
   const hits = [];

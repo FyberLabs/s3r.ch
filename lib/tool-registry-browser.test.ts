@@ -30,10 +30,12 @@ test("unavailable, deprecated, mismatched and malicious metadata never verify a 
 });
 
 test("reads are bounded, cancel oversized streams, and redact failures",async()=>{
+  const compressed = createToolRegistryLookup(async () => Response.json(document(), {headers: {"content-length": "100"}}));
+  assert.equal((await compressed(name))?.name, name);
   let cancelled=false;
   const stream=new ReadableStream<Uint8Array>({start(c){c.enqueue(new Uint8Array(256*1024+1));},cancel(){cancelled=true;}});
   await assert.rejects(createToolRegistryLookup((async()=>new Response(stream)) as typeof fetch)(name));assert.equal(cancelled,true);
-  const invalidHeaders: Record<string,string>[] = [{"content-length":"9999999"},{"content-length":"1"}];
+  const invalidHeaders: Record<string,string>[] = [{"content-length":"9999999"},{"content-length":"invalid"}];
   for(const headers of invalidHeaders) await assert.rejects(createToolRegistryLookup((async()=>Response.json(document(),{headers})) as typeof fetch)(name));
   await assert.rejects(createToolRegistryLookup((async()=>{throw Error("secret-url");}) as typeof fetch)(name),{message:"Registry lookup unavailable"});
 });
