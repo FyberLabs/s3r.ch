@@ -10,7 +10,7 @@ import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import { resolvePrincipalContentSigningKey, type PrincipalContentEvidence } from "./identity/forum-principal-content";
 import { signForumRecordOwnerSignoff } from "./identity/forum-record-signoff";
 import { seaPairSigningSecret } from "./forum-drawer-browser";
-import { recoveryObject } from "./identity/forum-recovery-records";
+import { recoveryInteger, recoveryObject } from "./identity/forum-recovery-records";
 import type { SigningKey } from "./identity/session-keys";
 import type { SeaPair } from "./identity/sea";
 
@@ -45,8 +45,17 @@ export function snapshotRoomChatEnvelope(input: unknown): SignedRoomChat | null 
   const sig = descriptor && "value" in descriptor ? descriptor.value : null;
   if (typeof sig !== "string" || sig.length > 8192) return null;
   const bind = input && typeof input === "object" && Object.hasOwn(input, "bind") ? (input as { bind?: unknown }).bind : undefined;
-  const acceptance = input && typeof input === "object" && Object.hasOwn(input, "acceptance")
+  if (bind !== undefined && (typeof bind !== "string" || bind.length > 133)) return null;
+  const rawReceipt = input && typeof input === "object" && Object.hasOwn(input, "acceptance")
     ? (input as { acceptance?: unknown }).acceptance : undefined;
+  let acceptance;
+  if (rawReceipt !== undefined) {
+    const receipt = recoveryObject(rawReceipt);
+    if (!receipt || Object.keys(receipt).length !== 3 || !recoveryInteger(receipt.acceptedAt) ||
+        typeof receipt.observerKey !== "string" || receipt.observerKey.length > 129 ||
+        typeof receipt.sig !== "string" || receipt.sig.length > 128) return null;
+    acceptance = Object.freeze({ acceptedAt: receipt.acceptedAt, observerKey: receipt.observerKey, sig: receipt.sig });
+  }
   return Object.freeze({
     ...parsed, v: 1 as const, sig,
     ...(typeof bind === "string" ? { bind } : {}),
@@ -150,7 +159,7 @@ export function createRoomChatAdmission(input: {
     const envelope = snapshotRoomChatEnvelope(input), parsed = payload(envelope);
     if (!envelope || !parsed || parsed.room !== room || encodeKey(parsed.id) !== transportKey) return null;
     const sig = envelope.sig;
-    const at = clock(), evidence = envelopeEvidence(input) ?? envelopeEvidence(envelope);
+    const at = clock(), evidence = envelopeEvidence(envelope);
     const signed = { domain, ...parsed };
     const key = signingKey(parsed.author, parsed.ts, signed, evidence);
     const chatRow = Object.freeze({

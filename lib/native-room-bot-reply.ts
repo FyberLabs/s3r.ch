@@ -3,7 +3,6 @@ import { getProductionForumAuthority, type ForumAuthorityConfig, type ForumAutho
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { encodeKey } from "./identity/check";
 import { isForumObjectId } from "./identity/forum-check";
-import { resolvePrincipalContentSigningKey } from "./identity/forum-principal-content";
 import { createRoomChatAdmission, snapshotRoomChatEnvelope, type SignedRoomChat } from "./room-chat-admission";
 import { roomAuthorityDiagnosticsBlock } from "./room-authority-diagnostics";
 import { signingKeyFromPubkey } from "./identity/session-keys";
@@ -37,13 +36,13 @@ export function createNativeRoomBotReply(input: {
         throw Error("Room authority unavailable");
       }
       const owner = authority.graph.ownerOf(row.room, at);
-      const writer = resolvePrincipalContentSigningKey(
-        authority.graph, agent, row.ts, at, { domain: "s3rch-room-chat/v1", ...row },
-        { bind: row.bind, acceptance: row.acceptance },
-      );
+      // Admission verifies the canonical message and receipt separately.
+      // The authenticated bot reads as its current session identity.
+      const reader = authority.graph.writerKey(agent, at, at);
+      if (!reader || authority.graph.principalForKey(reader, at) !== agent) return null;
       const admission = createRoomChatAdmission({
         graph: authority.graph,
-        readerKey: () => (writer ? signingKeyFromPubkey(writer) : null),
+        readerKey: () => signingKeyFromPubkey(reader),
         parent: input.parent.id,
         clock,
       });

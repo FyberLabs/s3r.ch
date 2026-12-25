@@ -56,7 +56,7 @@ export function createForumBotGunTransport(input: {
           authority, hint.author, hint.ts, at, sig, evidence, readForumSignature,
         );
         if (!resolved) continue;
-        const { key, record: decoded } = resolved;
+        const { record: decoded } = resolved;
         const item = forumStatementFromNode(decoded, forum), message = parseBotMessage(item?.body);
         if (!item || item.id !== id || item.author !== hint.author || item.ts !== hint.ts || !message || message[1] !== input.tenant ||
             !sameEmbeddedPrincipal(item.author, id) ||

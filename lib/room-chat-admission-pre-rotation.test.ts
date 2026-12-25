@@ -15,7 +15,7 @@ import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
-import { createRoomChatAdmission } from "./room-chat-admission";
+import { createRoomChatAdmission, snapshotRoomChatEnvelope } from "./room-chat-admission";
 import { signForumRecord } from "./forum-sign";
 import { encodeKey } from "./identity/check";
 import { signingKeyFromPubkey } from "./identity/session-keys";
@@ -104,6 +104,15 @@ test("room chat receive admits pre-rotation messages with bind and acceptance", 
     readerKey: () => signingKeyFromPubkey(forumRotationTestPub(2)),
     clock: () => time,
   });
+  const envelope = { ...payload, sig, bind, acceptance };
+  const queued = snapshotRoomChatEnvelope(envelope);
+  assert.ok(queued);
+  assert.notEqual(queued.acceptance, acceptance);
+  assert.ok(Object.isFrozen(queued.acceptance));
+  assert.equal(snapshotRoomChatEnvelope({ ...envelope, bind: "x".repeat(134) }), null);
+  for (const extra of [{ sig: "x".repeat(129) }, { observerKey: "x".repeat(130) }, { extra: {} }]) {
+    assert.equal(snapshotRoomChatEnvelope({ ...envelope, acceptance: { ...acceptance, ...extra } }), null);
+  }
   const admitted = await admission.receive({ ...payload, sig, bind, acceptance }, room, encodeKey(payload.id));
   assert.ok(admitted);
   assert.equal(admission.valid(admitted), true);
