@@ -1,6 +1,7 @@
 /** Signed forum admission for the private bot inbox. No legacy owner token is
  * accepted here; each bot is provisioned with its own independently granted key.
  */
+import { FORUM_RECORD_SIGNOFF_PURPOSE, forumRecordSignoffBytes, parseForumRecordOwnerSignoff } from "./identity/forum-record-signoff";
 import { createHash } from "node:crypto";
 import { isSeaPubkey, isForumObjectId, sameEmbeddedPrincipal } from "./identity/forum-check";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
@@ -101,7 +102,7 @@ export function openForumBotChannel(input: {
     if (stopped || !Array.isArray(chainInput) || chainInput.length < 1 || chainInput.length > depth + 1)
       throw Error("Invalid forum bot delivery");
     // Pin all transport fields before asynchronous cryptographic verification.
-    const statements = chainInput.map(row => Object.freeze({ ...row }));
+    const statements = chainInput.map(row => Object.freeze(structuredClone(row)));
     if (statements.some(row => !row || typeof row !== "object" ||
         !isSeaPubkey(row.author) || !isForumObjectId(row.id, "stmt") || !sameEmbeddedPrincipal(row.author, row.id) ||
         !Number.isSafeInteger(row.issuedAt) || row.issuedAt < 0 || typeof row.signature !== "string" || row.signature.length > 32768))
@@ -126,12 +127,32 @@ export function openForumBotChannel(input: {
     if (!valid(chain)) throw Error("Forum bot task authority unavailable");
     return Object.freeze(chain);
   }
+  function refreshEvidence(prefix: readonly Link[]) {
+    const link = prefix.at(-1)!;
+    if (link.evidence?.acceptance === undefined) return;
+    // Current-key admission alone does not authenticate an attached receipt.
+    const signature = parseForumRecordOwnerSignoff(link.evidence.bind);
+    const payload = forumRecordSignoffBytes(link.signed);
+    if (!signature || !payload || authority.verifyAsPrincipal?.({
+      expectedPrincipal: link.author, purpose: FORUM_RECORD_SIGNOFF_PURPOSE, payload, signature,
+      issuedAt: link.at, now: clock(), acceptance: link.evidence.acceptance,
+    }) !== link.key) throw Error("Invalid bot acceptance receipt");
+    const index = prefix.length - 1;
+    for (const [id, chain] of proofs) {
+      const old = chain[index];
+      if (!old || old.message !== link.message || old.key !== link.key ||
+          JSON.stringify(old.signed) !== JSON.stringify(link.signed)) continue;
+      const updated = [...chain];
+      updated[index] = link;
+      proofs.set(id, Object.freeze(updated));
+    }
+  }
   return Object.freeze({
     /** Verify a complete prefix without claiming it or granting tool access. */
     async inspect(chainInput: readonly SignedBotStatement[]) {
       if (receiving) throw Error("Forum bot delivery busy");
       receiving = true;
-      try { await verifyChain(chainInput); } finally { receiving = false; }
+      try { refreshEvidence(await verifyChain(chainInput)); } finally { receiving = false; }
     },
     close() { stopped = true; proofs.clear(); inbox.close(); },
     cursor: inbox.cursor,
