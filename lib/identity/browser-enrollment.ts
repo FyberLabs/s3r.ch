@@ -3,7 +3,7 @@ import { createSeaPair, isSeaPair, type SeaPair } from "./sea";
 
 type Challenge = { account: string; challenge: string; principal: string | null };
 
-async function localPair({account, principal}: Challenge): Promise<SeaPair> {
+async function localPair({account, principal}: Pick<Challenge, 'account' | 'principal'>): Promise<SeaPair | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open("s3rch-oidc-keys", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("pairs");
@@ -13,7 +13,7 @@ async function localPair({account, principal}: Challenge): Promise<SeaPair> {
   try {
     // Generate outside the transaction. Concurrent tabs serialize their read and add.
     const candidate = principal === null ? await createSeaPair() : null;
-    return await new Promise<SeaPair>((resolve, reject) => {
+    return await new Promise<SeaPair | undefined>((resolve, reject) => {
       const tx = db.transaction("pairs", "readwrite");
       const store = tx.objectStore("pairs");
       const read = store.get(account);
@@ -25,7 +25,7 @@ async function localPair({account, principal}: Challenge): Promise<SeaPair> {
         } else if (isSeaPair(read.result)) pair = read.result;
       };
       tx.onabort = () => reject(Error("Browser key storage failed"));
-      tx.oncomplete = () => pair ? resolve(pair) : reject(Error("Original device required"));
+      tx.oncomplete = () => resolve(pair);
     });
   } finally { db.close(); }
 }
@@ -62,7 +62,19 @@ export async function enroll(token: string, current: () => boolean) {
     throw Error("Invalid enrollment challenge");
   }
   const pair = await localPair(start);
+  if (!pair) throw Error("Original device required");
   const result = await post("complete", await prove(start, pair));
   if (result.principal !== pair.pub || result.currentKey !== pair.pub) throw Error("Enrollment mismatch");
   return { pair, account: start.account };
+}
+
+/** A valid signed currentKey can unlock only the matching existing browser record. */
+export async function restoreKey(issuer: string, subject: string, key: string) {
+  const tenant = process.env.NEXT_PUBLIC_MEDIA_TENANT_ID;
+  if (!tenant || !subject || !globalThis.indexedDB) return;
+  const scope = JSON.stringify(["s3rch-sea-v1", tenant, issuer, "s3rch-web", subject]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scope));
+  const account = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  const pair = await localPair({account, principal: key});
+  if (pair?.pub === key) return {account, pair};
 }

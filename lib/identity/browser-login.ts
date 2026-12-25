@@ -84,6 +84,12 @@ async function completeLogin(code: string, state: string | null) {
   const expiresAt = Math.min(payload.exp! * 1000, Date.now() + result.expires_in * 1000);
   enrollmentFailure = "";
   let session = parseIdentitySessionPayload({ ...payload, expiresAt });
+  if (session && payload.sub) {
+    const { restoreKey } = await import("./browser-enrollment");
+    const { rememberUnlockedMeshPair } = await import("./unlocked-mesh");
+    const held = await restoreKey(issuer(), payload.sub, session.currentKey);
+    if (held && attempt === generation && expiresAt > Date.now()) rememberUnlockedMeshPair(held.account, held.pair);
+  }
   if (!session && payload.principal === undefined && payload.currentKey === undefined) {
     const { enroll } = await import("./browser-enrollment");
     const { rememberUnlockedMeshPair } = await import("./unlocked-mesh");
