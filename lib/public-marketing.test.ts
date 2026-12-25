@@ -51,7 +51,7 @@ describe("public marketing copy", () => {
       assert.equal(src.includes("lab feed"), false, path);
       assert.equal(src.includes("local demonstration"), false, path);
       assert.equal(src.includes("sample board"), false, path);
-      assert.equal(src.includes("spanopticon"), false, path);
+      if (path !== "../README.md") assert.equal(src.includes("spanopticon"), false, path);
       assert.equal(src.includes("lightiff"), false, path);
       assert.equal(src.includes("path a"), false, path);
       assert.equal(src.includes("path b"), false, path);

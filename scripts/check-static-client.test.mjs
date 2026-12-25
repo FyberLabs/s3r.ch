@@ -1,0 +1,29 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { changes, findings } from "./check-static-client.mjs";
+
+test("a new API route fails even when an old one disappears", () => {
+  const path = "app/api/example/route.ts";
+  const actual = findings(path, "").map(hit => path + " " + hit);
+  assert.deepEqual(changes(actual, ["app/api/old/route.ts route"]), [
+    "Unexpected server dependency or route: app/api/example/route.ts route",
+    "Remove obsolete entry: app/api/old/route.ts route",
+  ]);
+  assert.deepEqual(findings("src/app/profile/route.js", ""), ["route"]);
+});
+
+test("count each dependency and client credential independently", () => {
+  assert.deepEqual(findings("package.json", '{"dependencies":{"pg":"1"}}'), ["module pg"]);
+  const hits = findings("components/Card.tsx", `
+    import Link from "${"next/link"}";
+    import("${"undici"}");
+    require("${"@azure/identity"}");
+    process.env["EXAMPLE_API_KEY"];
+    import.meta.env.VITE_CLIENT_SECRET;
+    const { S3RCH_SESSION_SIGNING_KEY_FILE } = process.env;
+  `);
+  assert.equal(hits.length, 6);
+  assert.deepEqual(changes(hits, hits), []);
+  assert.equal(changes([...hits, hits[0]], hits).length, 1);
+  assert.deepEqual(findings("lib/public.ts", "import.meta.env.VITE_TENANT_ID"), []);
+});
