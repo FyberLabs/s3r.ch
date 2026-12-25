@@ -51,12 +51,14 @@ export type ForumAuthorityConfig = Readonly<{ acceptance?: ForumAcceptancePolicy
 export const FORUM_AUTHORITY_CONFIG: ForumAuthorityConfig = Object.freeze({});
 /** Fail closed when graph reads are far past the last successful refresh second. */
 export const FORUM_AUTHORITY_MAX_EVAL_AGE_SEC = 86_400;
-type PrincipalContentProof = Readonly<{
+export type PrincipalContentProof = Readonly<{
   expectedPrincipal: string; purpose: string; payload: Uint8Array; signature: string;
   issuedAt: number; now: number; acceptance?: unknown;
 }>;
 export type ForumAuthorityGraph = SeeGraph & {
   verifyAsPrincipal?(proof: PrincipalContentProof): string | null;
+  /** Key that signed content issued at `issuedAt`, whether or not it remains current. */
+  signingKeyAt(principal: string, issuedAt: number, now: number): string | null;
   groupMembership(object: string, accessor: string, now: number): Readonly<{ set: string; predicate: string; soul: string; setOwner: string }> | null;
   writerKey(principal: string, issuedAt: number, now: number): string | null;
   principalForKey(key: string, now: number): string | null;
@@ -149,6 +151,10 @@ export function createForumAuthority(
       if (!recoveryInteger(issuedAt) || issuedAt > now) return null;
       const key = current(now)?.resolver(principal, issuedAt, now);
       return key && key.keyAtIssuedAt === key.currentKey ? key.currentKey : null;
+    },
+    signingKeyAt(principal: string, issuedAt: number, now: number) {
+      if (!recoveryInteger(issuedAt) || issuedAt > now) return null;
+      return current(now)?.resolver(principal, issuedAt, now)?.keyAtIssuedAt ?? null;
     },
     verifyAsPrincipal(proof: PrincipalContentProof) {
       const { expectedPrincipal, purpose, payload, signature, issuedAt, now } = proof;

@@ -57,6 +57,11 @@ grants are present. Previously shared rooms or parent grant histories may theref
 remain unavailable after their issuer rotates. No automatic grant renewal or
 history removal is performed.
 
+Pre-rotation **messages** can remain readable when each row carries an owner
+`OSF1:` bind and an observer acceptance receipt; see
+[pre-rotation content verification](features/pre-rotation-content-verification.md).
+New publishes include the owner bind at compose time when the local key is available.
+
 
 ## Bounded transport and overload
 

@@ -76,6 +76,14 @@ test("local approval reports bind the assigned bot and task without authorizing 
   assert.equal(c.status(task[2]), "pending");
 });
 
+test("status and cancel events accept optional transport evidence fields", async t => {
+  const f = await fixture(t), c = f.open(), task = f.task();
+  await c.receive([await f.signed(task)]);
+  const ack = await f.signed(["ack", f.tenant, task[2]], f.b);
+  await c.event({ ...ack, bind: "OSF1:" + "a".repeat(128) });
+  assert.equal(c.status(task[2]), "pending");
+});
+
 test("only the assigned bot reports status and only the issuer cancels pending work", async t => {
   const f = await fixture(t), c = f.open(), task = f.task();
   await c.receive([await f.signed(task)]);
@@ -135,4 +143,28 @@ test("ancestor cancellation does not depend on a stale retained descendant", asy
   assert.deepEqual(result.affected, [old[2], current[2]]);
   assert.equal(c.status(old[2]), "cancelled"); assert.equal(c.status(current[2]), "cancelled");
   await f.refresh(); await assert.rejects(c.receive([first, live]), /authority/);
+});
+
+test("a late verified receipt refreshes the task and retained descendants without replay", async t => {
+  const f = await fixture(t), root = f.task(f.botA), child = f.task(f.botB, root[2]);
+  const first = await f.signed(root), second = await f.signed(child, f.a);
+  let rotated = false;
+  const authority = {
+    ...f.auth.graph,
+    writerKey: (author: string, issued: number, at: number) =>
+      rotated && author === f.owner.pub ? null : f.auth.graph.writerKey(author, issued, at),
+    verifyAsPrincipal: ({ acceptance }: { acceptance?: unknown }) =>
+      acceptance === "accepted" ? f.owner.pub : null,
+  };
+  const a = f.open(f.botA, { authority }), b = f.open(f.botB, { authority });
+  await a.receive([first]);
+  await b.receive([first, second]);
+  const late = { ...first, bind: "OSF1:" + "a".repeat(128), acceptance: "accepted" };
+  await a.inspect([late]);
+  await b.inspect([late]);
+  await assert.rejects(b.inspect([{ ...late, acceptance: "invalid" }]));
+  rotated = true;
+  assert.ok(a.reference(root[2]));
+  assert.ok(b.authorized(child[2]));
+  assert.equal(b.status(child[2]), "pending");
 });

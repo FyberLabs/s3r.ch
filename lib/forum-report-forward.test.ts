@@ -5,7 +5,7 @@ import test from "node:test";
 import { buildForumStatement } from "./forum-squad";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
-import { canReadHop, forwardStatement, signedForward } from "./forum-report-forward";
+import { forwardSigningKey, canReadHop, forwardStatement, signedForward } from "./forum-report-forward";
 import { readForumSignature, signForumRecord } from "./forum-sign";
 
 test("destination checks and SEA signatures bind both hops to the report revision and exact upstream forward", async () => {
@@ -61,4 +61,11 @@ test("need escalation binds open source, severity, parent signature and current 
   assert.notEqual(statement, forwardStatement(path, "command", { ...need, hamState: 2 }, "fleet-sig"));
   assert.notEqual(sourceRevision(need), sourceRevision({ ...need, body: "New situation" }));
   assert.notEqual(withdrawalStatement(statement, "first"), withdrawalStatement(statement, "second"));
+});
+
+test("forward and withdrawal signatures use the current key even for older reports", () => {
+  const graph = { writerKey: (_principal: string, issued: number, now: number) =>
+    issued === now ? "current" : null };
+  assert.equal(forwardSigningKey(graph, "owner", 600), "current");
+  assert.equal(forwardSigningKey({ writerKey: () => null }, "owner", 600), null);
 });

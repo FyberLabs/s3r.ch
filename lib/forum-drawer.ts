@@ -6,7 +6,7 @@ import { isForumObjectId, isSeaPubkey, sameEmbeddedPrincipal, forumAgentSoul,
 import { recoveryInteger, recoveryObject } from "./identity/forum-recovery-records";
 import { forumSoulNode } from "./forum-transport";
 import { publishForumAuthorized } from "./forum-authorized-publish";
-import { DRAWER_OWNER_SIGNOFF_PREFIX } from "./forum-drawer-sign";
+import { DRAWER_OWNER_SIGNOFF_PREFIX, DRAWER_SIGNOFF_PURPOSE, drawerRecordBytes } from "./forum-drawer-sign";
 
 export type DrawerKind = "subtask" | "update" | "prompt" | "artifact";
 export type DrawerRecord = Readonly<{
@@ -119,7 +119,20 @@ export function createForumDrawer(input: {
     // it never becomes visible without passing this entire verification path.
     pending.set(slot, { id, sig, writer, path, tail, hint, acceptance, at: pending.get(slot)?.at ?? millis() });
     watchTail(id, path);
-    const key = input.authority.graph.writerKey(writer, clock(), clock());
+    const now = clock();
+    let key = input.authority.graph.writerKey(writer, hinted.issuedAt, now);
+    if (!key && acceptance !== undefined && sig.startsWith(DRAWER_OWNER_SIGNOFF_PREFIX)) {
+      key = input.authority.graph.verifyAsPrincipal?.({
+        expectedPrincipal: writer,
+        purpose: DRAWER_SIGNOFF_PURPOSE,
+        payload: drawerRecordBytes(hinted),
+        signature: sig.slice(DRAWER_OWNER_SIGNOFF_PREFIX.length),
+        issuedAt: hinted.issuedAt,
+        now,
+        acceptance,
+      }) ?? null;
+    }
+    if (!key) key = input.authority.graph.writerKey(writer, now, now);
     if (!key) return false;
     if (checking.has(work)) return false;
     if (inflight >= 32) { waiting.add(slot); return false; }

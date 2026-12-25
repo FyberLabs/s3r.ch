@@ -11,6 +11,12 @@ export type ReportPath = Readonly<{ squad: LiveSquadSpec } & ReportParents>;
 const reportHash = (text: string) => sha256(stringToHex(text));
 export const reportRevision = (row: FeedItem) => reportHash(JSON.stringify(toGunNode(row)));
 
+// The two-field forward and withdrawal envelopes have no signed issuance
+// time or receipt. The source timestamp cannot authorize a retired signer.
+export function forwardSigningKey(graph: Pick<ForumAuthorityGraph, "writerKey">, signer: string, now: number) {
+  return graph.writerKey(signer, now, now);
+}
+
 export function signedForward(statement: string, signer: string) {
   return "s3rch-signed-forward:" + JSON.stringify([signer, statement]);
 }
