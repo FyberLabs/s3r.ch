@@ -300,7 +300,15 @@ test("publishSquadForumAuthorityResign appends current-key replacements", async 
       origin, source, authenticate: async () => ({ key: pair.pub }), clock: () => time,
     });
   };
-  const finish = () => finishForumRotation(owner, pair, AbortSignal.timeout(5000), () => {}, async () => true, send);
+  let reads = 0;
+  const delayed: typeof fetch = async (url, init) => {
+    const response = await send(url, init);
+    if (++reads !== 1) return response;
+    const view = await response.json();
+    // Force a second fresh fetch after review without changing the signed history.
+    return Response.json({ ...view, completeThrough: time - 1 });
+  };
+  const finish = () => finishForumRotation(owner, pair, AbortSignal.timeout(5000), () => {}, async () => true, delayed);
   await assert.rejects(finishForumRotation(helper, pair, AbortSignal.timeout(5000), () => {}, async () => true, send));
   await assert.rejects(finishForumRotation(owner, pair, AbortSignal.timeout(5000), () => {}, async details => {
     assert.ok(details.includes(helper));
@@ -308,6 +316,7 @@ test("publishSquadForumAuthorityResign appends current-key replacements", async 
   }, send), /declined/);
   assert.equal(fence, "0");
   await finish();
+  assert.equal(reads, 3);
   await finish();
   assert.equal(fence, "1");
   const authority = createTestForumAuthority(FORUM_AUTHORITY_CONFIG, () => time);

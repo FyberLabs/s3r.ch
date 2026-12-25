@@ -19,16 +19,28 @@ export async function finishForumRotation(principal: string, pair: SeaPair, sign
     guard();
     return value;
   };
-  const view = await post({ principal }) as ForumAuthoritySnapshot;
-  const issuedAt = view.completeThrough;
-  if (!Number.isSafeInteger(issuedAt) || !Array.isArray(view.rows) || view.rows.length > 1024)
-    throw Error("Invalid forum rotation snapshot");
-  const intents = planForumAuthorityRotationResign(view, principal, pair.pub, issuedAt);
-  if (intents.length) {
-    const details = JSON.stringify(intents.map(({ kind, fields }) => ({ kind, fields })), null, 2);
-    if (await approve(details) !== true) throw Error("Forum rotation declined");
-    guard();
+  const prepare = async () => {
+    const view = await post({ principal }) as ForumAuthoritySnapshot;
+    const issuedAt = view.completeThrough;
+    if (!Number.isSafeInteger(issuedAt) || !Array.isArray(view.rows) || view.rows.length > 1024)
+      throw Error("Invalid forum rotation snapshot");
+    const intents = planForumAuthorityRotationResign(view, principal, pair.pub, issuedAt);
+    // Only the issuance second may advance while the owner reads the batch.
+    const details = JSON.stringify(intents.map(({ kind, fields }) => {
+      const { issuedAt: _issuedAt, sig: _sig, ...permission } = fields;
+      return { kind, permission };
+    }), null, 2);
+    return { issuedAt, intents, details, history: JSON.stringify([view.rows, view.history.accounts]) };
+  };
+  let batch = await prepare();
+  if (batch.intents.length) {
+    if (await approve(batch.details) !== true) throw Error("Forum rotation declined");
+    const fresh = await prepare();
+    if (fresh.details !== batch.details || fresh.history !== batch.history || fresh.issuedAt < batch.issuedAt)
+      throw Error("Forum permissions changed during review");
+    batch = fresh;
   }
+  const { issuedAt, intents } = batch;
   const secret = Buffer.from(pair.priv, "base64url");
   try {
     const signatures = intents.map(({ kind, fields }) => signForumAuthorityRow(kind, fields, secret, pair.pub));
