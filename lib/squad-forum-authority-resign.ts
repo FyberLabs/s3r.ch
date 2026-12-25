@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { BotStatementSource } from "./forum-bot-statement-admission";
 import {
   FORUM_SNAPSHOT_RESPONSE_BYTE_CAP, FORUM_SNAPSHOT_ROW_CAP,
@@ -38,6 +39,32 @@ async function checkSnapshot(snapshot: ForumAuthoritySnapshot, principal: string
       !forumAuthorityRotationResignComplete(snapshot, principal, writerKey, at)) throw Error("Incomplete rotation");
 }
 
+type Row = ForumAuthoritySnapshot["rows"][number];
+
+// Publish group cancellations first, then the winning HAM state of each
+// slot before its older history. Restore ownership only after the grants.
+// A stopped prefix must never expose a revoked grant.
+export function rotationBatches(rows: readonly Row[]) {
+  const ordered = [...rows].reverse();
+  const priority = (row: Row) => row.kind === "cancel" ? 0 : row.kind === "object" ? 2 : 1;
+  ordered.sort((a, b) => priority(a) - priority(b));
+  const batches: Row[][] = [];
+  let batch: Row[] = [], bytes = 2;
+  for (const row of ordered) {
+    const size = Buffer.byteLength(JSON.stringify(row));
+    if (size + 2 > 65536) throw Error("Oversized rotation row");
+    if (batch.length === 65 || bytes + size + 1 > 65536) {
+      batches.push(batch);
+      batch = [];
+      bytes = 2;
+    }
+    bytes += size + (batch.length ? 1 : 0);
+    batch.push(row);
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
 // Recompute the entire batch from fresh server state. The browser supplies only
 // signatures, never replacement fields, a principal's private key, or a fence.
 export async function publishSquadForumAuthorityResign(input: {
@@ -71,8 +98,18 @@ export async function publishSquadForumAuthorityResign(input: {
           forumSnapshotResponseBytes(principal, principal, at, next) > FORUM_SNAPSHOT_RESPONSE_BYTE_CAP ||
           forumOwnerQuotaExceeded({ rows }, principal, snapshot.history.accounts.length)) throw Error("Invalid rotation batch");
       await checkSnapshot(next, principal, writerKey, at, clock, true);
-      check();
-      return source.append(expected, rows, check, abort);
+      let previous = snapshot, token = expected;
+      for (const batch of rotationBatches(rows)) {
+        check();
+        if (!await source.append(token, batch, check, abort)) return false;
+        const fresh = await source.read(at, abort);
+        check();
+        if (!isDeepStrictEqual(fresh.snapshot, { ...previous, rows: [...previous.rows, ...batch] }))
+          throw Error("Rotation source changed");
+        previous = fresh.snapshot;
+        token = fresh.fence;
+      }
+      return true;
     },
   });
   if (result === "conflict" || index !== signatures.length) throw Error("Rotation changed");

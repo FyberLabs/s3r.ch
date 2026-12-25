@@ -5,7 +5,7 @@ import { createTestForumAuthority } from "./forum-authority.test-helpers";
 import { FORUM_AUTHORITY_CONFIG, type ForumAuthoritySnapshot } from "./forum-authority";
 
 type AuthorityRow = ForumAuthoritySnapshot["rows"][number];
-import { mintOwnerForumRotation } from "./forum-rotation-test-helpers";
+import { mintOwnerForumRotation, ownerRotateChainTip } from "./forum-rotation-test-helpers";
 import { parseForumAuthority, type AuthorityKind, forumAuthorityRowPurpose } from "./forum-authority-records";
 import { ownerSignRow } from "./forum-owner-chain";
 import { signForumAuthorityRow } from "./forum-authority-sign";
@@ -17,7 +17,7 @@ import {
   planForumAuthorityRotationResign,
 } from "./forum-authority-rotation-resign";
 import { finishForumRotation } from "./forum-rotation-client";
-import { handleForumRotation } from "../squad-forum-authority-resign";
+import { handleForumRotation, rotationBatches } from "../squad-forum-authority-resign";
 import type { BotStatementSource } from "../forum-bot-statement-admission";
 import { roomAuthorityDiagnosticsBlock, roomAuthorityReadDiagnosticsBlock } from "../room-authority-diagnostics";
 
@@ -371,4 +371,27 @@ test("appendForumAuthorityRotationResign is idempotent", async () => {
   });
   assert.equal(second, "complete");
   assert.equal(appended, 1);
+});
+test("successor revocation wins over a higher HAM grant from an earlier epoch", () => {
+  const first = mintOwnerForumRotation({ at: time - 30 });
+  const second = mintOwnerForumRotation({ at: time - 10, prev: 2, next: 4, seq: 2, prevId: ownerRotateChainTip([first]) });
+  const fields = { owner, object: forum, accessor: helper, from: 0, until: time + 100 };
+  const grant = sign("see", { ...fields, stated: 1, hamState: 100 });
+  const revoke = sign("see", { ...fields, stated: 0, hamState: 2, issuedAt: time - 20 }, 2);
+  const base = snapshot([revoke, grant]);
+  const history = { ...base.history, accounts: base.history.accounts.map(a =>
+    a.principal === owner ? { ...a, rotations: [first, second] } : a) };
+  const plan = planForumAuthorityRotationResign({ ...base, history }, owner, pub(4), time);
+  assert.deepEqual(plan.map(intent => intent.fields.stated), [1, 0]);
+  assert.equal(plan[1].fields.hamState, 102);
+});
+
+test("rotation respects both ACL transport caps and publishes winners first", () => {
+  const rows = Array.from({ length: 132 }, (_, i) => ({
+    kind: "see" as const, soul: "grant", record: { hamState: i, value: "x".repeat(i < 66 ? 1200 : 5) },
+  }));
+  const batches = rotationBatches(rows);
+  assert.equal(batches[0].length, 65);
+  assert.deepEqual(batches.flat(), rows.reverse());
+  assert.ok(batches.every(batch => batch.length <= 65 && Buffer.byteLength(JSON.stringify(batch)) <= 65536));
 });

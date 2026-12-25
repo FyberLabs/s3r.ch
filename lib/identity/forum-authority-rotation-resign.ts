@@ -124,7 +124,9 @@ function supersededByCurrentKeyWinner(
     if (!successorTarget && !sameAuthoritySlot(parsed, row)) continue;
     const verified = verifyOwnerRow(parsed, rotations, ctx);
     if (!verified.ok || verified.value.key !== currentKey) continue;
-    if (successorTarget || forumAuthorityArbitrationWins(parsed, row)) return true;
+    // Any current-key grant or revocation takes precedence over a retired
+    // signer, even if its HAM state is smaller. Distinct cancel IDs coexist.
+    if (successorTarget || row.kind !== "cancel") return true;
   }
   return false;
 }
@@ -139,7 +141,7 @@ function rowNeedsResign(
 ): ParsedAuthority | null {
   const parsed = parseForumAuthority(envelope.kind, envelope.record);
   if (!parsed || authorityPrincipal(parsed) !== principal) return null;
-  if (parsed.kind === "cancel" && parsed.row.issuedAt === 0) return null;
+  if (parsed.cancellation && parsed.row.issuedAt === 0) return null;
   const ctx = ownerChainContext(at);
   const verified = verifyOwnerRow(parsed, rotations, ctx);
   if (verified.ok) return verified.value.key === currentKey ? null : parsed;
@@ -193,13 +195,6 @@ function resignFields(
   return { ...base, hamState: resolvedHam, issuedAt: at };
 }
 
-function resignSortKey(row: ParsedAuthority, index: number): readonly [number, number, number] {
-  const ham = "hamState" in row.row ? row.row.hamState : 0;
-  const cancellationRank =
-    row.kind === "cancel" || ("stated" in row.row && row.row.stated === 0) ? 1 : 0;
-  return [ham, cancellationRank, index];
-}
-
 /** Rows still signed by a retired owner key and not superseded by a current-key winner. */
 export function planForumAuthorityRotationResign(
   snapshot: ForumAuthoritySnapshot,
@@ -213,15 +208,23 @@ export function planForumAuthorityRotationResign(
   if (!Array.isArray(rotations)) return [];
   const resolved = resolveForumOwnerAccount(principal, rotations, at, null);
   if (!resolved.ok || resolved.currentKey !== currentKey) return [];
-  const candidates: { row: ParsedAuthority; index: number }[] = [];
-  snapshot.rows.forEach((envelope, index) => {
-    const parsed = rowNeedsResign(envelope, principal, rotations, at, currentKey, snapshot);
-    if (parsed) candidates.push({ row: parsed, index });
-  });
-  candidates.sort((left, right) => {
-    const a = resignSortKey(left.row, left.index);
-    const b = resignSortKey(right.row, right.index);
-    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  const epochs = new Map(resolved.history.rotations.map(r => [r.prevKey, r.seq]));
+  const candidates: { row: ParsedAuthority; epoch: number }[] = [];
+  for (const envelope of snapshot.rows) {
+    const row = rowNeedsResign(envelope, principal, rotations, at, currentKey, snapshot);
+    if (!row) continue;
+    const signer = retiredAuthoritySigner(row, resolved.history.rotations);
+    const epoch = signer && epochs.get(signer);
+    if (!epoch) throw Error("Unverified retired signer");
+    candidates.push({ row, epoch });
+  }
+  // Reproduce graph precedence before assigning new, increasing HAM states.
+  candidates.sort((a, b) => {
+    if (a.epoch !== b.epoch) return a.epoch - b.epoch;
+    if (a.row.kind !== b.row.kind) return a.row.kind.localeCompare(b.row.kind, "en");
+    if (forumAuthorityArbitrationWins(a.row, b.row)) return 1;
+    if (forumAuthorityArbitrationWins(b.row, a.row)) return -1;
+    return 0;
   });
   const seen = new Set<string>();
   const nextHamBySlot = new Map<string, number>();
