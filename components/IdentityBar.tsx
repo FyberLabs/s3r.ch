@@ -639,6 +639,19 @@ function IdentityBarInner() {
             <button type="button" disabled={busy} onClick={() => void onExportOwnerEvidence()} className={btnSecondary}>
               Export wallet-link evidence
             </button>
+            {!isConnected && connectors.map(connector => (
+              <button type="button" className={btnSecondary} key={connector.uid}
+                disabled={busy || connecting} onClick={async () => {
+                  setMessage(null);
+                  try {
+                    await connect({ connector });
+                  } catch {
+                    setMessage("Could not connect the wallet.");
+                  }
+                }}>
+                Connect {connector.name} for local keys
+              </button>
+            ))}
             {showWrap ? (
               <button
                 type="button"
