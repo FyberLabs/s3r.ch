@@ -31,3 +31,7 @@ The gateway owner must confirm browser CORS, scopes and operation schemas for th
 ## Network operations
 
 Set `NEXT_PUBLIC_TURN_URL` to the Spanopticon HTTPS allocation endpoint (`/api/v1/turn/allocate`). Signed-in users request short-lived ICE servers using their access token. An unavailable allocation leaves STUN available. No webhook delivery, third-party posting, payment or oracle handler runs beside the site.
+
+## Public lookups
+
+ENS and Polygon UNS names require reverse and matching forward records. Farcaster, Lens and RSS3 are independent public requests. A timeout, denied CORS request or mismatch leaves the claim empty. These lookups do not confer authority. The MCP catalog request contacts only the official registry and validates active status and exact name. It never connects to a listed tool.

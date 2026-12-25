@@ -2,9 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getAddress, type Address } from "viem";
 import {
-  createFallbackUnstoppableClient,
-  createUnstoppableLookupClient,
-  unstoppableApiKey,
   unstoppableClaimAddressForSession,
   unstoppableClaimLine,
   lookupUnstoppableHeldClaimForSession,
@@ -209,72 +206,3 @@ describe("session-gated Unstoppable HTTP helper", () => {
   });
 });
 
-describe("Unstoppable Resolution fallback (optional key)", () => {
-  it("treats an empty / unset key as no fallback (quiet empty on RPC miss)", async () => {
-    assert.equal(unstoppableApiKey(""), null);
-    assert.equal(unstoppableApiKey("   "), null);
-    assert.equal(unstoppableApiKey(undefined), null);
-    assert.equal(unstoppableApiKey("partner-key"), "partner-key");
-
-    const client = createUnstoppableLookupClient({
-      onChain: mockClient({
-        reverse: new Error("polygon rpc timeout"),
-        forward: DUMMY,
-      }),
-      apiKey: null,
-    });
-    const claim = await resolveUnstoppableHeldClaim({
-      address: DUMMY,
-      client,
-    });
-    assert.deepEqual(claim, { name: null });
-  });
-
-  it("falls back to Resolution only when on-chain throws and a key exists", async () => {
-    let resolutionReverse = 0;
-    const fallback: UnstoppableLookupClient = {
-      async reverseNameOf() {
-        resolutionReverse += 1;
-        return "lab-fixture.wallet";
-      },
-      async getEthAddress() {
-        return DUMMY as Address;
-      },
-    };
-    const client = createFallbackUnstoppableClient({
-      primary: mockClient({
-        reverse: new Error("429 from polygon-rpc"),
-        forward: new Error("429 from polygon-rpc"),
-      }),
-      fallback,
-    });
-    const claim = await resolveUnstoppableHeldClaim({
-      address: DUMMY,
-      client,
-    });
-    assert.equal(resolutionReverse, 1);
-    assert.deepEqual(claim, { name: "lab-fixture.wallet" });
-  });
-
-  it("does not shop Resolution after a successful empty on-chain reverse", async () => {
-    let resolutionReverse = 0;
-    const client = createFallbackUnstoppableClient({
-      primary: mockClient({ reverse: null, forward: DUMMY }),
-      fallback: {
-        async reverseNameOf() {
-          resolutionReverse += 1;
-          return "should-not-use.crypto";
-        },
-        async getEthAddress() {
-          return DUMMY as Address;
-        },
-      },
-    });
-    const claim = await resolveUnstoppableHeldClaim({
-      address: DUMMY,
-      client,
-    });
-    assert.equal(resolutionReverse, 0);
-    assert.deepEqual(claim, { name: null });
-  });
-});

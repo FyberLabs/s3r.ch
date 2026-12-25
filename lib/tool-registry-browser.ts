@@ -14,11 +14,11 @@ export function createToolRegistryLookup(fetcher: typeof fetch = fetch) {
       const signal = AbortSignal.timeout(8000);
       response = await fetcher(ROOT + encodeURIComponent(name) + "/versions/latest", {
         redirect: "error", credentials: "omit", cache: "no-store", signal,
-        headers: { Accept: "application/json", "Accept-Encoding": "identity" },
+        headers: { Accept: "application/json" },
       });
       if (response.status === 404) return null;
-      if (response.status !== 200 || !response.body || ![null, "identity"].includes(response.headers.get("content-encoding"))) throw Error();
-      const length = response.headers.get("content-length");
+      if (response.status !== 200 || !response.body) throw Error();
+      const length = response.headers.has("content-encoding") ? null : response.headers.get("content-length");
       if (length !== null && (!/^[1-9][0-9]{0,6}$/.test(length) || Number(length) > LIMIT)) throw Error();
       const reader = response.body.getReader(), chunks: Uint8Array[] = []; let size = 0;
       try {
@@ -44,14 +44,4 @@ export function createToolRegistryLookup(fetcher: typeof fetch = fetch) {
     } catch { throw Error("Registry lookup unavailable"); }
     finally { active--; if (response?.body && !response.body.locked) await response.body.cancel().catch(() => {}); }
   };
-}
-const lookup = createToolRegistryLookup();
-export async function toolRegistryResponse(request: Request, read = lookup) {
-  const query = new URL(request.url).searchParams, name = query.get("name");
-  const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
-  if (query.size !== 1 || !registryName(name)) return Response.json({ error: "Enter a registry name such as com.example/tool." }, { status: 400, headers });
-  try {
-    const listing = await read(name);
-    return Response.json(listing ? { listing } : { error: "Registry name not found." }, { status: listing ? 200 : 404, headers });
-  } catch { return Response.json({ error: "Registry lookup is unavailable. Try again later." }, { status: 503, headers }); }
 }

@@ -797,50 +797,19 @@ function applyMeshRecord(
   setMeshLine(createdLine ?? "Ready");
 }
 
-async function fetchUnstoppableHeldClaim(
-  address: string,
-): Promise<UnstoppableHeldClaim> {
-  const response = await fetch(
-    `/api/identity/unstoppable?address=${encodeURIComponent(address)}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) return { name: null };
-  const body = (await response.json()) as { name?: string | null };
-  if (typeof body.name === "string" && body.name) {
-    return { name: body.name };
-  }
-  return { name: null };
+async function fetchUnstoppableHeldClaim(address: string) {
+  const { resolveUnstoppableHeldClaim, createPolygonUnstoppableClient } = await import("@/lib/identity/unstoppable");
+  return resolveUnstoppableHeldClaim({ address, client: createPolygonUnstoppableClient() });
 }
 
-async function fetchEnsHeldClaim(address: string): Promise<EnsHeldClaim> {
-  const response = await fetch(
-    `/api/identity/ens?address=${encodeURIComponent(address)}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) return { name: null };
-  const body = (await response.json()) as { name?: string | null };
-  if (typeof body.name === "string" && body.name) {
-    return { name: body.name };
-  }
-  return { name: null };
+async function fetchEnsHeldClaim(address: string) {
+  const { resolveEnsHeldClaim, createMainnetEnsClient } = await import("@/lib/identity/ens");
+  return resolveEnsHeldClaim({ address, client: createMainnetEnsClient() });
 }
 
-async function fetchPublicIndicators(address: string): Promise<PublicIndicators> {
-  const response = await fetch(
-    `/api/identity/indicators?address=${encodeURIComponent(address)}`,
-    { cache: "no-store" },
-  );
-  if (!response.ok) return emptyIndicators();
-  const body = (await response.json()) as Partial<PublicIndicators> | null;
-  return {
-    farcaster: { name: claimName(body?.farcaster?.name) },
-    lens: { name: claimName(body?.lens?.name) },
-    rss3: { name: claimName(body?.rss3?.name) },
-  };
-}
-
-function claimName(value: unknown): string | null {
-  return typeof value === "string" && value ? value : null;
+async function fetchPublicIndicators(address: string) {
+  const { resolvePublicIndicators, createIndicatorClients } = await import("@/lib/identity/indicators");
+  return resolvePublicIndicators({ address, clients: createIndicatorClients() });
 }
 
 function truncateAddress(address: string): string {
