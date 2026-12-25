@@ -15,7 +15,7 @@ import {
   type ParsedAuthority,
 } from "./forum-authority-records";
 import { ownerChainContext, resolveForumOwnerAccount } from "./forum-owner-chain";
-import { retiredAuthoritySigner } from "./forum-grant-cancel-arbitration";
+import { forumAuthorityArbitrationWins, retiredAuthoritySigner } from "./forum-grant-cancel-arbitration";
 import type { AuthenticatedForumHistory } from "./forum-history-adapter";
 
 export type ForumAuthorityResignIntent = Readonly<{
@@ -59,18 +59,6 @@ function verifyOwnerRow(
 /** Same arbitration slot (ignores `stated` / `hamState`). */
 function sameAuthoritySlot(left: ParsedAuthority, right: ParsedAuthority): boolean {
   return left.kind === right.kind && admitId(left) === admitId(right);
-}
-
-/** Mirrors forum authority HAM merge for resign planning only. */
-function arbitrationWins(next: ParsedAuthority, prev: ParsedAuthority | undefined): boolean {
-  if (!prev) return true;
-  if (!("hamState" in next.row) || !("hamState" in prev.row)) return next.row.issuedAt > prev.row.issuedAt;
-  if (next.row.hamState !== prev.row.hamState) return next.row.hamState > prev.row.hamState;
-  if (next.row.stated !== prev.row.stated) return next.row.stated === 0;
-  for (let i = 0; i < Math.min(next.bytes.length, prev.bytes.length); i++) {
-    if (next.bytes[i] !== prev.bytes[i]) return next.bytes[i] < prev.bytes[i];
-  }
-  return next.bytes.length < prev.bytes.length;
 }
 
 function sameAdmittedShape(left: ParsedAuthority, right: ParsedAuthority): boolean {
@@ -125,7 +113,7 @@ function supersededByCurrentKeyWinner(
     if (!parsed || !sameAuthoritySlot(parsed, row)) continue;
     const verified = verifyOwnerRow(parsed, rotations, ctx);
     if (!verified.ok || verified.value.key !== currentKey) continue;
-    if (arbitrationWins(parsed, row)) return true;
+    if (forumAuthorityArbitrationWins(parsed, row)) return true;
   }
   return false;
 }

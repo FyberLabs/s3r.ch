@@ -36,6 +36,21 @@ export function isSuccessorSigningKey(earlierKey: string, laterKey: string, rota
 
 type VerifiedRow = ParsedAuthority & { verifiedKey: string };
 
+/** Deterministic signed HAM merge: higher state, cancellation, smaller bytes. */
+export function forumAuthorityArbitrationWins(
+  next: ParsedAuthority,
+  prev: ParsedAuthority | undefined,
+): boolean {
+  if (!prev) return true;
+  if (!("hamState" in next.row) || !("hamState" in prev.row)) return next.row.issuedAt > prev.row.issuedAt;
+  if (next.row.hamState !== prev.row.hamState) return next.row.hamState > prev.row.hamState;
+  if (next.row.stated !== prev.row.stated) return next.row.stated === 0;
+  for (let i = 0; i < Math.min(next.bytes.length, prev.bytes.length); i++) {
+    if (next.bytes[i] !== prev.bytes[i]) return next.bytes[i] < prev.bytes[i];
+  }
+  return next.bytes.length < prev.bytes.length;
+}
+
 /** A group cancellation must be signed by the target's signer at the same or a later key epoch. */
 export function groupCancelAdmitsOverTarget(
   cancel: VerifiedRow,

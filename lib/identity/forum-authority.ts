@@ -28,6 +28,7 @@ import {
 } from "./forum-owner-chain";
 import {
   cancellationHistoryProblem,
+  forumAuthorityArbitrationWins,
   isSuccessorSigningKey,
   retiredAuthoritySigner,
   groupCancelAdmitsOverTarget,
@@ -68,16 +69,6 @@ export type ForumAuthorityGraph = SeeGraph & {
 };
 type Diagnostic = Readonly<{ index: number; reason: string }>;
 const denied = (reason = "missing-authority"): CheckResult => ({ allowed: false, reason });
-/** Deterministic signed HAM merge: higher state, cancellation, smaller bytes. */
-function wins(next: ParsedAuthority, prev: ParsedAuthority | undefined): boolean {
-  if (!prev) return true;
-  if (!("hamState" in next.row) || !("hamState" in prev.row)) return next.row.issuedAt > prev.row.issuedAt;
-  if (next.row.hamState !== prev.row.hamState) return next.row.hamState > prev.row.hamState;
-  if (next.row.stated !== prev.row.stated) return next.row.stated === 0;
-  for (let i = 0; i < Math.min(next.bytes.length, prev.bytes.length); i++) if (next.bytes[i] !== prev.bytes[i]) return next.bytes[i] < prev.bytes[i];
-  return next.bytes.length < prev.bytes.length;
-}
-
 /** A separate read-only authority graph: no putObject/stateSeeGrant or legacy
  * restore API. Refresh clears old authority before awaiting proofs. Every read
  * checks the exact evaluation second; expiry, missing refresh and superseded
@@ -288,7 +279,7 @@ export function createForumAuthority(
             if (isSuccessorSigningKey(next.verifiedKey, prev.verifiedKey, rotations)) return false;
             if (isSuccessorSigningKey(prev.verifiedKey, next.verifiedKey, rotations)) return true;
           }
-          return wins(next, prev);
+          return forumAuthorityArbitrationWins(next, prev);
         };
         const pushAdmitted = (row: AdmittedRow) => {
           const id = admitId(row);
