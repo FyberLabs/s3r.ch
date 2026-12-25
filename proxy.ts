@@ -18,7 +18,7 @@ export function proxy(request: NextRequest) {
     if (!config) return next;
     const cookies = request.headers.get("cookie") ?? "";
     // Container liveness is read-only and must remain available on localhost.
-    if (request.method === "GET" && new URL(request.url).pathname === "/api/health" && !cookies) return next;
+    if (request.method === "GET" && new URL(request.url).pathname === "/version.json" && !cookies) return next;
     if (cookies.length > 16384) throw Error("Terminal cookie bound");
     const originRequest = headers ? new Request(request.url, { headers }) : request;
     if (!matchesRequestOrigin(originRequest, new URL(config.origin))) throw Error("Terminal origin unavailable");
@@ -28,7 +28,7 @@ export function proxy(request: NextRequest) {
         (kind === "wallet-enrollment" || kind === "device" || kind === "contacts")) return next;
     if (kind === "unsupported" || kind === "api" && grant ||
         kind === "wallet-enrollment" && (!grant || !process.env.S3RCH_DEVICE_WALLET_CONFIG) ||
-        ["experiment", "device", "startup"].includes(kind) && !grant) throw Error("Terminal route unavailable");
+        ["device", "startup"].includes(kind) && !grant) throw Error("Terminal route unavailable");
     return next;
   } catch (error) {
     channel("s3rch.terminal.rejection").publish({ error });

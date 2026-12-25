@@ -22,7 +22,7 @@ export async function browserWebCanary(page, origin, expected) {
   if (asset?.status() !== 200 || new URL(asset.url()).origin !== origin) throw Error("document-unavailable");
   // An in-page request shares the browser context's routing and cookies.
   const observed = await page.evaluate(async () => {
-    const response = await fetch("/api/version", {
+    const response = await fetch("/version.json", {
       redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000),
     });
     if (response.status !== 200) throw Error("origin-version-unavailable");

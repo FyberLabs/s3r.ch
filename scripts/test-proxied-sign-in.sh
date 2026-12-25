@@ -19,7 +19,7 @@ env -i PATH="$PATH" HOME="$data" NEXT_TELEMETRY_DISABLED=1 \
 pid=$!
 for _ in {1..90}; do
   kill -0 "$pid"
-  if curl -fsS --max-time 3 "http://127.0.0.1:$port/api/version" >/dev/null 2>&1; then break; fi
+  if curl -fsS --max-time 3 "http://127.0.0.1:$port/version.json" >/dev/null 2>&1; then break; fi
   sleep 1
 done
 node --import tsx scripts/test-proxied-sign-in.ts "$port"

@@ -517,7 +517,7 @@ function asMessages(value: unknown): ForumMessage[] {
 }
 
 /**
- * Channels and messages from `GET /api/forum` (the signed-in owner's channel and channels
+ * Channels and messages from a forum catalog (the signed-in owner's channel and channels
  * shared with them). A denied body is null so the caller can keep the previous read.
  */
 export function readForumCatalog(body: unknown): { channels: CatalogChannel[]; messages: ForumMessage[] } | null {

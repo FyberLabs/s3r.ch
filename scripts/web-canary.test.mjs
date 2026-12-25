@@ -23,11 +23,11 @@ test("browser attributes the document and origin using one context", async () =>
       return { status: () => 200, url: () => url, headers: () => ({ "x-s3rch-worker-version": worker }), body: async () => bytes };
     },
     evaluate: async run => {
-      assert.match(String(run), /fetch\("\/api\/version"/);
-      paths.push("/api/version");
+      assert.match(String(run), /fetch\("\/version\.json"/);
+      paths.push("/version.json");
       return { worker, revision };
     },
   };
   assert.equal((await browserWebCanary(page, "https://fixture.test", expected)).revision, revision);
-  assert.deepEqual(paths, ["https://fixture.test/feed", "/api/version"]);
+  assert.deepEqual(paths, ["https://fixture.test/feed", "/version.json"]);
 });

@@ -29,8 +29,7 @@ function run(mode = "ok", override = {}) {
   `);
   executable("curl", `
     const path = new URL(process.argv.at(-1)).pathname;
-    if (path === "/api/health") console.log(JSON.stringify({status:"ok",dependencies:{spanopticon:{status:"not-configured"},gun:{status:"external"}}}));
-    else if (path === "/api/version") console.log(JSON.stringify({revision:(process.env.TEST_MODE === "wrong-revision" ? "b" : "a").repeat(40)}));
+    if (path === "/version.json" || path === "/api/version") console.log(JSON.stringify({revision:(process.env.TEST_MODE === "wrong-revision" ? "b" : "a").repeat(40)}));
     else process.exit(1);
   `);
   executable("node", `
@@ -106,7 +105,7 @@ test("image smoke reports independently of TEST deploy; merge publication has no
   assert.ok(TRUSTED_RELEASE_FILES.includes("scripts/container-registry.mjs"));
 });
 
-test("TEST waits for storage after the target revision appears, within a fixed deadline", () => {
+test("TEST waits for the feed page after the target revision appears, within a fixed deadline", () => {
   const sha = "a".repeat(40);
   const fixture = `
     import timers from "node:timers/promises";
@@ -120,11 +119,10 @@ test("TEST waits for storage after the target revision appears, within a fixed d
       if (now >= Number(process.env.UNAVAILABLE_AT)) return new Response(null, { status: 503 });
       const visible = now >= Number(process.env.TARGET_AT) && now < Number(process.env.TARGET_UNTIL);
       const revision = visible ? "${sha}" : "b".repeat(40);
-      const writable = now >= Number(process.env.READY_AT);
-      const body = url.endsWith("/api/version") ? { revision } : {
-        status: "ok", dependencies: { identity: { status: writable ? "ok" : "checking", writable }, gun: { status: "ok" } }
-      };
-      return Response.json(body);
+      if (url.endsWith("/version.json")) return Response.json({ revision });
+      if (!url.endsWith("/feed")) throw Error("unexpected web probe");
+      const type = now >= Number(process.env.READY_AT) ? "text/html" : "text/plain";
+      return new Response("feed", { headers: { "content-type": type } });
     };
     let gunConnections = 0;
     globalThis.WebSocket = class extends EventTarget {
@@ -164,7 +162,7 @@ test("TEST waits for storage after the target revision appears, within a fixed d
   assert.equal(noReconnect.status, 1, noReconnect.stderr);
   const unavailable = verify("https://test.s3r.ch", Infinity);
   assert.equal(unavailable.status, 1, unavailable.stderr);
-  assert.match(unavailable.stderr, /"writable":false/);
+  assert.match(unavailable.stderr, /"available":false/);
   assert.match(unavailable.stdout, /elapsed 540000/);
   const prod = verify("https://s3r.ch", 360000);
   assert.equal(prod.status, 1, prod.stderr);
@@ -172,7 +170,7 @@ test("TEST waits for storage after the target revision appears, within a fixed d
 
   const staleTest = verify("https://test.s3r.ch", 0, { targetAt: Infinity });
   assert.equal(staleTest.status, 3, staleTest.stderr);
-  assert.match(staleTest.stderr, /"writable":true/);
+  assert.match(staleTest.stderr, /"available":true/);
   const unreadyTest = verify("https://test.s3r.ch", Infinity, { targetAt: Infinity });
   assert.equal(unreadyTest.status, 1, unreadyTest.stderr);
   const staleProd = verify("https://s3r.ch", 0, { targetAt: Infinity });

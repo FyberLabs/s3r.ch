@@ -38,3 +38,5 @@ yarn-error.log*
 public/feed-cache/snapshot.json*
 
 lib/.pairing-test-vectors/
+
+/public/version.json

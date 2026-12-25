@@ -152,13 +152,12 @@ try {
   assert.deepEqual(await feedRows.allTextContents(), anonymousRows);
 
   const forumReads = () => requests.filter(url => url === "/api/forum").length;
-  await page.route("**/api/forum", route => route.fulfill({ status: 401, json: {} }));
+  const forumSession = page.waitForResponse(res => new URL(res.url()).pathname === "/api/identity/session");
   await page.goto(origin + "/forum");
-  await page.getByText("Sign in to see a forum channel.").waitFor();
-  const reads = forumReads();
+  await forumSession;
   const identityReads = requests.filter(url => url === "/api/identity/session").length;
   await delay(8500);
-  assert.equal(forumReads(), reads);
+  assert.equal(forumReads(), 0);
   assert.equal(requests.filter(url => url === "/api/identity/session").length, identityReads);
   console.log("Public snapshot parity across account changes and delayed mesh traffic passed.");
 } finally {

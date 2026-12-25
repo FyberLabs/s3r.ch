@@ -32,7 +32,6 @@ import {
   observedStorageKey,
   parseObserved,
   readFeedItems,
-  readForumCatalog,
   rememberedObserved,
   resolveLoadedAccess,
   retainObserved,
@@ -178,7 +177,6 @@ export function useViewLiveData(view: View | null, owner: string, enabled: boole
 
   const sources = useMemo(() => (enabled ? sourcesOfView(view) : []), [enabled, view]);
   const needsRooms = enabled && (picking || sources.some(ref => ref.kind === "chat"));
-  const needsForum = enabled && (picking || sources.some(ref => ref.kind === "forum"));
   const needsFeed = enabled && (picking || sources.some(ref => ref.kind === "feed"));
   const sourceKey = sources.map((ref) => formatCanonical(ref)).join("\n");
   sourcesRef.current = sources;
@@ -336,25 +334,6 @@ export function useViewLiveData(view: View | null, owner: string, enabled: boole
     };
   }, [enabled, gunReady, owner, see?.ready]);
 
-  const readForum = useCallback(async (signal: AbortSignal) => {
-    const response = await fetch("/api/forum", { cache: "no-store", signal });
-    if (signal.aborted) return false;
-    if (response.status === 401 || response.status === 403) {
-      forumCache.current = [];
-      setChannels([]);
-      notify();
-      return false;
-    }
-    if (response.ok) {
-      const parsed = readForumCatalog(await response.json());
-      if (signal.aborted || !parsed) return false;
-      forumCache.current = parsed.messages;
-      setChannels(parsed.channels);
-      notify();
-    }
-    return true;
-  }, [notify]);
-
   const readFeed = useCallback(async (signal: AbortSignal) => {
     const response = await fetch("/feed-cache/snapshot.json", { signal });
     if (response.ok) {
@@ -365,7 +344,6 @@ export function useViewLiveData(view: View | null, owner: string, enabled: boole
     }
     return true;
   }, [rememberItems]);
-  useVisibleRead(needsForum, readForum, FORUM_POLL_MS);
   useVisibleRead(needsFeed, readFeed, FEED_POLL_MS);
 
   useEffect(() => {

@@ -105,24 +105,6 @@ test("both SEA suites use one admission and the actual auxiliary session route",
     }
   });
 });
-test("absent-grant anonymous consent and withdrawal cannot touch native fixture outbox", async () => {
-  const h = await fixture();
-  try {
-    assert.equal((await h.request("/api/experiments", { action: "consent", allowed: true })).status, 200);
-    const evaluation = await h.request("/api/experiments", { action: "evaluate" }); assert.equal(evaluation.status, 200);
-    const shown = await evaluation.json(); assert.equal(shown.consented, true); assert.equal(shown.variant, "create"); assert.equal(typeof shown.display, "string");
-    const exposure = await h.request("/api/experiments", { action: "exposure", display: shown.display, eventId: "12345678-1234-4234-8234-123456789abc" });
-    assert.equal(exposure.status, 200); assert.equal((await exposure.json()).accepted, true);
-    assert.ok([...h.records.values()].some(row => JSON.parse(row.value).rows.some((event: { delivered: string[] }) => event.delivered.includes("primary"))));
-    const beforeForeignTenant = JSON.stringify([...h.records]);
-    assert.equal((await h.request("/api/experiments", { action: "consent", allowed: true, tenant: "77777777-7777-7777-7777-777777777777" })).status, 400);
-    assert.equal(JSON.stringify([...h.records]), beforeForeignTenant);
-    h.jar.delete("__Host-nightly-run-grant"); const saved = JSON.stringify([...h.records]), before = h.state.network;
-    for (const body of [{ action: "consent", allowed: false }, { action: "consent", allowed: true }, { action: "evaluate" }])
-      assert.equal((await h.request("/api/experiments", body)).status, 503);
-    assert.equal(h.state.network, before); assert.equal(JSON.stringify([...h.records]), saved);
-  } finally { await h.close(); }
-});
 test("old fixture and wallet credentials cannot become SEA owners; unrelated SEA remains usable", async (t) => {
   const h = await fixture(), unrelated = await createSeaPair();
   const at = nextAclFixtureSecond();
@@ -158,7 +140,6 @@ test("navigation stays policy-enclosed, unknown API paths refuse and close is no
     for (const path of ["/", "/feed", "/identity/devices", "/feed-cache/snapshot.json"]) assert.equal((await h.request(path)).status, 200);
     assert.equal((await h.request("/api/unknown", {})).status, 503);
     assert.equal((await h.request("/api/identity/startup/availability")).status, 503); // No private mapping fixture installed.
-    assert.equal((await h.request("/api/internal/nightly-run", {})).status, 409);
     assert.equal((await h.router.request(new Request("https://s3r.ch/"))).status, 503);
     const before = h.state.complete; await h.router.close(); assert.equal((await h.request("/")).status, 503); assert.equal(h.state.complete, before);
   } finally { await h.close(); }

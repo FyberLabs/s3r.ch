@@ -1,4 +1,4 @@
-import { ExperimentHero } from "@/components/ExperimentHero";
+import { HomeHero } from "@/components/HomeHero";
 import { FeatureCards } from "@/components/FeatureCards";
 import { IdentityBar } from "@/components/IdentityBar";
 import { PublicFeedPreview } from "@/components/PublicFeedPreview";
@@ -24,7 +24,7 @@ export default function Home() {
     <>
       <section className="landing-hero px-4 py-16 sm:py-24">
         <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-2 lg:items-start">
-          <ExperimentHero />
+          <HomeHero />
           <div id="sign-in" className="scroll-mt-24 [&>.instrument-panel]:mt-0">
             <IdentityBar />
           </div>

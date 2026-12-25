@@ -79,8 +79,8 @@ describe("public marketing copy", () => {
 
   it("puts real sign-in and the public snapshot on the home page", () => {
     const page = read("../app/page.tsx");
-    assert.equal(page.includes("<ExperimentHero />"), true);
-    const home = page + read("../components/ExperimentHero.tsx");
+    assert.equal(page.includes("<HomeHero />"), true);
+    const home = page + read("../components/HomeHero.tsx");
     const preview = read("../components/PublicFeedPreview.tsx");
     const layout = read("../app/layout.tsx");
     const agents = read("../public/llms.txt");
@@ -207,7 +207,7 @@ describe("public marketing copy", () => {
       }
     }
     assert.equal(
-      read("../components/ExperimentHero.tsx").includes(
+      read("../components/HomeHero.tsx").includes(
         "Live today: posts, rooms, forums, and squads.",
       ),
       true,
