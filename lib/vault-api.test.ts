@@ -20,7 +20,7 @@ function setup(){
     putObject:async(id,bytes)=>{calls++;objects.set(id,bytes);after();},getObject:async id=>{calls++;after();return objects.get(id)??null;}
   })});
   const fetcher=(async(url,init)=>{assert.equal(init?.credentials,'same-origin');assert.equal(init?.redirect,'error');
-    const headers=new Headers(init?.headers);headers.set('Origin',origin);return service(new Request(url,{...init,headers}));}) as typeof fetch;
+    const headers=new Headers(init?.headers);headers.set('Origin',origin);return service(new Request(new URL(String(url),origin),{...init,headers}));}) as typeof fetch;
   const client=createVaultApiTransport({origin,owner,vaultId,sign,fetch:fetcher,clock:()=>now});
   return {service,client,calls:()=>calls,setSession:(s:typeof session)=>{session=s;},setNow:(n:number)=>{now=n;},after:(f:()=>void)=>{after=f;}};
 }
