@@ -1,3 +1,4 @@
+import {groupTransport} from "./media-group-request";
 import { spanFetch } from "./spanopticon";
 import {wrapGroupKeyToMembers,openGroupKeyReaderWrap} from "sociacl-ids/group-reader-wrap";
 import {groupKeySnapshotId,type PrivateGroupSnapshot,type PrivateMediaManifest} from "sociacl-ids/private-media";
@@ -44,19 +45,7 @@ export async function parseGroupWrapBundle(value:unknown,principal:string):Promi
 
 export function createGroupWrapClient(principal:string,fetcher:typeof fetch= spanFetch,clock=()=>Date.now()/1000){
   if(!isSeaPubkey(principal))return fail();
-  const deadline=(signal?:AbortSignal)=>AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(4000)]);
-  async function request(action:GroupWrapAction,body:Record<string,unknown>,signal:AbortSignal){
-    const parsed=parseGroupCommand(action,body,principal),raw=JSON.stringify(parsed);
-    if(new TextEncoder().encode(raw).length>groupRequestLimit(action))return fail();
-    signal.throwIfAborted();
-    const response=await fetcher('/media/groups/'+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-      headers:{'Content-Type':'application/json'},body:raw});
-    if(response.status!==200||response.headers.get('content-type')?.split(';')[0]!=="application/json"){
-      await response.body?.cancel().catch(()=>{});return fail();
-    }
-    const result=parseGroupCommandResult(action,await readBoundedIdentityJson(response,groupResponseLimit(action),signal),parsed,clock(),principal);
-    signal.throwIfAborted();return result;
-  }
+  const {deadline,request}=groupTransport(principal,fetcher,clock,fail);
   async function openCurrent(scope:MediaGroupScope,epriv:string,epub:string,signal?:AbortSignal){
       scope=parseMediaGroupScope(scope);
       const held=deadline(signal),value=await request('wrap-read',scope,held);
