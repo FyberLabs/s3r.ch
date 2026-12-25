@@ -1,4 +1,8 @@
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
+import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
+import { resolveForumOwnerAccount } from "./identity/forum-owner-chain";
+import { retiredAuthoritySigner } from "./identity/forum-grant-cancel-arbitration";
+import { forumRowEdgeContext, verifyForumAuthorityRowAtEdge } from "./identity/forum-edge-verify";
 import { isForumObjectId } from "./identity/forum-check";
 
 export const FORUM_SNAPSHOT_ROW_CAP = 1024;
@@ -33,8 +37,29 @@ export function ownedForumAuthorityRows(
   return { rows: owned, bytes: Buffer.byteLength(JSON.stringify(owned), "utf8") };
 }
 
+// Discount only authenticated retired rows with a verified current-key
+// replacement in the same slot. Same-key edits still consume quota. All
+// history remains subject to the source-wide snapshot limits.
+function chargeableRows(snapshot: ForumAuthoritySnapshot, principal: string, rows: AuthorityEnvelope[]) {
+  const at = snapshot.completeThrough;
+  const rotations = snapshot.history.accounts.find(a => a.principal === principal)?.rotations;
+  if (!rotations?.length) return rows;
+  const account = resolveForumOwnerAccount(principal, rotations, at, null);
+  if (!account.ok) return rows;
+  const edge = forumRowEdgeContext(snapshot, principal, at, account.currentKey);
+  const current = new Set<string>();
+  const retired = new Set<AuthorityEnvelope>();
+  for (const row of rows) {
+    const parsed = parseForumAuthority(row.kind, row.record);
+    if (!parsed || row.soul !== parsed.soul || (parsed.cancellation && !parsed.row.issuedAt)) continue;
+    if (retiredAuthoritySigner(parsed, account.history.rotations)) retired.add(row);
+    else if (verifyForumAuthorityRowAtEdge(parsed.kind, parsed.row, edge)) current.add(parsed.soul);
+  }
+  return rows.filter(row => !retired.has(row) || !current.has(row.soul));
+}
+
 export function forumOwnerQuotaExceeded(
-  snapshot: { rows: readonly AuthorityEnvelope[] },
+  snapshot: ForumAuthoritySnapshot,
   principal: string,
   enrolledPrincipals: number,
 ): boolean {
@@ -44,5 +69,7 @@ export function forumOwnerQuotaExceeded(
     rows.filter(row => row.kind === "object" && isForumObjectId((row.record as { object: string }).object, "room")).map(row => row.soul),
   );
   if (roomObjects.size > 32) return true;
-  return rows.length > rowQuota || bytes > byteQuota;
+  if (rows.length <= rowQuota && bytes <= byteQuota) return false;
+  const charged = chargeableRows(snapshot, principal, rows);
+  return charged.length > rowQuota || Buffer.byteLength(JSON.stringify(charged), "utf8") > byteQuota;
 }

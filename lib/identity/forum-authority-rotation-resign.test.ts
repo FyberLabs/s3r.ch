@@ -17,6 +17,7 @@ import {
   forumAuthorityRotationResignComplete,
   planForumAuthorityRotationResign,
 } from "./forum-authority-rotation-resign";
+import { forumOwnerQuotaExceeded } from "../forum-statement-owner-quota";
 import { finishForumRotation } from "./forum-rotation-client";
 import { handleForumRotation, rotationBatches } from "../squad-forum-authority-resign";
 import type { BotStatementSource } from "../forum-bot-statement-admission";
@@ -424,4 +425,17 @@ test("an exhausted HAM slot rejects the whole plan before signing or publishing"
   }), /hamState exhausted/);
   const last = planForumAuthorityRotationResign(rotatedSnapshot([revoke]), owner, pub(2), time);
   assert.equal(last[0].fields.hamState, Number.MAX_SAFE_INTEGER);
+});
+
+test("post-rotation writes charge current rows and unreplaced history only", () => {
+  const fields = { owner, object: forum, accessor: helper, stated: 1, from: 0, until: time + 100 };
+  const original = sign("see", { ...fields, hamState: 1 });
+  const replacement = sign("see", { ...fields, issuedAt: time - 5, hamState: 2 }, 2);
+  const write = sign("post", { ...fields, issuedAt: time - 1, hamState: 3 }, 2);
+  // 256 enrolled principals give each owner two slots.
+  assert.equal(forumOwnerQuotaExceeded(rotatedSnapshot([original, replacement, write]), owner, 256), false);
+  const edit = sign("see", { ...fields, issuedAt: time - 2, hamState: 4 }, 2);
+  assert.equal(forumOwnerQuotaExceeded(rotatedSnapshot([replacement, edit, write]), owner, 256), true);
+  const unrelated = sign("see", { ...fields, accessor: pub(4), hamState: 5 });
+  assert.equal(forumOwnerQuotaExceeded(rotatedSnapshot([unrelated, replacement, write]), owner, 256), true);
 });
