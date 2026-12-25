@@ -51,3 +51,14 @@ The selected SEA key must match the current verified browser login. A replaced l
 Master builds upload the checked `dist/` tree as the `site-assets` artifact. This workflow does not deploy the site or promote a release.
 
 Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.
+
+### First sign-in
+
+PKCE authenticates the account before SEA enrollment. When the ID token has
+neither signing claim, the browser requests an account-bound challenge from
+Spanopticon Auth at `NEXT_PUBLIC_SEA_AUTH_ORIGIN`. It stores a locally
+generated pair in origin IndexedDB and submits only its signing public key,
+challenge and signature. A previously enrolled account requires its original
+key. Authentication alone does not enable graph operations. Clearing site
+data loses this local key. The service cannot recover it.
+See [the enrollment contract](https://github.com/hyperme-sh/spanopticon/pull/251).

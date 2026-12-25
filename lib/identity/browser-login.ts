@@ -6,6 +6,8 @@ const pendingKey = "s3rch.pkce";
 let active: { session: IdentitySession; token: string } | undefined;
 let completing: Promise<IdentitySession | null> | undefined;
 let generation = 0;
+let enrollmentFailure = "";
+export function enrollmentMessage() { return enrollmentFailure; }
 
 function issuer() {
   const value = new URL(process.env.NEXT_PUBLIC_OIDC_ISSUER ?? "");
@@ -80,7 +82,24 @@ async function completeLogin(code: string, state: string | null) {
     throw Error("Invalid login response");
   }
   const expiresAt = Math.min(payload.exp! * 1000, Date.now() + result.expires_in * 1000);
-  const session = parseIdentitySessionPayload({ ...payload, expiresAt });
+  enrollmentFailure = "";
+  let session = parseIdentitySessionPayload({ ...payload, expiresAt });
+  if (!session && payload.principal === undefined && payload.currentKey === undefined) {
+    const { enroll } = await import("./browser-enrollment");
+    const { rememberUnlockedMeshPair } = await import("./unlocked-mesh");
+    const current = () => attempt === generation && expiresAt > Date.now();
+    try {
+      const { pair, account } = await enroll(result.access_token, current);
+      if (!current()) throw Error("Login ended");
+      session = parseIdentitySessionPayload({ principal: pair.pub, currentKey: pair.pub, expiresAt });
+      if (session) rememberUnlockedMeshPair(account, pair);
+    } catch (error) {
+      if (current()) enrollmentFailure = error instanceof Error && error.message === "Original device required"
+        ? "Signed in. Use the device that holds your signing key."
+        : "Signed in. Could not verify your browser key. Please sign in again.";
+      throw error;
+    }
+  }
   if (!session || attempt !== generation) throw Error("No active SEA principal");
   history.replaceState(null, "", destination.href);
   active = { session, token: result.access_token };
@@ -101,6 +120,7 @@ export function readLogin() {
 }
 
 function clearLogin() {
+  enrollmentFailure = "";
   generation++;
   active = undefined;
   try { sessionStorage.removeItem(pendingKey); } catch { /* No pending storage. */ }

@@ -1,6 +1,7 @@
 "use client";
 
 import { exportOperatorBinding, operatorBindingDomain } from "@/lib/identity/operator-binding-export";
+import { enrollmentMessage } from "@/lib/identity/browser-login";
 import { readUnlockedMeshPair, readUnlockedMeshRevision } from "@/lib/identity/unlocked-mesh";
 import { exportOwnerLinkEvidence } from "@/lib/identity/owner-link-evidence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -610,12 +611,13 @@ function IdentityBarInner() {
 
   return (
     <div className={`mt-10 ${panel}`}>
+      {!session && enrollmentMessage() && <p role="alert">{enrollmentMessage()}</p>}
       <h2 className="text-lg font-semibold text-ink">{session ? "Your session" : "Sign in to s3r.ch"}</h2>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         {session ? (
           <>
             <p className="text-sm font-medium text-ink">
-              {truncateAddress(session.address)}
+              {session.address ? truncateAddress(session.address) : truncateAddress(session.principal)}
             </p>
             {String(sessionSigningKey(session)) !== String(sessionPrincipal(session)) ? (
               <p className="basis-full text-xs text-ink-muted">
