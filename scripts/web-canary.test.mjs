@@ -23,7 +23,7 @@ test("browser attributes the document and origin using one context", async () =>
       return { status: () => 200, url: () => url, headers: () => ({ "x-s3rch-worker-version": worker }), body: async () => bytes };
     },
     evaluate: async run => {
-      assert.match(String(run), /fetch\("\/api\/version"/);
+      assert.match(String(run), /fetch\("\/version\.json"/);
       paths.push("/version.json");
       return { worker, revision };
     },
