@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { prove } from "./browser-enrollment";
+import { prove, restoreKey } from "./browser-enrollment";
 import { createSeaPair } from "./sea";
 
 test("SEA enrollment signs only a fresh account challenge and never sends private fields", async () => {
@@ -15,4 +15,23 @@ test("SEA enrollment signs only a fresh account challenge and never sends privat
   assert.ok(await crypto.subtle.verify({name:"ECDSA", hash:"SHA-384"}, key,
     Buffer.from(proof.signature, "base64url"), new TextEncoder().encode(message)));
   await assert.rejects(prove({...start, principal: "another"}, pair), /Original device/);
+});
+
+test("optional key restoration stays locked when IndexedDB denies opening", async () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  const tenant = process.env.NEXT_PUBLIC_MEDIA_TENANT_ID;
+  let attempted = false;
+  try {
+    process.env.NEXT_PUBLIC_MEDIA_TENANT_ID = "d0947494-3974-46c4-926a-e5d3d7483d5d";
+    Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: {
+      open() { attempted = true; throw new Error("Storage denied"); }
+    } });
+    assert.equal(await restoreKey("https://issuer.example", "subject", "key"), undefined);
+    assert.ok(attempted);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "indexedDB", previous);
+    else Reflect.deleteProperty(globalThis, "indexedDB");
+    if (tenant === undefined) delete process.env.NEXT_PUBLIC_MEDIA_TENANT_ID;
+    else process.env.NEXT_PUBLIC_MEDIA_TENANT_ID = tenant;
+  }
 });

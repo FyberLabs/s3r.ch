@@ -72,9 +72,10 @@ export async function enroll(token: string, current: () => boolean) {
 export async function restoreKey(issuer: string, subject: string, key: string) {
   const tenant = process.env.NEXT_PUBLIC_MEDIA_TENANT_ID;
   if (!tenant || !subject || !globalThis.indexedDB) return;
-  const scope = JSON.stringify(["s3rch-sea-v1", tenant, issuer, "s3rch-web", subject]);
+  const scope = JSON.stringify(["s3rch-sea-v1", tenant.toLowerCase(), issuer, "s3rch-web", subject]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scope));
   const account = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
-  const pair = await localPair({account, principal: key});
+  // A verified session can continue without an unlocked signing key.
+  const pair = await localPair({account, principal: key}).catch(() => undefined);
   if (pair?.pub === key) return {account, pair};
 }
