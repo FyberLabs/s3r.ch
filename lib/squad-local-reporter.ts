@@ -1,9 +1,10 @@
+import { serviceTarget } from "./spanopticon";
 import { readBoundedIdentityJson } from "./identity/bounded-json";
 import { LOCAL_SQUAD_ARTIFACT_SCOPES } from "./squad-agent-enrollment";
 import { openSquadAgentIdentity } from "./squad-agent-identity";
 import { parseLocalSquadArtifact } from "./squad-local-artifact";
 
-export function openLocalSquadArtifactPublisher(identityFile: string, send: typeof fetch = fetch) {
+export function openLocalSquadArtifactPublisher(identityFile: string, send: typeof fetch = fetch, forums = process.env.NEXT_PUBLIC_FORUMS_URL) {
   const identity = openSquadAgentIdentity(identityFile, send);
   return async (value: unknown, stopped: AbortSignal) => {
     if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -19,7 +20,9 @@ export function openLocalSquadArtifactPublisher(identityFile: string, send: type
     signal.throwIfAborted();
     const signature = identity.signLocalArtifact(artifact, taskRevision);
     const { forum, origin } = identity;
-    const response = await send(origin + "/forums/" + encodeURIComponent(forum) + "/project", {
+    const target = serviceTarget("/forums/" + encodeURIComponent(forum) + "/project", {forums});
+    if (target.origin === origin) throw Error("External forums service required");
+    const response = await send(target.href, {
       method: "POST", redirect: "error", credentials: "omit", cache: "no-store", signal,
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
       body: JSON.stringify({ action: "local-artifact", forum, taskRevision, artifact, signature }),

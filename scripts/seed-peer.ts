@@ -34,7 +34,7 @@ async function serve(request: IncomingMessage, response: ServerResponse) {
     return;
   }
   if (request.method === "GET" || request.method === "HEAD") {
-    if (url.pathname === "/api/version") {
+    if (["/api/version", "/version.json"].includes(url.pathname)) {
       const result = Response.json({ revision: buildRevision() }, { headers: { "Cache-Control": "no-store" } });
       response.writeHead(result.status, Object.fromEntries(result.headers));
       response.end(request.method === "HEAD" ? undefined : await result.text());

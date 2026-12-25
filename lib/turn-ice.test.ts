@@ -48,6 +48,8 @@ describe("browser allocate consume", () => {
     assert.equal(TURN_ALLOCATE_PATH, "/turn");
     assert.equal(seen[0].url, TURN_ALLOCATE_PATH);
     assert.equal(seen[0].init?.method, "POST");
+    assert.equal(new Headers(seen[0].init?.headers).get("content-type"), "application/json");
+    assert.deepEqual(JSON.parse(String(seen[0].init?.body)), {ttlSec: 300});
     assert.equal(seen[0].init?.credentials, "omit");
     assert.equal(seen[0].init?.redirect, "error");
     assert.deepEqual(allocated, parseAllocateResponse(allocation));

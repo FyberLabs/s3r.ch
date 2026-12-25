@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const forbidden = /^(?:next|@azure|pg|express|fastify|undici|node:worker_threads)(?:\/|$)/;
-const sensitive = /(?:_API_KEY$|_SECRET|^S3RCH_(?:SERVICE_CREDENTIAL|MEDIA_SIGNING_KEY|SESSION_SIGNING_KEY))/;
+const sensitive = /(?:^|_)(?:SECRET|CREDENTIAL|PASSWORD|TOKEN|KEY|AUTH$)/;
 
 export function findings(path, source) {
   const hits = [];
@@ -35,7 +35,8 @@ export function findings(path, source) {
     const env = /\benv\s*(?:\??\.\s*(\w+)|\[\s*(?:["'`](\w+)["'`]|(\w+)))/g;
     for (const [, property, literal, variable] of source.matchAll(env)) {
       const key = property ?? literal ?? names.get(variable);
-      if (key && sensitive.test(key)) hits.push("setting " + key);
+      if (!key) hits.push("computed setting");
+      else if (sensitive.test(key)) hits.push("setting " + key);
     }
     for (const [, keys] of source.matchAll(/\{([^{}]+)\}\s*=\s*(?:(?:process|import\.meta)\.)?env\b/g)) {
       for (const key of keys.split(",")) {
