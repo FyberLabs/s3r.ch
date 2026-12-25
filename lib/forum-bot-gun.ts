@@ -1,5 +1,6 @@
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
 import { resolvePrincipalSigningKeyForForumSignature, type PrincipalContentEvidence } from "./identity/forum-principal-content";
+import { decodeGunReceipt } from "./room-chat-admission";
 import { recoveryObject } from "./identity/forum-recovery-records";
 import type { SignedBotStatement } from "./forum-bot-channel";
 import type { createForumBotWorker } from "./forum-bot-worker";
@@ -43,12 +44,12 @@ export function createForumBotGunTransport(input: {
       const events: [string, SignedBotStatement][] = [];
       const candidates: [BotTaskMessage, SignedBotStatement][] = [];
       for (const [id, raw] of [...incoming]) {
-        if (delivered.has(id)) { incoming.delete(id); continue; }
+        if (delivered.has(id) && ![...tasks.values()].some(task => task.envelope.id === id)) { incoming.delete(id); continue; }
         const hint = forumStatementFromNode(raw, forum), sig = signatureOf(raw);
         if (!hint || hint.id !== id || !sig) { incoming.delete(id); continue; }
         const rawEnvelope = recoveryObject(raw);
         const bind = rawEnvelope && typeof rawEnvelope.bind === "string" ? rawEnvelope.bind : undefined;
-        const acceptance = rawEnvelope?.acceptance;
+        const acceptance = decodeGunReceipt(rawEnvelope?.acceptance);
         const evidence: PrincipalContentEvidence | undefined =
           bind !== undefined || acceptance !== undefined ? { acceptance, bind } : undefined;
         const at = clock();
@@ -79,8 +80,14 @@ export function createForumBotGunTransport(input: {
         let progress = false;
         for (const [message, envelope] of candidates) {
           const old = tasks.get(message[2]);
-          if (old) { if (old.envelope.id !== envelope.id) incoming.delete(envelope.id); continue; }
-          if (tasks.size >= 4096) continue;
+          if (old) {
+            if (old.envelope.id !== envelope.id || old.envelope.signature !== envelope.signature) {
+              incoming.delete(envelope.id);
+              continue;
+            }
+            if (!envelope.acceptance || JSON.stringify(old.envelope) === JSON.stringify(envelope)) continue;
+          }
+          if (!old && tasks.size >= 4096) continue;
           const chain: SignedBotStatement[] = [envelope], seen = new Set<string>([message[2]]);
           let next = message[6];
           while (next && chain.length <= 5 && !seen.has(next)) {
@@ -90,6 +97,7 @@ export function createForumBotGunTransport(input: {
           if (next || chain.length > 5) continue;
           try { await worker.inspect(chain); } catch { continue; }
           tasks.set(message[2], { envelope, parent: message[6] }); progress = true;
+          if (delivered.has(envelope.id)) incoming.delete(envelope.id);
         }
         if (!progress) break;
       }
@@ -113,7 +121,7 @@ export function createForumBotGunTransport(input: {
       const id = node.id;
       return new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(Error("Bot publication acknowledgement unavailable")), 1500);
-        gun.get("s3rch").get("items").get(id).put(node, (ack: any) => {
+        gun.get("s3rch").get("items").get(id).put(node.acceptance === undefined ? node : { ...node, acceptance: JSON.stringify(node.acceptance) }, (ack: any) => {
           clearTimeout(timer); if (ack?.err) reject(Error("Bot publication refused")); else resolve();
         });
       });

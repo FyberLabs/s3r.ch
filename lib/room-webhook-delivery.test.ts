@@ -30,7 +30,12 @@ test("room webhook delivery checks access, signs each event, and bounds retries"
     },
   };
   const queue = createRoomWebhookDelivery(adapters);
-  const worker = createRoomWebhookDelivery(adapters);
+  const worker = createRoomWebhookDelivery({ ...adapters,
+    async canDeliver(sub, signal, event, proof) {
+      if (event?.id === "fixture-message") assert.equal(proof?.bind, "private-proof");
+      return adapters.canDeliver(sub);
+    },
+  });
   const room = "fixture-room", owner = "fixture-owner";
   const callback = "https://callback.example.test/room";
   const { signingKey, subscription } = await queue.subscribe({ room, owner, bot: "allowed", url: callback }, signal);
@@ -46,11 +51,13 @@ test("room webhook delivery checks access, signs each event, and bounds retries"
     id: "fixture-message", room, author: "fixture-agent", body: "fixture message",
     ts: at,
   };
-  await queue.enqueueRoom(room, [roomMessageWebhookEvent(message)], signal);
+  await queue.enqueueRoom(room, [roomMessageWebhookEvent(message)], signal,
+    new Map([[message.id, { ...message, v: 1 as const, sig: "signed", bind: "private-proof" }]]));
   await queue.enqueueRoom(room, [roomMessageWebhookEvent(message)], signal);
   assert.equal(await worker.deliverNext(signal), true);
   assert.equal(await worker.deliverNext(signal), false);
   const signed = messages[0];
+  assert.ok(!signed.payload.includes("private-proof"));
   const verify = (body: string) =>
     "sha256=" + createHmac("sha256", Buffer.from(signingKey, "hex")).update(body).digest("hex");
   assert.equal(signed.signature, verify(signed.payload));

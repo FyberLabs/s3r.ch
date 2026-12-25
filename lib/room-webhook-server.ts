@@ -58,13 +58,23 @@ function runtime() {
   if (!callback) return;
   const delivery = createRoomWebhookDelivery({
     records: createSpanopticonRecordStore({ origin, tenant, apiKey }), secret,
-    async canDeliver(subscription, signal, event) {
+    async canDeliver(subscription, signal, event, proof) {
       if (!await nativeRoomBotGun(site.origin).isShared(subscription.room, subscription.owner, signal)) return false;
       for (let attempt = 0; attempt < 2; attempt++) {
         const { at, graph } = await authorityFor(site, subscription.room, signal);
         const author = event?.type === "room.message.created" ? event.message.author : event?.object.author;
         const authoredAt = event?.type === "room.message.created" ? event.message.createdAt : event?.object.changedAt;
-        const allowed = (!author || (authoredAt !== undefined && !!graph.writerKey(author, authoredAt, at) &&
+        let verified = !!author && authoredAt !== undefined && !!graph.writerKey(author, authoredAt, at);
+        if (!verified && proof && event && proof.id === event.id && proof.author === author &&
+            proof.ts === authoredAt && proof.room === subscription.room &&
+            (event.type !== "room.message.created" || proof.body === event.message.text)) {
+          const reader = graph.writerKey(subscription.bot, at, at);
+          const admission = createRoomChatAdmission({
+            graph, clock: () => at, readerKey: () => reader ? signingKeyFromPubkey(reader) : null,
+          });
+          verified = !!await admission.receive(proof, subscription.room, encodeKey(event.id));
+        }
+        const allowed = (!author || (verified &&
           graph.checkForumSee(subscription.room, author, at).allowed &&
           graph.checkPost(subscription.room, author, at).allowed)) &&
           graph.ownerOf(subscription.room, at) === subscription.owner &&
@@ -233,7 +243,8 @@ async function collectRoomEvents(enabled: NonNullable<ReturnType<typeof runtime>
     const publishedAt = event.type === "room.message.created" ? event.message.createdAt : event.object.changedAt;
     return publishedAt >= at - collectionHistorySeconds;
   });
-  await delivery.enqueueRoom(room, events, signal);
+  const proofs = new Map(admitted.filter(row => row.bind && row.acceptance).map(row => [row.id, row]));
+  await delivery.enqueueRoom(room, events, signal, proofs);
 }
 
 let running = false;

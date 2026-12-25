@@ -37,6 +37,24 @@ function payload(input: unknown): ChatMessage | null {
   } catch { return null; }
 }
 
+// Gun stores nested objects as relations. A bounded scalar keeps the receipt
+// attached to this message when map().on() delivers the raw node.
+export function gunChatRow<T extends ChatMessage>(row: T) {
+  const receipt = (row as ChatMessage & PrincipalContentEvidence).acceptance;
+  return receipt === undefined ? row : { ...row, acceptance: JSON.stringify(receipt) };
+}
+
+export function decodeGunReceipt(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  if (value.length > 512) return null;
+  try { return JSON.parse(value); } catch { return null; }
+}
+
+export function signedChatContent(row: SignedRoomChat) {
+  const content = payload(row);
+  return content && { domain, ...content };
+}
+
 /** Shape-only immutable transport snapshot; this does not authenticate the row. */
 export function snapshotRoomChatEnvelope(input: unknown): SignedRoomChat | null {
   const parsed = payload(input);
@@ -50,7 +68,7 @@ export function snapshotRoomChatEnvelope(input: unknown): SignedRoomChat | null 
     ? (input as { acceptance?: unknown }).acceptance : undefined;
   let acceptance;
   if (rawReceipt !== undefined) {
-    const receipt = recoveryObject(rawReceipt);
+    const receipt = recoveryObject(decodeGunReceipt(rawReceipt));
     if (!receipt || Object.keys(receipt).length !== 3 || !recoveryInteger(receipt.acceptedAt) ||
         typeof receipt.observerKey !== "string" || receipt.observerKey.length > 129 ||
         typeof receipt.sig !== "string" || receipt.sig.length > 128) return null;

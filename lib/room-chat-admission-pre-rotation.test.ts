@@ -15,7 +15,7 @@ import { signForumAuthorityRow } from "./identity/forum-authority-sign";
 import { parseForumAuthority, type AuthorityKind } from "./identity/forum-authority-records";
 import { seaToPrincipalKey } from "./identity/forum-check";
 import type { ForumAuthoritySnapshot } from "./identity/forum-authority";
-import { createRoomChatAdmission, snapshotRoomChatEnvelope } from "./room-chat-admission";
+import { createRoomChatAdmission, gunChatRow, snapshotRoomChatEnvelope } from "./room-chat-admission";
 import { signForumRecord } from "./forum-sign";
 import { encodeKey } from "./identity/check";
 import { signingKeyFromPubkey } from "./identity/session-keys";
@@ -105,7 +105,11 @@ test("room chat receive admits pre-rotation messages with bind and acceptance", 
     clock: () => time,
   });
   const envelope = { ...payload, sig, bind, acceptance };
-  const queued = snapshotRoomChatEnvelope(envelope);
+  const wire = gunChatRow(envelope);
+  assert.equal(typeof wire.acceptance, "string");
+  assert.equal(snapshotRoomChatEnvelope({ ...wire, acceptance: "x".repeat(513) }), null);
+  const queued = snapshotRoomChatEnvelope({ ...wire, _: {} });
+  assert.deepEqual(queued?.acceptance, acceptance);
   assert.ok(queued);
   assert.notEqual(queued.acceptance, acceptance);
   assert.ok(Object.isFrozen(queued.acceptance));
