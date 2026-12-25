@@ -11,6 +11,7 @@
   "app/api/identity/nonce/route.ts route",
   "app/api/identity/oauth/callback/route.ts route",
   "app/api/identity/providers/route.ts route",
+  "app/api/identity/sea-signup/route.ts route",
   "app/api/identity/sea/[action]/route.ts route",
   "app/api/identity/session/route.ts route",
   "app/api/identity/startup/availability/route.ts route",
