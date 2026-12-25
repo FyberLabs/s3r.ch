@@ -6,12 +6,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { build } from "vite";
+import { checkRedirects, previewPage, site as origin } from "./fixtures/pkce-redirects.mjs";
 import { chromium } from "playwright-core";
 
 // Test the production bundle. The dev server opens its own HMR socket.
 const root = await mkdtemp(path.join(tmpdir(), "s3rch-static-feed-"));
 const port = process.env.STATIC_FEED_TEST_PORT || "3927";
-const origin = "http://127.0.0.1:" + port;
+const preview = "http://127.0.0.1:" + port;
 const body = "A cached public feed row";
 const liveBody = "A delayed revision from the mesh";
 const principal = "qofKIr6LBTeOscce8yCtdG4dO2KLp5uYWfdB4IJUKjhVAvJdv1UpbDpUXjhydgq3.NhfeSpYmLG9dnpi_kpLcKfj0Hb0omhR86doxE7XwuMAKYLHOHX6BnXpDHXyQ6g5f";
@@ -43,23 +44,24 @@ try {
   server.stderr.on("data", chunk => { log += chunk; });
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw new Error(log);
-    const res = await fetch(origin + "/feed-cache/snapshot.json").catch(() => null);
+    const res = await fetch(preview + "/feed-cache/snapshot.json").catch(() => null);
     if (res?.ok && (await res.json()).items?.[0]?.body === body) break;
     if (i === 99) throw new Error("Snapshot startup failed: " + log);
     await delay(100);
   }
   browser = await chromium.launch();
   const squad = await browser.newPage();
-  await squad.goto(origin + "/check-squad.html");
+  await squad.goto(preview + "/check-squad.html");
   assert.deepEqual(await squad.evaluate(async () => (await import("/check-squad.js")).exerciseSquad()), {
     signed: true, confirmed: true, bounded: true, formula: true,
     digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   });
   await squad.close();
-  const page = await browser.newPage();
+  const page = await previewPage(browser, preview);
   // Identity and Gun are controlled fixture endpoints for this browser check.
   const feedRows = page.locator("[data-feed-item]");
   const issuer = "https://issuer.example/realms/controlplane";
+  await checkRedirects(browser, preview, issuer);
   const { generateKeyPair, exportJWK, SignJWT } = await import("jose");
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const headers = { "access-control-allow-origin": origin };

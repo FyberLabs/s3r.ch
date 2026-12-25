@@ -18,7 +18,9 @@ No web process owns a durable account map, provider issuer pin, age record, foru
 
 ## Browser login
 
-Register each sign-in page as an exact return URI for the public `s3rch-web` client. Set `NEXT_PUBLIC_OIDC_ISSUER` to the HTTPS Keycloak realm URL. The browser creates a single-use S256 PKCE transaction, validates the returned ID token against the issuer keys and keeps the short-lived bearer token in memory. The signed principal and currentKey claims must identify valid SEA keys. No wallet address is promoted to a graph identity. Missing claims fail closed. Reloading requires sign-in again.
+The public `s3rch-web` client uses the [Infra callback declarations](https://github.com/FyberLabs/infra/pull/5286) and [Keycloak registration](https://github.com/hyperme-sh/controlplane-keycloak/pull/103). Each of `https://test.s3r.ch`, `https://s3r.ch` and `https://www.s3r.ch` has 13 exact redirects. Register `/` once and both slash forms of `/contacts`, `/feed`, `/feed/squad`, `/forum`, `/identity/devices` and `/media`. Workers Assets serves the SPA shell for these paths. Preserve the incoming pathname for both authorization and token exchange. Query parameters and fragments belong to local navigation state only.
+
+Set `NEXT_PUBLIC_OIDC_ISSUER` to the HTTPS Keycloak realm URL. The browser creates a single-use S256 PKCE transaction, validates the returned ID token against the issuer keys and keeps the short-lived bearer token in memory. The signed principal and currentKey claims must identify valid SEA keys. No wallet address is promoted to a graph identity. Missing claims fail closed. Reloading requires sign-in again.
 
 The [Spanopticon interface](https://github.com/hyperme-sh/spanopticon/blob/main/docs/s3rch-interfaces.md) still leaves the wallet link and CORS contracts open. Enable `NEXT_PUBLIC_DEVICE_URL` and `NEXT_PUBLIC_LINKED_URL` only after the auth service supplies the corresponding browser operations and issuer mapping. These are public service URLs, never credentials.
 
