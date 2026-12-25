@@ -1,5 +1,5 @@
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
-import { resolvePrincipalContentSigningKey, type PrincipalContentEvidence } from "./identity/forum-principal-content";
+import { resolvePrincipalSigningKeyForForumSignature, type PrincipalContentEvidence } from "./identity/forum-principal-content";
 import { recoveryObject } from "./identity/forum-recovery-records";
 import type { SignedBotStatement } from "./forum-bot-channel";
 import type { createForumBotWorker } from "./forum-bot-worker";
@@ -52,11 +52,14 @@ export function createForumBotGunTransport(input: {
         const evidence: PrincipalContentEvidence | undefined =
           bind !== undefined || acceptance !== undefined ? { acceptance, bind } : undefined;
         const at = clock();
-        const key = resolvePrincipalContentSigningKey(authority, hint.author, hint.ts, at, raw, evidence);
-        if (!key) continue;
-        const item = forumStatementFromNode(await readForumSignature(sig, key), forum), message = parseBotMessage(item?.body);
+        const resolved = await resolvePrincipalSigningKeyForForumSignature(
+          authority, hint.author, hint.ts, at, sig, evidence, readForumSignature,
+        );
+        if (!resolved) continue;
+        const { key, record: decoded } = resolved;
+        const item = forumStatementFromNode(decoded, forum), message = parseBotMessage(item?.body);
         if (!item || item.id !== id || item.author !== hint.author || item.ts !== hint.ts || !message || message[1] !== input.tenant ||
-            !sameEmbeddedPrincipal(item.author, id) || resolvePrincipalContentSigningKey(authority, item.author, item.ts, clock(), raw, evidence) !== key ||
+            !sameEmbeddedPrincipal(item.author, id) ||
             !authority.checkDirectSee(id, item.author, clock()).allowed || !authority.checkPost(id, item.author, clock()).allowed ||
             !authority.checkForumSee(id, principal, clock()).allowed) { incoming.delete(id); continue; }
         const envelope = Object.freeze({

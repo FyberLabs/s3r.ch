@@ -76,6 +76,14 @@ test("local approval reports bind the assigned bot and task without authorizing 
   assert.equal(c.status(task[2]), "pending");
 });
 
+test("status and cancel events accept optional transport evidence fields", async t => {
+  const f = await fixture(t), c = f.open(), task = f.task();
+  await c.receive([await f.signed(task)]);
+  const ack = await f.signed(["ack", f.tenant, task[2]], f.b);
+  await c.event({ ...ack, bind: "OSF1:" + "a".repeat(128) });
+  assert.equal(c.status(task[2]), "pending");
+});
+
 test("only the assigned bot reports status and only the issuer cancels pending work", async t => {
   const f = await fixture(t), c = f.open(), task = f.task();
   await c.receive([await f.signed(task)]);

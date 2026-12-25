@@ -21,8 +21,7 @@ const time = 500;
 const owner = forumRotationTestPub(1);
 const next = forumRotationTestPub(2);
 const observerParsed = parsePrincipalId(forumRotationTestPub(7));
-assert.ok(observerParsed.ok);
-const observer = observerParsed.value;
+const observer = observerParsed.ok ? observerParsed.value : (() => { throw new Error("observer"); })();
 const audience = "s3rch-content-test";
 const secret = (n: number) => { const b = new Uint8Array(48); b[47] = n; return b; };
 const pub = (n: number) => {
