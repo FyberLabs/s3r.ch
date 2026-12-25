@@ -588,3 +588,18 @@ test("group file adapter requires current unlocked identity before any read",asy
  forgetUnlockedMeshPair();await assert.rejects(browser.openGroup(object,tenant,owner,scope));assert.equal(calls,0);
  unlock();await assert.rejects(browser.openGroup(object,tenant,owner,scope));assert.equal(calls,1);
 });
+
+test("Kubo block requests omit credentials and refuse caller headers", async t => {
+  const {mediaTransport} = await import("./media-browser-session");
+  const url = "https://provider.example/api/v0/block/get?arg=fixture";
+  const send = t.mock.method(globalThis, "fetch", async (_url:unknown, init:RequestInit) => {
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers, undefined);
+    return new Response();
+  });
+  await mediaTransport(url, {method:"POST"});
+  assert.throws(() => mediaTransport(url, {method:"POST", headers:{Authorization:"refused"}}));
+  assert.throws(() => mediaTransport("https://provider.example/other", {method:"POST"}));
+  assert.equal(send.mock.callCount(), 1);
+});

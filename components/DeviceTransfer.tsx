@@ -6,17 +6,24 @@ import {useEffect,useState,useRef} from 'react';
 import {WalletDeviceTransfer} from './WalletDeviceTransfer';
 import {ReceiverFlow,SenderFlow} from 'sea-device-link-ui';
 import 'sea-device-link-ui/styles.css';
-import { serviceRequest, startLogin } from "@/lib/identity/browser-login";
+import { readLogin, serviceRequest, startLogin } from "@/lib/identity/browser-login";
 import {createDeviceClient,readDeviceSession,type DeviceSession} from '@/lib/identity/device-client';
 import {restoredKeyringRecords,type RestoredKeyringRecord} from '@/lib/identity/restored-keyring-storage';
 import {deviceRecords,type DeviceRecord} from '@/lib/identity/device-storage';
 import {subscribeUnlockedMeshPair} from '@/lib/identity/unlocked-mesh';
 import {identitySessionChanged} from './useIdentitySession';
 export function DeviceTransfer(){
+ const [loginRequired,setLoginRequired]=useState(false);
  const [session,setSession]=useState<DeviceSession>(),[generation,setGeneration]=useState(0),[failed,setFailed]=useState(false);
  useEffect(()=>{
   const abort=new AbortController();setSession(undefined);setFailed(false);
-  void readDeviceSession(abort.signal).then(s=>{if(!abort.signal.aborted)setSession(s);}).catch(()=>{if(!abort.signal.aborted)setFailed(true);});
+  setLoginRequired(false);
+  void readLogin().then(async login=>{
+    if(abort.signal.aborted)return;
+    if(!login){setLoginRequired(true);return;}
+    const config=await readDeviceSession(abort.signal);
+    if(!abort.signal.aborted)setSession(config);
+  }).catch(()=>{if(!abort.signal.aborted)setFailed(true);});
   return ()=>abort.abort();
  },[generation]);
  useEffect(()=>{
@@ -28,7 +35,7 @@ export function DeviceTransfer(){
  useEffect(()=>{if(!session?.expiresAt)return;const t=setTimeout(()=>setGeneration(v=>v+1),Math.max(0,session.expiresAt-Date.now()));return ()=>clearTimeout(t);},[session]);
  if(session?.wallet)return <WalletDeviceTransfer scope={session.scope}/>;
  return <div className="space-y-4 py-4"><p>Transfer your existing identity to a device you control. Confirm the full comparison on both devices. Your source identity stays on its device.</p>
-  {failed?<p role="alert">Device transfer is unavailable. The application needs its configured identity services.</p>:!session?<p role="status">Checking authorization…</p>:!session.authorized?<div><p>Authorize device transfer with your existing account on each device. This does not link or merge accounts.</p><button type="button" onClick={() => void startLogin()}>Authorize device transfer</button></div>:<Session key={generation} session={session} onCancel={()=>setGeneration(v=>v+1)}/>}
+  {failed?<p role="alert">Device transfer is unavailable. The application needs its configured identity services.</p>:!session&&!loginRequired?<p role="status">Checking authorization…</p>:!session?.authorized?<div><p>Authorize device transfer with your existing account on each device. This does not link or merge accounts.</p><button type="button" onClick={() => void startLogin()}>Authorize device transfer</button></div>:<Session key={generation} session={session} onCancel={()=>setGeneration(v=>v+1)}/>}
  </div>;
 }
 function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){

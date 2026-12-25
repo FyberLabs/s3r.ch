@@ -27,7 +27,7 @@ function controller(
   if (!config.squad) throw new Error("Squad context required for room authority");
   const squad = config.squad;
   const authority = createBrowserForumAuthority(config.config);
-  const browser = createSquadBrowserSource({ ...config, squad });
+  const browser = createSquadBrowserSource({ ...config, squad, fetch: spanFetch });
   const read = createHttpForumAuthorityReader({ endpoint: config.authorityEndpoint, squad });
   let generation = 0, active = true, pending = new AbortController();
   const signer = observeUnlockedForumSigner(pub => pub === session(), () => {
