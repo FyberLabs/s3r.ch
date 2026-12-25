@@ -6,11 +6,11 @@ type GrantKeyResult =
   | { status: "ready"; key: string }
   | { status: "denied" | "unavailable" };
 
-export async function readGrantKey(principal: string, issuedAt: number, signal?: AbortSignal): Promise<GrantKeyResult> {
+export async function readGrantKey(principal: string, issuedAt: number, signal?: AbortSignal, fetcher: typeof fetch = spanFetch): Promise<GrantKeyResult> {
   try {
     const query = new URLSearchParams({ principal, issuedAt: String(issuedAt) });
     const requestSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000);
-    const response = await spanFetch(`/grants?${query}`, {
+    const response = await fetcher(`/grants?${query}`, {
       credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store", signal: requestSignal,
     });
     if (!response.ok || response.redirected || !response.headers.get("content-type")?.startsWith("application/json")) {

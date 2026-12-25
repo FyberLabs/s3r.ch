@@ -123,7 +123,7 @@ for (const refusedStage of ["register", "put"] as const) {
     const f = fixture();
     let refuse = true, attempts = 0, canceled = 0;
     const fetcher: typeof fetch = async (url, init) => {
-      const objectRoute = /^\/api\/media\/media_/.test(String(url));
+      const objectRoute = /^\/media\/media_/.test(String(url));
       const selected = objectRoute && init?.method === (refusedStage === "register" ? "POST" : "PUT");
       if (selected) {
         attempts++;
