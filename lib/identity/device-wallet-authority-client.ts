@@ -1,3 +1,4 @@
+import { deviceRequest, currentSession } from "./browser-login";
 import { getAddress, stringToHex } from "viem";
 import type { Binding, Identity, Scope } from "sea-device-link";
 import { createAuthority } from "acl-sea-device-authority";
@@ -43,7 +44,7 @@ function walletTransferMessage(scope: Scope, principal: string, challenge: Chall
 }
 
 async function walletRequest(action: string, signal: AbortSignal, body?: unknown) {
-  const response = await fetch("/api/identity/device/wallet-" + action, {
+  const response = await deviceRequest("wallet-" + action, {
     credentials: "same-origin", mode: "same-origin", cache: "no-store", redirect: "error", signal,
     ...(body === undefined ? {} : {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),

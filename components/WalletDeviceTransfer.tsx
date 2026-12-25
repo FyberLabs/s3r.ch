@@ -9,6 +9,7 @@ import { activateDeviceKeyring } from "@/lib/identity/device-activation";
 import { exportDeviceSource } from "@/lib/identity/device-source";
 import { readFreshTestKeyring } from "@/lib/identity/fresh-test-keyring";
 import { createDeviceStorage, deviceRecords, prepareDeviceProtection, same, unlockDeviceRecord, type DeviceRecord } from "@/lib/identity/device-storage";
+import { currentSession } from "@/lib/identity/browser-login";
 import { authorizeReceivingWallet, createWalletTransferAuthority } from "@/lib/identity/device-wallet-authority-client";
 import { openRestoredKeyring, restoredKeyringRecords } from "@/lib/identity/restored-keyring-storage";
 import { createSeaSessionClient } from "@/lib/identity/sea-session-client";
@@ -42,7 +43,7 @@ function createTransfer(scope: Scope, onWalletChange: () => void, refresh: () =>
         const state = await wallet.authority.keyringState(record.binding.identity);
         return await activateDeviceKeyring(opened.keyring, record.binding.identity, state, {
           current: wallet.current,
-          signIn: pair => createSeaSessionClient({ base: "/api/identity/sea", origin: scope.destinationOrigin }).signIn(pair, signal),
+          signIn: pair => Promise.resolve(currentSession()?.currentKey === pair.pub),
           remember: pair => rememberUnlockedMeshPair(record.address, pair),
         });
       } finally { opened.keyring.fill(0); }

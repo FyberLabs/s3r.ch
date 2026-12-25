@@ -1,3 +1,4 @@
+import { serviceRequest } from "./browser-login";
 import { hasExactFields } from "./exact-fields";
 import { decodeJwt, decodeProtectedHeader } from "jose";
 import { parseEip55 } from "sociacl-ids";
@@ -20,7 +21,7 @@ export function createLinkedWalletClient(input: {
 }) {
   const origin = new URL(input.origin);
   if (origin.origin !== input.origin || origin.protocol !== "https:") throw Error("Explicit HTTPS origin required");
-  const fetcher = input.fetch ?? fetch, clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
+  const fetcher: typeof fetch = input.fetch ?? ((target, init) => serviceRequest(process.env.NEXT_PUBLIC_LINKED_URL, String(target).split("/").at(-1)!, init)), clock = input.clock ?? (() => Math.floor(Date.now() / 1000));
   const base = "/api/identity/sea";
   let active: AbortController | undefined;
   return Object.freeze({

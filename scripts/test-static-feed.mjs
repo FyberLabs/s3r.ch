@@ -49,18 +49,23 @@ try {
   const page = await browser.newPage();
   // Identity and Gun are controlled fixture endpoints for this browser check.
   const feedRows = page.locator("[data-feed-item]");
-  let signedIn = false;
-  await page.route("**/api/identity/session", route => signedIn
-    ? route.fulfill({ json: {
-      address: "0x0000000000000000000000000000000000000735", chainId: 1,
-      expiresAt: Date.now() + 3_600_000,
-      principal,
-      currentKey: principal,
-    } })
-    : route.fulfill({ status: 401, json: {} }));
-  await page.route("**/api/identity/logout", route => {
-    signedIn = false;
-    return route.fulfill({ json: {} });
+  const issuer = "https://issuer.example/realms/controlplane";
+  const { generateKeyPair, exportJWK, SignJWT } = await import("jose");
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const headers = { "access-control-allow-origin": origin };
+  await page.route(issuer + "/protocol/openid-connect/certs", async route => {
+    await route.fulfill({ headers, json: { keys: [{ ...await exportJWK(publicKey), kid: "test" }] } });
+  });
+  await page.route(issuer + "/protocol/openid-connect/token", async route => {
+    const form = new URLSearchParams(route.request().postData());
+    assert.equal(form.get("code_verifier"), "v".repeat(43));
+    assert.equal(form.get("redirect_uri"), origin + "/feed");
+    assert.equal(route.request().headers().cookie, undefined);
+    const token = await new SignJWT({
+      principal, currentKey: principal, nonce: "fixture", address: "0x0000000000000000000000000000000000000735",
+    }).setProtectedHeader({ alg: "RS256", kid: "test" }).setIssuer(issuer).setAudience("s3rch-web")
+      .setSubject("test").setIssuedAt().setExpirationTime("5m").sign(privateKey);
+    await route.fulfill({ headers, json: { id_token: token, token_type: "Bearer", access_token: "fixture", expires_in: 300 } });
   });
   await page.route("**/api/turn/allocate", route => route.fulfill({ status: 401, json: {} }));
   const requests = [];
@@ -108,10 +113,13 @@ try {
   assert.equal(sockets.length, 1);
   assert.deepEqual(requests.slice(returned).filter(url => url.startsWith("/api/")), []);
   assert.equal(requests.includes("/api/turn/allocate"), false);
-  signedIn = true;
-  const accountRequest = page.waitForRequest(request => new URL(request.url()).pathname === "/api/identity/session");
+  await page.evaluate(() => {
+    sessionStorage.setItem("s3rch.pkce", JSON.stringify({
+      state: "fixture", verifier: "v".repeat(43), nonce: "fixture", created: Date.now(), redirect: location.origin + "/feed",
+    }));
+    history.replaceState(null, "", "/feed?code=example&state=fixture");
+  });
   await page.getByRole("button", { name: "Account and posting", exact: true }).click();
-  await accountRequest;
   const signOut = page.getByRole("button", { name: "Sign out", exact: true });
   await signOut.waitFor();
   await page.getByText(body, { exact: true }).waitFor();
@@ -151,14 +159,9 @@ try {
   await page.getByText(body, { exact: true }).waitFor();
   assert.deepEqual(await feedRows.allTextContents(), anonymousRows);
 
-  const forumReads = () => requests.filter(url => url === "/api/forum").length;
-  const forumSession = page.waitForResponse(res => new URL(res.url()).pathname === "/api/identity/session");
   await page.goto(origin + "/forum");
-  await forumSession;
-  const identityReads = requests.filter(url => url === "/api/identity/session").length;
-  await delay(8500);
-  assert.equal(forumReads(), 0);
-  assert.equal(requests.filter(url => url === "/api/identity/session").length, identityReads);
+  await page.getByRole("button", { name: "Sign in with your account" }).waitFor();
+  assert.equal(requests.some(path => path.startsWith("/api/identity/") || path === "/api/forum"), false);
   console.log("Public snapshot parity across account changes and delayed mesh traffic passed.");
 } finally {
   await browser?.close();

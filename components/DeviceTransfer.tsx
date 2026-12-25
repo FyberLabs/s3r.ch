@@ -6,6 +6,7 @@ import {useEffect,useState,useRef} from 'react';
 import {WalletDeviceTransfer} from './WalletDeviceTransfer';
 import {ReceiverFlow,SenderFlow} from 'sea-device-link-ui';
 import 'sea-device-link-ui/styles.css';
+import { serviceRequest, startLogin } from "@/lib/identity/browser-login";
 import {createDeviceClient,readDeviceSession,type DeviceSession} from '@/lib/identity/device-client';
 import {restoredKeyringRecords,type RestoredKeyringRecord} from '@/lib/identity/restored-keyring-storage';
 import {deviceRecords,type DeviceRecord} from '@/lib/identity/device-storage';
@@ -27,7 +28,7 @@ export function DeviceTransfer(){
  useEffect(()=>{if(!session?.expiresAt)return;const t=setTimeout(()=>setGeneration(v=>v+1),Math.max(0,session.expiresAt-Date.now()));return ()=>clearTimeout(t);},[session]);
  if(session?.wallet)return <WalletDeviceTransfer scope={session.scope}/>;
  return <div className="space-y-4 py-4"><p>Transfer your existing identity to a device you control. Confirm the full comparison on both devices. Your source identity stays on its device.</p>
-  {failed?<p role="alert">Device transfer is unavailable. The application needs its configured identity services.</p>:!session?<p role="status">Checking authorization…</p>:!session.authorized?<div><p>Authorize device transfer with your existing account on each device. This does not link or merge accounts.</p><a href="/api/identity/device/authorize">Authorize device transfer</a></div>:<Session key={generation} session={session} onCancel={()=>setGeneration(v=>v+1)}/>}
+  {failed?<p role="alert">Device transfer is unavailable. The application needs its configured identity services.</p>:!session?<p role="status">Checking authorization…</p>:!session.authorized?<div><p>Authorize device transfer with your existing account on each device. This does not link or merge accounts.</p><button type="button" onClick={() => void startLogin()}>Authorize device transfer</button></div>:<Session key={generation} session={session} onCancel={()=>setGeneration(v=>v+1)}/>}
  </div>;
 }
 function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
@@ -55,7 +56,7 @@ function Session({session,onCancel}:{session:DeviceSession;onCancel:()=>void}){
  useEffect(()=>{const abort=new AbortController();linkedAbort.current=abort;return ()=>abort.abort();},[]);
  async function linked(action:'start'|'finish'|'cancel'){
   const signal=linkedAbort.current.signal;signal.throwIfAborted();
-  const response=await fetch('/api/identity/sea/linked-oidc-'+action,{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Device-Context':session.context??''},body:'{}'});
+  const response=await serviceRequest(process.env.NEXT_PUBLIC_LINKED_URL, 'linked-oidc-'+action,{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Device-Context':session.context??''},body:'{}'});
   if(!response.ok)throw Error();const value=await readBoundedIdentityJson(response,16384,signal);signal.throwIfAborted();
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value as Record<string,unknown>;
  }
