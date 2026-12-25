@@ -22,12 +22,20 @@ export function findings(path, source) {
     dependency(match[1]);
   }
   if (!/^(?:scripts|tools)\//.test(path) && !/\.(?:test|spec)\./.test(path)) {
-    for (const [, key] of source.matchAll(/\bserviceSecret\s*\(\s*[\w.]+\s*,\s*["'](\w+)/g)) {
-      if (sensitive.test(key)) hits.push("setting " + key);
+    const names = new Map();
+    for (const [, name, value] of source.matchAll(/\bconst\s+(\w+)\s*=\s*["'`](\w+)["'`]/g)) {
+      names.set(name, value);
     }
-    const env = /\benv\s*(?:\??\.\s*|\[\s*["'])(\w+)/g;
-    for (const [, key] of source.matchAll(env)) {
-      if (sensitive.test(key)) hits.push("setting " + key);
+    // Every helper call reads a credential, even when a computed name cannot
+    // be resolved here. Only report setting identifiers, never their values.
+    for (const [, literal, variable] of source.matchAll(/\bserviceSecret\s*\(\s*[\w.]+\s*,\s*(?:["'`](\w+)["'`]|(\w+))?/g)) {
+      const key = literal ?? names.get(variable);
+      hits.push(key && sensitive.test(key) ? "setting " + key : "service credential");
+    }
+    const env = /\benv\s*(?:\??\.\s*(\w+)|\[\s*(?:["'`](\w+)["'`]|(\w+)))/g;
+    for (const [, property, literal, variable] of source.matchAll(env)) {
+      const key = property ?? literal ?? names.get(variable);
+      if (key && sensitive.test(key)) hits.push("setting " + key);
     }
     for (const [, keys] of source.matchAll(/\{([^{}]+)\}\s*=\s*(?:(?:process|import\.meta)\.)?env\b/g)) {
       for (const key of keys.split(",")) {
