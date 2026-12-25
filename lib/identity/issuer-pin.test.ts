@@ -5,8 +5,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { generateKeyPair, SignJWT } from "jose";
 import { oauthPkceCookieName } from "./cookies";
-import { writeFileSync } from "node:fs";
-import { FileLinkStore, migrateSpanopticonProviderRename, openLinks, parseLinkFile, useLinkStore } from "./link";
+import { FileLinkStore, openLinks, parseLinkFile, useLinkStore } from "./link";
 import { beginOAuth, finishOAuth } from "./oauth";
 import { approvedIssuerMove } from "./providers";
 
@@ -118,42 +117,6 @@ describe("login provider issuer pinning", () => {
     assert.ok("owner" in linked);
     assert.deepEqual(links.checkProviderIssuer("spanopticon", OLD), { ok: true, pinned: "first-use" });
     assert.equal(links.ownerForOAuth("f81d4fae-7dec-11d0-a765-00a0c91e6bf6"), linked.owner);
-  });
-
-  it("carries over a legacy default-provider issuer pin on load", () => {
-    fresh();
-    writeFileSync(file, JSON.stringify({ v: 1, people: [], providerIssuers: { panopticon: OLD } }));
-    const links = openLinks(new FileLinkStore(file));
-    assert.deepEqual(links.checkProviderIssuer("spanopticon", OLD), { ok: true, pinned: "existing" });
-    assert.deepEqual(pins(), { spanopticon: OLD });
-    assert.deepEqual(links.checkProviderIssuer("spanopticon", NEW), {
-      ok: false,
-      reason: "issuer-changed",
-      pinned: OLD,
-    });
-  });
-
-  it("rewrites namespaced oauth handles for the default provider id rename", () => {
-    fresh();
-    const wallet = "0x" + "2".repeat(40);
-    const legacySub = "panopticon:f%3Aldap%3Auser";
-    const migratedSub = "spanopticon:f%3Aldap%3Auser";
-    writeFileSync(
-      file,
-      JSON.stringify({
-        v: 1,
-        people: [{ owner: wallet, handles: [{ kind: "wallet", address: wallet }, { kind: "oauth", sub: legacySub, idp: null }] }],
-        oauthAge: [{ sub: legacySub, confirmedAt: "2026-01-01T00:00:00.000Z" }],
-      }),
-    );
-    const links = openLinks(new FileLinkStore(file));
-    assert.equal(links.ownerForOAuth(migratedSub), wallet);
-    const stored = JSON.parse(readFileSync(file, "utf8"));
-    assert.equal(stored.people[0].handles[1].sub, migratedSub);
-    assert.equal(stored.oauthAge[0].sub, migratedSub);
-    const scratch = parseLinkFile(stored);
-    assert.ok(scratch.ok);
-    if (scratch.ok) assert.equal(migrateSpanopticonProviderRename(scratch.file), false);
   });
 
   it("validates stored pins and parses the approval setting", () => {

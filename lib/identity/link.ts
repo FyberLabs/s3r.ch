@@ -27,9 +27,6 @@ import { identityLinkPath } from "../../identity-storage.cjs";
 
 export const LINK_FILE_V = 1;
 
-/** One-time v0 rename from the old default OIDC provider id (not a runtime alias). */
-const RENAMED_DEFAULT_OIDC_PROVIDER = { from: "panopticon", to: "spanopticon" } as const;
-
 const IDPS = ["microsoft", "github", "google"] as const;
 export type LinkIdp = (typeof IDPS)[number];
 
@@ -80,47 +77,6 @@ const SUB_MAX = 256;
 
 export function emptyLinkFile(): IdentityLinkFile {
   return { v: LINK_FILE_V, people: [] };
-}
-
-function rewriteLegacyDefaultProviderSub(sub: string): string {
-  const { from, to } = RENAMED_DEFAULT_OIDC_PROVIDER;
-  const prefix = `${from}:`;
-  return sub.startsWith(prefix) ? `${to}:${sub.slice(prefix.length)}` : sub;
-}
-
-/** Migrate pins and namespaced OAuth subs after the default provider id rename. */
-export function migrateSpanopticonProviderRename(file: IdentityLinkFile): boolean {
-  let changed = false;
-  const { from, to } = RENAMED_DEFAULT_OIDC_PROVIDER;
-  const issuers = file.providerIssuers;
-  if (issuers && Object.prototype.hasOwnProperty.call(issuers, from)) {
-    if (!Object.prototype.hasOwnProperty.call(issuers, to)) {
-      issuers[to] = issuers[from]!;
-    }
-    delete issuers[from];
-    if (Object.keys(issuers).length === 0) delete file.providerIssuers;
-    changed = true;
-  }
-  for (const person of file.people) {
-    for (const handle of person.handles) {
-      if (handle.kind !== "oauth") continue;
-      const next = rewriteLegacyDefaultProviderSub(handle.sub);
-      if (next !== handle.sub) {
-        handle.sub = next;
-        changed = true;
-      }
-    }
-  }
-  if (file.oauthAge) {
-    for (const row of file.oauthAge) {
-      const next = rewriteLegacyDefaultProviderSub(row.sub);
-      if (next !== row.sub) {
-        row.sub = next;
-        changed = true;
-      }
-    }
-  }
-  return changed;
 }
 
 export function linkFilePath(): string {
@@ -311,12 +267,7 @@ export function openLinks(store: LinkStore): Links {
         reason: loaded.reason === "unknown-version" ? "store-unreadable" : loaded.reason,
       };
     }
-    const file = loaded.file;
-    if (migrateSpanopticonProviderRename(file)) {
-      const saved = commit(file);
-      if (saved) return saved;
-    }
-    return { ok: true, file };
+    return { ok: true, file: loaded.file };
   }
 
   function linkUnlocked(input: { wallet: string; sub: string; idp: LinkIdp | null }): { owner: string } | LinkDenied {
