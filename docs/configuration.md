@@ -52,7 +52,6 @@ Settings outside this table (`SEED_SECRET`, `PORT`, `HOSTNAME`, `NODE_ENV`, and 
 | `GUN_SNAPSHOT` | no | `data/snapshot.json` under the cwd; the image sets `/app/data/snapshot.json` | no | JSON cache of seeder public items. |
 | `SPANOPTICON_API_KEY` | no | unset | yes | `X-Api-Key` for the TURN, oracles, and payments hops. All three of this key, `SPANOPTICON_TENANT_ID`, and that hop's base must be set or the hop stays unconfigured. |
 | `SPANOPTICON_TENANT_ID` | no | unset | no | Marketplace tenant UUID sent as `X-Tenant-ID`. An identifier. The process treats a missing value as unconfigured. |
-| `SPANOPTICON_TURN_BASE` | no | unset | no | TURN allocate origin, or that origin plus the `/api/v1` prefix the hop already joins. |
 | `S3RCH_FORUM_STORAGE` | no | file | no | Local forum file tooling accepts file mode only. |
 | `S3RCH_FORUM` | no | `data/forum-v2.json` under the cwd (`/app/data/forum-v2.json` in the image) | no | A configured file base path gets the suffix `.v2`. The principal store starts empty. |
 | `S3RCH_TEST_SQUAD_SCHEDULER_JWK` | no | unset | no | Server-only P-384 public JWK from the Infra TEST Key Vault. The API requires its versioned key ID and ES384 signatures for Squad scheduler assertions. |
