@@ -15,7 +15,7 @@ import {
   type ParsedAuthority,
 } from "./forum-authority-records";
 import { ownerChainContext, resolveForumOwnerAccount } from "./forum-owner-chain";
-import { forumAuthorityArbitrationWins, retiredAuthoritySigner } from "./forum-grant-cancel-arbitration";
+import { forumAuthorityArbitrationWins, isSuccessorSigningKey, retiredAuthoritySigner } from "./forum-grant-cancel-arbitration";
 import type { AuthenticatedForumHistory } from "./forum-history-adapter";
 
 export type ForumAuthorityResignIntent = Readonly<{
@@ -212,15 +212,16 @@ export function planForumAuthorityRotationResign(
   if (!Array.isArray(rotations)) return [];
   const resolved = resolveForumOwnerAccount(principal, rotations, at, null);
   if (!resolved.ok || resolved.currentKey !== currentKey) return [];
-  const epochs = new Map(resolved.history.rotations.map(r => [r.prevKey, r.seq]));
-  const candidates: { row: ParsedAuthority; epoch: number }[] = [];
+  const chain = resolved.history.rotations;
+  const epochs = new Map(chain.map(r => [r.prevKey, r.seq]));
+  const candidates: { row: ParsedAuthority; epoch: number; signer: string }[] = [];
   for (const envelope of snapshot.rows) {
     const row = rowNeedsResign(envelope, principal, rotations, at, currentKey, snapshot);
     if (!row) continue;
-    const signer = retiredAuthoritySigner(row, resolved.history.rotations);
+    const signer = retiredAuthoritySigner(row, chain);
     const epoch = signer && epochs.get(signer);
-    if (!epoch) throw Error("Unverified retired signer");
-    candidates.push({ row, epoch });
+    if (!signer || !epoch) throw Error("Unverified retired signer");
+    candidates.push({ row, epoch, signer });
   }
   // Reproduce graph precedence before assigning new, increasing HAM states.
   candidates.sort((a, b) => {
@@ -233,7 +234,12 @@ export function planForumAuthorityRotationResign(
   const seen = new Set<string>();
   const nextHamBySlot = new Map<string, number>();
   const intents: ForumAuthorityResignIntent[] = [];
-  for (const { row } of candidates) {
+  for (const { row, signer } of candidates) {
+    // A cancellation has no HAM state. Re-signing it in the same epoch as
+    // its successor would make it effective again, regardless of ordering.
+    if (row.kind === "cancel" && candidates.some(target =>
+      targetsGroupGrant(row, target.row) && isSuccessorSigningKey(signer, target.signer, chain)
+    )) continue;
     const id = admitId(row);
     const identity = JSON.stringify([row.kind, id, Buffer.from(row.bytes).toString("base64")]);
     if (seen.has(identity)) continue;
