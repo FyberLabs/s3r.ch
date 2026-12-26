@@ -50,7 +50,7 @@ type Squad = Awaited<ReturnType<typeof prepareSquad>>;
 
 async function post(scope: string, operation: string, body: object) {
   const response = await spanFetch("/statements/" + scope + "/" + operation, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", signal: AbortSignal.timeout(5000), headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   if (response.status !== 200) throw Error("Squad request refused");
   return response.json();
@@ -71,10 +71,10 @@ type Readback = { fence: string; snapshot: { completeThrough: number;
   history: { accounts: { principal: string; rotations: Squad["rotation"][] }[] };
   rows: { kind: string; soul: string; record: Squad["ownership"] }[] } };
 
-export function verifiedOwner(squad: Squad, at: number, { fence, snapshot }: Readback) {
+export function verifiedOwner(squad: Squad, at: number, { fence, snapshot }: Readback, completed = now()) {
   const accounts = snapshot.history.accounts.filter(a => a.principal === squad.principal);
   const objects = snapshot.rows.filter(r => r.kind === "object" && r.soul === squad.forum);
-  if (!/^[0-9a-f]{64}$/.test(fence) || snapshot.completeThrough !== at ||
+  if (completed < at || completed - at > 2 || !/^[0-9a-f]{64}$/.test(fence) || snapshot.completeThrough !== at ||
       accounts.length !== 1 || objects.length !== 1 || accounts[0].rotations.length !== 1 ||
       ownerRotateId(accounts[0].rotations[0]) !== ownerRotateId(squad.rotation) ||
       objects[0].record.sig !== squad.ownership.sig || objects[0].record.object !== squad.forum ||

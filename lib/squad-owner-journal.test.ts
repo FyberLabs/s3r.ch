@@ -15,7 +15,8 @@ test("fresh owner verifies a separate snapshot and rejects substituted ownership
   const result = { fence: "a".repeat(64), snapshot: { completeThrough: at,
     history: { accounts: [{ principal: pub, rotations: [squad.rotation] }] },
     rows: [{ kind: "object", soul: squad.forum, record: squad.ownership }] } };
-  assert.equal(verifiedOwner(squad, at, result), pub);
+  assert.equal(verifiedOwner(squad, at, result, at), pub);
+  assert.throws(() => verifiedOwner(squad, at, result, at + 3));
   assert.throws(() => verifiedOwner(squad, at + 1, result));
   result.snapshot.rows[0].record = { ...squad.ownership, sig: "" };
   assert.throws(() => verifiedOwner(squad, at, result));
