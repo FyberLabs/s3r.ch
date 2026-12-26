@@ -16,6 +16,15 @@ The forum page links to the squad workspace. Legacy desktop snapshots, browser c
 
 No web process owns a durable account map, provider issuer pin, age record, forum file or snapshot worker. Removing these stores also retires the wallet verification and backup sign-in handlers that require them. Authentication must enforce enrollment at the issuer. The peer alone publishes its public projection atomically.
 
+### Squad names after refresh
+
+Creation signs the chosen name with the unlocked SEA key and stores the
+signed record under the forum name key after the server confirms the
+forum and owner. The browser treats local storage as untrusted. Both
+cached and relayed names go through current writer, owner and posting
+checks. A verified live name takes precedence. The cache cannot grant
+membership. Other browsers receive the signed name over Gun.
+
 ## Browser login
 
 The public `s3rch-web` client uses the [Infra callback declarations](https://github.com/FyberLabs/infra/pull/5286) and [Keycloak registration](https://github.com/hyperme-sh/controlplane-keycloak/pull/103). Each of `https://test.s3r.ch`, `https://s3r.ch` and `https://www.s3r.ch` has 13 exact redirects. Register `/` once and both slash forms of `/contacts`, `/feed`, `/feed/squad`, `/forum`, `/identity/devices` and `/media`. Workers Assets serves the SPA shell for these paths. Preserve the incoming pathname for both authorization and token exchange. Query parameters and fragments belong to local navigation state only.
