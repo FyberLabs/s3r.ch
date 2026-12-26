@@ -95,7 +95,7 @@ async function completeLogin(code: string, state: string | null) {
     const { rememberUnlockedMeshPair } = await import("./unlocked-mesh");
     const current = () => attempt === generation && expiresAt > Date.now();
     try {
-      const { pair, account } = await enroll(result.access_token, current);
+      const { pair, account } = await enroll(result.access_token, current, issuer(), payload.sub!);
       if (!current()) throw Error("Login ended");
       session = parseIdentitySessionPayload({ principal: pair.pub, currentKey: pair.pub, expiresAt });
       if (session) rememberUnlockedMeshPair(account, pair);
