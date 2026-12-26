@@ -6,7 +6,7 @@ import {recoveryRowEnvelope,recoveryRowFile} from './recovery-file';
 import {publishRecoveryRotation} from './recovery-rotation-publish';
 import {recoveryView} from './recovery-store-protocol';
 import {rotationAttestation} from './recovery-rotation-protocol';
-import type {LinkedWalletSelection} from './linked-wallet-client';
+import type {LinkedWalletSelection} from './recovery-wallet';
 const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
 export type RotationWallet={current:()=>LinkedWalletSelection|null;signMessage:(message:string,selected:LinkedWalletSelection)=>Promise<string>};
 /** One explicit rotation attempt. Secret handles stay local and close on disposal. */

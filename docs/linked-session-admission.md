@@ -73,39 +73,11 @@ browser closes in `finally`; no shared service or persistent fixture is mutated.
 The isolated result does not establish hosted identity readiness. The existing
 startup linked-login scenario still covers the separate metadata/existing-key UI.
 
-## Linked wallet browser controller
+## Wallet selection
 
-`createLinkedWalletClient` in `lib/identity/linked-wallet-client.ts` is a browser
-controller for the linked endpoints. It asks for a challenge before invoking the
-signer, so the current hosted `503` response produces no wallet prompt. It checks
-the exact challenge type, origin, lifetime and wallet credential, then constructs SIWE over the challenge hash and nonce. Decoding
-checks signing intent only; it does not verify the issuer MAC or establish trust.
-
-Callers provide the selected checksummed wallet address, decimal chain ID, and
-monotonic wallet/session revisions. Increase revisions for every account, chain,
-connection or session change (including away-and-back changes), call `cancel()`
-on those events and unmount, and pass the selected account explicitly to the
-wallet signer. The controller checks selection around every await, refuses
-concurrent attempts, bounds response bodies to 8 KiB, and aborts after 30 seconds.
-Late signing results cannot start an exchange. Cancellation cannot undo an
-exchange the server already accepted or retract an in-flight Set-Cookie response;
-the owning session controller must serialize logout/account switching with session
-refresh before publishing authority. After a true result, refresh the existing server session and publish identity only
-if the same revisions still apply. This controller does not call
-`identitySessionChanged` or provide that UI orchestration. A false result must never
-update UI identity.
-
-The controller alone does not install a button or configure trust. OIDC browser
-wiring and encrypted recovery controls are separate consumers described below.
-The isolated `wallet-linked-session` case bundles the wallet controller in
-Chromium, first exercises an unconfigured route with zero signing calls, then
-admits against a synthetic source and signer. It does not test a real wallet
-extension or establish deployed readiness. Reader cases remain unregistered.
-
-The protected HTTP adapter additionally limits native verification to 32 rotations
-and revocations per account, 128 domain links and 4096 work units, with monotonic
-deadline checks at account and recursive-history boundaries. Larger domains fail
-closed; records are never truncated. Revocation comparison ignores JSON key order.
+The static client uses the local wallet selection and revision checks in
+`lib/identity/recovery-wallet.ts`. It has no linked-wallet session endpoint.
+The browser signs in through the [PKCE flow](features/static-client.md).
 
 ## Auth-owned fresh OIDC proof consumer
 
