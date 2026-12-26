@@ -1,3 +1,4 @@
+import { authoritySecond } from "./authority-second";
 import { OAUTH_CLIENT_ID as clientId, pkceRedirect } from "./pkce-redirect";
 import { base64url, createRemoteJWKSet, jwtVerify } from "jose";
 import { parseIdentitySessionPayload, type IdentitySession } from "./session-client";
@@ -112,6 +113,8 @@ async function completeLogin(code: string, state: string | null) {
     // Registration changes the issuer projection after the original code exchange.
     // Never persist a refresh token or extend the lifetime of the local session.
     try {
+      await authoritySecond();
+      if (attempt !== generation || expiresAt <= Date.now()) throw Error("Login ended");
       const refreshed = await fetch(base + "/token", {
         method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
         signal: AbortSignal.timeout(10000),

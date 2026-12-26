@@ -21,3 +21,11 @@ test("fresh owner verifies a separate snapshot and rejects substituted ownership
   result.snapshot.rows[0].record = { ...squad.ownership, sig: "" };
   assert.throws(() => verifiedOwner(squad, at, result));
 });
+
+test("late requests wait for a full authority evaluation window", async () => {
+  const { authorityDelay } = await import("./identity/authority-second");
+  assert.equal(authorityDelay(1000), 0);
+  assert.equal(authorityDelay(1050), 0);
+  assert.equal(authorityDelay(1780), 220);
+  assert.equal(authorityDelay(1999), 1);
+});
