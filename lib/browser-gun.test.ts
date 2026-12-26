@@ -61,3 +61,27 @@ test("cancel before startup, isolate account TURN settings, and reopen after fin
   reopened.release();
   assert.equal(opened.length, 4);
 });
+
+test("NetworkId scopes both the connection pool and the first Gun lookup", async () => {
+  const paths: string[] = [];
+  let opens = 0;
+  const acquire = createBrowserGunPool(async () => {
+    opens++;
+    const root = Gun({ peers: [], localStorage: false, WebSocket: false });
+    const get = root.get.bind(root);
+    root.get = (key: string) => { paths.push(key); return get(key); };
+    return root;
+  });
+  const origin = "https://example.org";
+  assert.throws(() => acquire(origin, "", "s3r.ch"), /NetworkId/);
+  assert.throws(() => acquire(origin, "", ""), /NetworkId/);
+  const ids = ["a", "b", "a"].map(value => "net:" + value.repeat(64));
+  const leases = ids.map(id => acquire(origin, "", id));
+  try {
+    await Promise.all(leases.map(lease => lease.ready));
+    assert.equal(opens, 2);
+    assert.deepEqual(paths.sort(), ids.map(id => "s3rch/networks/" + id).sort());
+  } finally {
+    for (const lease of leases) lease.release();
+  }
+});
