@@ -4,7 +4,7 @@
     {
       "name": "sea-device-link",
       "repository": "hyperme-sh/controlplane-sdk",
-      "revision": "65ba8fb20ff6f80ad397092bfb63a106d52cf987",
+      "revision": "48cf13a686e29d344a869278d9ea54a82aa3f5ad",
       "path": "packages/sea-device-link",
       "file": "sea-device-link-0.0.0.tgz",
       "sha256": "429f81ce230da772dfc55189d476651224bdd620f42f22764a4af0005c1a43a0"

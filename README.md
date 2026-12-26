@@ -55,3 +55,5 @@ Copyright 2026 Fyber Labs Inc. Licensed under the [Apache License 2.0](LICENSE).
 ## Static build
 
 Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
+
+Pin device link to the merged SDK revision with identical package contents so CI can check it out.
