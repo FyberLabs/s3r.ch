@@ -1,3 +1,4 @@
+import { pendingCapture, restoreCapture } from "@/lib/capture-grant";
 import { useEffect, useState } from "react";
 import { currentSession } from "@/lib/identity/browser-login";
 import { testIntegrations, type Destination } from "@/lib/static-integrations";
@@ -23,9 +24,7 @@ function DestinationControls({ destination, principal }: { destination: Destinat
   const key = "s3rch.fixture." + principal + "." + destination;
   const [grant, setGrant] = useState(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
-      return typeof saved?.id === "string" && Number.isSafeInteger(saved.expires)
-        && saved.expires > Date.now() / 1000 ? { id: String(saved.id), expires: Number(saved.expires) } : null;
+      return restoreCapture(sessionStorage.getItem(key), Date.now() / 1000);
     } catch { return null; }
   });
   useEffect(() => {
@@ -51,23 +50,32 @@ function DestinationControls({ destination, principal }: { destination: Destinat
       const result = await api.account(destination);
       check();
       if (result.captureOnly !== true || typeof result.account !== "string") throw Error("Fixture unavailable");
-      const id = action === "consent" ? crypto.randomUUID() : grant?.id;
-      if (!id) throw Error("Consent required");
+      const pending = action === "consent" ? pendingCapture(grant, Math.floor(Date.now() / 1000)) : grant;
+      const id = pending?.id;
+      if (!id || !pending) throw Error("Consent required");
       const binding = { destination, account: result.account, grant: id };
       if (action === "consent") {
         // Keep the revocation handle even if the request times out after commit.
-        const saved = { id, expires: Math.floor(Date.now() / 1000) + 300 };
+        const saved = pending;
         sessionStorage.setItem(key, JSON.stringify(saved));
         setGrant(saved);
         const consent = await api.consent(binding, saved.expires);
         if (consent.grant !== id) throw Error("Consent unconfirmed");
-        setStatus("Allowed for five minutes in this tab.");
+        check();
+        const confirmed = { ...saved, confirmed: true };
+        if (saved.expires <= Date.now() / 1000 || JSON.parse(sessionStorage.getItem(key) ?? "null")?.id !== id) {
+          throw Error("Permission changed");
+        }
+        sessionStorage.setItem(key, JSON.stringify(confirmed));
+        setGrant(confirmed);
+        setStatus("Simulation allowed until " + new Date(saved.expires * 1000).toLocaleTimeString());
       } else if (action === "revoke") {
         if ((await api.revoke(binding)).ok !== true) throw Error("Removal unconfirmed");
         if (JSON.parse(sessionStorage.getItem(key) ?? "null")?.id === id) sessionStorage.removeItem(key);
         setGrant(null);
         setStatus("Permission removed.");
       } else {
+        if (!pending.confirmed || pending.expires <= Date.now() / 1000) throw Error("Permission required");
         if ((await api.post(binding, text.trim())).captured !== true) throw Error("Capture unconfirmed");
         setText("");
         setStatus("Sample captured. Nothing was published.");
@@ -82,10 +90,10 @@ function DestinationControls({ destination, principal }: { destination: Destinat
     <textarea className="block w-full border border-rule p-2" aria-label="Sample social post"
       value={text} onChange={event => setText(event.target.value)} maxLength={300} />
     <div className="flex flex-wrap gap-4">
-      {!grant && <button type="button" onClick={() => run("consent")}>Allow {names[destination]} simulation</button>}
+      {!grant?.confirmed && <button type="button" onClick={() => run("consent")}>{grant ? "Retry" : "Allow"} {names[destination]} simulation</button>}
       {grant && <>
-        <button type="button" disabled={!text.trim() || new TextEncoder().encode(text.trim()).length > 320}
-          onClick={() => run("post")}>Capture sample</button>
+        {grant.confirmed && <button type="button" disabled={!text.trim() || new TextEncoder().encode(text.trim()).length > 320}
+          onClick={() => run("post")}>Capture sample</button>}
         <button type="button" onClick={() => run("revoke")}>Revoke permission</button>
       </>}
     </div>
