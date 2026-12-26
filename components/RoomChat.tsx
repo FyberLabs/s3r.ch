@@ -99,7 +99,7 @@ export function RoomChat({
           </ul>
         )
       )}
-      <RoomInbox room={roomId} />
+      {roomId.startsWith("fixture-") && <RoomInbox room={roomId} />}
       <RoomTasks roomId={roomId} messages={verified} historySize={messages.length} onPublicGraph={onPublicGraph} onComposed={onComposed} />
       <RoomGame roomId={roomId} messages={verified} presence={presence} onPublicGraph={onPublicGraph} seedWsUp={seedWsUp} onComposed={onComposed} />
       <RoomMedia roomId={roomId} messages={verified} onPublicGraph={onPublicGraph} onComposed={onComposed} />
