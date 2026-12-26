@@ -8,7 +8,7 @@ if(process.env.GITHUB_ACTIONS!=='true')throw Error('Package preparation requires
 const root=process.cwd(),out=resolve('vendor/pairing'),temp=mkdtempSync(join(tmpdir(),'s3rch-pairing-'));
 const {tag: idsTag}=JSON.parse(readFileSync('docs/sociacl-contract.json','utf8'));
 const inputs=[
- ['hyperme-sh/controlplane-sdk','65ba8fb20ff6f80ad397092bfb63a106d52cf987','packages/sea-device-link','sea-device-link'],
+ ['hyperme-sh/controlplane-sdk','48cf13a686e29d344a869278d9ea54a82aa3f5ad','packages/sea-device-link','sea-device-link'],
  ['hyperme-sh/auth-service','24a1b061106838673e5b98facd68f4a0593342b1','browser/sea-relay','auth-sea-relay'],
  ['FyberLabs/SociACL',idsTag,'typescript/ids','sociacl-ids'],
  ['hyperme-sh/acl-service','e8d091ffe85c929ede4535445b311b27d122bee7','browser/device-transfer','acl-sea-device-authority'],
