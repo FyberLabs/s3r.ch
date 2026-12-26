@@ -80,3 +80,11 @@ Infra deploys the reviewed static build to `test.s3r.ch` and runs
 the exact S256 return URI, TEST issuer login, a successful browser token
 exchange and the signed-in session on the original path. Two distinct disposable TEST actors arrive over stdin. The deployment job
 provides the pinned Spanopticon first-enrollment assertion beside the driver. No traces or screenshots are saved.
+
+### Fresh SEA sign-in diagnostics
+
+The TEST browser reports the token, SEA challenge and SEA completion POSTs
+on failure. A numeric status means a response arrived. `unseen` means the
+browser never sent the POST, `pending` means it had no response yet, and
+`failed` means the browser reported a request failure. URLs, response bodies,
+proofs and actor identifiers stay out of the report.
