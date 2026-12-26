@@ -9,9 +9,13 @@ export type Destination = "farcaster" | "atproto" | "nostr";
 type Consent = Readonly<{ destination: Destination; account: string; grant: string }>;
 type Request = typeof serviceRequest;
 
+export function onTestSite() {
+  return typeof location !== "undefined" && location.origin === "https://test.s3r.ch";
+}
+
 export function testIntegrations(request: Request = serviceRequest) {
   async function send(path: string, action: string, body: object) {
-    if (location.origin !== "https://test.s3r.ch") throw Error("TEST only");
+    if (!onTestSite()) throw Error("TEST only");
     const response = await request(api + path, action, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body), signal: AbortSignal.timeout(12000),

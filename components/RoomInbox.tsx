@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { testIntegrations } from "@/lib/static-integrations";
+import { onTestSite, testIntegrations } from "@/lib/static-integrations";
 import { currentSession } from "@/lib/identity/browser-login";
 import { useIdentitySession } from "./useIdentitySession";
 
 export function RoomInbox({ room }: { room: string }) {
   const session = useIdentitySession();
-  if (!session || globalThis.location?.origin !== "https://test.s3r.ch") return null;
+  if (!session || !onTestSite()) return null;
   return <Controls key={JSON.stringify([room, session.principal])} room={room} principal={session.principal} />;
 }
 
