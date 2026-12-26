@@ -35,3 +35,25 @@ test("optional key restoration stays locked when IndexedDB denies opening", asyn
     else process.env.NEXT_PUBLIC_MEDIA_TENANT_ID = tenant;
   }
 });
+
+test("history signatures bind both the signed-in subject and the challenge", async () => {
+  const { historyProof } = await import("./browser-enrollment");
+  const { createHash } = await import("node:crypto");
+  const pair = await createSeaPair();
+  const tenant = "afee9b29-1706-5590-bbbf-e58df8945ac0";
+  const previous = process.env.NEXT_PUBLIC_MEDIA_TENANT_ID;
+  process.env.NEXT_PUBLIC_MEDIA_TENANT_ID = tenant;
+  try {
+    const iss = "https://issuer.test", sub = "alice";
+    const account = createHash("sha256").update(JSON.stringify(["s3rch-sea-v1", tenant, iss, "s3rch-web", sub])).digest("hex");
+    const start = { account, principal: null, history: { iss, tenant, sub, issuedAt: 100 }, challenge: "a".repeat(43) };
+    const first = await historyProof(start, pair, iss, sub);
+    const second = await historyProof({ ...start, challenge: "b".repeat(43) }, pair, iss, sub);
+    assert.equal(first.history?.epub, pair.epub);
+    assert.notEqual(first.history?.linkSig, second.history?.linkSig);
+    await assert.rejects(historyProof(start, pair, iss, "bob"));
+  } finally {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_MEDIA_TENANT_ID;
+    else process.env.NEXT_PUBLIC_MEDIA_TENANT_ID = previous;
+  }
+});
