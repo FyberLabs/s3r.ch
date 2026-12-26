@@ -26,7 +26,7 @@ export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
       <input id="squad-label" required maxLength={80} value={label} disabled={busy}
         onChange={event => setLabel(event.target.value)} />
     </label>}
-    <button disabled={busy || !label.trim()}>{squad ? "Refresh roster" : "Create squad"}</button>
+    <button type="submit" disabled={busy || !label.trim()}>{squad ? "Refresh roster" : "Create squad"}</button>
     {error && <p role="alert">{error}</p>}
     {owner && <section aria-label="Squad roster"><strong>Owner</strong><p className="break-all">{owner}</p></section>}
   </form>;
