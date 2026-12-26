@@ -25,3 +25,9 @@ test('PRs can advance the release line while CI owns patches', () => {
   assert.throws(() => validateLineChange('0.1', '0.1', '0.1.505', '0.1.506'));
   assert.throws(() => validateLineChange('0.1', '0.0', '0.1.505', '0.0.0'));
 });
+
+test('rerunning an older merge keeps its patch after newer publications', () => {
+  const tags = ['v0.1.313', 'v0.1.314', 'v0.1.315'];
+  assert.equal(nextTag('0.1', tags, ['v0.1.314']), 'v0.1.314');
+  assert.equal(nextTag('0.1', tags, []), 'v0.1.316');
+});
