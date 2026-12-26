@@ -32,6 +32,7 @@ export function testIntegrations(request: Request = serviceRequest) {
     remove: (room: string, subscription: string) => send(rooms, "remove", { room, subscription }),
     inbox: (room: string, subscription: string, after = 0) =>
       send(rooms, "inbox", { room, subscription, after }),
+    account: (destination: Destination) => send(social, "account", { destination }),
     consent: (grant: Consent, expires: number) => send(social, "consent", { ...binding(grant), expires }),
     revoke: (grant: Consent) => send(social, "revoke", binding(grant)),
     post: (grant: Consent, text: string) => send(social, "post", { ...binding(grant), text }),

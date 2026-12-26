@@ -19,6 +19,14 @@ test("TEST integration excludes authority fields and never posts outside TEST", 
       "inbox", { room: "room", subscription: "sub", after: 7 }]);
     for (const destination of ["atproto", "nostr", "farcaster"] as const) {
       const grant = { destination, account: "account", grant: "grant", tenant: "ignored", principal: "ignored" };
+      await api.account(destination);
+      assert.deepEqual(calls.pop(), ["https://api.test.hyperme.sh/api/v1/events/social", "account", { destination }]);
+      await api.consent(grant, 123);
+      assert.deepEqual(calls.pop(), ["https://api.test.hyperme.sh/api/v1/events/social", "consent",
+        { destination, account: "account", grant: "grant", expires: 123 }]);
+      await api.revoke(grant);
+      assert.deepEqual(calls.pop(), ["https://api.test.hyperme.sh/api/v1/events/social", "revoke",
+        { destination, account: "account", grant: "grant" }]);
       await api.post(grant, "hello");
       assert.deepEqual(calls.pop(), ["https://api.test.hyperme.sh/api/v1/events/social",
         "post", { destination, account: "account", grant: "grant", text: "hello" }]);

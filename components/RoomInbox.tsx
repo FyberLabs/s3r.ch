@@ -1,3 +1,4 @@
+import { SocialCapture } from "./SocialCapture";
 import { useState } from "react";
 import { onTestSite, testIntegrations } from "@/lib/static-integrations";
 import { currentSession } from "@/lib/identity/browser-login";
@@ -57,5 +58,6 @@ function Controls({ room, principal }: { room: string; principal: string }) {
       <button type="button" onClick={() => run("fixture")}>Simulate access without payment</button>
     </fieldset>
     <p role="status">{status}</p>
+    <SocialCapture principal={principal} />
   </details>;
 }

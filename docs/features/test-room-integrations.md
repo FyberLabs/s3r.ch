@@ -6,5 +6,7 @@ Signed-in TEST users can request their own room subscription, inspect recent eve
 types and unsubscribe. Simulated access concerns a fresh disposable fixture only.
 It never unlocks chat or content. All calls use the existing PKCE browser session.
 The social client exposes separate consent, revoke and post operations for three
-destinations. No posting controls are active until account linking and fixture
-transports exist. No webhook receiver or signing material runs in the browser.
+destinations. In TEST, choose a synthetic account by destination, explicitly
+allow a five-minute simulation, capture a sample or revoke permission.
+The browser only retains the random grant reference in session storage.
+Provider credentials and webhook signing material never enter the client.
