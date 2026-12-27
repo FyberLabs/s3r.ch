@@ -6,6 +6,7 @@ import { SquadProjectPanel } from "@/components/SquadProjectPanel";
 import { IdentityBar } from "@/components/IdentityBar";
 import { LiveSquadForum } from "@/components/LiveSquadForum";
 import { SquadAgentEnrollmentPanel } from "@/components/SquadAgentEnrollmentPanel";
+import { SquadOwnerPanel } from "@/components/SquadOwnerPanel";
 import { SquadCreatePanel } from "@/components/SquadCreatePanel";
 import { ForumAuthorityProvider } from "@/components/ForumAuthorityProvider";
 import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
@@ -14,7 +15,8 @@ import { useSquadPageConfig } from "@/lib/use-squad-page-config";
 
 export default function SquadForumPage() {
   const session = useIdentitySession();
-  const { config, selectSquad } = useSquadPageConfig(session);
+  const journal = !!process.env.NEXT_PUBLIC_SQUAD_STATEMENTS_URL;
+  const { config, selectSquad } = useSquadPageConfig(journal ? null : session);
   const pair = useSquadPageSigner(session ? sessionSigningKey(session) : null);
   const squad = config?.squad ?? null;
   const client = config && squad ? config : null;
@@ -32,6 +34,8 @@ export default function SquadForumPage() {
       </p>
       {!pair && <IdentityBar />}
       <GunPeerProvider>
+        {journal && session && pair && pair.pub === sessionPrincipal(session) &&
+          <SquadOwnerPanel key={pair.pub} pair={pair} />}
         {config && session && (
           <SquadCreatePanel pair={pair} owner={sessionPrincipal(session)} onCreated={selectSquad} />
         )}

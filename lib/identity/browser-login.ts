@@ -1,3 +1,4 @@
+import { authoritySecond } from "./authority-second";
 import { OAUTH_CLIENT_ID as clientId, pkceRedirect } from "./pkce-redirect";
 import { base64url, createRemoteJWKSet, jwtVerify } from "jose";
 import { parseIdentitySessionPayload, type IdentitySession } from "./session-client";
@@ -95,7 +96,7 @@ async function completeLogin(code: string, state: string | null) {
     const { rememberUnlockedMeshPair } = await import("./unlocked-mesh");
     const current = () => attempt === generation && expiresAt > Date.now();
     try {
-      const { pair, account } = await enroll(result.access_token, current);
+      const { pair, account } = await enroll(result.access_token, current, issuer(), payload.sub!);
       if (!current()) throw Error("Login ended");
       session = parseIdentitySessionPayload({ principal: pair.pub, currentKey: pair.pub, expiresAt });
       if (session) rememberUnlockedMeshPair(account, pair);
@@ -107,6 +108,34 @@ async function completeLogin(code: string, state: string | null) {
     }
   }
   if (!session || attempt !== generation) throw Error("No active SEA principal");
+  if (process.env.NEXT_PUBLIC_SQUAD_STATEMENTS_URL && payload.principal === undefined &&
+      typeof result.refresh_token === "string" && result.refresh_token) {
+    // Registration changes the issuer projection after the original code exchange.
+    // Never persist a refresh token or extend the lifetime of the local session.
+    try {
+      await authoritySecond();
+      if (attempt !== generation || expiresAt <= Date.now()) throw Error("Login ended");
+      const refreshed = await fetch(base + "/token", {
+        method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+        body: new URLSearchParams({ client_id: clientId, grant_type: "refresh_token",
+          refresh_token: result.refresh_token }),
+      });
+      if (refreshed.ok) {
+        const { access_token } = await refreshed.json();
+        const { payload: claims } = await jwtVerify(access_token, createRemoteJWKSet(new URL(base + "/certs")), {
+          algorithms: ["RS256"], issuer: issuer(), audience: clientId, requiredClaims: ["sub", "exp", "iat"],
+        });
+        if (claims.sub === payload.sub && claims.azp === clientId && claims.typ === "Bearer" &&
+            claims.principal === session.principal && claims.currentKey === session.currentKey) {
+          result.access_token = access_token;
+        }
+      }
+    } catch {
+      // Enrollment remains usable. Edge will deny statements without verified claims.
+    }
+    if (attempt !== generation || expiresAt <= Date.now()) throw Error("Login ended");
+  }
   history.replaceState(null, "", destination.href);
   active = { session, token: result.access_token };
   return session;

@@ -1,7 +1,9 @@
+import { lengthPrefixed, parseOidcCredential, parsePrincipalId, signWithKeyring } from "sociacl-ids";
 import { base64url } from "jose";
 import { createSeaPair, isSeaPair, type SeaPair } from "./sea";
 
-type Challenge = { account: string; challenge: string; principal: string | null };
+type HistoryContext = { iss: string; sub: string; tenant: string; issuedAt: number };
+type Challenge = { history?: HistoryContext; account: string; challenge: string; principal: string | null };
 
 async function localPair({account, principal}: Pick<Challenge, 'account' | 'principal'>): Promise<SeaPair | undefined> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -40,7 +42,38 @@ export async function prove(input: Challenge, pair: SeaPair) {
   return { challenge: input.challenge, principal: pair.pub, signature: base64url.encode(new Uint8Array(signature)) };
 }
 
-export async function enroll(token: string, current: () => boolean) {
+async function sha256Hex(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function historyProof(start: Challenge, pair: SeaPair, issuer: string, subject: string) {
+  if (!start.history) return {};
+  const { iss, sub, tenant, issuedAt } = start.history;
+  const principal = parsePrincipalId(pair.pub);
+  if (!principal.ok || !parseOidcCredential({ iss, sub, tenant }).ok || iss !== issuer || sub !== subject ||
+      tenant !== process.env.NEXT_PUBLIC_MEDIA_TENANT_ID || !Number.isSafeInteger(issuedAt) ||
+      await sha256Hex(JSON.stringify(["s3rch-sea-v1", tenant, iss, "s3rch-web", sub])) !== start.account) {
+    throw Error("Wrong enrollment identity");
+  }
+  const nonce = await sha256Hex(start.challenge);
+  const secret = base64url.decode(pair.priv);
+  const sign = (fields: string[]) => {
+    const bytes = lengthPrefixed(fields);
+    if (!bytes.ok) throw Error("Invalid history");
+    const signature = signWithKeyring(secret, bytes.value, principal.value);
+    if (!signature.ok) throw Error("Invalid history proof");
+    return signature.value;
+  };
+  try {
+    return { history: { issuedAt, epub: pair.epub,
+      genesisSig: sign(["sociacl-genesis-epub-v1", pair.pub, pair.epub, String(issuedAt)]),
+      linkSig: sign(["sociacl-link-oidc-v1", pair.pub, iss, tenant, sub, String(issuedAt), nonce]),
+    } };
+  } finally { secret.fill(0); }
+}
+
+export async function enroll(token: string, current: () => boolean, issuer: string, subject: string) {
   const base = new URL(process.env.NEXT_PUBLIC_SEA_AUTH_ORIGIN ?? "");
   if (base.protocol !== "https:" || base.href !== base.origin + "/" || base.origin === location.origin) {
     throw Error("Invalid enrollment origin");
@@ -63,7 +96,7 @@ export async function enroll(token: string, current: () => boolean) {
   }
   const pair = await localPair(start);
   if (!pair) throw Error("Original device required");
-  const result = await post("complete", await prove(start, pair));
+  const result = await post("complete", { ...await prove(start, pair), ...await historyProof(start, pair, issuer, subject) });
   if (result.principal !== pair.pub || result.currentKey !== pair.pub) throw Error("Enrollment mismatch");
   return { pair, account: start.account };
 }
