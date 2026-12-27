@@ -22,6 +22,7 @@ import { observeUnlockedForumSigner, publishBrowserForumRecord } from "@/lib/ide
 import { useForumAuthority } from "@/components/ForumAuthorityProvider";
 import { sessionPrincipal, sessionSigningKey, useIdentitySession } from "@/components/useIdentitySession";
 import { forumAuthorityGraphNow } from "@/lib/forum-authority-graph-now";
+import { cachedSquadName, cacheSquadName } from "./squad-name-cache";
 import { parseForumSquadName } from "@/lib/squad-forum-name";
 import { toGunNode, type FeedItem } from "@/lib/feed-types";
 import {
@@ -182,7 +183,7 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
   const [offerCancels, setOfferCancels] = useState<ReadonlySet<string>>(() => new Set());
   const [offerBody, setOfferBody] = useState("");
   const [meshAlarm, setMeshAlarm] = useState<ForumAlarm | null>(null);
-  const [meshName, setMeshName] = useState<string | null>(null);
+  const [meshName, setMeshName] = useState<ReturnType<typeof parseForumSquadName>>(null);
   const [meshChat, setMeshChat] = useState<FeedItem[]>([]);
   const [hiddenChat, setHiddenChat] = useState<readonly string[]>([]);
   const [removedNeeds, setRemovedNeeds] = useState<ReadonlySet<string>>(() => new Set());
@@ -906,13 +907,14 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
           ? { ...update.alarm, rev: update.rev } : { forumId: update.forumId, pinned: 0, rev: update.rev })); } catch { /* Keep the in-memory floor. */ }
         setMeshAlarm(committed.alarm);
       }
-      async function acceptName(data: unknown) {
+      let receivedLiveName = false;
+      async function acceptName(data: unknown, cached = false) {
         const proof = proofs.begin();
         if (cancelled) return;
         const sig = signatureOf(data);
         if (!sig) return;
-        const retryId = "forum:name";
-        retries.remember(retryId, { sig }, row => acceptName(row));
+        const retryId = cached ? "forum:cached-name" : "forum:name";
+        retries.remember(retryId, { sig }, row => acceptName(row, cached));
         const owner = graphRef.current?.ownerOf(forumId, graphAt());
         if (!owner) return;
         const payload = await proof.read(sig, owner);
@@ -921,7 +923,12 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         if (!name || !authorizeForumSquadName(name, owner, forumId, owner, { graph: graphRef.current!, now: graphAt() })) return;
         if (!proof.retain(name, () => graphRef.current?.ownerOf(forumId, graphAt()) === owner)) return;
         retries.forget(retryId);
-        setMeshName(name.label);
+        if (cached && receivedLiveName) return;
+        if (!cached) {
+          receivedLiveName = true;
+          cacheSquadName(forumStorage(), forumId, sig);
+        }
+        setMeshName(name);
       }
       async function acceptTemplate(data: unknown, knownRetryId?: string) {
         const proof = proofs.begin();
@@ -1163,6 +1170,8 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
         if (cancelled || data == null) return;
         void acceptTemplate(data);
       });
+      const cachedName = cachedSquadName(forumStorage(), forumId);
+      if (cachedName) void acceptName(cachedName, true);
       offName = transport.name(data => {
         if (cancelled || data == null) return;
         void acceptName(data);
@@ -1658,7 +1667,8 @@ export function useSquadForumCoordination({ view, sessionKey, reportParents }: {
   const ledgerReadable = !!(liveEnabled && viewer && proofs.ready() && authority?.graph.checkForumSee(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
   const ledgerWritable = !!(ledgerReadable && viewer && authority?.graph.checkPost(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
   const memoryCurrent = () => !!(sessionKey && proofs.ready() && viewer && signingPrincipal() === viewer && authority?.graph.checkForumSee(forumId, viewer, Math.floor(Date.now()/1000)).allowed);
-  const displayForumLabel = meshName ?? forumLabel;
+  const displayForumLabel = ledgerReadable && meshName?.forumId === forumId && proofs.valid(meshName)
+    ? meshName.label : forumLabel;
   return { memoryCurrent, sendCollection: (body: string) => onSend(false, body), ledgerReadable, ledgerWritable, sendLedger: (body: string) => onSend(false, body), forumId, forumLabel: displayForumLabel, liveEnabled, authorLabel, seaPub,
     vitals, setVitals,
     tab, setTab, filters, query, setQuery, setSelected, notice, draft, setDraft,

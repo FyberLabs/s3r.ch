@@ -50,3 +50,10 @@ test("cover signing keys, ACL credentials, outbound passwords, tokens and comput
   assert.equal(hits.length, 6);
   assert.ok(hits.includes("computed setting"));
 });
+
+test("retired identity and seed endpoints cannot return to client code", () => {
+  for (const path of ["/api/identity/sea", "/api/identity/oauth/callback", "/api/seed"]) {
+    assert.deepEqual(findings("lib/login.ts", 'fetch("' + path + '")'), ["retired site endpoint"]);
+  }
+  assert.deepEqual(findings("lib/login.ts", 'fetch("/api/v1/auth/sea")'), []);
+});

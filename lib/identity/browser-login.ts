@@ -1,3 +1,4 @@
+import { authoritySecond } from "./authority-second";
 import { OAUTH_CLIENT_ID as clientId, pkceRedirect } from "./pkce-redirect";
 import { base64url, createRemoteJWKSet, jwtVerify } from "jose";
 import { parseIdentitySessionPayload, type IdentitySession } from "./session-client";
@@ -6,6 +7,8 @@ const pendingKey = "s3rch.pkce";
 let active: { session: IdentitySession; token: string } | undefined;
 let completing: Promise<IdentitySession | null> | undefined;
 let generation = 0;
+let enrollmentFailure = "";
+export function enrollmentMessage() { return enrollmentFailure; }
 
 function issuer() {
   const value = new URL(process.env.NEXT_PUBLIC_OIDC_ISSUER ?? "");
@@ -80,8 +83,59 @@ async function completeLogin(code: string, state: string | null) {
     throw Error("Invalid login response");
   }
   const expiresAt = Math.min(payload.exp! * 1000, Date.now() + result.expires_in * 1000);
-  const session = parseIdentitySessionPayload({ ...payload, expiresAt });
+  enrollmentFailure = "";
+  let session = parseIdentitySessionPayload({ ...payload, expiresAt });
+  if (session && payload.sub) {
+    const { restoreKey } = await import("./browser-enrollment");
+    const { rememberUnlockedMeshPair } = await import("./unlocked-mesh");
+    const held = await restoreKey(issuer(), payload.sub, session.currentKey);
+    if (held && attempt === generation && expiresAt > Date.now()) rememberUnlockedMeshPair(held.account, held.pair);
+  }
+  if (!session && payload.principal === undefined && payload.currentKey === undefined) {
+    const { enroll } = await import("./browser-enrollment");
+    const { rememberUnlockedMeshPair } = await import("./unlocked-mesh");
+    const current = () => attempt === generation && expiresAt > Date.now();
+    try {
+      const { pair, account } = await enroll(result.access_token, current, issuer(), payload.sub!);
+      if (!current()) throw Error("Login ended");
+      session = parseIdentitySessionPayload({ principal: pair.pub, currentKey: pair.pub, expiresAt });
+      if (session) rememberUnlockedMeshPair(account, pair);
+    } catch (error) {
+      if (current()) enrollmentFailure = error instanceof Error && error.message === "Original device required"
+        ? "Signed in. Use the device that holds your signing key."
+        : "Signed in. Could not verify your browser key. Please sign in again.";
+      throw error;
+    }
+  }
   if (!session || attempt !== generation) throw Error("No active SEA principal");
+  if (process.env.NEXT_PUBLIC_SQUAD_STATEMENTS_URL && payload.principal === undefined &&
+      typeof result.refresh_token === "string" && result.refresh_token) {
+    // Registration changes the issuer projection after the original code exchange.
+    // Never persist a refresh token or extend the lifetime of the local session.
+    try {
+      await authoritySecond();
+      if (attempt !== generation || expiresAt <= Date.now()) throw Error("Login ended");
+      const refreshed = await fetch(base + "/token", {
+        method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
+        signal: AbortSignal.timeout(10000),
+        body: new URLSearchParams({ client_id: clientId, grant_type: "refresh_token",
+          refresh_token: result.refresh_token }),
+      });
+      if (refreshed.ok) {
+        const { access_token } = await refreshed.json();
+        const { payload: claims } = await jwtVerify(access_token, createRemoteJWKSet(new URL(base + "/certs")), {
+          algorithms: ["RS256"], issuer: issuer(), audience: clientId, requiredClaims: ["sub", "exp", "iat"],
+        });
+        if (claims.sub === payload.sub && claims.azp === clientId && claims.typ === "Bearer" &&
+            claims.principal === session.principal && claims.currentKey === session.currentKey) {
+          result.access_token = access_token;
+        }
+      }
+    } catch {
+      // Enrollment remains usable. Edge will deny statements without verified claims.
+    }
+    if (attempt !== generation || expiresAt <= Date.now()) throw Error("Login ended");
+  }
   history.replaceState(null, "", destination.href);
   active = { session, token: result.access_token };
   return session;
@@ -101,6 +155,7 @@ export function readLogin() {
 }
 
 function clearLogin() {
+  enrollmentFailure = "";
   generation++;
   active = undefined;
   try { sessionStorage.removeItem(pendingKey); } catch { /* No pending storage. */ }

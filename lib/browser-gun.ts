@@ -1,3 +1,4 @@
+import { isNetworkId } from "./network-sequence-floor";
 import type { FeedGun } from "@/components/GunPeerProvider";
 import { browserGunOptions, listenThenConnectSeedPeer, type SeedPeerEmitter } from "./gun-peer";
 import { attachGunWebrtcLib } from "./gun-webrtc";
@@ -112,8 +113,11 @@ export function createBrowserGunPool(open: typeof openBrowserGun) {
     up: boolean;
   };
   const entries = new Map<string, Entry>();
-  return function acquire(origin: string, turnAccount = "") {
-    const key = JSON.stringify([origin, turnAccount]);
+  return function acquire(origin: string, turnAccount = "", networkId?: string) {
+    // Only a verified network caller supplies this ID. Legacy tenants have
+    // no self-certifying genesis yet and must keep their existing graph.
+    if (networkId !== undefined && !isNetworkId(networkId)) throw Error("Invalid NetworkId");
+    const key = JSON.stringify([origin, turnAccount, networkId]);
     let entry = entries.get(key);
     if (!entry) {
       const controller = new AbortController();
@@ -148,7 +152,8 @@ export function createBrowserGunPool(open: typeof openBrowserGun) {
     return {
       ready: shared.ready.then(root => {
         lifetime.signal.throwIfAborted();
-        return scopedGraph(root, lifetime.signal);
+        const graph = networkId === undefined ? root : root.get("s3rch/networks/" + networkId);
+        return scopedGraph(graph, lifetime.signal);
       }).catch(error => { release(); throw error; }),
       onStatus(callback: (up: boolean) => void) {
         if (lifetime.signal.aborted) return;

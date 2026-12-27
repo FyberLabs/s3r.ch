@@ -16,6 +16,15 @@ The forum page links to the squad workspace. Legacy desktop snapshots, browser c
 
 No web process owns a durable account map, provider issuer pin, age record, forum file or snapshot worker. Removing these stores also retires the wallet verification and backup sign-in handlers that require them. Authentication must enforce enrollment at the issuer. The peer alone publishes its public projection atomically.
 
+### Squad names after refresh
+
+Creation signs the chosen name with the unlocked SEA key and stores the
+signed record under the forum name key after the server confirms the
+forum and owner. The browser treats local storage as untrusted. Both
+cached and relayed names go through current writer, owner and posting
+checks. A verified live name takes precedence. The cache cannot grant
+membership. Other browsers receive the signed name over Gun.
+
 ## Browser login
 
 The public `s3rch-web` client uses the [Infra callback declarations](https://github.com/FyberLabs/infra/pull/5286) and [Keycloak registration](https://github.com/hyperme-sh/controlplane-keycloak/pull/103). Each of `https://test.s3r.ch`, `https://s3r.ch` and `https://www.s3r.ch` has 13 exact redirects. Register `/` once and both slash forms of `/contacts`, `/feed`, `/feed/squad`, `/forum`, `/identity/devices` and `/media`. Workers Assets serves the SPA shell for these paths. Preserve the incoming pathname for both authorization and token exchange. Query parameters and fragments belong to local navigation state only.
@@ -48,9 +57,24 @@ The selected SEA key must match the current verified browser login. A replaced l
 
 ## Publishing
 
-Master builds upload the checked `dist/` tree as the `site-assets` artifact. This workflow does not deploy the site or promote a release.
+Master builds upload the checked `dist/` tree as the `site-assets` artifact. Infra owns Workers Assets delivery and production promotion. See
+[the delivery workflow](https://github.com/FyberLabs/infra/blob/main/config/spanopticon/README.md).
+The browser preserves the exact registered path, including the trailing slash.
+Spanopticon owns peer refresh. No site job sends a seed credential.
+Device transfer stays direct and the linked-wallet sign-in controller is retired.
 
 Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.
+
+### First sign-in
+
+PKCE authenticates the account before SEA enrollment. When the ID token has
+neither signing claim, the browser requests an account-bound challenge from
+Spanopticon Auth at `NEXT_PUBLIC_SEA_AUTH_ORIGIN`. It stores a locally
+generated pair in origin IndexedDB and submits only its signing public key,
+challenge and signature. A previously enrolled account requires its original
+key. Authentication alone does not enable graph operations. Clearing site
+data loses this local key. The service cannot recover it.
+See [the enrollment contract](https://github.com/hyperme-sh/spanopticon/pull/251).
 
 ### TEST sign-in
 
@@ -58,5 +82,19 @@ Infra deploys the reviewed static build to `test.s3r.ch` and runs
 `scripts/test-pkce-browser.mjs` in deployment CI. Each of `/forum` and
 `/forum/` starts in a fresh headless browser context. The check requires
 the exact S256 return URI, TEST issuer login, a successful browser token
-exchange and the signed-in session on the original path. The declared TEST
-fixture arrives over stdin. No traces or screenshots are saved.
+exchange and the signed-in session on the original path. Two distinct disposable TEST actors arrive over stdin. The deployment job
+provides the pinned Spanopticon first-enrollment assertion beside the driver. No traces or screenshots are saved.
+
+### Fresh SEA sign-in diagnostics
+
+The TEST browser reports the token, SEA challenge and SEA completion POSTs
+on failure. A numeric status means a response arrived. `unseen` means the
+browser never sent the POST, `pending` means it had no response yet, and
+`failed` means the browser reported a request failure. URLs, response bodies,
+proofs and actor identifiers stay out of the report.
+
+When NEXT_PUBLIC_SQUAD_STATEMENTS_URL points at the Edge ACL statements collection,
+the unlocked fresh owner can create a signed forum on /feed/squad. The per-forum
+signing key derives locally from the unlocked SEA key and forum ID. Refresh roster
+reads a separate snapshot and verifies the initial owner chain and ownership before
+displaying the owner. This first-owner view keeps the display name in page state.
