@@ -25,6 +25,7 @@ export const spanFetch: typeof fetch = async (resource, init) => {
     vault: process.env.NEXT_PUBLIC_VAULT_URL,
     grants: process.env.NEXT_PUBLIC_GRANTS_URL,
     forums: process.env.NEXT_PUBLIC_FORUMS_URL,
+    statements: process.env.NEXT_PUBLIC_SQUAD_STATEMENTS_URL,
   });
   const headers = new Headers(init?.headers);
   headers.set("Authorization", "Bearer " + accessToken());

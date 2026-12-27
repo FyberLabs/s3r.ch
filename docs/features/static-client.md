@@ -92,3 +92,9 @@ on failure. A numeric status means a response arrived. `unseen` means the
 browser never sent the POST, `pending` means it had no response yet, and
 `failed` means the browser reported a request failure. URLs, response bodies,
 proofs and actor identifiers stay out of the report.
+
+When NEXT_PUBLIC_SQUAD_STATEMENTS_URL points at the Edge ACL statements collection,
+the unlocked fresh owner can create a signed forum on /feed/squad. The per-forum
+signing key derives locally from the unlocked SEA key and forum ID. Refresh roster
+reads a separate snapshot and verifies the initial owner chain and ownership before
+displaying the owner. This first-owner view keeps the display name in page state.
