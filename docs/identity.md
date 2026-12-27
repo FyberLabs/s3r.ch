@@ -87,7 +87,7 @@ Components here are written so they can be extracted into a shared kit later. Th
 - **Explicit share-into-mesh** on the holder's own native post: admit, then put the node onto `gun.get('s3rch').get('items')`. Same confirm pattern for an owned room node onto `s3rch/rooms`, and for the holder's user node / a selected held claim onto `s3rch/users/<wallet>`. A see-grant is not this. Room share ≠ post share. User-node share ≠ dumping every held claim.
 - **Honest unshare** of a previously shared post, room, user node, or claim: own-only confirm, then a `v: 1` HAM tombstone (`unshared: 1`) on the same path, or a republish of the user node without that claim. Readers drop or hide when they observe the put. Observation can wait. Not a see-grant revoke. Room unshare does not delete Mine posts inside; public chat and presence then become local or empty for those readers. No `/api/unshare`.
 - **Browser WebRTC** (`gun/lib/webrtc` after `gun/browser`, STUN ICE). Additive to the same-origin `/gun` seed peer. Signed-in allocate may add short-lived TURN `iceServers` from `/api/turn/allocate`. If ICE fails, seed / snapshot like today. STUN ≠ TURN. Chat and presence stay Gun subscriptions.
-- **Spanopticon oracles attest hop** (`POST /api/oracles/attest`). SIWE cookie, then the Next server hops `POST /api/v1/oracles/v0/attest` with `SPANOPTICON_ORACLES_BASE` + shared tenant/key. Empty env is fail-soft (no invented credentials, no grant from a missing digest). `/verify` later. Payments stay held. Not visitor UI.
+- **[TEST browser attestation](features/test-room-integrations.md#public-attestation-sample)** uses a scoped user token and a public sample. An observation grants no access.
 - **Signed-in browser pull** of the same documented public sources the lab seeder uses (Farcaster hub FIDs, ATProto AppView, RSS/Atom, ActivityPub actor outbox, Nostr kind 1 relay query, optional RSS3 GI) through `/api/ingest` **or** an allowlisted MV3 extension / `127.0.0.1` relay ([pull-relay.md](pull-relay.md)). Dest `admitFeedNode` before a `GunFeedNode` `v: 1` lands on Mine. Explicit share-into-mesh may HAM-merge onto `s3rch/items`. Direct browser-to-source still fails CORS in a naked tab. A pull is not a grant and is not an automatic public put.
 - **Explicit Farcaster / ATProto outbound** on an owned native post (`Post to Farcaster` / `Post to Bluesky`). SIWE `POST /api/outbound`. Server-side `FARCASTER_FID` + `FARCASTER_SIGNER_KEY` and `ATPROTO_IDENTIFIER` + `ATPROTO_APP_PASSWORD` only — never `NEXT_PUBLIC_*`, never on Gun. Missing creds fail closed. Share / grant / pull do not post out. Not a second IdP.
 
@@ -215,12 +215,8 @@ WalletConnect is **gated**. Never commit a Reown project id to this repo or CI. 
 | `lib/turn-allocate.ts` | Server hop to Spanopticon allocate. `SPANOPTICON_TURN_*` server env. Session-gated. Fail soft |
 | `lib/turn-ice.ts` | Browser `/api/turn/allocate` fetch, STUN fallback, re-allocate before `expiresAt` |
 | `app/api/turn/allocate` | `GET`/`POST` — SIWE cookie, then hop. 401 unsigned; 503 empty env / hop fail |
-| `lib/oracles-attest.ts` | Server hop to Spanopticon `POST /api/v1/oracles/v0/attest`. `SPANOPTICON_ORACLES_BASE` + shared tenant/key. Session-gated. Fail soft |
-| `app/api/oracles/attest` | `POST` `{ kind, subject }` — SIWE cookie, then hop (`clientHint` fixed to `s3rch-next`). 401 unsigned; 503 empty env / hop fail; 200 plane JSON including `ok: false` |
-| `lib/payments-access.ts` | Server hop to Spanopticon payments receipt/intent. `SPANOPTICON_PAYMENTS_BASE` + shared tenant/key. Session-gated. Fail soft |
-| `app/api/payments/receipt` | `POST` — SIWE cookie, then hop `POST /api/v1/payments/v0/receipt`. 401 unsigned; 503 empty env / hop fail |
-| `app/api/payments/intent` | `POST` — optional quote hop. Same session/env habit as receipt |
-| `docs/oracles-and-payments-prep.md` | Oracles attest + payments receipt/intent consume smoke. Empty env = fail-soft. No UI paywall |
+| `lib/static-integrations.ts` | Signed-in TEST browser calls for room events, social captures, mock observations and synthetic access |
+| `docs/oracles-and-payments-prep.md` | TEST attestation and synthetic access boundaries |
 | `lib/feed-rank.ts` | Tags-first any-match filter, then recency. No engagement |
 | `lib/feed-discover.ts` | Client Discover corpus (Public seed + shared rooms + live Network mesh). Inventory tag counts, `?tag=` parse, owner snippet. Not search / Popular / Mine |
 | `lib/feed-tabs.ts` | Public = seed; Mine = overlay; Network = live shared Gun mesh; Granted = grant inbox (not snapshot, not overlay, not Public) |
