@@ -4,6 +4,7 @@ const api = "https://api.test.hyperme.sh/api/v1/";
 const rooms = "events/room-webhooks";
 const social = "events/social";
 const sandbox = "payments/v0";
+const sample = { kind: "public_attestation", subject: "s3rch-test-sample" };
 
 export type Destination = "farcaster" | "atproto" | "nostr";
 type Consent = Readonly<{ destination: Destination; account: string; grant: string }>;
@@ -36,6 +37,17 @@ export function testIntegrations(request: Request = serviceRequest) {
     consent: (grant: Consent, expires: number) => send(social, "consent", { ...binding(grant), expires }),
     revoke: (grant: Consent) => send(social, "revoke", binding(grant)),
     post: (grant: Consent, text: string) => send(social, "post", { ...binding(grant), text }),
+    async sampleAttestation(): Promise<"observed" | "not_found"> {
+      const row = await send("oracles/v0", "attest", sample);
+      if (row?.kind !== sample.kind || row.subject !== sample.subject || row.upstream !== "mock" ||
+          typeof row.observedAt !== "string" || !Number.isFinite(Date.parse(row.observedAt))) {
+        throw Error("Unexpected observation");
+      }
+      if (row.ok === false && row.status === "not_found" && row.digest === null) return "not_found";
+      if (row.ok === true && row.status === "observed" && typeof row.digest === "string" &&
+          /^sha256:[a-f0-9]{64}$/.test(row.digest)) return "observed";
+      throw Error("Invalid observation");
+    },
     async syntheticAccess() {
       const session = currentSession();
       if (!session) throw Error("Sign in required");

@@ -17,12 +17,16 @@ function Controls({ room, principal }: { room: string; principal: string }) {
   function check() {
     if (currentSession()?.principal !== principal) throw Error("Session changed");
   }
-  async function run(action: "subscribe" | "read" | "remove" | "fixture") {
+  async function run(action: "subscribe" | "read" | "remove" | "fixture" | "attest") {
     setBusy(true);
     setStatus("");
     try {
       check();
-      if (action === "fixture") {
+      if (action === "attest") {
+        const result = await api.sampleAttestation();
+        check();
+        setStatus(result === "observed" ? "Sample attestation observed." : "No sample attestation found.");
+      } else if (action === "fixture") {
         const expires = await api.syntheticAccess();
         setStatus("Simulated access expires at " + expires.toLocaleTimeString());
       } else if (action === "subscribe") {
@@ -56,6 +60,7 @@ function Controls({ room, principal }: { room: string; principal: string }) {
       <button type="button" onClick={() => run("read")}>Check updates</button>
       <button type="button" onClick={() => run("remove")}>Unsubscribe</button>
       <button type="button" onClick={() => run("fixture")}>Simulate access without payment</button>
+      <button type="button" onClick={() => run("attest")}>Check sample attestation</button>
     </fieldset>
     <p role="status">{status}</p>
     <SocialCapture principal={principal} />
