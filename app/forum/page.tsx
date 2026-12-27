@@ -1,3 +1,4 @@
+import { RoomInbox } from "@/components/RoomInbox";
 import { IdentityBar } from "@/components/IdentityBar";
 
 export const metadata = {
@@ -19,6 +20,7 @@ export default function ForumPage() {
         </a>
       </p>
       <IdentityBar />
+      <RoomInbox room="fixture-parity" />
     </section>
   );
 }

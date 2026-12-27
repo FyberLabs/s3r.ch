@@ -22,6 +22,7 @@ export function findings(path, source) {
     dependency(match[1]);
   }
   if (!/^(?:scripts|tools)\//.test(path) && !/\.(?:test|spec)\./.test(path)) {
+    if (/\/api\/(?:identity\/(?:sea|oauth\/callback)|seed)\b/.test(source)) hits.push("retired site endpoint");
     const names = new Map();
     for (const [, name, value] of source.matchAll(/\bconst\s+(\w+)\s*=\s*["'`](\w+)["'`]/g)) {
       names.set(name, value);

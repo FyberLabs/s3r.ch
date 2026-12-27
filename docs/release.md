@@ -3,7 +3,11 @@
 Before upgrading an outbound publisher, confirm its owner setting uses the
 stable SEA principal. See [outbound publisher ownership](configuration.md#outbound-publisher-ownership).
 
-Each merge to `master` publishes an immutable `ghcr.io/fyberlabs/s3r.ch:sha-<40-char-commit>` image and may advance `:latest` only when that commit is still the branch tip. `vX.Y.Z` image tags are published only when the matching git tag is pushed (they reuse the immutable sha tag for the same commit). TEST resolves `latest` to its matching `vX.Y.Z` (Infra **R34**). Smoke, readiness, and static checks run independently of registry tagging. A failed readiness check leaves the published image in place.
+Each merge to `master` gets a stable Git tag on the `MAJOR.MINOR` line in
+`VERSION`. The static site workflow serializes patch allocation and reuses the
+existing tag on retry. The package build and TEST readiness checks cannot
+block tagging or roll back a tag. PRs can raise the major or minor line,
+but patch allocation belongs to the merge workflow.
 
 For an authorized production version, run **Promote production** from the default branch (`master`) and set the workflow `version` input to the selected `vX.Y.Z` tag. Production rollout uses that explicit version tag. This repository does not publish `:test` or `:prod` registry aliases.
 

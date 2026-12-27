@@ -176,3 +176,12 @@ test('only a successful supersession marker skips the owner deployment', async (
   const webOnly = { ...marker, name: 'Confirm declared web-only TEST routing' };
   await assert.rejects(refreshScope(4242, token, jobs([marker, webOnly])), /conflicting outcomes/);
 });
+
+test('version publication is serialized and limited to master pushes', () => {
+  const version = readFileSync(new URL('../.github/workflows/site-version.yml', import.meta.url), 'utf8');
+  assert.match(version, /push:\s+branches: \[master\]/);
+  assert.match(version, /queue: max/);
+  assert.match(version, /fetch-depth: 0/);
+  assert.match(version, /node scripts\/test-version.mjs/);
+  assert.doesNotMatch(version, /pull_request|workflow_dispatch|needs:|dispatch-static-publish/);
+});

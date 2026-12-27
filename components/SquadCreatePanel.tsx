@@ -1,5 +1,8 @@
 "use client";
 
+import { signForumRecord } from "@/lib/forum-sign";
+import { cacheSquadName } from "@/lib/squad-name-cache";
+import { squadLabelWithinCap } from "@/lib/squad-forum-name";
 import { spanFetch } from "../lib/spanopticon";
 import { useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
@@ -27,6 +30,9 @@ export function SquadCreatePanel({ pair, owner, onCreated }: Props) {
       const at = Math.floor(Date.now() / 1000);
       const forumId = mintSquadForumId(owner);
       const trimmed = label.trim();
+      if (!squadLabelWithinCap(trimmed)) throw Error("Invalid squad name");
+      const sig = await signForumRecord({ forumId, label: trimmed }, pair);
+      if (!sig) throw Error("Cannot sign squad name");
       const rows = await squadForumBootstrapRows(pair, at, owner, forumId);
       const response = await spanFetch("/forums/create", {
         method: "POST",
@@ -35,11 +41,14 @@ export function SquadCreatePanel({ pair, owner, onCreated }: Props) {
         body: JSON.stringify({ version: 1, label: trimmed, forumId, rows }),
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok || !body?.squad) {
+      if (!response.ok || body?.squad?.forumId !== forumId || body.squad.owner !== owner) {
         setError("Could not create squad.");
         return;
       }
-      onCreated(body.squad as LiveSquadSpec);
+      try {
+        cacheSquadName(window.localStorage, forumId, sig);
+      } catch { /* Storage access may be disabled. */ }
+      onCreated({ forumId, owner, label: trimmed });
     } catch {
       setError("Could not create squad.");
     } finally {
