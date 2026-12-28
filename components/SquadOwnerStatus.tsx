@@ -1,38 +1,50 @@
+import { readSquadOwner } from "@/lib/squad-owner-journal";
 import { useEffect, useRef, useState } from "react";
 import { useForumAuthority } from "./ForumAuthorityProvider";
 import { forumAuthorityGraphNow } from "@/lib/forum-authority-graph-now";
 import { bindingMatches, ownerOrigin, readOwnerActivity } from "@/lib/squad-owner-bridge";
 import type { OwnerStatus } from "@/lib/squad-owner-status";
 
-export function SquadOwnerStatus({ forumId, principal, label, identity }: {
+export function SquadOwnerStatus({ forumId, principal, label, identity, journal }: {
+  journal?: Parameters<typeof readSquadOwner>[0];
   forumId: string; principal: string; label: string; identity: string;
 }) {
   const authority = useForumAuthority();
   const pending = useRef<AbortController | null>(null);
   const [state, setState] = useState<OwnerStatus | "loading" | null>(null);
   const clock = () => forumAuthorityGraphNow(authority);
-  const owns = () => authority?.graph.ownerOf(forumId, clock()) === principal &&
+  const owns = () => journal
+    ? journal.forum === forumId && journal.principal === principal && principal === identity
+    : authority?.graph.ownerOf(forumId, clock()) === principal &&
     authority.graph.principalForKey(identity, clock()) === principal;
-  const revoked = authority?.evaluationEpoch() != null && !owns();
+  const revoked = !journal && authority?.evaluationEpoch() != null && !owns();
   useEffect(() => {
     setState(null);
     return () => { pending.current?.abort(); pending.current = null; };
-  }, [authority, revoked, forumId, identity, principal]);
+  }, [authority, journal, revoked, forumId, identity, principal]);
 
-  if (!authority || !owns() || globalThis.location?.origin !== ownerOrigin) return null;
+  if (!owns() || globalThis.location?.origin !== ownerOrigin) return null;
 
   async function refresh() {
-    if (!authority || state === "loading") return;
+    if ((!authority && !journal) || state === "loading") return;
     pending.current?.abort();
     const controller = new AbortController();
     const { signal } = controller;
     pending.current = controller;
-    const scope = { principal, forumId, graph: authority.graph };
+    const graph = journal ? {
+      ownerOf: (id: string) => id === journal.forum && owns() ? journal.principal : undefined,
+    } : authority?.graph;
+    if (!graph) return;
+    const scope = { principal, forumId, graph };
     setState("loading");
 
     // A routine snapshot refresh temporarily clears the graph. Keep the
     // request pending, but require a fresh owner mapping before accepting it.
     async function verify() {
+      if (journal) {
+        const owner = await readSquadOwner(journal);
+        return !signal.aborted && owner === principal && owns();
+      }
       for (let i = 0; i < 30 && !signal.aborted && authority?.evaluationEpoch() == null; i++) {
         await new Promise(resolve => setTimeout(resolve, 50));
       }
