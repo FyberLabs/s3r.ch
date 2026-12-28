@@ -1,3 +1,4 @@
+import { SquadLocalTask } from "./SquadLocalTask";
 import { useEffect, useRef, useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
 import { ownerContext, planeOwner } from "@/lib/squad-plane-owner";
@@ -45,5 +46,7 @@ export function SquadPlaneAccess({ pair, squad }: {
     <p>Binding replaces the previous agent for this bot in this Squad. It does not grant task access.</p>
     <button type="button" disabled={busy || !agent.trim() || !bot.trim()} onClick={() => submit("bind")}>Bind bot</button>
     <p role="status">{notice}</p>
+    {agent.trim() && bot.trim() && <SquadLocalTask key={bot + ":" + agent} pair={pair} squad={squad}
+      agent={agent.trim()} bot={bot.trim()} disabled={busy} />}
   </section>;
 }

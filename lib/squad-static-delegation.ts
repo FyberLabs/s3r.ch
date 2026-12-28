@@ -38,14 +38,22 @@ export function enrollmentState(snapshot: Snapshot, owner: string, noncePrefix: 
   return { owner, evaluatedAt, noncePrefix, grants };
 }
 
-export async function updateDelegation(pair: SeaPair, forum: string, audience: string, agent: string,
-  action: "approve" | "revoke", post: (operation: "snapshot" | "append", body: object) => Promise<{ snapshot?: Snapshot; fence?: string; ok?: boolean }>) {
+type Post = (operation: "snapshot" | "append", body: object) =>
+  Promise<{ snapshot?: Snapshot; fence?: string; ok?: boolean }>;
+
+export async function activeDelegations(pair: SeaPair, forum: string, audience: string, agent: string, post: Post) {
   const prefix = await enrollmentPrefix(forum);
   const evaluatedAt = await authoritySecond();
   const { snapshot, fence } = await post("snapshot", { evaluatedAt });
   if (!snapshot || typeof fence !== "string" || !/^[a-f0-9]{64}$/.test(fence)) throw Error("Missing delegation fence");
   const state = enrollmentState(snapshot, pair.pub, prefix, audience, evaluatedAt);
   const active = state.grants.filter(g => g.status === "active" && g.agent === agent);
+  return { active, state, evaluatedAt, fence };
+}
+
+export async function updateDelegation(pair: SeaPair, forum: string, audience: string, agent: string,
+  action: "approve" | "revoke", post: Post) {
+  const { active, state, evaluatedAt, fence } = await activeDelegations(pair, forum, audience, agent, post);
   const rows: Row[] = [];
   if (action === "approve") {
     if (active.length) throw Error("Already approved");

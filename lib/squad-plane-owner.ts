@@ -3,7 +3,8 @@ import { lengthPrefixed, parsePrincipalId, signWithKeyring } from "sociacl-ids";
 import { accessToken, currentSession } from "./identity/browser-login";
 import { isSeaPubkey } from "./identity/forum-check";
 import type { SeaPair } from "./identity/sea";
-import { updateDelegation } from "./squad-static-delegation";
+import { localIntent, type LocalTask } from "./squad-local-task";
+import { activeDelegations, updateDelegation } from "./squad-static-delegation";
 import { readSquadOwner } from "./squad-owner-journal";
 
 const domain = "squad-plane-account-link-v1";
@@ -84,13 +85,36 @@ export function planeOwner(pair: SeaPair, forum: string, context: Context, signa
     if (data.version !== 1) throw Error("Invalid owner response");
     return data;
   }
+  async function journalAccess() {
+    const journal = context.journal;
+    if (!journal || !/^squad_[a-f0-9]{64}_[a-f0-9]{32}$/.test(journal.scope)) throw Error("No Squad journal");
+    await verify();
+    return { audience: journal.audience, post: (operation: string, body: object) =>
+      send("/api/v1/acl/sociacl/delegations/" + journal.scope + "/" + operation, body) };
+  }
   return {
     async delegate(agent: string, action: "approve" | "revoke") {
-      const journal = context.journal;
-      if (!journal || !/^squad_[a-f0-9]{64}_[a-f0-9]{32}$/.test(journal.scope)) throw Error("No Squad journal");
-      await verify();
-      await updateDelegation(pair, forum, journal.audience, agent, action, (operation, body) =>
-        send("/api/v1/acl/sociacl/delegations/" + journal.scope + "/" + operation, body));
+      const { audience, post } = await journalAccess();
+      await updateDelegation(pair, forum, audience, agent, action, post);
+    },
+    async task(input: LocalTask, prior?: { action: "pause" | "resume"; delegation: string }) {
+      if (![input.bot, input.assignment, input.device, input.session, input.operation, input.source].every(uuid))
+        throw Error("Invalid assignment");
+      const { audience, post } = await journalAccess();
+      const { active } = await activeDelegations(pair, forum, audience, input.agent, post);
+      if (active.length !== 1 || (prior && prior.delegation !== active[0].id))
+        throw Error("Current delegation required");
+      const delegation = active[0].id;
+      const { id, body } = await localIntent(tenant, forum, input, delegation, prior?.action);
+      const result = await send("/api/v1/hypermesh/bots/" + input.bot + "/forum/" +
+        (prior ? "control" : "tasks"), body);
+      if (result.version !== 1 || result.task_id !== id || result.bot_id !== input.bot ||
+          result.tenant_id !== tenant || result.assignment_id !== input.assignment ||
+          result.session_id !== input.session || result.forum?.id !== forum ||
+          result.forum.source_task_id !== input.source || result.forum.principal !== input.agent ||
+          result.forum.kind !== "local" || !["paused", "running", "stopped"].includes(result.desired))
+        throw Error("Unconfirmed task");
+      return { delegation, id, desired: String(result.desired) };
     },
     async link() {
       const { challenge, expires_at } = await request("account-link/challenge", {});

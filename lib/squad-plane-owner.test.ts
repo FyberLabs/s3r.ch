@@ -93,12 +93,32 @@ test("the Squad journal admits one signed grant and revokes that exact grant", a
   const { context } = fixture();
   const scope = "squad_" + "a".repeat(64) + "_" + "b".repeat(32);
   const audience = "https://site.example";
+  const intents: string[] = [];
+  let wrongSession = false;
   const rows: { kind: string; record: { agent: string; delegationId: string } }[] = [];
   const fence = "e".repeat(64);
   const client = planeOwner(pair, forum, {
     ...context, journal: { scope, audience },
     async send(input, init) {
       const body = JSON.parse(String(init?.body));
+      const taskBase = origin + "/api/v1/hypermesh/bots/" + bot + "/forum/";
+      if (input === taskBase + "tasks" || input === taskBase + "control") {
+        if (body.kind) {
+          const submission = JSON.parse(Buffer.from(body.submission_base64, "base64").toString());
+          assert.equal(submission.prompt, "Read the project brief 📄");
+          assert.equal(submission.tenant_id, tenant);
+          assert.match(submission.task_id, /^[a-f0-9-]{14}8[a-f0-9]{3}-[89ab]/);
+          intents.push(submission.task_id);
+        } else {
+          assert.deepEqual(Object.keys(body).sort(), ["action", "assignment_id", "delegation_id",
+            "forum_id", "session_id", "source_task_id", "version"]);
+          intents.push(body.action);
+        }
+        return Response.json({ version: 1, task_id: intents[0], tenant_id: tenant, bot_id: bot,
+          assignment_id: body.assignment_id, session_id: wrongSession ? "other" : body.session_id,
+          forum: { id: forum, source_task_id: body.source_task_id, principal: agent, kind: "local" },
+          desired: body.action === "pause" ? "paused" : "running" });
+      }
       const base = origin + "/api/v1/acl/sociacl/delegations/" + scope;
       if (input === base + "/snapshot")
         return Response.json({ fence, snapshot: { completeThrough: body.evaluatedAt, audience, rows } });
@@ -111,7 +131,18 @@ test("the Squad journal admits one signed grant and revokes that exact grant", a
   await client.delegate(agent, "approve");
   assert.equal(rows[0].record.agent, agent);
   await assert.rejects(client.delegate(agent, "approve"));
+  const task = { bot, agent, device: crypto.randomUUID(), session: crypto.randomUUID(),
+    assignment: crypto.randomUUID(), operation: crypto.randomUUID(), source: crypto.randomUUID(),
+    workspace: "/work/project", destination: "fixture", prompt: "Read the project brief 📄", limit: 128 };
+  const { id, delegation } = await client.task(task);
+  assert.equal((await client.task(task)).id, id);
+  assert.equal((await client.task(task, { action: "pause", delegation })).desired, "paused");
+  wrongSession = true;
+  await assert.rejects(client.task(task, { action: "resume", delegation }));
   await client.delegate(agent, "revoke");
+  await assert.rejects(client.task(task));
+  await assert.rejects(client.task(task, { action: "resume", delegation }));
+  assert.deepEqual(intents, [id, id, "pause", "resume"]);
   const { parseAgentDelegation } = await import("sociacl-ids");
   const parsed = parseAgentDelegation(rows[0].record);
   assert.ok(parsed.ok);
