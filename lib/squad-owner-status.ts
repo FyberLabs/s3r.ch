@@ -29,7 +29,7 @@ function project(result: unknown, session: OwnerReadSession): OwnerStatus {
   }
   const fact = result.structuredContent;
   if ((result.isError !== undefined && result.isError !== false) || !record(fact) ||
-      Object.keys(fact).sort().join() !== "desired,status,task_id,version" ||
+      Object.keys(fact).length !== 4 || !["desired", "status", "task_id", "version"].every(key => Object.hasOwn(fact, key)) ||
       fact.version !== 1 || fact.task_id !== session.taskId ||
       typeof fact.status !== "string" || !["queued", "delivered", "completed", "cancelled", "failed", "unknown"].includes(fact.status) ||
       typeof fact.desired !== "string" || !["running", "paused", "stopped"].includes(fact.desired)) {
