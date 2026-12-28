@@ -6,12 +6,12 @@ import type { LocalTask } from "@/lib/squad-local-task";
 const fields = { device: "Device ID", assignment: "Assignment ID", session: "Visor session ID",
   workspace: "Workspace path", destination: "Model destination" };
 
-export function SquadLocalTask({ pair, squad, agent, bot, disabled }: {
+export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disabled }: {
+  task: LocalTask | undefined; setTask: (value: LocalTask | undefined) => void;
   pair: SeaPair; squad: Parameters<typeof ownerContext>[0]; agent: string; bot: string; disabled: boolean;
 }) {
   const [form, setForm] = useState({ device: "", assignment: "", session: "", workspace: "", destination: "",
     prompt: "", limit: "" });
-  const [task, setTask] = useState<LocalTask>();
   const [receipt, setReceipt] = useState<{ id: string; desired: string; delegation: string }>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);

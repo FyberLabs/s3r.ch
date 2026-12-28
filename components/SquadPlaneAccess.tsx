@@ -1,3 +1,4 @@
+import type { LocalTask } from "@/lib/squad-local-task";
 import { SquadLocalTask } from "./SquadLocalTask";
 import { useEffect, useRef, useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
@@ -6,6 +7,7 @@ import { ownerContext, planeOwner } from "@/lib/squad-plane-owner";
 export function SquadPlaneAccess({ pair, squad }: {
   pair: SeaPair; squad: Parameters<typeof ownerContext>[0];
 }) {
+  const [task, setTask] = useState<LocalTask>();
   const [agent, setAgent] = useState("");
   const [bot, setBot] = useState("");
   const [notice, setNotice] = useState("");
@@ -38,8 +40,8 @@ export function SquadPlaneAccess({ pair, squad }: {
     <h3 className="font-semibold">Agent access</h3>
     <p>Link this Squad identity to your signed-in Hypermesh account.</p>
     <button type="button" disabled={busy} onClick={() => submit("link")}>Link account</button>
-    <label>Bot ID<input disabled={busy} value={bot} onChange={e => setBot(e.target.value)} /></label>
-    <label>Agent SEA public key<input disabled={busy} value={agent} onChange={e => setAgent(e.target.value)} /></label>
+    <label>Bot ID<input readOnly={!!task} disabled={busy} value={bot} onChange={e => setBot(e.target.value)} /></label>
+    <label>Agent SEA public key<input readOnly={!!task} disabled={busy} value={agent} onChange={e => setAgent(e.target.value)} /></label>
     <p>Approve forum read access for 24 hours or revoke this agent’s active delegations.</p>
     <button type="button" disabled={busy || !agent.trim()} onClick={() => submit("approve")}>Approve agent</button>
     <button type="button" disabled={busy || !agent.trim()} onClick={() => submit("revoke")}>Revoke agent</button>
@@ -47,6 +49,6 @@ export function SquadPlaneAccess({ pair, squad }: {
     <button type="button" disabled={busy || !agent.trim() || !bot.trim()} onClick={() => submit("bind")}>Bind bot</button>
     <p role="status">{notice}</p>
     {agent.trim() && bot.trim() && <SquadLocalTask key={bot + ":" + agent} pair={pair} squad={squad}
-      agent={agent.trim()} bot={bot.trim()} disabled={busy} />}
+      agent={agent.trim()} bot={bot.trim()} task={task} setTask={setTask} disabled={busy} />}
   </section>;
 }

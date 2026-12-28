@@ -23,4 +23,21 @@ test("roster refresh hides and disables the same assignment form until ownership
   assert.equal(ui.getByLabelText("Bot ID"), input);
   assert.equal(input.value, "selected-bot");
   assert.equal(input.matches(":disabled"), false);
+
+  const agent = ui.getByLabelText("Agent SEA public key") as HTMLInputElement;
+  fireEvent.change(agent, { target: { value: "selected-agent" } });
+  fireEvent.click(ui.getByText("Delegate a local task"));
+  for (const label of ["Device ID", "Assignment ID", "Visor session ID", "Workspace path",
+    "Model destination", "Task instructions", "Maximum output tokens"]) {
+    fireEvent.change(ui.getByLabelText(label), { target: { value: "32" } });
+  }
+  // Without a session the submission remains unconfirmed and can be retried.
+  fireEvent.click(ui.getByText("Delegate task"));
+  await ui.findByText("Retry same task");
+  assert.ok(input.readOnly && agent.readOnly);
+  ui.rerender(view(""));
+  ui.rerender(view(pair.pub));
+  assert.ok(ui.getByText("Retry same task"));
+  fireEvent.click(ui.getByText("Clear form without cancelling work"));
+  assert.ok(!input.readOnly && !agent.readOnly);
 });
