@@ -30,10 +30,10 @@ export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
         onChange={event => setLabel(event.target.value)} />
     </label>}
     <button type="submit" disabled={busy || !label.trim()}>{squad ? "Refresh roster" : "Create squad"}</button>
-    {squad && <VerifiedSquadAccess key={squad.forum} pair={pair} squad={squad} owner={owner} />}
     {error && <p role="alert">{error}</p>}
     {owner && <section aria-label="Squad roster"><strong>Owner</strong><p className="break-all">{owner}</p></section>}
   </form>
+  {squad && <VerifiedSquadAccess key={squad.forum} pair={pair} squad={squad} owner={owner} />}
   {squad && owner && owner === pair.pub && owner === squad.principal &&
     <SquadOwnerStatus key={squad.forum} forumId={squad.forum} principal={owner}
       identity={pair.pub} label={label.trim()} journal={squad} />}

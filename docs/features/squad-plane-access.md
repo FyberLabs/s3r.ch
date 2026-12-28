@@ -27,3 +27,7 @@ source and operation IDs. Pause and resume control the assignment. All three
 require one current matching grant and a response bound to the same task,
 agent and assignment. Clearing the form discards the local reference only.
 No worker grant, lease or remote execution is created by the form.
+
+Agent access and task controls are outside the roster form. Only the roster
+form submits a refresh. Changing assignment fields leaves the verified panel
+mounted.
