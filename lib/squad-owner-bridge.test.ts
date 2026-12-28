@@ -62,3 +62,17 @@ test("routine snapshot gaps defer the result until the owner is verified again",
   assert.equal(observed, binding.binding);
   assert.equal(result.kind, "ready");
 });
+
+test("a journal refusal before or after dispatch never exposes activity", async () => {
+  for (const refuseAt of [1, 2]) {
+    let checks = 0;
+    let reads = 0;
+    const result = await readOwnerActivity(scope, new AbortController().signal, now, async request => {
+      if (request.op === "bind") return binding;
+      reads++;
+      return { structuredContent: { version: 1, task_id: binding.task, status: "queued", desired: "running" } };
+    }, undefined, async () => ++checks !== refuseAt);
+    assert.equal(reads, refuseAt - 1);
+    assert.notEqual(result.kind, "ready");
+  }
+});

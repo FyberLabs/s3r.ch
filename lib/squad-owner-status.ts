@@ -1,4 +1,3 @@
-import { squadForForum } from "./squad-forum-client-squad";
 import type { ForumAuthorityGraph } from "./identity/forum-authority";
 
 // The host supplies an authenticated session bound to one admitted assignment.
@@ -8,7 +7,7 @@ export type OwnerReadSession = Readonly<{
   forumId: string;
   sourceTaskId: string;
   taskId: string;
-  graph: ForumAuthorityGraph;
+  graph: Pick<ForumAuthorityGraph, "ownerOf">;
   call(name: "readSquadTaskStatus", args: { source_task_id: string }, signal: AbortSignal): Promise<unknown>;
 }>;
 
@@ -56,7 +55,7 @@ export function createOwnerStatusReader(clock = () => Math.floor(Date.now() / 10
     pending = request;
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10000)]);
     const owns = () => !!session.principal &&
-      squadForForum(session.graph, session.forumId, session.principal, clock())?.owner === session.principal;
+      session.graph.ownerOf(session.forumId, clock()) === session.principal;
     try {
       if (!owns() || !uuid(session.sourceTaskId) || !uuid(session.taskId)) return { kind: "denied" };
       const result = await session.call("readSquadTaskStatus", { source_task_id: session.sourceTaskId }, signal);
