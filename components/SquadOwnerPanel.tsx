@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
 import { createSquad, readSquadOwner } from "@/lib/squad-owner-journal";
+import { SquadPlaneAccess } from "./SquadPlaneAccess";
 
 export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
   const [label, setLabel] = useState("");
@@ -27,6 +28,7 @@ export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
         onChange={event => setLabel(event.target.value)} />
     </label>}
     <button type="submit" disabled={busy || !label.trim()}>{squad ? "Refresh roster" : "Create squad"}</button>
+    {squad && owner === pair.pub && owner === squad.principal && <SquadPlaneAccess pair={pair} squad={squad} />}
     {error && <p role="alert">{error}</p>}
     {owner && <section aria-label="Squad roster"><strong>Owner</strong><p className="break-all">{owner}</p></section>}
   </form>;
