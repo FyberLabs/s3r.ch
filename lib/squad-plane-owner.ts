@@ -43,7 +43,7 @@ export function ownerContext(squad: Parameters<typeof readSquadOwner>[0]): Conte
       return { token: accessToken(), principal: session.principal, key: session.currentKey };
     },
     verify: () => readSquadOwner(squad),
-    send: fetch,
+    send: (input, init) => fetch(input, init),
   };
 }
 

@@ -28,8 +28,18 @@ export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
         onChange={event => setLabel(event.target.value)} />
     </label>}
     <button type="submit" disabled={busy || !label.trim()}>{squad ? "Refresh roster" : "Create squad"}</button>
-    {squad && owner === pair.pub && owner === squad.principal && <SquadPlaneAccess pair={pair} squad={squad} />}
+    {squad && <VerifiedSquadAccess key={squad.forum} pair={pair} squad={squad} owner={owner} />}
     {error && <p role="alert">{error}</p>}
     {owner && <section aria-label="Squad roster"><strong>Owner</strong><p className="break-all">{owner}</p></section>}
   </form>;
+}
+
+// Keep task receipts and retry IDs while a refresh temporarily clears the owner.
+export function VerifiedSquadAccess({ pair, squad, owner }: {
+  pair: SeaPair; squad: Awaited<ReturnType<typeof createSquad>>; owner: string;
+}) {
+  const verified = owner === pair.pub && owner === squad.principal;
+  return <fieldset disabled={!verified} hidden={!verified}>
+    <SquadPlaneAccess pair={pair} squad={squad} />
+  </fieldset>;
 }
