@@ -2,6 +2,7 @@ import { SquadOwnerStatus } from "./SquadOwnerStatus";
 import { useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
 import { createSquad, readSquadOwner } from "@/lib/squad-owner-journal";
+import { SquadPlaneAccess } from "./SquadPlaneAccess";
 
 export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
   const [label, setLabel] = useState("");
@@ -32,8 +33,19 @@ export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
     {error && <p role="alert">{error}</p>}
     {owner && <section aria-label="Squad roster"><strong>Owner</strong><p className="break-all">{owner}</p></section>}
   </form>
+  {squad && <VerifiedSquadAccess key={squad.forum} pair={pair} squad={squad} owner={owner} />}
   {squad && owner && owner === pair.pub && owner === squad.principal &&
     <SquadOwnerStatus key={squad.forum} forumId={squad.forum} principal={owner}
       identity={pair.pub} label={label.trim()} journal={squad} />}
   </>;
+}
+
+// Keep task results and retry IDs while a refresh temporarily clears the owner.
+export function VerifiedSquadAccess({ pair, squad, owner }: {
+  pair: SeaPair; squad: Awaited<ReturnType<typeof createSquad>>; owner: string;
+}) {
+  const verified = owner === pair.pub && owner === squad.principal;
+  return <fieldset disabled={!verified} hidden={!verified}>
+    <SquadPlaneAccess pair={pair} squad={squad} />
+  </fieldset>;
 }
