@@ -12,7 +12,7 @@ export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disable
 }) {
   const [form, setForm] = useState({ device: "", assignment: "", session: "", workspace: "", destination: "",
     prompt: "", limit: "" });
-  const [receipt, setReceipt] = useState<{ id: string; desired: string; delegation: string }>();
+  const [taskResult, setTaskResult] = useState<{ id: string; desired: string; delegation: string }>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -21,7 +21,7 @@ export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disable
   const ready = Object.values(form).every(value => value.trim()) && Number.isSafeInteger(limit) && limit > 0 && limit <= 32768;
 
   async function send(action?: "pause" | "resume") {
-    if (busy || disabled || !ready || (action && !receipt)) return;
+    if (busy || disabled || !ready || (action && !taskResult)) return;
     const input = task ?? { ...form, bot, agent, limit, operation: crypto.randomUUID(), source: crypto.randomUUID() };
     setTask(input);
     const request = new AbortController();
@@ -31,7 +31,7 @@ export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disable
     try {
       const owner = planeOwner(pair, squad.forum, ownerContext(squad),
         AbortSignal.any([request.signal, AbortSignal.timeout(15000)]));
-      setReceipt(await owner.task(input, action && receipt ? { action, delegation: receipt.delegation } : undefined));
+      setTaskResult(await owner.task(input, action && taskResult ? { action, delegation: taskResult.delegation } : undefined));
     } catch {
       setFailed(true);
     } finally {
@@ -51,17 +51,17 @@ export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disable
       <label>Maximum output tokens<input inputMode="numeric" value={form.limit}
         onChange={e => setForm({ ...form, limit: e.target.value })} /></label>
     </fieldset>
-    {!receipt && <button type="button" disabled={disabled || busy || !ready} onClick={() => send()}>
+    {!taskResult && <button type="button" disabled={disabled || busy || !ready} onClick={() => send()}>
       {task ? "Retry same task" : "Delegate task"}</button>}
-    {receipt && <>
-      <p>Activity {receipt.id.slice(-12)} · Requested {receipt.desired}</p>
-      {receipt.desired !== "stopped" && <button type="button" disabled={disabled || busy}
-        onClick={() => send(receipt.desired === "paused" ? "resume" : "pause")}>
-        {receipt.desired === "paused" ? "Resume assignment" : "Pause assignment"}</button>}
+    {taskResult && <>
+      <p>Activity {taskResult.id.slice(-12)} · Requested {taskResult.desired}</p>
+      {taskResult.desired !== "stopped" && <button type="button" disabled={disabled || busy}
+        onClick={() => send(taskResult.desired === "paused" ? "resume" : "pause")}>
+        {taskResult.desired === "paused" ? "Resume assignment" : "Pause assignment"}</button>}
     </>}
     {failed && <p role="alert">Could not confirm the task. Check the assignment and agent access.</p>}
     {task && <button type="button" disabled={busy} onClick={() => {
-      setTask(undefined); setReceipt(undefined); setFailed(false); setForm({ ...form, prompt: "" });
+      setTask(undefined); setTaskResult(undefined); setFailed(false); setForm({ ...form, prompt: "" });
     }}>Clear form without cancelling work</button>}
   </details>;
 }

@@ -130,7 +130,7 @@ export function planeOwner(pair: SeaPair, forum: string, context: Context, signa
       const signature = sign(pair, [domain, c.iss, domain, c.jti, c.nonce, String(c.exp),
         tenant, subject, c.owner_id, pair.pub]);
       const result = await request("account-link/submit", { version: 1, challenge, sea_pubkey: pair.pub, signature });
-      if (!uuid(result.link_id)) throw Error("Missing link receipt");
+      if (!uuid(result.link_id)) throw Error("Missing account link ID");
     },
     async bind(bot: string, agent: string) {
       if (!uuid(bot) || !isSeaPubkey(agent) || agent === pair.pub) throw Error("Invalid bot or agent");
@@ -139,7 +139,7 @@ export function planeOwner(pair: SeaPair, forum: string, context: Context, signa
       const sig = sign(pair, ["squad-plane-bot-binding-v1", tenant, forum, bot, pair.pub, agent, String(issued)]);
       const result = await request("bot-bindings", { version: 1, forum_id: forum, bot_id: bot,
         owner_sea_pubkey: pair.pub, agent_pubkey: agent, issued_at: issued, sig }, "PUT");
-      if (!uuid(result.binding_id)) throw Error("Missing binding receipt");
+      if (!uuid(result.binding_id)) throw Error("Missing bot binding ID");
     },
   };
 }

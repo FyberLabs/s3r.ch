@@ -24,6 +24,6 @@ For a local Visor assignment, enter its device, assignment and session IDs,
 the absolute workspace path, model destination, instructions and output limit.
 Delegate task submits one bounded local coding request. Retry keeps the same
 source and operation IDs. Pause and resume control the assignment. All three
-require one current matching grant and a receipt bound to the same task,
+require one current matching grant and a response bound to the same task,
 agent and assignment. Clearing the form discards the local reference only.
 No worker grant, lease or remote execution is created by the form.

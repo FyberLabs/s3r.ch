@@ -40,7 +40,7 @@ export function SquadOwnerPanel({ pair }: { pair: SeaPair }) {
   </>;
 }
 
-// Keep task receipts and retry IDs while a refresh temporarily clears the owner.
+// Keep task results and retry IDs while a refresh temporarily clears the owner.
 export function VerifiedSquadAccess({ pair, squad, owner }: {
   pair: SeaPair; squad: Awaited<ReturnType<typeof createSquad>>; owner: string;
 }) {
