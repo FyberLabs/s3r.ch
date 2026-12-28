@@ -1,5 +1,6 @@
 "use client";
 
+import { SquadOwnerStatus } from "./SquadOwnerStatus";
 import {ForumMemoryMap} from "./ForumMemoryMap";
 import {forumCollections} from "@/lib/forum-collections";
 import {ForumLedger} from "./ForumLedger";
@@ -123,6 +124,8 @@ function SquadForumView({ view, sessionKey, reportParents }: { view: SquadView; 
           </dd>
         </div>
       </dl>
+      {sessionKey && seaPub === sessionKey && <SquadOwnerStatus
+        key={JSON.stringify([forumId, sessionKey, view.owner])} identity={sessionKey} forumId={forumId} principal={view.owner} label={forumLabel} />}
       {!seaPub ? (
         <p className="mt-2 text-sm text-ink-muted">
           <a href="/feed" className="font-semibold text-ink hover:text-signal">
