@@ -187,6 +187,9 @@ try {
   await page.goto(origin + "/forum");
   await page.getByRole("button", { name: "Sign in with your account" }).waitFor();
   assert.equal(requests.some(path => /^\/api\/identity\/(?:oauth|startup|providers|nonce|verify|session|logout|sea|agent|device)\b/.test(path) || path === "/api/forum"), false);
+  // Stop preview traffic before draining local asset callbacks and closing Chromium.
+  await page.goto("about:blank");
+  await page.unrouteAll({ behavior: "wait" });
   console.log("Public snapshot parity across account changes and delayed mesh traffic passed.");
 } finally {
   await browser?.close();
