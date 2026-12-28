@@ -14,9 +14,22 @@ const exchange: Exchange = (request, signal) => new Promise((resolve, reject) =>
   window.postMessage({ channel: "squad-owner-v1", request }, ownerOrigin, [port2]);
 });
 
+type Scope = Pick<OwnerReadSession, "principal" | "forumId" | "graph">;
+
+export async function bindingMatches(scope: Scope, binding: string, signal: AbortSignal, send = exchange) {
+  try {
+    const result = await send({ op: "bind", owner: scope.principal, forum: scope.forumId },
+      AbortSignal.any([signal, AbortSignal.timeout(2000)]));
+    return !signal.aborted && result.binding === binding;
+  } catch {
+    return false;
+  }
+}
+
 export async function readOwnerActivity(
-  scope: Pick<OwnerReadSession, "principal" | "forumId" | "graph">,
+  scope: Scope,
   signal: AbortSignal, clock: () => number, send: Exchange = exchange,
+  observe?: (binding: string) => void, verify?: () => Promise<boolean>,
 ): Promise<OwnerStatus> {
   const { principal: owner, forumId: forum, graph } = scope;
   const reader = createOwnerStatusReader(clock);
@@ -29,10 +42,14 @@ export async function readOwnerActivity(
     if (signal.aborted) return { kind: "discarded" };
     if (typeof source !== "string" || typeof task !== "string" ||
         typeof binding !== "string" || binding.length !== 36) return { kind: "unavailable" };
+    observe?.(binding);
+    if (verify && !await verify()) return { kind: "denied" };
+    if (signal.aborted) return { kind: "discarded" };
     signal.addEventListener("abort", clear, { once: true });
     reader.select({ ...scope, sourceTaskId: source, taskId: task,
       async call(_name, args, cancellation) {
         const result = await send({ op: "read", owner, forum, binding, source: args.source_task_id }, cancellation);
+        if (verify && !await verify()) throw Error("Scope expired");
         return result.denied === true
           ? { isError: true, content: [{ type: "text", text: "squad_task_unavailable" }] } : result;
       },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readOwnerActivity } from "./squad-owner-bridge";
+import { bindingMatches, readOwnerActivity } from "./squad-owner-bridge";
 import type { OwnerReadSession } from "./squad-owner-status";
 
 const graph = { ownerOf: () => "owner" } as unknown as OwnerReadSession["graph"];
@@ -39,4 +39,26 @@ test("refusal stays denied and a disconnected host is unavailable", async () => 
   assert.equal((await readOwnerActivity(scope, signal, now, async m =>
     m.op === "bind" ? binding : { denied: true })).kind, "denied");
   assert.equal((await readOwnerActivity(scope, signal, now, async () => ({}))).kind, "unavailable");
+});
+
+test("a new assignment invalidates a displayed result without another tool call", async () => {
+  const signal = new AbortController().signal;
+  const send = async (request: Record<string,string>) => {
+    assert.equal(request.op, "bind");
+    return binding;
+  };
+  assert.ok(await bindingMatches(scope, binding.binding, signal, send));
+  assert.equal(await bindingMatches(scope, binding.task, signal, send), false);
+});
+
+test("routine snapshot gaps defer the result until the owner is verified again", async () => {
+  let verified = 0;
+  let observed = "";
+  const result = await readOwnerActivity(scope, new AbortController().signal, now,
+    async m => m.op === "bind" ? binding : { structuredContent: {
+      version: 1, task_id: binding.task, status: "completed", desired: "stopped" } },
+    id => { observed = id; }, async () => { verified++; return true; });
+  assert.equal(verified, 2);
+  assert.equal(observed, binding.binding);
+  assert.equal(result.kind, "ready");
 });

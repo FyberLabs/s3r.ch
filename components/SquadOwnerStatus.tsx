@@ -1,34 +1,69 @@
 import { useEffect, useRef, useState } from "react";
 import { useForumAuthority } from "./ForumAuthorityProvider";
 import { forumAuthorityGraphNow } from "@/lib/forum-authority-graph-now";
-import { ownerOrigin, readOwnerActivity } from "@/lib/squad-owner-bridge";
+import { bindingMatches, ownerOrigin, readOwnerActivity } from "@/lib/squad-owner-bridge";
 import type { OwnerStatus } from "@/lib/squad-owner-status";
 
-export function SquadOwnerStatus({ forumId, principal, label }: {
-  forumId: string; principal: string; label: string;
+export function SquadOwnerStatus({ forumId, principal, label, identity }: {
+  forumId: string; principal: string; label: string; identity: string;
 }) {
   const authority = useForumAuthority();
   const pending = useRef<AbortController | null>(null);
   const [state, setState] = useState<OwnerStatus | "loading" | null>(null);
   const clock = () => forumAuthorityGraphNow(authority);
-  const owned = authority?.graph.ownerOf(forumId, clock()) === principal;
+  const owns = () => authority?.graph.ownerOf(forumId, clock()) === principal &&
+    authority.graph.principalForKey(identity, clock()) === principal;
+  const revoked = authority?.evaluationEpoch() != null && !owns();
   useEffect(() => {
     setState(null);
     return () => { pending.current?.abort(); pending.current = null; };
-  }, [authority, owned, forumId, principal]);
+  }, [authority, revoked, forumId, identity, principal]);
 
-  if (!authority || !owned || globalThis.location?.origin !== ownerOrigin) return null;
+  if (!authority || !owns() || globalThis.location?.origin !== ownerOrigin) return null;
 
   async function refresh() {
-    if (pending.current || !authority) return;
+    if (!authority || state === "loading") return;
+    pending.current?.abort();
     const controller = new AbortController();
+    const { signal } = controller;
     pending.current = controller;
+    const scope = { principal, forumId, graph: authority.graph };
     setState("loading");
-    const next = await readOwnerActivity({ principal, forumId, graph: authority.graph }, controller.signal, clock);
-    if (pending.current === controller) {
-      pending.current = null;
-      setState(next);
+
+    // A routine snapshot refresh temporarily clears the graph. Keep the
+    // request pending, but require a fresh owner mapping before accepting it.
+    async function verify() {
+      for (let i = 0; i < 30 && !signal.aborted && authority?.evaluationEpoch() == null; i++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      return !signal.aborted && owns();
     }
+
+    function observe(binding: string) {
+      const clear = () => {
+        if (pending.current !== controller) return;
+        controller.abort();
+        pending.current = null;
+        setState(null);
+      };
+      let timer: ReturnType<typeof setTimeout>;
+      async function check() {
+        if (signal.aborted) return;
+        if (!await bindingMatches(scope, binding, signal)) return clear();
+        timer = setTimeout(check, 3000);
+      }
+      timer = setTimeout(check, 3000);
+      const expiry = setTimeout(clear, 60000);
+      signal.addEventListener("abort", () => { clearTimeout(timer); clearTimeout(expiry); }, { once: true });
+    }
+
+    const next = await readOwnerActivity(scope, signal, clock, undefined, observe, verify);
+    if (pending.current !== controller) return;
+    if (next.kind !== "ready") {
+      controller.abort();
+      pending.current = null;
+    }
+    setState(next);
   }
 
   return <section aria-label="Delegated task" className="mt-3 border border-rule bg-panel p-3 text-sm">

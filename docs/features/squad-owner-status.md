@@ -25,4 +25,9 @@ current forum and public principal. The host matches its existing assignment
 and returns public task references and an opaque binding. The second message
 requests that read alone. It carries no Visor session ID, bearer or secret.
 The host checks the binding and returns only the scoped status or a refusal.
-No site API, background polling, production route or Code Mode is enabled.
+No site API, background task reads, production route or Code Mode is enabled.
+
+While awaiting approval or displaying a result, the panel checks only the
+local binding ID every three seconds. It clears a changed or missing binding
+and expires the display after one minute. Snapshot refreshes hide results
+until the current identity and owner are verified again.
