@@ -1,3 +1,5 @@
+import { prepareSquad } from "./squad-owner-journal";
+import { agentDelegationBytes, agentRevocationBytes } from "sociacl-ids";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { p384 } from "@noble/curves/nist.js";
@@ -36,13 +38,13 @@ function fixture(change: object = {}) {
   const challenge = jwt({ exp, nonce, jti: bot, iss: origin, aud: domain, owner_id: bot,
     tenant_id: tenant, owner_sub: "owner", purpose: "squad-account-link", ...change });
   const calls: string[] = [];
-  const session = { token: jwt({ tenant_id: tenant, sub: "owner" }), principal: pair.pub, key: pair.pub };
+  const session = { token: jwt({ principal: pair.pub, currentKey: pair.pub, sub: "owner" }), principal: pair.pub, key: pair.pub };
   const context = {
-    origin, session: () => session, verify: async () => pair.pub,
+    origin, tenant, session: () => session, verify: async () => pair.pub,
     async send(input: RequestInfo | URL, init?: RequestInit) {
       const path = String(input).slice((origin + "/api/v1/hypermesh/squad/").length);
       calls.push(path);
-      assert.equal(new Headers(init?.headers).get("X-Tenant-ID"), tenant);
+      assert.equal(new Headers(init?.headers).get("X-Tenant-ID"), null);
       assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer " + session.token);
       assert.equal(init?.redirect, "error");
       assert.equal(init?.credentials, "omit");
@@ -91,7 +93,8 @@ test("session changes, revoked ownership and refused writes never report success
 
 test("the Squad journal admits one signed grant and revokes that exact grant", async () => {
   const { context } = fixture();
-  const scope = "squad_" + "a".repeat(64) + "_" + "b".repeat(32);
+  const { scope, forum, rotation } = await prepareSquad(pair);
+  const successor = Uint8Array.from([4, ...base64url.decode(rotation.nextKey.replace(".", ""))]);
   const audience = "https://site.example";
   const intents: string[] = [];
   let wrongSession = false;
@@ -124,6 +127,12 @@ test("the Squad journal admits one signed grant and revokes that exact grant", a
         return Response.json({ fence, snapshot: { completeThrough: body.evaluatedAt, audience, rows } });
       assert.equal(input, base + "/append");
       assert.equal(body.fence, fence);
+      for (const { kind, record } of body.rows) {
+        const { sig, ...unsigned } = record;
+        const bytes = kind === "delegation" ? agentDelegationBytes(unsigned) : agentRevocationBytes(unsigned);
+        assert.equal(record.principal, pair.pub);
+        assert.ok(p384.verify(base64url.decode(sig), bytes, successor, { lowS: false }));
+      }
       rows.push(...body.rows);
       return Response.json({ ok: true });
     },
@@ -149,4 +158,12 @@ test("the Squad journal admits one signed grant and revokes that exact grant", a
   assert.equal(rows[1].record.delegationId, parsed.value.id);
   await assert.rejects(client.delegate(agent, "revoke"));
   assert.deepEqual(rows.map(row => row.kind), ["delegation", "revocation"]);
+});
+
+test("invalid API configuration is explicit", () => {
+  const { context } = fixture();
+  for (const origin of ["", "invalid", "http://example.com"]) {
+    assert.throws(() => planeOwner(pair, forum, { ...context, origin }, new AbortController().signal),
+      /NEXT_PUBLIC_SEA_AUTH_ORIGIN/);
+  }
 });

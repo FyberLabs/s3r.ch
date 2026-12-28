@@ -23,6 +23,20 @@ export async function prepareSquad(pair: SeaPair) {
   const forum = mintSquadForumId(principal) as ObjectId;
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(principal)));
   const scope = "squad_" + Array.from(digest, b => b.toString(16).padStart(2, "0")).join("") + "_" + forum.slice(-32);
+  return withSquadKey(pair, forum, (previous, next, nextKey) => {
+    const issuedAt = now();
+    const body = { v: 1, kind: "owner-rotate", principal, seq: 1, prevKey: principal,
+      nextKey, prevId: OWNER_CHAIN_GENESIS_PREV_ID, issuedAt } as const;
+    const bytes = ownerRotateBytes(body);
+    const rotation = { ...body, prevSig: take(signWithKeyring(previous, bytes, principal)),
+      nextSig: take(signWithKeyring(next, bytes, nextKey)) };
+    const ownership = take(signOwnerObjectRecord({ object: forum, owner: principal, issuedAt }, next, nextKey));
+    return { scope, forum, principal, rotation, ownership };
+  });
+}
+
+export async function withSquadKey<T>(pair: SeaPair, forum: string,
+  use: (previous: Uint8Array, next: Uint8Array, key: import("sociacl-ids").PrincipalId) => T) {
   const previous = new Uint8Array(base64url.decode(pair.priv));
   let next: Uint8Array | undefined;
   try {
@@ -33,14 +47,7 @@ export async function prepareSquad(pair: SeaPair) {
     }, root, 384));
     const point = p384.getPublicKey(next, false);
     const nextKey = take(parsePrincipalId(base64url.encode(point.slice(1, 49)) + "." + base64url.encode(point.slice(49))));
-    const issuedAt = now();
-    const body = { v: 1, kind: "owner-rotate", principal, seq: 1, prevKey: principal,
-      nextKey, prevId: OWNER_CHAIN_GENESIS_PREV_ID, issuedAt } as const;
-    const bytes = ownerRotateBytes(body);
-    const rotation = { ...body, prevSig: take(signWithKeyring(previous, bytes, principal)),
-      nextSig: take(signWithKeyring(next, bytes, nextKey)) };
-    const ownership = take(signOwnerObjectRecord({ object: forum, owner: principal, issuedAt }, next, nextKey));
-    return { scope, forum, principal, rotation, ownership };
+    return use(previous, next, nextKey);
   } finally {
     previous.fill(0);
     next?.fill(0);

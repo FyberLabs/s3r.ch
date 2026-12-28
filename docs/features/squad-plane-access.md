@@ -17,8 +17,7 @@ Approve agent signs a 24-hour forum read delegation. Revoke agent signs
 revocations for that agent's active grants in this forum. Both actions read
 the ACL delegation snapshot for the created Squad scope, then append against
 its fence. A refused or stale append is never reported as success.
-Plane currently reads SQUAD_ACL_SCOPE. Before live task admission, Plane
-must resolve the same protected journal as the fresh browser-created forum.
+Plane derives the journal from the minted forum. Edge supplies the tenant. The browser uses NEXT_PUBLIC_MEDIA_TENANT_ID for signed Plane actions and NEXT_PUBLIC_SEA_AUTH_ORIGIN for API requests. Grants and revocations use the derived Squad key and retain the original principal.
 
 For a local Visor assignment, enter its device, assignment and session IDs,
 the absolute workspace path, model destination, instructions and output limit.
