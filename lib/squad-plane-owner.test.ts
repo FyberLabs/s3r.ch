@@ -88,3 +88,34 @@ test("session changes, revoked ownership and refused writes never report success
   refused.context.send = async () => new Response(null, { status: 403 });
   await assert.rejects(refused.owner.bind(bot, agent));
 });
+
+test("the Squad journal admits one signed grant and revokes that exact grant", async () => {
+  const { context } = fixture();
+  const scope = "squad_" + "a".repeat(64) + "_" + "b".repeat(32);
+  const audience = "https://site.example";
+  const rows: { kind: string; record: { agent: string; delegationId: string } }[] = [];
+  const fence = "e".repeat(64);
+  const client = planeOwner(pair, forum, {
+    ...context, journal: { scope, audience },
+    async send(input, init) {
+      const body = JSON.parse(String(init?.body));
+      const base = origin + "/api/v1/acl/sociacl/delegations/" + scope;
+      if (input === base + "/snapshot")
+        return Response.json({ fence, snapshot: { completeThrough: body.evaluatedAt, audience, rows } });
+      assert.equal(input, base + "/append");
+      assert.equal(body.fence, fence);
+      rows.push(...body.rows);
+      return Response.json({ ok: true });
+    },
+  }, new AbortController().signal);
+  await client.delegate(agent, "approve");
+  assert.equal(rows[0].record.agent, agent);
+  await assert.rejects(client.delegate(agent, "approve"));
+  await client.delegate(agent, "revoke");
+  const { parseAgentDelegation } = await import("sociacl-ids");
+  const parsed = parseAgentDelegation(rows[0].record);
+  assert.ok(parsed.ok);
+  assert.equal(rows[1].record.delegationId, parsed.value.id);
+  await assert.rejects(client.delegate(agent, "revoke"));
+  assert.deepEqual(rows.map(row => row.kind), ["delegation", "revocation"]);
+});

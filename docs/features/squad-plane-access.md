@@ -12,3 +12,10 @@ signatures. Both writes recheck roster ownership and session continuity.
 No service credential is supplied. Binding does not create an ACL delegation.
 
 See [Plane's delegation contract](https://github.com/hyperme-sh/plane/blob/main/products/hypermesh/docs/squad-forum-delegation.md).
+
+Approve agent signs a 24-hour forum read delegation. Revoke agent signs
+revocations for that agent's active grants in this forum. Both actions read
+the ACL delegation snapshot for the created Squad scope, then append against
+its fence. A refused or stale append is never reported as success.
+Plane currently reads SQUAD_ACL_SCOPE. Before live task admission, Plane
+must resolve the same protected journal as the fresh browser-created forum.
