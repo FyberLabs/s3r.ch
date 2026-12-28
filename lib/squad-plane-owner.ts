@@ -27,6 +27,7 @@ function sign(pair: SeaPair, fields: string[]) {
 
 type Context = {
   origin: string;
+  tenant?: string;
   journal?: { scope: string; audience: string };
   session: () => { token: string; principal: string; key: string };
   verify: () => Promise<string>;
@@ -36,6 +37,7 @@ type Context = {
 export function ownerContext(squad: Parameters<typeof readSquadOwner>[0]): Context {
   return {
     journal: { scope: squad.scope, audience: location.origin },
+    tenant: process.env.NEXT_PUBLIC_MEDIA_TENANT_ID,
     origin: process.env.NEXT_PUBLIC_SEA_AUTH_ORIGIN ?? "",
     session() {
       const session = currentSession();
@@ -47,16 +49,30 @@ export function ownerContext(squad: Parameters<typeof readSquadOwner>[0]): Conte
   };
 }
 
+export function squadFailure(error: unknown, fallback: string) {
+  if (!(error instanceof Error)) return fallback;
+  if (error.message === "No active delegation") return "No active delegation. Access may already be revoked.";
+  return /^(Already approved|Owner changed|Roster changed|Current delegation required|Invalid assignment|Missing or invalid NEXT_PUBLIC_(SEA_AUTH_ORIGIN|MEDIA_TENANT_ID)|Owner request refused [(]HTTP [0-9]{3}[)])$/.test(error.message)
+    ? error.message : fallback;
+}
+
 export function planeOwner(pair: SeaPair, forum: string, context: Context, signal: AbortSignal) {
+  if (!URL.canParse(context.origin)) throw Error("Missing or invalid NEXT_PUBLIC_SEA_AUTH_ORIGIN");
   const base = new URL(context.origin);
   if (base.protocol !== "https:" || base.href !== base.origin + "/" ||
-      base.origin === globalThis.location?.origin) throw Error("Invalid Plane origin");
+      base.origin === globalThis.location?.origin) throw Error("Missing or invalid NEXT_PUBLIC_SEA_AUTH_ORIGIN");
   const { token } = context.session();
   // These fields bind the request. Plane authenticates the token and the signed challenge.
   const claims = decodeJwt(token);
   const subject = claims.sub;
-  const tenant = claims["https://spanopticon.dev/tenant_id"] ?? claims.tenant_id;
-  if (!uuid(tenant) || !subject) throw Error("Owner tenant session required");
+  if (!subject) throw Error("Owner session required");
+  function signingTenant() {
+    const tenant = context.tenant ?? claims["https://spanopticon.dev/tenant_id"] ?? claims.tenant_id;
+    if (!uuid(tenant) || [claims.tenant_id, claims["https://spanopticon.dev/tenant_id"]]
+        .some(value => value !== undefined && value !== tenant))
+      throw Error("Missing or invalid NEXT_PUBLIC_MEDIA_TENANT_ID");
+    return tenant;
+  }
   function current() {
     signal.throwIfAborted();
     const session = context.session();
@@ -72,10 +88,10 @@ export function planeOwner(pair: SeaPair, forum: string, context: Context, signa
     current();
     const response = await context.send(base.origin + path, {
       method, signal, credentials: "omit", redirect: "error", cache: "no-store",
-      headers: { Authorization: "Bearer " + token, "X-Tenant-ID": String(tenant), "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!response.ok) throw Error("Owner request refused");
+    if (!response.ok) throw Error("Owner request refused (HTTP " + response.status + ")");
     const data = await response.json();
     current();
     return data;
@@ -98,6 +114,7 @@ export function planeOwner(pair: SeaPair, forum: string, context: Context, signa
       await updateDelegation(pair, forum, audience, agent, action, post);
     },
     async task(input: LocalTask, prior?: { action: "pause" | "resume"; delegation: string }) {
+      const tenant = signingTenant();
       if (![input.bot, input.assignment, input.device, input.session, input.operation, input.source].every(uuid))
         throw Error("Invalid assignment");
       const { audience, post } = await journalAccess();
@@ -117,6 +134,7 @@ export function planeOwner(pair: SeaPair, forum: string, context: Context, signa
       return { delegation, id, desired: String(result.desired) };
     },
     async link() {
+      const tenant = signingTenant();
       const { challenge, expires_at } = await request("account-link/challenge", {});
       await verify();
       const c = decodeJwt(challenge);
@@ -133,6 +151,7 @@ export function planeOwner(pair: SeaPair, forum: string, context: Context, signa
       if (!uuid(result.link_id)) throw Error("Missing account link ID");
     },
     async bind(bot: string, agent: string) {
+      const tenant = signingTenant();
       if (!uuid(bot) || !isSeaPubkey(agent) || agent === pair.pub) throw Error("Invalid bot or agent");
       await verify();
       const issued = Math.floor(Date.now() / 1000);

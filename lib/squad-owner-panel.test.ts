@@ -5,6 +5,12 @@ import { installJsdomReactEnv } from "./jsdom-react-test-env";
 
 test("agent and task actions never submit the full Squad roster form", async t => {
   installJsdomReactEnv(t);
+  const previous = process.env.NEXT_PUBLIC_SEA_AUTH_ORIGIN;
+  process.env.NEXT_PUBLIC_SEA_AUTH_ORIGIN = "";
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_SEA_AUTH_ORIGIN;
+    else process.env.NEXT_PUBLIC_SEA_AUTH_ORIGIN = previous;
+  });
   const { render, cleanup, fireEvent } = await import("@testing-library/react");
   t.after(cleanup);
   const pair = { pub: "owner", priv: "", epub: "", epriv: "" };
@@ -28,7 +34,7 @@ test("agent and task actions never submit the full Squad roster form", async t =
     assert.equal(button.type, "button");
   }
   fireEvent.click(ui.getByText("Link account"));
-  await ui.findByText(/Could not confirm the change/);
+  await ui.findByText(/Missing or invalid NEXT_PUBLIC_SEA_AUTH_ORIGIN/);
   assert.equal(read.mock.callCount(), 1);
   assert.equal(ui.getByRole("region", { name: "Agent access" }), access);
 });

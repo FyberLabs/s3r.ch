@@ -1,3 +1,4 @@
+import { withSquadKey } from "./squad-owner-journal";
 import { parseAgentDelegation, parseAgentRevocation } from "sociacl-ids";
 import { authoritySecond } from "./identity/authority-second";
 import type { SeaPair } from "./identity/sea";
@@ -54,14 +55,18 @@ export async function activeDelegations(pair: SeaPair, forum: string, audience: 
 export async function updateDelegation(pair: SeaPair, forum: string, audience: string, agent: string,
   action: "approve" | "revoke", post: Post) {
   const { active, state, evaluatedAt, fence } = await activeDelegations(pair, forum, audience, agent, post);
-  const rows: Row[] = [];
-  if (action === "approve") {
-    if (active.length) throw Error("Already approved");
-    rows.push({ kind: "delegation", record: approveSquadAgent(pair, state, audience, agent) });
-  } else {
-    if (!active.length) throw Error("No active delegation");
-    for (const grant of active) rows.push({ kind: "revocation", record: revokeSquadAgent(pair, state, grant.id) });
-  }
+  const rows = await withSquadKey(pair, forum, (_, secret, pub) => {
+    const signer = { secret, pub };
+    const rows: Row[] = [];
+    if (action === "approve") {
+      if (active.length) throw Error("Already approved");
+      rows.push({ kind: "delegation", record: approveSquadAgent(signer, state, audience, agent) });
+    } else {
+      if (!active.length) throw Error("No active delegation");
+      for (const grant of active) rows.push({ kind: "revocation", record: revokeSquadAgent(signer, state, grant.id) });
+    }
+    return rows;
+  });
   const result = await post("append", { evaluatedAt, fence, rows });
   if (result.ok !== true) throw Error("Delegation update refused");
 }

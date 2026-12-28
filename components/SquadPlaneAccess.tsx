@@ -2,7 +2,7 @@ import type { LocalTask } from "@/lib/squad-local-task";
 import { SquadLocalTask } from "./SquadLocalTask";
 import { useEffect, useRef, useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
-import { ownerContext, planeOwner } from "@/lib/squad-plane-owner";
+import { ownerContext, planeOwner, squadFailure } from "@/lib/squad-plane-owner";
 
 export function SquadPlaneAccess({ pair, squad }: {
   pair: SeaPair; squad: Parameters<typeof ownerContext>[0];
@@ -29,8 +29,8 @@ export function SquadPlaneAccess({ pair, squad }: {
       else await owner.delegate(agent.trim(), action);
       setNotice({ link: "Account linked.", bind: "Bot binding saved.",
         approve: "Agent approved.", revoke: "Agent access revoked." }[action]);
-    } catch {
-      if (!operation.signal.aborted) setNotice("Could not confirm the change. Check your account and Squad access.");
+    } catch (error) {
+      if (!operation.signal.aborted) setNotice(squadFailure(error, "Could not confirm the change. Check your account and Squad access."));
     } finally {
       if (active.current === operation) setBusy(false);
     }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SeaPair } from "@/lib/identity/sea";
-import { ownerContext, planeOwner } from "@/lib/squad-plane-owner";
+import { ownerContext, planeOwner, squadFailure } from "@/lib/squad-plane-owner";
 import type { LocalTask } from "@/lib/squad-local-task";
 
 const fields = { device: "Device ID", assignment: "Assignment ID", session: "Visor session ID",
@@ -14,7 +14,7 @@ export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disable
     prompt: "", limit: "" });
   const [taskResult, setTaskResult] = useState<{ id: string; desired: string; delegation: string }>();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const limit = Number(form.limit);
@@ -27,13 +27,13 @@ export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disable
     const request = new AbortController();
     pending.current = request;
     setBusy(true);
-    setFailed(false);
+    setFailed("");
     try {
       const owner = planeOwner(pair, squad.forum, ownerContext(squad),
         AbortSignal.any([request.signal, AbortSignal.timeout(15000)]));
       setTaskResult(await owner.task(input, action && taskResult ? { action, delegation: taskResult.delegation } : undefined));
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(squadFailure(error, "Could not confirm the task. Check the assignment and agent access."));
     } finally {
       setBusy(false);
     }
@@ -59,9 +59,9 @@ export function SquadLocalTask({ pair, squad, agent, bot, task, setTask, disable
         onClick={() => send(taskResult.desired === "paused" ? "resume" : "pause")}>
         {taskResult.desired === "paused" ? "Resume assignment" : "Pause assignment"}</button>}
     </>}
-    {failed && <p role="alert">Could not confirm the task. Check the assignment and agent access.</p>}
+    {failed && <p role="alert">{failed}</p>}
     {task && <button type="button" disabled={busy} onClick={() => {
-      setTask(undefined); setTaskResult(undefined); setFailed(false); setForm({ ...form, prompt: "" });
+      setTask(undefined); setTaskResult(undefined); setFailed(""); setForm({ ...form, prompt: "" });
     }}>Clear form without cancelling work</button>}
   </details>;
 }
