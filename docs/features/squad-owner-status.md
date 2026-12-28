@@ -9,5 +9,20 @@ On account, forum or assignment changes clear the displayed status and call
 `select(null)` before selecting a new binding. Ignore discarded replies.
 Only the source task ID goes into the read. Show the forum, status, desired
 state and short activity reference. No retries, controls or Code Mode are
-enabled. This first change defines the client contract and synthetic tests.
-Host attachment and rendering remain under [#947](https://github.com/FyberLabs/s3r.ch/issues/947).
+enabled.
+
+## TEST panel
+
+On https://test.s3r.ch the linked forum owner can select **Check status** in
+the Squad header. The page uses the current verified forum graph and clears
+results on changes to the account, owner or forum. A missing host shows an
+unavailable message. Approval is per read in Visor.
+
+Load the optional Chromium extension in extensions/squad-owner and use its ID
+with the [Visor Linux host](https://github.com/hyperme-sh/visor/pull/506).
+Only the top-level TEST site can use this extension. The page passes the
+current forum and public principal. The host matches its existing assignment
+and returns public task references and an opaque binding. The second message
+requests that read alone. It carries no Visor session ID, bearer or secret.
+The host checks the binding and returns only the scoped status or a refusal.
+No site API, background polling, production route or Code Mode is enabled.

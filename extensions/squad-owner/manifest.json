@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "s3r.ch TEST Squad owner",
+  "version": "0.1.0",
+  "permissions": ["nativeMessaging"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [{
+    "matches": ["https://test.s3r.ch/*"],
+    "js": ["content.js"]
+  }]
+}
