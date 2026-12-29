@@ -64,6 +64,15 @@ a password login. Spanopticon’s TEST fixture
 [`static-parity.mjs`](https://github.com/hyperme-sh/spanopticon/blob/main/scripts/test_vm_nightly/static-parity.mjs)
 exercises both password and SIWE issuer paths against `https://test.s3r.ch`.
 
+## Direction (wallet and IdP parity)
+
+Platform direction for sessions and squads is in the Hypermesh design paper:
+[S3RCH and Squad sessions](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md#d12-s3rch-and-squad-sessions).
+Wallet sign-in and IdP logins (Keycloak on Spanopticon or a third-party IdP)
+are being brought to parity. IdP users will be encouraged to add a wallet, and
+IdP accounts and wallets will be bindable to the same SEA principal without
+splitting identity.
+
 ## Historical server flows
 
 Removed site handlers previously handled backup credential and startup

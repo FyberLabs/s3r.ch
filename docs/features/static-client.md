@@ -11,6 +11,8 @@ the in-memory bearer token. Tenant API keys and signing secrets stay out of the
 site. GunDB holds encrypted graph data under SociACL.
 
 CI rejects every API route or forbidden dependency. There are no exemptions.
+Operator wiring: [install-spanopticon.md](../install-spanopticon.md). Releases:
+[release.md](../release.md).
 
 ## Static replacements
 
