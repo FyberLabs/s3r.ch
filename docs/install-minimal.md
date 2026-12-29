@@ -21,10 +21,15 @@ cd s3r.ch
 npm ci
 ```
 
-Set the public build inputs your session needs. `vite.config.ts` lists every
-`NEXT_PUBLIC_*` name the build accepts. At minimum, point OIDC and SEA enrollment
-at a reachable TEST or lab issuer and auth origin when you exercise sign-in.
-Details: [configuration.md](configuration.md) and
+Set the public build inputs your UI needs. `vite.config.ts` lists every
+`NEXT_PUBLIC_*` name the build accepts. Details: [configuration.md](configuration.md).
+
+**Account sign-in does not work from the Vite dev server.** `pkceRedirect` in
+`lib/identity/pkce-redirect.ts` only allows return URLs on
+`https://test.s3r.ch`, `https://s3r.ch`, and `https://www.s3r.ch`, on registered
+paths (home, feed, forum, squad, contacts, media, and identity devices). Use TEST
+or production to exercise PKCE and enrollment; see
+[oauth-idp.md](oauth-idp.md) and
 [static client](features/static-client.md#browser-login).
 
 ```bash
@@ -41,7 +46,7 @@ client with no API routes.
 ## What minimal local mode means
 
 - **Gun graph in the browser** still uses a bootstrap peer URL (`NEXT_PUBLIC_SEED_PEER_URL` or same-origin `/gun` when you proxy like production).
-- **Sign-in** requires live Keycloak PKCE and Spanopticon Auth enrollment endpoints unless you use UI paths that do not need a session.
+- **Account sign-in** is unavailable on `localhost`; other UI paths may still run unsigned.
 - **No** `S3RCH_SESSION_SIGNING_KEY`, `/api/health`, or `npm start` server — those belonged to retired packaging.
 
 Identity storage, TURN allocation, and Spanopticon-backed features are covered in

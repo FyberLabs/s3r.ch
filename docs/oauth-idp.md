@@ -40,8 +40,8 @@ account session and bearer token used for Spanopticon API calls.
 Reloading the page requires sign-in again. Sign-out clears memory state and
 broadcasts across tabs; it does not recover a lost local SEA key.
 
-Microsoft, GitHub, Google and Hypermesh reach this flow through Keycloak brokers
-on the same realm. s3r.ch is a public OIDC client of that IdP, not a second
+Microsoft, GitHub, and Google reach this flow through Keycloak brokers on the
+same realm. s3r.ch is a public OIDC client of that IdP, not a second
 Keycloak deployment.
 
 ## Ethereum wallet on the site

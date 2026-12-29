@@ -21,7 +21,7 @@ s3r.ch is for adults (18+). The first sign-in asks the person to confirm they ar
 
 ## Identity and auth
 
-Today a person starts with **Sign in with your account**: browser PKCE against the configured OpenID issuer (Keycloak brokers for Microsoft, GitHub, Google, and Hypermesh). The access token stays in memory only. The browser then enrolls or reloads a Gun SEA key pair through the configured SEA auth enrollment origin when the ID token does not already carry the principal.
+Today a person starts with **Sign in with your account**: browser PKCE against the configured OpenID issuer (Keycloak brokers for Microsoft, GitHub, and Google). The access token stays in memory only. The browser then enrolls or reloads a Gun SEA key pair through the control-plane auth service when the ID token does not already carry the principal.
 
 **Wallet connect** (injected wallet, Coinbase Smart Wallet, optional WalletConnect when built with a project id) is separate from account sign-in. After a PKCE session exists, the wallet backs mesh-key storage, SIWE link statements, passkey wrap, paper backup, and related recovery — not the bearer token used for control-plane APIs.
 
