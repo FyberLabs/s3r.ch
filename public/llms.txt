@@ -47,7 +47,9 @@ s3r.ch is [open-source software](https://github.com/FyberLabs/s3r.ch) (Apache 2.
 
 ## Run a copy
 
-This repo builds a static Vite client only. TEST and production publish to Cloudflare Workers Assets from stable tags via FyberLabs/infra; legacy container registry promotion does not serve the site.
+This repo builds a static Vite client (`dist/`). TEST and production publish to Cloudflare Workers Assets from stable tags via FyberLabs/infra.
+
+Legacy registry promotion still moves `ghcr.io/fyberlabs/s3r.ch:vX.Y.Z` selected by matching its digest to `latest`, and approved production semver tags such as `ghcr.io/fyberlabs/s3r.ch:1.4.2`. That path does not serve the static site.
 
 https://github.com/FyberLabs/s3r.ch/blob/master/docs/deployment.md
 https://github.com/FyberLabs/s3r.ch/blob/master/docs/release.md
