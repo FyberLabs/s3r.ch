@@ -3,46 +3,61 @@
 Before upgrading an outbound publisher, confirm its owner setting uses the
 stable SEA principal. See [outbound publisher ownership](configuration.md#outbound-publisher-ownership).
 
+## Version tags and static package
+
 Each merge to `master` gets a stable Git tag on the `MAJOR.MINOR` line in
-`VERSION`. The static site workflow serializes patch allocation and reuses the
-existing tag on retry. The package build and TEST readiness checks cannot
-block tagging or roll back a tag. PRs can raise the major or minor line,
-but patch allocation belongs to the merge workflow.
+`VERSION` (`site-version.yml` serializes patch allocation and reuses the tag on
+retry). The **Package static site** workflow (`deploy.yml`) builds `dist/` on
+pushes and pull requests and uploads the `site-assets` artifact on `master`.
+Patch allocation belongs to the merge workflow; PR builds do not advance tags.
 
-For an authorized production version, run **Promote production** from the
-default branch (`master`) and set the workflow `version` input to the selected
-`vX.Y.Z` tag. Production rollout uses that explicit version tag.
-
-**s3r.ch is a forced static site.** This repository builds the Vite client and
-uploads the `dist/` tree as the `site-assets` artifact. Cloudflare Workers
-Assets serves those files. Backend logic, the Gun bootstrap peer, auth issuance,
-forum storage and tenant APIs belong in
-[Spanopticon](https://github.com/hyperme-sh/spanopticon), not in this repo. See
-[static client](features/static-client.md#publishing) and
+**s3r.ch is a forced static site.** This repository produces the Vite client
+only. Cloudflare Workers Assets serves `dist/` in production and TEST. Control-
+plane services (ACL, auth, storage, plane, and the Gun bootstrap peer for the
+s3r.ch tenant) are deployed and integrated through
+[Spanopticon](https://github.com/hyperme-sh/spanopticon), not from this repo.
+See [static client](features/static-client.md#publishing) and
 [install Spanopticon](install-spanopticon.md).
 
-Infra reconciles **https://s3r.ch** and **https://test.s3r.ch** to the reviewed
-static build on the selected semver line after a successful apply and on a
-fifteen-minute cadence. It verifies the manifest, tag commit, successful site
-package build and deployed Worker revision. There is no per-release session
-secret setup, container rebuild or manual digest pin for the public site.
-Failed deployment remains a failure until a subsequent reconciliation succeeds;
-it is never recorded as accepted production.
+## TEST and production static delivery
 
-The GitHub `release` environment has no required reviewer. Publication does not
-require branch protection. Default-branch ancestry and trusted release scripts
-remain enforced. WalletConnect's build setting is taken from
-`NEXT_PUBLIC_WC_PROJECT_ID` on the test build and remains identical in
-production.
+`scripts/dispatch-static-publish.mjs` dispatches workflows in FyberLabs/infra on
+`main`:
+
+| Dispatch kind | Infra workflow | Role |
+| --- | --- | --- |
+| `test` | `s3rch-test-static.yml` | Publish a reviewed commit revision to TEST static hosting |
+| `refresh` | `s3rch-test-refresh.yml` | Re-verify the revision already selected for TEST |
+| `release` | `s3rch-prod-static.yml` | Publish an authorized stable tag to production static hosting |
+
+`scripts/deploy-test.sh` (used from deployment automation) calls the `refresh`
+dispatch and then verifies `https://test.s3r.ch` (and optionally the peer route)
+against the expected commit via `scripts/verify-deployed-release.mjs`. Details
+of Workers routing live in
+[Infra spanopticon config](https://github.com/FyberLabs/infra/blob/main/config/spanopticon/README.md).
+
+## Registry promotion (`promote.yml`)
+
+**Promote production** (`.github/workflows/promote.yml`, manual on `master`)
+still moves synchronized **GHCR** and **ACR** pointer aliases for
+`ghcr.io/fyberlabs/s3r.ch` through `scripts/site-release.mjs`
+(`plan-promotion` → `apply-promotion` → `complete-promotion`). Set the workflow
+`version` input to the authorized `vX.Y.Z` tag. That step verifies release
+manifests and tag ancestry; it is separate from uploading `site-assets` but
+part of the authorized production version line. See
+[verify-site-release.md](verify-site-release.md) for digest checks.
+
+The GitHub `production` environment uses `S3RCH_RELEASE_CLIENT_ID` for ACR
+writes. WalletConnect's build setting comes from `NEXT_PUBLIC_WC_PROJECT_ID` on
+the test build and stays identical in production.
 
 The build writes `/version.json` with the public commit revision. The site
 footer shows the package version and the first twelve characters of that
-revision. TEST CI checks that label on the public homepage.
+revision. TEST verification checks that label on the public homepage when
+deployment automation runs.
 
 Install guides: [static client](features/static-client.md),
 [Spanopticon connection](install-spanopticon.md), [configuration](configuration.md).
 
 Older guides that describe a Node web process, Azure App Service, Docker session
-secrets or `/api/health` on this repository refer to retired packaging. Use
-Spanopticon for peer and service deployment; use this repo only for the static
-asset build and its CI.
+secrets or `/api/health` on this repository refer to retired packaging.

@@ -1,11 +1,14 @@
 # Static client
 
-The site is a static Vite + React 19 client served by Cloudflare Workers Assets with zero API routes. Spanopticon owns the backend and hosts the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
+The site is a static Vite + React 19 client served by Cloudflare Workers Assets
+with zero API routes. Control-plane services are deployed through Spanopticon,
+including the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API
+requests.
 
-Sign-in is wallet SIWE and IdP-wrapped PKCE in the browser; see
-[oauth-idp.md](../oauth-idp.md). The client calls acl-service, storage, plane,
-payment-service and events with user tokens. Tenant API keys and signing secrets
-stay out of the site. GunDB holds encrypted graph data under SociACL.
+Account sign-in and enrollment are documented in [oauth-idp.md](../oauth-idp.md).
+The client calls acl-service, storage, plane, payment-service and events with
+the in-memory bearer token. Tenant API keys and signing secrets stay out of the
+site. GunDB holds encrypted graph data under SociACL.
 
 CI rejects every API route or forbidden dependency. There are no exemptions.
 
@@ -30,8 +33,8 @@ membership. Other browsers receive the signed name over Gun.
 
 ## Browser login
 
-Wallet sign-in and Keycloak PKCE behavior are defined in
-[oauth-idp.md](../oauth-idp.md). Deployment registration for this build:
+Sign-in behavior is defined in [oauth-idp.md](../oauth-idp.md). Deployment
+registration for this build:
 
 The public `s3rch-web` client uses the [Infra callback declarations](https://github.com/FyberLabs/infra/pull/5286) and [Keycloak registration](https://github.com/hyperme-sh/controlplane-keycloak/pull/103). Each of `https://test.s3r.ch`, `https://s3r.ch` and `https://www.s3r.ch` has 13 exact redirects. Register `/` once and both slash forms of `/contacts`, `/feed`, `/feed/squad`, `/forum`, `/identity/devices` and `/media`. Workers Assets serves the SPA shell for these paths. Preserve the incoming pathname for both authorization and token exchange. Query parameters and fragments belong to local navigation state only.
 
@@ -55,7 +58,7 @@ ENS and Polygon UNS names require reverse and matching forward records. Farcaste
 
 ## Static build
 
-Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
+Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon integration owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
 
 ## Squad identity
 
@@ -66,7 +69,7 @@ The selected SEA key must match the current verified browser login. A replaced l
 Master builds upload the checked `dist/` tree as the `site-assets` artifact. Infra owns Workers Assets delivery and production promotion. See
 [the delivery workflow](https://github.com/FyberLabs/infra/blob/main/config/spanopticon/README.md).
 The browser preserves the exact registered path, including the trailing slash.
-Spanopticon owns peer refresh. No site job sends a seed credential.
+Spanopticon integration owns peer refresh. No site job sends a seed credential.
 Device transfer stays direct and the linked-wallet sign-in controller is retired.
 
 Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.

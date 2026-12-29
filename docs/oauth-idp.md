@@ -1,4 +1,4 @@
-# Sign-in: wallet and IdP-wrapped PKCE
+# Sign-in: account session, enrollment, and wallet
 
 A person has one SEA principal. Wallet addresses and Keycloak accounts are
 linked credentials; neither a checksummed wallet address nor a Keycloak subject
@@ -8,66 +8,61 @@ the SEA identity in
 Changing a credential must not create an identity or merge two existing
 identities.
 
-This page is the single description of how the static site authenticates. Build
-settings, redirect registration and TEST CI details stay in
-[static client](features/static-client.md).
+This page is the single description of how the **static site** authenticates
+today. Build settings, redirect registration and TEST CI details stay in
+[static client](features/static-client.md). Implementation:
+`lib/identity/browser-login.ts`, `lib/identity/browser-enrollment.ts`.
 
-## Wallet sign-in
+## Account session (IdP-wrapped PKCE)
 
-The browser connects an Ethereum wallet through wagmi (injected, Coinbase Smart
-Wallet, and WalletConnect when `NEXT_PUBLIC_WC_PROJECT_ID` is set at build time).
-Sign-in uses EIP-4361 Sign-In with Ethereum. The session subject is always the
-checksummed chain address, including ERC-1271 smart accounts.
+The UI entry point is **Sign in with your account** (`startLogin` in
+`browser-login.ts`). That is the only path that establishes the in-memory
+account session and bearer token used for Spanopticon API calls.
 
-After SIWE, the browser holds a local SEA signing and encryption pair in origin
-IndexedDB, bound to that address with a wallet-signed link statement. Gun mesh
-keys stay on the wallet that signed the link. Linked credentials do not mint a
-second graph identity.
+1. The browser creates a single-use PKCE verifier, state, and nonce, stores them
+   in `sessionStorage`, and redirects to `NEXT_PUBLIC_OIDC_ISSUER` (Keycloak
+   realm layout) with client `s3rch-web` and an exact return URI from
+   `lib/identity/pkce-redirect.ts`.
+2. After the IdP returns an authorization code, the browser exchanges it at
+   `/protocol/openid-connect/token`, verifies the ID token (RS256, audience,
+   nonce, short max age), and keeps the access token in memory only. Nothing is
+   written to Gun or a long-lived cookie.
+3. If the ID token already carries `principal` and `currentKey`, the browser
+   parses an `IdentitySession` and, when possible, reloads the matching SEA key
+   pair from IndexedDB (`s3rch-oidc-keys`) via `restoreKey`.
+4. If those SEA claims are missing, the browser calls Spanopticon Auth at
+   `NEXT_PUBLIC_SEA_AUTH_ORIGIN` (`/auth/sea/challenge` and `/auth/sea/complete`)
+   with the access token. It generates or reuses a local P-384 SEA pair, proves
+   possession to the service, and then treats that public key as the session
+   principal. A returning account must present the same browser-held key
+   (`Original device required` when the service already mapped a different pub).
 
-Wallet sign-in is the primary path on `/feed` and across the app. It is not
-replaced by OAuth.
+Reloading the page requires sign-in again. Sign-out clears memory state and
+broadcasts across tabs; it does not recover a lost local SEA key.
 
-## IdP-wrapped PKCE
+Microsoft, GitHub, Google and Hypermesh reach this flow through Keycloak brokers
+on the same realm. s3r.ch is a public OIDC client of that IdP, not a second
+Keycloak deployment.
 
-Microsoft, GitHub, Google and Hypermesh sign-in use Spanopticon Keycloak on the
-`controlplane` realm. The public browser client is `s3rch-web`. s3r.ch is a
-client of that IdP, not a second Keycloak deployment. Broker aliases are
-`microsoft`, `github` and `google`; upstream OAuth callbacks stay on the
-Keycloak host.
+## Ethereum wallet on the site
 
-The static client runs authorization code flow with PKCE (S256) entirely in the
-browser:
+Wallet connect (wagmi: injected, Coinbase Smart Wallet, optional WalletConnect)
+is **separate** from `startLogin`. It does not talk to Keycloak or
+`NEXT_PUBLIC_SEA_AUTH_ORIGIN` for the account session.
 
-1. Create a single-use PKCE verifier and challenge.
-2. Redirect to the issuer with the exact return URI for the page that started
-   sign-in (`lib/identity/pkce-redirect.ts` registers both trailing-slash forms
-   of each SPA path).
-3. Validate the returned ID token against issuer keys (`NEXT_PUBLIC_OIDC_ISSUER`).
-4. Keep the short-lived bearer token in memory only. Never write provider tokens
-   to Gun or a cookie.
+After a PKCE session exists, the connected wallet supports mesh-key storage and
+recovery: local SEA pair creation or reuse (`lib/identity/mesh.ts`), SIWE-backed
+link statements, passkey wrap, paper backup, operator-binding export, and
+held-claim lookups gated on session. Those SIWE messages prove possession of an
+address for those features; they are not the account-session issuer.
 
-The ID token must carry valid SEA `principal` and `currentKey` claims when the
-account is already enrolled. An OAuth session alone does not own Gun objects or
-forum writes until the account links to the same SEA principal as a wallet
-sign-in.
+## Wallet on the IdP login page
 
-Secondary **Continue with …** controls are credential doors, not a separate
-owner id. The Hypermesh wallet handoff may suggest connecting an already bound
-wallet; accepting or declining does not create a SEA key or change object
-ownership.
-
-## First enrollment after PKCE
-
-When the ID token has neither SEA signing claim, PKCE establishes the Keycloak
-account first. The browser then requests an account-bound challenge from
-Spanopticon Auth at `NEXT_PUBLIC_SEA_AUTH_ORIGIN`, generates a local SEA pair,
-and submits only its signing public key with the challenge signature. A
-previously enrolled account requires its original key. Authentication alone does
-not enable graph operations; clearing site data loses the local key and the
-service cannot recover it. See
-[the enrollment contract](https://github.com/hyperme-sh/spanopticon/pull/251).
-
-Reloading the page requires sign-in again. Missing or invalid claims fail closed.
+When Keycloak offers **Sign in with Ethereum** on the realm login form, the
+person still completes PKCE back to the site and the same enrollment steps as
+a password login. Spanopticon’s TEST fixture
+[`static-parity.mjs`](https://github.com/hyperme-sh/spanopticon/blob/main/scripts/test_vm_nightly/static-parity.mjs)
+exercises both password and SIWE issuer paths against `https://test.s3r.ch`.
 
 ## Historical server flows
 

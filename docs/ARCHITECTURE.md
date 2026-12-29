@@ -184,13 +184,11 @@ Live vendor OTP / a real KYC HTTP issuer stay env-gated and fail soft as "not co
 Seeing is a grant. The user decides **who** sees **which** claim and **when** (time-bounded). Nobody else sees the full footprint unless they were granted it. The public mesh only gets **explicitly shared** claims — the same rule as share-into-mesh.
 
 This is a **lighter SociACL Check** on social/identity claims. s3r.ch builds on
-[FyberLabs/SociACL](https://github.com/FyberLabs/SociACL): `sociacl-ids`, the
-synced consume contract ([s3rch-check.md](s3rch-check.md)), and Check in the
-browser. Elect, wills, devices and Case C stay in the upstream repo. s3r.ch is
-the product surface. Public mesh vs mine still applies: a see-grant is not
-share-into-mesh.
+[FyberLabs/SociACL](https://github.com/FyberLabs/SociACL) through `sociacl-ids`
+and `lib/identity/check.ts`. s3r.ch is the product surface. Public mesh vs mine
+still applies: a see-grant is not share-into-mesh.
 
-Map, using SociACL language aligned with the vendored contract:
+Map, using SociACL language aligned with [s3rch-check.md](s3rch-check.md):
 
 | SociACL term | On s3r.ch |
 | --- | --- |
@@ -216,11 +214,10 @@ This slice ships light Check see-grants on the lab dest ACL **and** Gun `s3rch/a
 
 ## How SociACL meets Gun (decisions, 2026-08-31)
 
-These decisions stay put. s3r.ch (this repo) is **product / UX**. The full Gun
-adapter lives in SociACL ([FyberLabs/SociACL](https://github.com/FyberLabs/SociACL)).
-This static client runs `CHECK(see, …)` in the browser from the synced contract.
-This is **not** Hypermesh Phase 1. Upstream Elect, wills, devices and Case C are
-out of scope for this surface.
+These decisions stay put. s3r.ch (this repo) is **product / UX**. The Gun
+adapter and fuller SociACL runtime live in
+[FyberLabs/SociACL](https://github.com/FyberLabs/SociACL). This static client
+runs `CHECK(see, …)` in the browser. This is **not** Hypermesh Phase 1.
 
 1. **Gun-stored data is native SociACL.** Feed items, rooms, chat messages, presence heartbeats, and held claims that live in Gun **are** SociACL objects. Light Check applies to dest-ACL objects in this app. Putting a row in Gun is admitting it to that object space — not a reason to skip Check.
 

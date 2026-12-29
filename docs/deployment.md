@@ -30,8 +30,8 @@ This repository does not publish CPU or memory sizes. The constraint that is in 
 Related repositories:
 
 - This app: [FyberLabs/s3r.ch](https://github.com/FyberLabs/s3r.ch)
-- SociACL consume contract and `sociacl-ids` runtime this client builds on: [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL)
-- Hypermesh account notes: [FyberLabs/hypermesh-docs](https://github.com/FyberLabs/hypermesh-docs)
+- SociACL (`sociacl-ids`, Check in this repo): [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL)
+- Shared design (control plane, web delivery, data plane): [hyperme-sh/docs design paper](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md)
 - Gun: [amark/gun](https://github.com/amark/gun)
 - Production hosting for s3r.ch itself is described in [FyberLabs/infra `terraform/s3rch`](https://github.com/FyberLabs/infra/blob/main/terraform/s3rch/README.md). That tree is how this project is hosted. It is not required to run your own copy.
 

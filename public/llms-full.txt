@@ -81,6 +81,6 @@ https://github.com/FyberLabs/s3r.ch/blob/master/docs/deployment.md
 Related code the network depends on:
 
 - This repository: https://github.com/FyberLabs/s3r.ch
-- SociACL permission contract and sociacl-ids runtime this client builds on: https://github.com/FyberLabs/SociACL
-- Hypermesh account notes: https://github.com/FyberLabs/hypermesh-docs
+- SociACL (sociacl-ids; Check in lib/identity/check.ts): https://github.com/FyberLabs/SociACL
+- Shared platform design: https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md
 - Gun: https://github.com/amark/gun
