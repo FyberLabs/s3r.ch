@@ -46,6 +46,9 @@ by each consumer. Delegated agents keep their own scopes and never borrow human
 owner grants. TURN consumes the same SEA session through a verification-only
 reader; unavailable proof leaves STUN behavior intact.
 
+Browser wallet sign-in and IdP-wrapped PKCE are described together in
+[oauth-idp.md](oauth-idp.md). The sections below are older integration notes.
+
 ## Historical credential integration reference
 
 The following implementation notes describe older credential, claim and key-storage
@@ -512,7 +515,7 @@ Quiet `/feed` copy: Passkey wallet creates or opens a Coinbase Smart Wallet. Sig
 
 After SIWE, the holder can grant `see` of a held claim (wallet, ENS, Unstoppable, Farcaster, Lens, RSS3, email, phone, KYC attestation), **an owned native post**, **an owned room**, or **their user node** to another checksummed address for a time window, and revoke immediately. A live grant also **delivers** that Gun-stored object onto `s3rch/granted/<accessor>` (Granted tab). Chat messages and presence heartbeats that live in Gun are dest-ACL objects (`admitChatNode`, `admitPresenceNode`); a see-grant on them is not delivery and not a public put. Session subject stays the checksummed address. Copy: **this is a grant, not login, and not share-into-mesh.** First delivery can wait on the mesh. Revoke is immediate on dest ACL. Holding a claim is not publishing it.
 
-Source of truth: [s3rch-check.md](s3rch-check.md) / [s3rch-check.d.ts](s3rch-check.d.ts), matching FyberLabs/SociACL `crates/sociacl-gun` consume contract. Do not import that crate.
+Source of truth: [s3rch-check.md](s3rch-check.md) / [s3rch-check.d.ts](s3rch-check.d.ts), synced from FyberLabs/SociACL `crates/sociacl-gun` consume contract and exercised with `sociacl-ids`.
 
 `CHECK(see, object, accessor)` at `now`:
 
@@ -537,7 +540,7 @@ Quiet `/feed` IdentityBar: grant see + revoke after SIWE on held claims. Publish
 
 - Operator: App Service WebSockets + HTTP/2 so the already-wired same-origin `/gun` peer can stay up (Cloudflare + Azure ARR can still drop the socket; snapshot stays on Public). `gun/lib/webrtc` + STUN, the session-gated TURN allocate hop, the Network tab, the Granted tab, the Gun user node, unshare, live mesh delivery, and signed-in browser pull (Mine until share) already ship. Empty `SPANOPTICON_TURN_*` stays STUN. No TURN secrets on Gun. Durable graph stays requirements-only: [durable-graph-and-turn.md](durable-graph-and-turn.md). Product end-state is Spanopticon. Optional time-boxed infra coturn only with the same URI contract and DNS/config cutover — not a second control plane, not WG/Tailscale for browsers. Still later: meetings/streams. Room presence already ships. Google STUN ≠ TURN. Long-term low/no server footprint, TURN-class relays, Spanopticon-hosted needed services, oracles/validators, versioned Gun `v`, and later crypto (or optional fiat) payments: [ARCHITECTURE.md — Design decisions (2026-09-02)](ARCHITECTURE.md#design-decisions-2026-09-02). Do not grow s3r.ch Azure into that service in this PR.
 - SNS / Solana names (not this slice; ENS remains primary mainnet reverse+forward. Unstoppable is a held claim after SIWE, not login).
-- Live vendor send / KYC issuer after SIWE (not as login). Confirm already ships as a private held claim. Mesh-wide Check + hop factor ship; hop UI and friend-of-friend do not. Do not import `FyberLabs/SociACL`.
+- Live vendor send / KYC issuer after SIWE (not as login). Confirm already ships as a private held claim. Mesh-wide Check + hop factor ship; hop UI and friend-of-friend do not. SociACL types and runtime come from the vendored contract and `sociacl-ids` package.
 - Azure Key Vault for `S3RCH_SESSION_SIGNING_KEY` (wired in FyberLabs/infra `terraform/s3rch`) and later `UNSTOPPABLE_API_KEY`.
 - Contract verify on chains other than mainnet (this slice's 1271 RPC allowlist is mainnet only).
 

@@ -1,6 +1,6 @@
 # Discovery on a shared encrypted GunDB network with SociACL access control
 
-Status: draft design. No code in this change. Nothing here changes current behavior. The five gaps in [#113](https://github.com/FyberLabs/s3r.ch/issues/113) are specified below. The copied light contract in [s3rch-check.d.ts](s3rch-check.d.ts) does not yet carry these types. The SociACL deltas are re-typed under *Proposed SociACL spec additions* and are not imported from the SociACL crate.
+Status: draft design. No code in this change. Nothing here changes current behavior. The five gaps in [#113](https://github.com/FyberLabs/s3r.ch/issues/113) are specified below. The synced light contract in [s3rch-check.d.ts](s3rch-check.d.ts) does not yet carry these types. The SociACL deltas are re-typed under *Proposed SociACL spec additions* for the upstream follow-up.
 
 ## Goal
 
@@ -238,7 +238,7 @@ These are proposals for FyberLabs/SociACL. The matching spec change is [FyberLab
 8. **Group-inbox sender signature.** An ordinary v2 group-inbox entry carries `ssig` by the sender's current account SEA pub over `(tag, entryId, senderPub, H(eph || ct || iv))`. A signature under a key derived from the shared group key is rejected before unwrap. During account-key rotation the reissue is a staged entry with `ssig` under the still-current key and `ssigNext` under the pending successor. The provider or wallet signs that pending successor. It is not the log head. Relays admit the staged entry only when both signatures match that pair. After the head moves, readers accept `ssigNext` under the new head and ignore an entry signed only by the old key. `ssig` and `ssigNext` do not mint `see` or a membership.
 9. **Current account key, fail closed.** Verifiers resolve the provider or wallet append-only log head `{ account, keyPub, seq, prev }` and a hash chain back to genesis or to an entry already accepted. If that check cannot complete, they refuse. The highest cached `seq` is not the current key. A superseded SEA pub does not authenticate new manifests, grant proofs, status statements, authority bindings, or group-inbox `ssig`. The identity those signatures use is that SEA pub. The log entry is not a grant.
 
-These five additions are the consume-contract deltas for the open SociACL docs follow-up. They are not in the copied [s3rch-check.d.ts](s3rch-check.d.ts) in this repo. s3r.ch does not import the SociACL crate. Re-typed shapes, for that follow-up to copy:
+These five additions are the consume-contract deltas for the open SociACL docs follow-up. They are not yet in [s3rch-check.d.ts](s3rch-check.d.ts) here. Re-typed shapes for that follow-up to copy:
 
 ```ts
 /** Product envelope. Not a second Check object. First rev uses this path too. */

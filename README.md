@@ -25,15 +25,30 @@ Open the app at [https://s3r.ch](https://s3r.ch). Feature pages are under `/feat
 
 ## Client architecture
 
-The site is a static Vite + React 19 client served by Cloudflare Workers Assets with zero API routes. Spanopticon owns the backend and hosts the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
+The site is a static Vite + React 19 client served by Cloudflare Workers Assets
+with zero API routes. Control-plane services are deployed through
+[Spanopticon](https://github.com/hyperme-sh/spanopticon). The Gun bootstrap peer
+for the s3r.ch tenant is [hyperme-sh/gun-peer](https://github.com/hyperme-sh/gun-peer).
+No Worker handles API requests.
 
-The browser signs in directly through Spanopticon auth-service and Keycloak with PKCE. It calls acl-service, storage, plane, payment-service and events with user tokens. Tenant API keys and signing secrets stay out of the site. GunDB holds encrypted graph data under SociACL.
+Account sign-in is IdP-wrapped PKCE in the browser; first-time accounts enroll a
+local SEA key through the control-plane auth service. Ethereum wallet connect is separate and
+supports mesh keys and linked-address features after sign-in. See
+[docs/oauth-idp.md](docs/oauth-idp.md). The client calls acl-service, storage,
+plane, payment-service and events with the in-memory bearer token. Tenant API
+keys and signing secrets stay out of the site. GunDB holds encrypted graph data
+under SociACL.
 
 The conversion is in progress. See [the client boundary](docs/features/static-client.md) for what CI checks and [public configuration](docs/install-spanopticon.md) for deployment responsibilities.
 
 ## How SociACL fits
 
-Posts, rooms, and claims stored in Gun are SociACL objects. s3r.ch runs light Check see-grants in the browser (`CHECK(see, object, accessor)` at now). It does not import [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL). The contract is [docs/s3rch-check.md](docs/s3rch-check.md).
+Posts, rooms, and claims stored in Gun are SociACL objects. Today the client
+depends on the `sociacl-ids` package and implements Check in
+`lib/identity/check.ts`, guided by the reference types in
+[docs/s3rch-check.md](docs/s3rch-check.md). Light see-grants run in the browser
+(`CHECK(see, object, accessor)` at now). The direction is to build more heavily
+on [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL).
 
 - **Starts on Mine.** A new post, room, user node, or claim stays on Mine. ENS and the other identity claims stay private until you share that claim.
 - **Publish.** Share writes it onto the public path (`s3rch/items`, `s3rch/rooms`, or `s3rch/users/<wallet>`). Sharing a room leaves the posts inside it on Mine until you share each one.
@@ -54,7 +69,7 @@ Copyright 2026 Fyber Labs Inc. Licensed under the [Apache License 2.0](LICENSE).
 
 ## Static build
 
-Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
+Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. The Gun bootstrap peer and public feed snapshot are operated from hyperme-sh/gun-peer through Spanopticon deployment integration. CI checks the client boundary and the built files.
 
 Pin device link to the merged SDK revision with identical package contents so CI can check it out.
 
