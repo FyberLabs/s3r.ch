@@ -27,13 +27,20 @@ Open the app at [https://s3r.ch](https://s3r.ch). Feature pages are under `/feat
 
 The site is a static Vite + React 19 client served by Cloudflare Workers Assets with zero API routes. Spanopticon owns the backend and hosts the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
 
-The browser signs in directly through Spanopticon auth-service and Keycloak with PKCE. It calls acl-service, storage, plane, payment-service and events with user tokens. Tenant API keys and signing secrets stay out of the site. GunDB holds encrypted graph data under SociACL.
+Wallet sign-in and IdP-wrapped PKCE both run in the browser through Spanopticon
+auth-service and Keycloak; see [docs/oauth-idp.md](docs/oauth-idp.md). The
+client calls acl-service, storage, plane, payment-service and events with user
+tokens. Tenant API keys and signing secrets stay out of the site. GunDB holds
+encrypted graph data under SociACL.
 
 The conversion is in progress. See [the client boundary](docs/features/static-client.md) for what CI checks and [public configuration](docs/install-spanopticon.md) for deployment responsibilities.
 
 ## How SociACL fits
 
-Posts, rooms, and claims stored in Gun are SociACL objects. s3r.ch runs light Check see-grants in the browser (`CHECK(see, object, accessor)` at now). It does not import [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL). The contract is [docs/s3rch-check.md](docs/s3rch-check.md).
+Posts, rooms, and claims stored in Gun are SociACL objects. s3r.ch builds on
+[FyberLabs/SociACL](https://github.com/FyberLabs/SociACL): the `sociacl-ids`
+runtime, the synced consume contract in [docs/s3rch-check.md](docs/s3rch-check.md),
+and light Check see-grants in the browser (`CHECK(see, object, accessor)` at now).
 
 - **Starts on Mine.** A new post, room, user node, or claim stays on Mine. ENS and the other identity claims stay private until you share that claim.
 - **Publish.** Share writes it onto the public path (`s3rch/items`, `s3rch/rooms`, or `s3rch/users/<wallet>`). Sharing a room leaves the posts inside it on Mine until you share each one.

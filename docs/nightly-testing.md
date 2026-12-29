@@ -1,54 +1,39 @@
 # Nightly integration and E2E tests
 
-Runtime acceptance runs in the single scheduled FyberLabs/infra nightly batch.
-The registry is `config/nightly/suites.json` in infra; its runner checks out
-current s3r.ch master and records the tested revision. Do not dispatch or rerun
-the full suite manually, or run it against shared resources from a workstation.
+Shared runtime acceptance runs in the **hyperme-sh/spanopticon** nightly
+integration suite. The VPN scheduler is the main trigger for those runs. Do not
+dispatch the full shared suite manually or run it against shared resources from
+a workstation.
 
-| Adapter | Coverage |
+Per-service adapters, browser drivers and disposable fixtures belong in the
+repository that owns the behavior under test. Cryptographic vectors and other
+internal-only fixture data stay in FyberLabs/infra and never in public repos.
+Remove or avoid stale wording that treats infra as the owner of service nightly
+fixtures or the central integration registry.
+
+| Area | Where it runs |
 | --- | --- |
-| s3rch-browser | Chromium static feed and standalone startup |
-| s3rch-peer | Gun persistence, two-client reconnect and peer restart |
-| s3rch-sign-in | Proxied wallet sign-in and Squad challenge |
-| s3rch-assignment | Multi-client assignment, revocation and restart recovery |
-| s3rch-storage | Blob conditional writes and emulator restart recovery |
+| s3r.ch unit and contract tests | This repo on every PR |
+| SociACL consume contract verification | This repo (`check-sociacl-contract.mjs --upstream`) |
+| Static client boundary and asset build | This repo CI |
+| Shared TEST browser, peer, sign-in and storage journeys | Spanopticon nightly (see that repo's `scripts/test_vm_nightly/` and integration docs) |
 
-Each adapter runs independently so a failed suite does not suppress the others.
+PR CI keeps regression coverage for changed behavior, including denial cases where
+access or identity is affected. A green unit build alone does not establish shared
+TEST or production runtime acceptance.
 
-PR CI keeps unit/contract tests, upstream SociACL contract verification, builds,
-and the existing image smoke. Each issue fix needs regression coverage for its
-changed behavior, including denial cases where access or identity is affected.
+Isolated scripts in this repository (for example
+[SEA grants nightly](sea-grants-nightly.md)) register with whichever scheduler
+owns their lane. They use synthetic identities and local substitutes unless the
+owning integration suite supplies scoped TEST credentials.
 
-Infra retains per-command JSON/JUnit results and redacted diagnostics, reports
-missing evidence as failure, and tracks recurring failures. Inspect the scheduled
-results there; a green build alone does not establish runtime acceptance.
+### Peer and static-site canary rehearsals
 
-These isolated suites use synthetic identities and disposable local resources.
-They do not establish shared TEST or production acceptance, or cover the planned
-meeting and media products. Shared TEST suites require infra-owned fixtures and
-readiness verification before registration.
-
-### Peer canary rehearsal
-
-The Infra-owned canary fixture supplies distinct baseline and candidate builds.
-The scheduled peer canary checks the exact served revision, then exercises the
-packaged Gun process with separate Chromium contexts. It starts the baseline,
-stops it before the candidate takes the disposable volume, and restores the
-baseline after the candidate writes. Existing clients must reconnect and fresh
-clients must read the last value. The isolated rehearsal uses the peer's origin
-routes. The production adapter attributes the peer through `/_peer/api/version`
-and `/_peer/api/health` at public ingress without performing writes there.
-
-### Web and public Worker canary rehearsal
-
-The browser probe verifies the Worker revision on the public document and on
-origin fallthrough. It checks the public asset bytes and the origin's own build
-revision in one browser context. The scheduled rehearsal also uses the owner
-linked-session browser contract and opens the same disposable forum document
-with distinct baseline and candidate source. The forum check runs both real
-serializers and writers against an in-process conditional Blob substitute. It
-checks a prior write on the candidate and a candidate write after restoring
-the prior reader. It does not create a session, record or Blob in production.
+Canary scripts in this repo compare baseline and candidate static builds and
+exercise packaged peer behavior with disposable volumes. They attribute the peer
+through public ingress version probes and keep writes off production paths.
+Fixture staging for shared environments is owned by the service or Spanopticon
+integration job, not by a generic infra-owned nightly matrix.
 
 ### Scheduled user-owned Squad enrollment
 

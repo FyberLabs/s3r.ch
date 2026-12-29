@@ -1,21 +1,78 @@
-# Keycloak credentials and SEA identity
+# Sign-in: wallet and IdP-wrapped PKCE
 
 A person has one SEA principal. Wallet addresses and Keycloak accounts are
-credentials linked to that identity; neither a checksummed wallet address nor a
-Keycloak subject is a Check owner. Feed ownership, grants and authenticated forum
-operations use the SEA identity described in [identity.md](identity.md#current-ownership-model-277-443-444).
-Changing a credential must not create an identity or merge two existing identities.
+linked credentials; neither a checksummed wallet address nor a Keycloak subject
+is a Check owner. Feed ownership, grants and authenticated forum operations use
+the SEA identity in
+[identity.md](identity.md#current-ownership-model-277-443-444).
+Changing a credential must not create an identity or merge two existing
+identities.
 
-## Current implementation
+This page is the single description of how the static site authenticates. Build
+settings, redirect registration and TEST CI details stay in
+[static client](features/static-client.md).
 
-The static client uses [browser PKCE](features/static-client.md#browser-login).
-The issuer returns to the exact page that started sign-in. The client keeps the
-access token in memory. An unlinked OAuth account cannot establish SEA ownership.
+## Wallet sign-in
+
+The browser connects an Ethereum wallet through wagmi (injected, Coinbase Smart
+Wallet, and WalletConnect when `NEXT_PUBLIC_WC_PROJECT_ID` is set at build time).
+Sign-in uses EIP-4361 Sign-In with Ethereum. The session subject is always the
+checksummed chain address, including ERC-1271 smart accounts.
+
+After SIWE, the browser holds a local SEA signing and encryption pair in origin
+IndexedDB, bound to that address with a wallet-signed link statement. Gun mesh
+keys stay on the wallet that signed the link. Linked credentials do not mint a
+second graph identity.
+
+Wallet sign-in is the primary path on `/feed` and across the app. It is not
+replaced by OAuth.
+
+## IdP-wrapped PKCE
+
+Microsoft, GitHub, Google and Hypermesh sign-in use Spanopticon Keycloak on the
+`controlplane` realm. The public browser client is `s3rch-web`. s3r.ch is a
+client of that IdP, not a second Keycloak deployment. Broker aliases are
+`microsoft`, `github` and `google`; upstream OAuth callbacks stay on the
+Keycloak host.
+
+The static client runs authorization code flow with PKCE (S256) entirely in the
+browser:
+
+1. Create a single-use PKCE verifier and challenge.
+2. Redirect to the issuer with the exact return URI for the page that started
+   sign-in (`lib/identity/pkce-redirect.ts` registers both trailing-slash forms
+   of each SPA path).
+3. Validate the returned ID token against issuer keys (`NEXT_PUBLIC_OIDC_ISSUER`).
+4. Keep the short-lived bearer token in memory only. Never write provider tokens
+   to Gun or a cookie.
+
+The ID token must carry valid SEA `principal` and `currentKey` claims when the
+account is already enrolled. An OAuth session alone does not own Gun objects or
+forum writes until the account links to the same SEA principal as a wallet
+sign-in.
+
+Secondary **Continue with …** controls are credential doors, not a separate
+owner id. The Hypermesh wallet handoff may suggest connecting an already bound
+wallet; accepting or declining does not create a SEA key or change object
+ownership.
+
+## First enrollment after PKCE
+
+When the ID token has neither SEA signing claim, PKCE establishes the Keycloak
+account first. The browser then requests an account-bound challenge from
+Spanopticon Auth at `NEXT_PUBLIC_SEA_AUTH_ORIGIN`, generates a local SEA pair,
+and submits only its signing public key with the challenge signature. A
+previously enrolled account requires its original key. Authentication alone does
+not enable graph operations; clearing site data loses the local key and the
+service cannot recover it. See
+[the enrollment contract](https://github.com/hyperme-sh/spanopticon/pull/251).
+
+Reloading the page requires sign-in again. Missing or invalid claims fail closed.
 
 ## Historical server flows
 
-The removed site handlers previously handled backup credential and startup callbacks.
-The following sections describe those earlier contracts.
+Removed site handlers previously handled backup credential and startup
+callbacks. The sections below document those earlier contracts only.
 
 The startup callback is a separate flow for an independently declared existing
 SEA identity. Its mapping and broker metadata are not general signed-link login
@@ -54,18 +111,3 @@ verifier, browser controller, source bounds and isolated CI coverage. Lost-key
 recovery additionally needs the shared recovery policy and authenticated rotation
 publication contract; login does not reconstruct private keys. #444 remains open
 until its remaining source, provider and recovery integration is implemented.
-
-## Keycloak client and brokers
-
-The default backup provider uses Spanopticon Keycloak's `controlplane` realm and
-the public PKCE client `s3rch-web`. s3r.ch is a client of that IdP, not a second
-Keycloak deployment. The existing broker aliases are `microsoft`, `github` and
-`google`; their upstream callbacks remain on the Keycloak host.
-
-The static application's exact callback origins and paths are defined in
-`lib/identity/pkce-redirect.ts`. Keycloak registers both trailing-slash forms of
-each non-root page. Never publish tokens to Gun or persist them in a cookie.
-
-The Hypermesh wallet handoff can suggest connecting an already bound wallet.
-It is credential coordination only: accepting or declining that suggestion does
-not create a SEA key, establish signed-link authority or change object ownership.

@@ -2,7 +2,10 @@
 
 The site is a static Vite + React 19 client served by Cloudflare Workers Assets with zero API routes. Spanopticon owns the backend and hosts the GunDB bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
 
-The browser signs in directly through Spanopticon auth-service and Keycloak with PKCE. It calls acl-service, storage, plane, payment-service and events with user tokens. Tenant API keys and signing secrets stay out of the site. GunDB holds encrypted graph data under SociACL.
+Sign-in is wallet SIWE and IdP-wrapped PKCE in the browser; see
+[oauth-idp.md](../oauth-idp.md). The client calls acl-service, storage, plane,
+payment-service and events with user tokens. Tenant API keys and signing secrets
+stay out of the site. GunDB holds encrypted graph data under SociACL.
 
 CI rejects every API route or forbidden dependency. There are no exemptions.
 
@@ -27,9 +30,12 @@ membership. Other browsers receive the signed name over Gun.
 
 ## Browser login
 
+Wallet sign-in and Keycloak PKCE behavior are defined in
+[oauth-idp.md](../oauth-idp.md). Deployment registration for this build:
+
 The public `s3rch-web` client uses the [Infra callback declarations](https://github.com/FyberLabs/infra/pull/5286) and [Keycloak registration](https://github.com/hyperme-sh/controlplane-keycloak/pull/103). Each of `https://test.s3r.ch`, `https://s3r.ch` and `https://www.s3r.ch` has 13 exact redirects. Register `/` once and both slash forms of `/contacts`, `/feed`, `/feed/squad`, `/forum`, `/identity/devices` and `/media`. Workers Assets serves the SPA shell for these paths. Preserve the incoming pathname for both authorization and token exchange. Query parameters and fragments belong to local navigation state only.
 
-Set `NEXT_PUBLIC_OIDC_ISSUER` to the HTTPS Keycloak realm URL. The browser creates a single-use S256 PKCE transaction, validates the returned ID token against the issuer keys and keeps the short-lived bearer token in memory. The signed principal and currentKey claims must identify valid SEA keys. No wallet address is promoted to a graph identity. Missing claims fail closed. Reloading requires sign-in again.
+Set `NEXT_PUBLIC_OIDC_ISSUER` to the HTTPS Keycloak realm URL at build time.
 
 The [Spanopticon interface](https://github.com/hyperme-sh/spanopticon/blob/main/docs/s3rch-interfaces.md) still leaves the wallet link and CORS contracts open. Enable `NEXT_PUBLIC_DEVICE_URL` and `NEXT_PUBLIC_LINKED_URL` only after the auth service supplies the corresponding browser operations and issuer mapping. These are public service URLs, never credentials.
 
@@ -64,17 +70,6 @@ Spanopticon owns peer refresh. No site job sends a seed credential.
 Device transfer stays direct and the linked-wallet sign-in controller is retired.
 
 Public feed attachments use `NEXT_PUBLIC_FEED_MEDIA_URL`. Live listings use `NEXT_PUBLIC_LIVE_URL`, conversation reads use `NEXT_PUBLIC_CONVERSATION_URL`, and submissions use `NEXT_PUBLIC_INGEST_URL`. Set these to public HTTPS gateway endpoints at build time. Without a media gateway, live listings link to the original stream.
-
-### First sign-in
-
-PKCE authenticates the account before SEA enrollment. When the ID token has
-neither signing claim, the browser requests an account-bound challenge from
-Spanopticon Auth at `NEXT_PUBLIC_SEA_AUTH_ORIGIN`. It stores a locally
-generated pair in origin IndexedDB and submits only its signing public key,
-challenge and signature. A previously enrolled account requires its original
-key. Authentication alone does not enable graph operations. Clearing site
-data loses this local key. The service cannot recover it.
-See [the enrollment contract](https://github.com/hyperme-sh/spanopticon/pull/251).
 
 ### TEST sign-in
 

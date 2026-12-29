@@ -81,6 +81,6 @@ https://github.com/FyberLabs/s3r.ch/blob/master/docs/deployment.md
 Related code the network depends on:
 
 - This repository: https://github.com/FyberLabs/s3r.ch
-- SociACL, the permission contract. This app runs a light check in the browser and does not import the crate: https://github.com/FyberLabs/SociACL
+- SociACL permission contract and sociacl-ids runtime this client builds on: https://github.com/FyberLabs/SociACL
 - Hypermesh account notes: https://github.com/FyberLabs/hypermesh-docs
 - Gun: https://github.com/amark/gun
