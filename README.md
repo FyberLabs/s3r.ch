@@ -27,11 +27,12 @@ Open the app at [https://s3r.ch](https://s3r.ch). Feature pages are under `/feat
 
 The site is a static Vite + React 19 client served by Cloudflare Workers Assets
 with zero API routes. Control-plane services are deployed through
-[Spanopticon](https://github.com/hyperme-sh/spanopticon), including the GunDB
-bootstrap peer for the s3r.ch tenant. No Worker handles API requests.
+[Spanopticon](https://github.com/hyperme-sh/spanopticon). The Gun bootstrap peer
+for the s3r.ch tenant is [hyperme-sh/gun-peer](https://github.com/hyperme-sh/gun-peer).
+No Worker handles API requests.
 
 Account sign-in is IdP-wrapped PKCE in the browser; first-time accounts enroll a
-local SEA key through Spanopticon Auth. Ethereum wallet connect is separate and
+local SEA key through the control-plane auth service. Ethereum wallet connect is separate and
 supports mesh keys and linked-address features after sign-in. See
 [docs/oauth-idp.md](docs/oauth-idp.md). The client calls acl-service, storage,
 plane, payment-service and events with the in-memory bearer token. Tenant API
@@ -68,7 +69,7 @@ Copyright 2026 Fyber Labs Inc. Licensed under the [Apache License 2.0](LICENSE).
 
 ## Static build
 
-Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon integration owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
+Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. The Gun bootstrap peer and public feed snapshot are operated from hyperme-sh/gun-peer through Spanopticon deployment integration. CI checks the client boundary and the built files.
 
 Pin device link to the merged SDK revision with identical package contents so CI can check it out.
 

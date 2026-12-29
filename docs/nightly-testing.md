@@ -3,7 +3,7 @@
 ## Where nightlies live (direction)
 
 - **SociACL library nightlies** belong in [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL) (contract, vectors, crate-level checks on that repo’s schedule).
-- **Integration nightlies that exercise SociACL together with the real s3r.ch client and TEST surfaces** belong in this repository. That split is the target ownership model; this repo does not yet run a dedicated scheduled SociACL–s3r.ch integration nightly.
+- **Nightly ownership:** This repository may run its own nightlies that set up fixtures and run checks. Integration and e2e nightlies, including SociACL with the live TEST s3r.ch client, live in [hyperme-sh/spanopticon](https://github.com/hyperme-sh/spanopticon) and are scheduled there.
 
 Per-service adapters, browser drivers and disposable fixtures generally belong in the repository that owns the behavior under test. Internal cryptographic fixtures and internal-only operational data fixtures stay in FyberLabs/infra. Public repos may still ship synthetic test vectors for unit and isolated browser suites.
 

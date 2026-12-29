@@ -30,7 +30,7 @@ account session and bearer token used for Spanopticon API calls.
 3. If the ID token already carries `principal` and `currentKey`, the browser
    parses an `IdentitySession` and, when possible, reloads the matching SEA key
    pair from IndexedDB (`s3rch-oidc-keys`) via `restoreKey`.
-4. If those SEA claims are missing, the browser calls Spanopticon Auth at
+4. If those SEA claims are missing, the browser calls the control-plane auth service at
    `NEXT_PUBLIC_SEA_AUTH_ORIGIN` (`/auth/sea/challenge` and `/auth/sea/complete`)
    with the access token. It generates or reuses a local P-384 SEA pair, proves
    possession to the service, and then treats that public key as the session

@@ -14,4 +14,4 @@ Standing operating rules live in [FyberLabs/infra `AGENTS.md`](https://github.co
 
 ## Static build
 
-Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
+Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. The Gun bootstrap peer and public feed snapshot are operated from hyperme-sh/gun-peer through Spanopticon deployment integration. CI checks the client boundary and the built files.

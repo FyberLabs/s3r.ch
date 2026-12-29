@@ -53,7 +53,7 @@ replace newer content. Reads recheck permission before releasing protected data.
 
 ## Storage and lifecycle
 
-Spanopticon owns the durable tenant store. Text, revisions and attachments remain
+The control-plane storage service holds the durable tenant store (deployed through Spanopticon integration). Text, revisions and attachments remain
 private product data; neither the public feed cache nor a public Gun record is
 the system of record. The backend must expose bounded reads and conditional
 writes with the authority-fence contract above. Encryption at rest, authenticated
