@@ -1,6 +1,5 @@
 import { withSquadKey } from "./squad-owner-journal";
 import { parseAgentDelegation, parseAgentRevocation } from "sociacl-ids";
-import { authoritySecond } from "./identity/authority-second";
 import type { SeaPair } from "./identity/sea";
 import { approveSquadAgent, revokeSquadAgent, type SquadAgentEnrollment } from "./squad-agent-enrollment";
 
@@ -44,7 +43,7 @@ type Post = (operation: "snapshot" | "append", body: object) =>
 
 export async function activeDelegations(pair: SeaPair, forum: string, audience: string, agent: string, post: Post) {
   const prefix = await enrollmentPrefix(forum);
-  const evaluatedAt = await authoritySecond();
+  const evaluatedAt = Math.floor(Date.now() / 1000);
   const { snapshot, fence } = await post("snapshot", { evaluatedAt });
   if (!snapshot || typeof fence !== "string" || !/^[a-f0-9]{64}$/.test(fence)) throw Error("Missing delegation fence");
   const state = enrollmentState(snapshot, pair.pub, prefix, audience, evaluatedAt);
