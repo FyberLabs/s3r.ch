@@ -16,3 +16,5 @@ and less than ten seconds. Approval and revocation send the original snapshot
 time and fence together. ACL can refuse earlier if authority expires.
 Login refresh retains its own timing rules. See the
 [ACL decision contract](https://github.com/hyperme-sh/acl-service/blob/main/docs/features/browser-graphs.md).
+
+See [Squad decision deadlines](https://github.com/hyperme-sh/docs/blob/main/design/squad-agent-workers.md#squad-decision-deadlines) for the shared timing and commit rules.
