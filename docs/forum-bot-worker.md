@@ -1,7 +1,7 @@
 # Opt-in forum bot worker
 
 `npm run forum-bot -- /absolute/private/config.json` runs one independently
-authenticated bot on Node 24 Linux. It does not start from the web server or an
+authenticated bot on Node 26 Linux. It does not start from the web server or an
 install hook. Unit contracts exercise its boundaries; deployment requires the
 trusted source described below and scheduled integration qualification.
 

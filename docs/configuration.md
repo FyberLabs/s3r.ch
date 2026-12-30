@@ -2,7 +2,7 @@
 
 ## Public site
 
-Vite embeds only the public endpoint names and identifiers listed in `vite.config.ts`. Use Node 24 and `npm run build`. Configure `NEXT_PUBLIC_OIDC_ISSUER` and the public Spanopticon service collections at build time. Configure `NEXT_PUBLIC_MEDIA_TENANT_ID` for the private media UI and `NEXT_PUBLIC_SEED_PEER_URL` for the hosted peer. Each site build contains public values only. Never give the build tenant credentials.
+Vite embeds only the public endpoint names and identifiers listed in `vite.config.ts`. Use Node 26 and `npm run build`. Configure `NEXT_PUBLIC_OIDC_ISSUER` and the public Spanopticon service collections at build time. Configure `NEXT_PUBLIC_MEDIA_TENANT_ID` for the private media UI and `NEXT_PUBLIC_SEED_PEER_URL` for the hosted peer. Each site build contains public values only. Never give the build tenant credentials.
 
 ## Supporting tools and historical deployment settings
 

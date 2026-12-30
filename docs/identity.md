@@ -141,7 +141,7 @@ Components here are written so they can be extracted into a shared kit later. Th
 
 ## Libraries
 
-Pinned to current majors compatible with Next.js 16, React 19, and Node 24:
+Pinned to current majors compatible with Next.js 16, React 19, and Node 26:
 
 | Package | Role |
 | --- | --- |

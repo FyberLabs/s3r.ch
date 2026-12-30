@@ -10,7 +10,7 @@ production sites are described in [release.md](release.md).
 
 ## Prerequisites
 
-- Node 24 (`engines` in `package.json`)
+- Node 26 (`engines` in `package.json`)
 - npm
 
 ## Clone, configure, run
