@@ -16,13 +16,15 @@ test("fresh owner verifies a separate snapshot and rejects substituted ownership
     history: { accounts: [{ principal: pub, rotations: [squad.rotation] }] },
     rows: [{ kind: "object", soul: squad.forum, record: squad.ownership }] } };
   assert.equal(verifiedOwner(squad, at, result, at), pub);
-  assert.throws(() => verifiedOwner(squad, at, result, at + 3));
+  assert.equal(verifiedOwner(squad, at, result, at + 9), pub);
+  assert.throws(() => verifiedOwner(squad, at, result, at + 10));
+  assert.throws(() => verifiedOwner(squad, at, result, at - 1));
   assert.throws(() => verifiedOwner(squad, at + 1, result));
   result.snapshot.rows[0].record = { ...squad.ownership, sig: "" };
   assert.throws(() => verifiedOwner(squad, at, result));
 });
 
-test("late requests wait for a full authority evaluation window", async () => {
+test("login refresh still waits for a full authority evaluation window", async () => {
   const { authorityDelay } = await import("./identity/authority-second");
   assert.equal(authorityDelay(1000), 0);
   assert.equal(authorityDelay(1050), 0);

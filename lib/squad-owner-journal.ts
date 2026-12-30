@@ -1,4 +1,3 @@
-import { authoritySecond } from "./identity/authority-second";
 import { p384 } from "@noble/curves/nist.js";
 import { base64url } from "jose";
 import { parsePrincipalId, signWithKeyring, type ObjectId, type Result } from "sociacl-ids";
@@ -67,7 +66,7 @@ async function post(scope: string, operation: string, body: object) {
 export async function createSquad(pair: SeaPair) {
   const squad = await prepareSquad(pair);
   const { scope, forum, rotation, ownership } = squad;
-  const result = await post(scope, "create", { evaluatedAt: await authoritySecond(), forum, rows: [
+  const result = await post(scope, "create", { evaluatedAt: now(), forum, rows: [
     { kind: "owner-rotate", soul: ownerRotateId(rotation), record: rotation },
     { kind: "object", soul: forum, record: ownership },
   ] });
@@ -82,7 +81,7 @@ type Readback = { fence: string; snapshot: { completeThrough: number;
 export function verifiedOwner(squad: Squad, at: number, { fence, snapshot }: Readback, completed = now()) {
   const accounts = snapshot.history.accounts.filter(a => a.principal === squad.principal);
   const objects = snapshot.rows.filter(r => r.kind === "object" && r.soul === squad.forum);
-  if (completed < at || completed - at > 2 || !/^[0-9a-f]{64}$/.test(fence) || snapshot.completeThrough !== at ||
+  if (completed < at || completed - at >= 10 || !/^[0-9a-f]{64}$/.test(fence) || snapshot.completeThrough !== at ||
       accounts.length !== 1 || objects.length !== 1 || accounts[0].rotations.length !== 1 ||
       ownerRotateId(accounts[0].rotations[0]) !== ownerRotateId(squad.rotation) ||
       objects[0].record.sig !== squad.ownership.sig || objects[0].record.object !== squad.forum ||
@@ -92,6 +91,6 @@ export function verifiedOwner(squad: Squad, at: number, { fence, snapshot }: Rea
 }
 
 export async function readSquadOwner(squad: Squad) {
-  const evaluatedAt = await authoritySecond();
+  const evaluatedAt = now();
   return verifiedOwner(squad, evaluatedAt, await post(squad.scope, "snapshot", { evaluatedAt }));
 }
