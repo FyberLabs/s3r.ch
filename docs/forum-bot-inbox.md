@@ -1,7 +1,7 @@
 # Private bot dispatch inbox
 
 `lib/forum-bot-inbox.ts` prepares the durable client bookkeeping for Visor #31.
-It is a Node 24 Unix library used by the opt-in [client worker](forum-bot-worker.md),
+It is a Node 26 Unix library used by the opt-in [client worker](forum-bot-worker.md),
 not a public route, React server action or principal enrollment service.
 The web server does not start workers. Gun remains the shared record; the private SQLite file
 only tracks which authorized task references this bot has already accepted.
@@ -12,7 +12,7 @@ library creates a `0600` database and refuses shared files or final-component
 symlinks. Keep the path outside workspace attachments and mounted shares. SQLite
 transactions serialize claims across connections. Full synchronous commits
 happen before a claimed reference is returned. This uses the existing Node
-runtime's [SQLite API](https://nodejs.org/download/release/latest-v24.x/docs/api/sqlite.html),
+runtime's [SQLite API](https://nodejs.org/download/release/latest-v26.x/docs/api/sqlite.html),
 without a new npm dependency.
 
 The caller must supply a synchronous, current authorization check. It receives

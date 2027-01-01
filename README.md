@@ -57,7 +57,7 @@ on [s3r-ch/SociACL](https://github.com/s3r-ch/SociACL).
 
 ## Development
 
-Use Node 24 and `npm ci`. Run `npm run dev` to edit the site and `npm run build` to build it. CI runs `npm test` and `node scripts/check-static-client.mjs`.
+Use Node 26 and `npm ci`. Run `npm run dev` to edit the site and `npm run build` to build it. CI runs `npm test` and `node scripts/check-static-client.mjs`.
 
 ## Issues
 
@@ -69,7 +69,7 @@ Copyright 2026 Fyber Labs Inc. Licensed under the [Apache License 2.0](LICENSE).
 
 ## Static build
 
-Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. The Gun bootstrap peer and public feed snapshot are operated from hyperme-sh/gun-peer through Spanopticon deployment integration. CI checks the client boundary and the built files.
+Node 26 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. The Gun bootstrap peer and public feed snapshot are operated from hyperme-sh/gun-peer through Spanopticon deployment integration. CI checks the client boundary and the built files.
 
 Pin device link to the merged SDK revision with identical package contents so CI can check it out.
 

@@ -94,7 +94,7 @@ admission. Direct Gun writes cannot add destinations to this source.
 
 ## Isolated synthetic Squad acceptance
 
-Run on Node 24+ after `npm ci`:
+Run on Node 26+ after `npm ci`:
 
 ```sh
 node scripts/test-assignment-acceptance.mjs
