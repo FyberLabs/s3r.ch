@@ -73,4 +73,4 @@ Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run b
 
 Pin device link to the merged SDK revision with identical package contents so CI can check it out.
 
-Update Noble, TanStack Query, viem and ws while retaining GrowthBook 1.8.0 for the OpenFeature peer range.
+TanStack Query 5.109.0 and viem 2.58.16 are the minimum versions. GrowthBook stays at 1.8.0 because the OpenFeature provider requires `^1.3.1`.
