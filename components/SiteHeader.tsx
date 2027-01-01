@@ -21,6 +21,9 @@ export function SiteHeader() {
           <a href="/features" className="hover:text-ink">
             Features
           </a>
+          <a href="/open-source" className="hover:text-ink">
+            Open source
+          </a>
           <a
             href="https://fyberlabs.com"
             target="_blank"

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 
@@ -12,9 +12,21 @@ test("asset validation refuses missing files, API trees and runtime handlers", t
   const dist = join(dir, "dist");
   mkdirSync(dist);
   const check = () => spawnSync(process.execPath, [resolve("scripts/check-assets.mjs")], {cwd:dir});
-  for (const file of ["index.html", "squad-operations.js", "_redirects", "_headers", "version.json"]) {
+  for (const file of [
+    "index.html",
+    "squad-operations.js",
+    "_redirects",
+    "_headers",
+    "version.json",
+    "robots.txt",
+    "sitemap.xml",
+    "open-source/index.html",
+    "open-source/sociacl/index.html",
+  ]) {
     assert.equal(check().status, 1);
-    writeFileSync(join(dist, file), "fixture");
+    const target = join(dist, file);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, "fixture");
   }
   assert.equal(check().status, 0);
   for (const entry of ["api", "nested/api", "node_modules", ".next", "_worker.js"]) {

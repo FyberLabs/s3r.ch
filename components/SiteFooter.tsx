@@ -23,13 +23,16 @@ export function SiteFooter() {
         >
           Hypermesh / Hyperme.sh
         </a>
+        <a href="/open-source" className="hover:text-ink">
+          Open source
+        </a>
         <a
-          href="https://github.com/s3r-ch/s3r.ch"
+          href="https://github.com/s3r-ch"
           target="_blank"
           rel="noopener noreferrer"
           className="hover:text-ink"
         >
-          Open source
+          GitHub
         </a>
         <a href="/privacy" className="underline hover:text-ink">Privacy Policy</a>
         <a href="/terms" className="underline hover:text-ink">Terms of Use</a>
