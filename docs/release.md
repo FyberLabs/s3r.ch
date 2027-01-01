@@ -42,7 +42,7 @@ a **legacy** GHCR and **ACR** pointer move for `ghcr.io/s3r-ch/s3r.ch` via
 Set the workflow `version` input to the authorized `vX.Y.Z` tag. See
 [verify-site-release.md](verify-site-release.md).
 
-The GitHub `production` environment uses `S3RCH_RELEASE_CLIENT_ID` for ACR
+The GitHub `prod` environment uses `S3RCH_RELEASE_CLIENT_ID` for ACR
 writes.
 
 The build writes `/version.json` with the public commit revision. The site footer
