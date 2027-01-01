@@ -12,21 +12,27 @@ test("asset validation refuses missing files, API trees and runtime handlers", t
   const dist = join(dir, "dist");
   mkdirSync(dist);
   const check = () => spawnSync(process.execPath, [resolve("scripts/check-assets.mjs")], {cwd:dir});
-  for (const file of [
-    "index.html",
-    "squad-operations.js",
-    "_redirects",
-    "_headers",
-    "version.json",
-    "robots.txt",
-    "sitemap.xml",
-    "open-source/index.html",
-    "open-source/sociacl/index.html",
-  ]) {
+  const contents = {
+    "index.html": "fixture",
+    "squad-operations.js": "fixture",
+    "_redirects": "fixture",
+    "_headers": "fixture",
+    "version.json": "fixture",
+    "robots.txt": "User-agent: *\nAllow: /\n\nSitemap: https://s3r.ch/sitemap.xml\n",
+    "sitemap.xml":
+      "<urlset><url><loc>https://s3r.ch/open-source</loc></url>" +
+      "<url><loc>https://s3r.ch/open-source/sociacl</loc></url></urlset>",
+    "open-source/index.html":
+      '<div id="root"><h1>Open source</h1><p>SociACL is the open possession</p></div>',
+    "open-source/sociacl/index.html":
+      '<div id="root">Grants come from relationships<script type="application/ld+json">{}</script>' +
+      '<link rel="canonical" href="https://s3r.ch/open-source/sociacl"></div>',
+  };
+  for (const file of Object.keys(contents)) {
     assert.equal(check().status, 1);
     const target = join(dist, file);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, "fixture");
+    writeFileSync(target, contents[file]);
   }
   assert.equal(check().status, 0);
   for (const entry of ["api", "nested/api", "node_modules", ".next", "_worker.js"]) {
