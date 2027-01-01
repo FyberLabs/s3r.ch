@@ -12,7 +12,7 @@ Design draft for a user-defined workspace that shows chats, forums, feeds and, l
 | Routes | `/` (landing), `/feed` (Public / Mine / Network / Granted tabs, Discover, Rooms), `/forum` (owner forum + desktop feed). APIs: `feed`, `forum`, `ingest`, `outbound`, `identity/*`, `turn/allocate`, `payments/*`, `oracles/attest`, `seed`, `health`. |
 | Data model | `FeedItem` (`source` ∈ rss3, rss, atom, farcaster, atproto, activitypub, nostr, s3rch). **Room** = Gun thread on `s3rch/rooms` (owner wallet, title, tags). **Chat** = `GunChatNode` on `s3rch/rooms/<id>/chat` (280-char cap). **Presence** = `s3rch/rooms/<id>/presence`. **Forum channel** = one per owner, JSON file server-side, with invites/groups/bots. No "server" grouping above rooms; no stream/voice object. |
 | Ingest | Pull-only, read-only: Farcaster hub, ATProto AppView, RSS/Atom, ActivityPub outbox, Nostr kind 1, RSS3 GI (blocked on DNS). Through `/api/ingest` proxy, MV3 extension, or a `127.0.0.1` relay. Outbound posting: Farcaster, Bluesky only (explicit). |
-| Not present | Discord, Matrix, Slack, Twitch/YouTube/HLS video, voice, meetings/streams (ROADMAP item 3, not started; meetings [#313](https://github.com/FyberLabs/s3r.ch/issues/313), live ingest [#306](https://github.com/FyberLabs/s3r.ch/issues/306)), bot plane (item 1, planned), search API (explicitly none). |
+| Not present | Discord, Matrix, Slack, Twitch/YouTube/HLS video, voice, meetings/streams (ROADMAP item 3, not started; meetings [#313](https://github.com/s3r-ch/s3r.ch/issues/313), live ingest [#306](https://github.com/s3r-ch/s3r.ch/issues/306)), bot plane (item 1, planned), search API (explicitly none). |
 | Access | SIWE session; light SociACL Check see-grants in browser (`s3rch/acl`, `s3rch/granted/<accessor>`); Mine / share-into-mesh / unshare semantics; TURN via Spanopticon, fail-soft. `lib/identity/sea.ts` exists for SEA. |
 
 So today the "servers" a user can browse are: s3r.ch rooms (owned, shared, granted), forum channels (own + shared), and pulled public sources (per account/feed). Live video and voice come later.
@@ -278,9 +278,9 @@ Mobile: one stage with a swipeable window strip; chat as a bottom sheet; PiP for
 | Client-side auto-approve on owner/org-admin system (evaluate pending queue on connect) | Missing, client-side |
 | Other networks: add by URL + permitted key | Missing (v0 assumption); directory later; cross-network requests/grants planned post-v0 (security-heavy) |
 | Real search function (post-v0) | Missing |
-| Server-side permission-graph search (post-v0) | SociACL [#47](https://github.com/FyberLabs/SociACL/issues/47), blocked on SociACL #31 (group search tokens); v0 filters through Check in the client |
-| SociACL [#45](https://github.com/FyberLabs/SociACL/issues/45): owner-signed post grant (see-grant shape, same cancel rule); `canPost` requires `canSee` | Missing (SociACL repo) |
-| SociACL [#46](https://github.com/FyberLabs/SociACL/issues/46): canonical signed request encoding + approve→grant helper | Missing (SociACL repo) |
+| Server-side permission-graph search (post-v0) | SociACL [#47](https://github.com/s3r-ch/SociACL/issues/47), blocked on SociACL #31 (group search tokens); v0 filters through Check in the client |
+| SociACL [#45](https://github.com/s3r-ch/SociACL/issues/45): owner-signed post grant (see-grant shape, same cancel rule); `canPost` requires `canSee` | Missing (SociACL repo) |
+| SociACL [#46](https://github.com/s3r-ch/SociACL/issues/46): canonical signed request encoding + approve→grant helper | Missing (SociACL repo) |
 | SEA ECDH request body encryption (owner / org admin keys) + status signature verification | Missing, client-side |
 | Decline cooldown setting, default grant `until` setting, deterministic request keys | Missing (PR 11) |
 | URL resolver | Partly (`url-guard`); missing as one module (PR 8) |
@@ -309,7 +309,7 @@ Mobile: one stage with a swipeable window strip; chat as a bottom sheet; PiP for
 | Org admin roster (org-owner-signed, versioned) | Missing; later work with org principals |
 | Template export URL sanitizing (userinfo, query allowlist) | Missing (PR 10) |
 | Signed `GunChatNode` (author mesh-key signature) | Missing; chat nodes are unsigned today (PR 27) |
-| Owner-signed grant rows (see, post, cancel, group edges) + verification before accept | Missing. SociACL [#49](https://github.com/FyberLabs/SociACL/issues/49) (PR 28) |
+| Owner-signed grant rows (see, post, cancel, group edges) + verification before accept | Missing. SociACL [#49](https://github.com/s3r-ch/SociACL/issues/49) (PR 28) |
 | Encrypted SEA key export / PRF envelope recovery for new devices | PRF wrap exists; export and restore flow missing (PR 29) |
 | Owner-signed decision record + per-recipient request bodies | Missing (PR 11) |
 | Join / membership action for rooms | Missing; deferred to bot-plane room membership (ROADMAP item 1) |
@@ -322,11 +322,11 @@ Mobile: one stage with a swipeable window strip; chat as a bottom sheet; PiP for
 
 | SociACL issue | Unblocks s3r.ch PRs | Phase |
 | --- | --- | --- |
-| [#45](https://github.com/FyberLabs/SociACL/issues/45) Owner-signed post grant (read+post) | 4 (inline canPost state), 5 (targeted composer posting), 11, 12, 23, 28, 31 | v0 |
-| [#46](https://github.com/FyberLabs/SociACL/issues/46) Signed access requests + approve-to-grant helper; members auto-approve via `checkGroupSee` | 11, 12, 30 | v0 |
-| [#49](https://github.com/FyberLabs/SociACL/issues/49) Owner-signature verification of public-path see, post and cancel rows and group membership edges | 28, 23 | v0 |
-| [#47](https://github.com/FyberLabs/SociACL/issues/47) Permission-filtered search | 17 | post-v0, blocked on SociACL #31 |
-| [#48](https://github.com/FyberLabs/SociACL/issues/48) Cross-network requests and grants (security design) | 19 | post-v0 |
+| [#45](https://github.com/s3r-ch/SociACL/issues/45) Owner-signed post grant (read+post) | 4 (inline canPost state), 5 (targeted composer posting), 11, 12, 23, 28, 31 | v0 |
+| [#46](https://github.com/s3r-ch/SociACL/issues/46) Signed access requests + approve-to-grant helper; members auto-approve via `checkGroupSee` | 11, 12, 30 | v0 |
+| [#49](https://github.com/s3r-ch/SociACL/issues/49) Owner-signature verification of public-path see, post and cancel rows and group membership edges | 28, 23 | v0 |
+| [#47](https://github.com/s3r-ch/SociACL/issues/47) Permission-filtered search | 17 | post-v0, blocked on SociACL #31 |
+| [#48](https://github.com/s3r-ch/SociACL/issues/48) Cross-network requests and grants (security design) | 19 | post-v0 |
 
 Until #45 lands, v0 windows show read-only for s3r.ch sources the user does not own.
 

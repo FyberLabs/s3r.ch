@@ -2,7 +2,7 @@
 
 ## Where nightlies live (direction)
 
-- **SociACL library nightlies** belong in [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL) (contract, vectors, crate-level checks on that repo’s schedule).
+- **SociACL library nightlies** belong in [s3r-ch/SociACL](https://github.com/s3r-ch/SociACL) (contract, vectors, crate-level checks on that repo’s schedule).
 - **Nightly ownership:** This repository may run its own nightlies that set up fixtures and run checks. Integration and e2e nightlies, including SociACL with the live TEST s3r.ch client, live in [hyperme-sh/spanopticon](https://github.com/hyperme-sh/spanopticon) and are scheduled there.
 
 Per-service adapters, browser drivers and disposable fixtures generally belong in the repository that owns the behavior under test. Internal cryptographic fixtures and internal-only operational data fixtures stay in FyberLabs/infra. Public repos may still ship synthetic test vectors for unit and isolated browser suites.
@@ -19,7 +19,7 @@ PR CI keeps regression coverage for changed behavior, including denial cases whe
 
 [FyberLabs/infra `.github/workflows/s3rch-test-pkce.yml`](https://github.com/FyberLabs/infra/blob/main/.github/workflows/s3rch-test-pkce.yml) owns TEST static build and deploy for s3r.ch.
 
-**Scheduled** (`4,19,34,49 * * * *`, about every fifteen minutes): builds the latest stable static release from `FyberLabs/s3r.ch` `master` when `test.s3r.ch` does not already serve that revision, deploys Workers Assets, and reconciles TEST routes. Optional browser steps run only when a manual workflow dispatch supplies fixture inputs (see below); the schedule does not set those inputs.
+**Scheduled** (`4,19,34,49 * * * *`, about every fifteen minutes): builds the latest stable static release from `s3r-ch/s3r.ch` `master` when `test.s3r.ch` does not already serve that revision, deploys Workers Assets, and reconciles TEST routes. Optional browser steps run only when a manual workflow dispatch supplies fixture inputs (see below); the schedule does not set those inputs.
 
 **Manual `workflow_dispatch`** can add browser verification on the already served TEST site:
 

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateManifest, compareTags, minorLine, promotionAliases, validTestRun, signedByTestRun, requireStableTag, releaseTargetArgs } from './release-channels.mjs';
-const revision = 'a'.repeat(40), repository = 'FyberLabs/s3r.ch', tag = `test-${revision}`;
-const candidate = { schema: 1, repository, channel: 'test', tag, revision, image: 'ghcr.io/fyberlabs/s3r.ch', digest: 'sha256:' + 'b'.repeat(64), test_run_id: '123' };
+const revision = 'a'.repeat(40), repository = 's3r-ch/s3r.ch', tag = `test-${revision}`;
+const candidate = { schema: 1, repository, channel: 'test', tag, revision, image: 'ghcr.io/s3r-ch/s3r.ch', digest: 'sha256:' + 'b'.repeat(64), test_run_id: '123' };
 test('the version workflow covers the TEST and static publication duration', () => {
   const source = readFileSync(new URL('./site-release.mjs', import.meta.url), 'utf8');
   assert.match(source, /testWaitMinutes: 85/);
@@ -37,7 +37,7 @@ test('an unrelated green run or wrong branch is not test-deployment evidence', (
 });
 
 test('verified provenance must identify the exact successful test invocation', () => {
-  const proof = run => [{ verificationResult: { statement: { predicate: { runDetails: { metadata: { invocationId: `https://github.com/FyberLabs/s3r.ch/actions/runs/${run}/attempts/1` } } } } } }];
+  const proof = run => [{ verificationResult: { statement: { predicate: { runDetails: { metadata: { invocationId: `https://github.com/s3r-ch/s3r.ch/actions/runs/${run}/attempts/1` } } } } } }];
   assert.equal(signedByTestRun(proof('123'), candidate), true);
   assert.equal(signedByTestRun(proof('124'), candidate), false);
   assert.equal(signedByTestRun([], candidate), false);

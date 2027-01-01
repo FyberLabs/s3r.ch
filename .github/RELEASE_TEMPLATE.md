@@ -1,7 +1,7 @@
 ## Config changes
 
-For the initial 0.1 release, use the [configuration reference](https://github.com/FyberLabs/s3r.ch/blob/master/docs/configuration.md)
-and [minimal installation guide](https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md). Spanopticon remains
+For the initial 0.1 release, use the [configuration reference](https://github.com/s3r-ch/s3r.ch/blob/master/docs/configuration.md)
+and [minimal installation guide](https://github.com/s3r-ch/s3r.ch/blob/master/docs/install-minimal.md). Spanopticon remains
 optional. Preserve `/app/data` across container replacements. Set
 `S3RCH_SESSION_SIGNING_KEY` to a stable secret of at least 32 characters.
 
@@ -20,7 +20,7 @@ Views backups now use signed publication-specific record namespaces. Older
 backups remain readable, but older clients cannot verify newly published
 manifests. Upgrade all backup-writing clients before using new publications.
 Legacy shared backup records are retained to avoid deleting an older client's
-in-flight data. See [Views backup compatibility and limits](https://github.com/FyberLabs/s3r.ch/blob/master/docs/views-causality-limits.md).
+in-flight data. See [Views backup compatibility and limits](https://github.com/s3r-ch/s3r.ch/blob/master/docs/views-causality-limits.md).
 
 Views operations reject oversized conflict/deletion history rather than truncate
 it. Preserve the original backup or browser store if that limit is reached;

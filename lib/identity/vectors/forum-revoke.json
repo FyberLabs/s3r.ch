@@ -1,5 +1,5 @@
 {
-  "source": "FyberLabs/SociACL ids-v0.12.0 vectors/ids/signing-bytes.json",
+  "source": "s3r-ch/SociACL ids-v0.12.0 vectors/ids/signing-bytes.json",
   "revoke": {
     "name": "revoke",
     "input": {
