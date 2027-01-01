@@ -1,8 +1,9 @@
 # SEO and social discovery
 
-Public marketing routes ship crawler-ready HTML from the static build. Client-side
-routing does not intercept navigation among prerendered paths so canonical URLs,
-Open Graph tags, Twitter cards, and JSON-LD stay aligned with the visible page.
+Public marketing routes ship crawler-ready HTML from the static build. Direct visits
+and `/open-source` links load that HTML with canonical URLs, Open Graph tags, Twitter
+cards, and JSON-LD aligned to the visible page. Other in-app links keep client-side
+routing so signed-in state is preserved across marketing pages.
 
 ## Build
 
