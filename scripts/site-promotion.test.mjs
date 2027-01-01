@@ -61,7 +61,7 @@ test('production promotion dispatch is default-branch only and manual Release wo
   assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
   assert.match(promote, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(promote, /ref: .*github\.event\.repository\.default_branch/);
-  assert.match(promote, /environment: production/);
+  assert.match(promote, /environment: prod/);
   assert.doesNotMatch(promote, /attest-build-provenance/);
   assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
 });
