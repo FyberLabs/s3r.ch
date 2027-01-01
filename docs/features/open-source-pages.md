@@ -16,6 +16,10 @@ Workers Assets serves those files before the SPA fallback.
 the open-source URLs alongside other public marketing routes. `public/llms.txt` and
 `public/llms-full.txt` link the same paths for model-oriented discovery.
 
+Client-side routing in `main.tsx` does not intercept clicks when the current or
+target path is under `/open-source`, so each visit loads the prerendered HTML and
+its canonical URL, Open Graph tags, and JSON-LD stay aligned with the visible page.
+
 ## Maintenance
 
 When a new public repository joins the organization, add it to `OPEN_SOURCE_REPOS`,

@@ -12,8 +12,18 @@ const description = document.querySelector<HTMLMetaElement>('meta[name="descript
 const defaultDescription = description.content;
 let generation = 0;
 
-function pageFor(pathname: string) {
+function normalizedPath(pathname: string) {
   const path = pathname.replace(/\/+$/, "");
+  return path || "/";
+}
+
+function isOpenSourcePath(pathname: string) {
+  const path = normalizedPath(pathname);
+  return path === "/open-source" || path.startsWith("/open-source/");
+}
+
+function pageFor(pathname: string) {
+  const path = normalizedPath(pathname);
   const route = /^\/views\/[^/]+$/.test(path) ? "/saved-view" : path;
   return pages["./app" + route + "/page.tsx"];
 }
@@ -42,6 +52,8 @@ document.addEventListener("click", event => {
   if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
   const url = new URL(link.href, location.href);
   if (url.origin !== location.origin || !pageFor(url.pathname)) return;
+  // Prerendered open-source pages ship route-specific canonical, Open Graph, and JSON-LD in HTML.
+  if (isOpenSourcePath(url.pathname) || isOpenSourcePath(location.pathname)) return;
   if (url.hash && url.pathname === location.pathname && url.search === location.search) return;
   event.preventDefault();
   history.pushState(null, "", url);
