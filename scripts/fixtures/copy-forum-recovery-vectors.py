@@ -39,6 +39,6 @@ for kind in ("accept", "reject"):
         cases.append(case)
 context = dict(source["context"])
 context["links"] = [[key, intern(r)] for key, r in context["links"]]
-output = {"source": f"FyberLabs/SociACL {PIN} vectors/ids/records.json",
+output = {"source": f"s3r-ch/SociACL {PIN} vectors/ids/records.json",
           "context": context, "records": pool, "cases": cases}
 Path("lib/identity/vectors/forum-recovery-history.json").write_text(json.dumps(output, indent=2) + "\n")

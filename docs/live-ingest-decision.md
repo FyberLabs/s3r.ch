@@ -1,6 +1,6 @@
 # Live room ingest decision
 
-Decision date: 2026-11-14. Scope: research issue [#448](https://github.com/FyberLabs/s3r.ch/issues/448).
+Decision date: 2026-11-14. Scope: research issue [#448](https://github.com/s3r-ch/s3r.ch/issues/448).
 This recommends a design; no live streaming service is activated by this note.
 
 Recommend **MediaMTX**, running as a separate media process in the hyperme-sh
@@ -32,7 +32,7 @@ Sources: [MediaMTX protocols](https://github.com/bluenviron/mediamtx),
 adapter**, alongside its tenant service APIs. MediaMTX remains an independent
 process; media packets do not pass through the application API process.
 `FyberLabs/infra` owns its runtime packaging, private control network, limits and
-scheduled qualification. `FyberLabs/s3r.ch` owns the room/player UX and calls the
+scheduled qualification. `s3r-ch/s3r.ch` owns the room/player UX and calls the
 service contract. `hyperme-sh/acl-service` supplies current room authorization;
 `hyperme-sh/turn` retains its existing relay-credential responsibility.
 
@@ -123,11 +123,11 @@ without enforced admission and network limits is insufficient.
 2. [Infra #1311](https://github.com/FyberLabs/infra/issues/1311): isolated MediaMTX
    TEST runtime, codec/auth/expiry/control qualification, enforced resource and
    byte limits, TURN failure handling and the scheduled live-room scenario.
-3. [s3r.ch #153](https://github.com/FyberLabs/s3r.ch/issues/153): honest room
-   connection/TURN states. [#306](https://github.com/FyberLabs/s3r.ch/issues/306):
+3. [s3r.ch #153](https://github.com/s3r-ch/s3r.ch/issues/153): honest room
+   connection/TURN states. [#306](https://github.com/s3r-ch/s3r.ch/issues/306):
    publisher and room/Views player, denied viewer refusal and end handling.
-   [#410](https://github.com/FyberLabs/s3r.ch/issues/410) builds discovery only from
-   authorized active sessions. [#313](https://github.com/FyberLabs/s3r.ch/issues/313)
+   [#410](https://github.com/s3r-ch/s3r.ch/issues/410) builds discovery only from
+   authorized active sessions. [#313](https://github.com/s3r-ch/s3r.ch/issues/313)
    owns later meeting/recording product behavior.
 
 PR unit and contract checks run in CI. Deployed stream/TURN scenarios run only in

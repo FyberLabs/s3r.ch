@@ -81,7 +81,7 @@ current identity, signing key, and parent/room access; cached queue priority nev
 establishes display authority. The visible history is also capped at 8192 rows.
 
 Bounded paging or resumable history recovery is tracked in
-[#485](https://github.com/FyberLabs/s3r.ch/issues/485). It requires transport
+[#485](https://github.com/s3r-ch/s3r.ch/issues/485). It requires transport
 progress semantics in addition to #445's signature and access checks; increasing
 an in-memory limit or retaining an unbounded promise backlog is not a substitute.
 

@@ -23,8 +23,8 @@ Self-claimed `issuedAt` alone never establishes a historical signing key. Accept
 
 ## Related issues
 
-- Tracking: [#756](https://github.com/FyberLabs/s3r.ch/issues/756)
-- Owner grants after rotation: [#757](https://github.com/FyberLabs/s3r.ch/issues/757)
-- SociACL receipt API: [FyberLabs/SociACL#238](https://github.com/FyberLabs/SociACL/issues/238) (closed in `sociacl-ids` 0.12.x via `verifyOwnerSignOffAt`)
+- Tracking: [#756](https://github.com/s3r-ch/s3r.ch/issues/756)
+- Owner grants after rotation: [#757](https://github.com/s3r-ch/s3r.ch/issues/757)
+- SociACL receipt API: [s3r-ch/SociACL#238](https://github.com/s3r-ch/SociACL/issues/238) (closed in `sociacl-ids` 0.12.x via `verifyOwnerSignOffAt`)
 
 Report forwards and withdrawals carry only a signer and signature. They require the current key because the source report timestamp cannot date a forward. Native bot replies use the current reader identity while message admission checks the original signed payload. The receive queue bounds the binding and copies only the three bounded receipt fields.

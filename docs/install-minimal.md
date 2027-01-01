@@ -16,7 +16,7 @@ production sites are described in [release.md](release.md).
 ## Clone, configure, run
 
 ```bash
-git clone https://github.com/FyberLabs/s3r.ch.git
+git clone https://github.com/s3r-ch/s3r.ch.git
 cd s3r.ch
 npm ci
 ```

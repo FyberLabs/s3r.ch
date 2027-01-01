@@ -44,7 +44,7 @@ These stay put. They are why the stack looks like this — not a slogan.
 
 4. **Oracles and validators from the browser when possible.** Prefer browser-direct verification (already: SIWE ecrecover, ERC-1271, ENS reverse+forward). Any service we still have to run should look like a crypto validator / relay (seed, TURN, later paid access), not a privileged social backend.
 
-5. **Needed services live in Spanopticon.** Same pattern as Hypermesh on Spanopticon: an open product network with public APIs so others can run or sell equivalents in a market. Do not grow s3r.ch Azure into that service. Do not add a second control plane. Azure is not the Gun datastore. Hypermesh Phase 1 Stripe / Keycloak decisions stay in hypermesh-docs; this file does not move them. The SociACL crate stays in [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL). The [TEST browser](features/test-room-integrations.md) calls Spanopticon Edge directly for mock attestation and synthetic access. An optional **time-boxed** standalone coturn in infra is allowed only with the **same TURN/URI contract** as the Spanopticon product and a **DNS/config cutover** — not a permanent second plane. See [durable-graph-and-turn.md](durable-graph-and-turn.md).
+5. **Needed services live in Spanopticon.** Same pattern as Hypermesh on Spanopticon: an open product network with public APIs so others can run or sell equivalents in a market. Do not grow s3r.ch Azure into that service. Do not add a second control plane. Azure is not the Gun datastore. Hypermesh Phase 1 Stripe / Keycloak decisions stay in hypermesh-docs; this file does not move them. The SociACL crate stays in [s3r-ch/SociACL](https://github.com/s3r-ch/SociACL). The [TEST browser](features/test-room-integrations.md) calls Spanopticon Edge directly for mock attestation and synthetic access. An optional **time-boxed** standalone coturn in infra is allowed only with the **same TURN/URI contract** as the Spanopticon product and a **DNS/config cutover** — not a permanent second plane. See [durable-graph-and-turn.md](durable-graph-and-turn.md).
 
 6. **Payments hop, no paywall UI.** Access to content / connections will be crypto. This slice hops SIWE-gated `POST /api/payments/receipt` (and optional `/intent`) to Spanopticon `POST /api/v1/payments/v0/receipt` / `/intent`. Empty env is fail-soft. Never create a SociACL grant from a receipt. A thinner fiat micropayment rail (us or others) is optional later. No Stripe, no token launch, no live feed paywall UI.
 
@@ -184,7 +184,7 @@ Live vendor OTP / a real KYC HTTP issuer stay env-gated and fail soft as "not co
 Seeing is a grant. The user decides **who** sees **which** claim and **when** (time-bounded). Nobody else sees the full footprint unless they were granted it. The public mesh only gets **explicitly shared** claims — the same rule as share-into-mesh.
 
 This is a **lighter SociACL Check** on social/identity claims. s3r.ch builds on
-[FyberLabs/SociACL](https://github.com/FyberLabs/SociACL) through `sociacl-ids`
+[s3r-ch/SociACL](https://github.com/s3r-ch/SociACL) through `sociacl-ids`
 and `lib/identity/check.ts`. s3r.ch is the product surface. Public mesh vs mine
 still applies: a see-grant is not share-into-mesh.
 
@@ -216,7 +216,7 @@ This slice ships light Check see-grants on the lab dest ACL **and** Gun `s3rch/a
 
 These decisions stay put. s3r.ch (this repo) is **product / UX**. The Gun
 adapter and fuller SociACL runtime live in
-[FyberLabs/SociACL](https://github.com/FyberLabs/SociACL). This static client
+[s3r-ch/SociACL](https://github.com/s3r-ch/SociACL). This static client
 runs `CHECK(see, …)` in the browser. This is **not** Hypermesh Phase 1.
 
 1. **Gun-stored data is native SociACL.** Feed items, rooms, chat messages, presence heartbeats, and held claims that live in Gun **are** SociACL objects. Light Check applies to dest-ACL objects in this app. Putting a row in Gun is admitting it to that object space — not a reason to skip Check.

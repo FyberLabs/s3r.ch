@@ -4,7 +4,7 @@ import { planImmutableShaBuild } from "./container-registry.mjs";
 
 const revision = "a".repeat(40);
 const digest = `sha256:${"ab".repeat(32)}`;
-const image = "ghcr.io/fyberlabs/s3r.ch";
+const image = "ghcr.io/s3r-ch/s3r.ch";
 const imageJson = {
   "linux/amd64": {
     config: { Labels: { "org.opencontainers.image.revision": revision } },

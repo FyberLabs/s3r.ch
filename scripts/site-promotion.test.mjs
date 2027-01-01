@@ -61,7 +61,7 @@ test('production promotion dispatch is default-branch only and manual Release wo
   assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
   assert.match(promote, /ref: \$\{\{ github\.sha \}\}/);
   assert.doesNotMatch(promote, /ref: .*github\.event\.repository\.default_branch/);
-  assert.match(promote, /environment: production/);
+  assert.match(promote, /environment: prod/);
   assert.doesNotMatch(promote, /attest-build-provenance/);
   assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
 });
@@ -299,7 +299,7 @@ test('manual hotfix promotion promotes above the base patch', () => {
   const hotfix = '0.1.309-hotfix.1';
   const result = workflowFixture('promote', { promotionVersion: hotfix });
   assert.equal(result.status, 0, result.stderr);
-  const aliases = productionAliases(hotfix, 'prod', repository === 'FyberLabs/s3r.ch');
+  const aliases = productionAliases(hotfix, 'prod', repository === 's3r-ch/s3r.ch');
   const history = aliases.filter(alias => alias !== 'latest').map(alias => `${acr}:site-promotion-${alias}-${hotfix}`);
   assert.deepEqual(result.state.lockedTags, history);
   assert.deepEqual(result.state.copies, [...history, ...aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`])]);
@@ -308,7 +308,7 @@ test('manual hotfix promotion promotes above the base patch', () => {
 test('valid promotion moves both registries and appends a weekly receipt', () => {
   const result = workflowFixture('promote');
   assert.equal(result.status, 0, result.stderr);
-  const aliases = productionAliases(version, 'prod', repository === 'FyberLabs/s3r.ch');
+  const aliases = productionAliases(version, 'prod', repository === 's3r-ch/s3r.ch');
   const history = aliases.filter(alias => alias !== 'latest').map(alias => `${acr}:site-promotion-${alias}-${version}`);
   assert.deepEqual(result.state.lockedTags, history);
   assert.deepEqual(result.state.copies, [...history, ...aliases.flatMap(alias => [`${image}:${alias}`, `${acr}:${alias}`])]);

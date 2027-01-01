@@ -2,8 +2,8 @@ import { isEntrypoint, runPromotionCommand } from './site-promotion.mjs';
 
 if (isEntrypoint(import.meta.url)) {
   await runPromotionCommand({
-  repository: "FyberLabs/s3r.ch",
-  image: "ghcr.io/fyberlabs/s3r.ch",
+  repository: "s3r-ch/s3r.ch",
+  image: "ghcr.io/s3r-ch/s3r.ch",
   defaultBranch: "master",
   testBranch: "master",
   testWorkflow: "deploy.yml",
