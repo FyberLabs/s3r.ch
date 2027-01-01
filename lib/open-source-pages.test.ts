@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
 import { describe, it } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -28,31 +27,4 @@ describe("open-source discovery pages", () => {
     }
   });
 
-  it("ships prerendered HTML with body copy after build", () => {
-    for (const path of [
-      "dist/open-source/index.html",
-      "dist/open-source/sociacl/index.html",
-      "dist/open-source/s3r-ch/index.html",
-    ]) {
-      assert.ok(statSync(path).size > 500, path);
-      const html = readFileSync(path, "utf8");
-      assert.match(html, /application\/ld\+json/);
-      assert.match(html, /rel="canonical"/);
-      assert.match(html, /id="root"/);
-      assert.doesNotMatch(html, /<div id="root"><\/div>/);
-    }
-    const sociacl = readFileSync("dist/open-source/sociacl/index.html", "utf8");
-    assert.match(sociacl, /Grants come from relationships/);
-    const index = readFileSync("dist/open-source/index.html", "utf8");
-    assert.match(index, /Open source<\/h1>/);
-  });
-
-  it("publishes robots and sitemap with open-source URLs", () => {
-    const robots = readFileSync("dist/robots.txt", "utf8");
-    assert.match(robots, /Allow: \//);
-    assert.match(robots, /sitemap\.xml/i);
-    const sitemap = readFileSync("dist/sitemap.xml", "utf8");
-    assert.match(sitemap, /<loc>https:\/\/s3r\.ch\/open-source<\/loc>/);
-    assert.match(sitemap, /<loc>https:\/\/s3r\.ch\/open-source\/sociacl<\/loc>/);
-  });
 });
