@@ -1,4 +1,10 @@
-export const metadata = { title: "Terms of Use | s3r.ch" };
+import { pageTitle } from "@/lib/seo/site";
+
+export const metadata = {
+  title: pageTitle("Terms of Use"),
+  description:
+    "Terms governing use of s3r.ch social, identity, and collaboration features operated by Fyber Labs TN LLC.",
+};
 export default function TermsPage() {
   return <article className="mx-auto max-w-3xl space-y-5 px-6 py-12 text-sm leading-relaxed">
     <h1 className="text-3xl font-semibold">Terms of Use</h1>

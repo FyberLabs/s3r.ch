@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-describe("open-source client navigation", () => {
-  it("uses full document loads for routes under /open-source", () => {
+describe("prerendered client navigation", () => {
+  it("uses full document loads for build-time HTML routes", () => {
     const main = readFileSync(new URL("../main.tsx", import.meta.url), "utf8");
-    assert.match(main, /isOpenSourcePath/);
-    assert.match(main, /isOpenSourcePath\(url\.pathname\) \|\| isOpenSourcePath\(location\.pathname\)/);
+    assert.match(main, /isPrerenderedPath/);
+    assert.match(
+      main,
+      /isPrerenderedPath\(url\.pathname\) \|\| isPrerenderedPath\(location\.pathname\)/,
+    );
   });
 
   it("keeps the home route key compatible with the page glob", () => {

@@ -28,6 +28,7 @@ for the full routing, build settings, and promotion checks.
 | --- | --- | --- |
 | [`s3rch-test-pkce.yml`](https://github.com/FyberLabs/infra/blob/main/.github/workflows/s3rch-test-pkce.yml) | Schedule (~every 15 minutes) | Build the latest stable tag from `master` when needed and deploy to `https://test.s3r.ch` |
 | [`s3rch-production-assets.yml`](https://github.com/FyberLabs/infra/blob/main/.github/workflows/s3rch-production-assets.yml) | Manual `workflow_dispatch` | Publish an authorized stable tag to production Workers Assets |
+| `s3rch-production-indexnow.yml` (this repo) | Manual after production promotion | POST sitemap URLs to IndexNow (`continue-on-error`); see [seo-exposure](features/seo-exposure.md) |
 
 Optional browser verification on TEST (PKCE sign-in, `static-parity`, Squad
 owner scripts) runs only through manual inputs on `s3rch-test-pkce.yml`, not on

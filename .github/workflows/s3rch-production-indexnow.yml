@@ -1,0 +1,24 @@
+# Run after a successful production Workers Assets promotion (see FyberLabs/infra
+# workflows/s3rch-production-assets.yml). Failures do not block deploy.
+name: Notify search engines (IndexNow)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Deployed stable tag without v prefix (X.Y.Z), for checkout
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  indexnow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          persist-credentials: false
+      - name: POST sitemap URLs to IndexNow
+        continue-on-error: true
+        run: node scripts/indexnow-notify.mjs

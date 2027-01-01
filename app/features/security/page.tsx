@@ -1,7 +1,8 @@
 import { FeatureArticle, FeatureSection } from "@/components/FeatureArticle";
+import { pageTitle } from "@/lib/seo/site";
 
 export const metadata = {
-  title: "Security — s3r.ch",
+  title: pageTitle("Security"),
   description:
     "How s3r.ch protects your identity and your posts: P-384 signatures, keys you hold, revocable see-grants, and a private channel for vulnerability reports.",
 };

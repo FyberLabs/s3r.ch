@@ -1,5 +1,11 @@
 import { PrivacyPreferences } from "@/components/PrivacyPreferences";
-export const metadata = { title: "Privacy Policy | s3r.ch" };
+import { pageTitle } from "@/lib/seo/site";
+
+export const metadata = {
+  title: pageTitle("Privacy Policy"),
+  description:
+    "How Fyber Labs TN LLC collects, uses, and shares personal information on s3r.ch, and your privacy rights in the United States.",
+};
 export default function PrivacyPage() {
   return <article className="mx-auto max-w-3xl space-y-5 px-6 py-12 text-sm leading-relaxed">
     <h1 className="text-3xl font-semibold">Privacy Policy</h1>

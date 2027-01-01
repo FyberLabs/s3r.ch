@@ -12,21 +12,44 @@ test("asset validation refuses missing files, API trees and runtime handlers", t
   const dist = join(dir, "dist");
   mkdirSync(dist);
   const check = () => spawnSync(process.execPath, [resolve("scripts/check-assets.mjs")], {cwd:dir});
+  const key = "fd36ace81eec6d6a1a6a16da6515961e";
+  const seo = (canonical, extra = "") =>
+    `<title>fixture</title><meta name="description" content="d">` +
+    `<meta property="og:title" content="t"><meta property="og:description" content="d">` +
+    `<meta property="og:url" content="${canonical}"><meta property="og:image" content="https://s3r.ch/brand/og.png">` +
+    `<meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="${canonical}">` +
+    extra +
+    `<div id="root"><h1>fixture</h1></div>`;
+  const sitemap =
+    "<urlset>" +
+    "<url><loc>https://s3r.ch</loc><lastmod>2027-01-01</lastmod></url>" +
+    "<url><loc>https://s3r.ch/features</loc><lastmod>2027-01-01</lastmod></url>" +
+    "<url><loc>https://s3r.ch/features/security</loc><lastmod>2027-01-01</lastmod></url>" +
+    "<url><loc>https://s3r.ch/feed</loc><lastmod>2027-01-01</lastmod></url>" +
+    "<url><loc>https://s3r.ch/privacy</loc><lastmod>2027-01-01</lastmod></url>" +
+    "<url><loc>https://s3r.ch/terms</loc><lastmod>2027-01-01</lastmod></url>" +
+    "<url><loc>https://s3r.ch/open-source</loc><lastmod>2027-01-01</lastmod></url>" +
+    "<url><loc>https://s3r.ch/open-source/sociacl</loc><lastmod>2027-01-01</lastmod></url>" +
+    "</urlset>";
   const contents = {
-    "index.html": "fixture",
+    "index.html": seo("https://s3r.ch", '<script type="application/ld+json">{"@type":"Organization","name":"Fyber Labs TN LLC"}</script><script type="application/ld+json">{"@type":"WebSite"}</script>'),
     "squad-operations.js": "fixture",
     "_redirects": "fixture",
     "_headers": "fixture",
     "version.json": "fixture",
     "robots.txt": "User-agent: *\nAllow: /\n\nSitemap: https://s3r.ch/sitemap.xml\n",
-    "sitemap.xml":
-      "<urlset><url><loc>https://s3r.ch/open-source</loc></url>" +
-      "<url><loc>https://s3r.ch/open-source/sociacl</loc></url></urlset>",
+    "sitemap.xml": sitemap,
+    [`${key}.txt`]: key,
+    "features/index.html": seo("https://s3r.ch/features"),
+    "features/security/index.html": seo("https://s3r.ch/features/security"),
+    "feed/index.html": seo("https://s3r.ch/feed"),
+    "privacy/index.html": seo("https://s3r.ch/privacy"),
+    "terms/index.html": seo("https://s3r.ch/terms"),
     "open-source/index.html":
-      '<div id="root"><h1>Open source</h1><p>SociACL is the open possession</p></div>',
+      seo("https://s3r.ch/open-source").replace("<h1>fixture</h1>", "<h1>Open source</h1>") +
+      "<p>SociACL is the open possession</p>",
     "open-source/sociacl/index.html":
-      '<div id="root">Grants come from relationships<script type="application/ld+json">{}</script>' +
-      '<link rel="canonical" href="https://s3r.ch/open-source/sociacl"></div>',
+      seo("https://s3r.ch/open-source/sociacl", '<script type="application/ld+json">{}</script>Grants come from relationships'),
   };
   for (const file of Object.keys(contents)) {
     assert.equal(check().status, 1);

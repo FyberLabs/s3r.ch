@@ -1,9 +1,10 @@
 import { FeedStream } from "@/components/FeedStream";
 import { GunPeerProvider } from "@/components/GunPeerProvider";
 import { SeeAclProvider } from "@/components/SeeAclProvider";
+import { pageTitle } from "@/lib/seo/site";
 
 export const metadata = {
-  title: "Feed — s3r.ch",
+  title: pageTitle("Feed"),
   description:
     "Posts and rooms for people and their agents. Mine, Public, Network, and Granted.",
 };
