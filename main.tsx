@@ -23,7 +23,7 @@ function isOpenSourcePath(pathname: string) {
 }
 
 function pageFor(pathname: string) {
-  const path = normalizedPath(pathname);
+  const path = pathname.replace(/\/+$/, "");
   const route = /^\/views\/[^/]+$/.test(path) ? "/saved-view" : path;
   return pages["./app" + route + "/page.tsx"];
 }
