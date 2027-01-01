@@ -1,6 +1,6 @@
 # Forum agent integration proposal
 
-[Issue #661](https://github.com/FyberLabs/s3r.ch/issues/661) requires design approval before implementation. This proposal changes how squad forum work enters the existing Plane, Visor, Host and Conductor path.
+[Issue #661](https://github.com/s3r-ch/s3r.ch/issues/661) requires design approval before implementation. This proposal changes how squad forum work enters the existing Plane, Visor, Host and Conductor path.
 
 ## Proposed decisions
 

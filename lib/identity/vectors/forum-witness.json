@@ -1,5 +1,5 @@
 {
-  "source": "FyberLabs/SociACL ids-v0.12.0 vectors/ids/records.json",
+  "source": "s3r-ch/SociACL ids-v0.12.0 vectors/ids/records.json",
   "keys": [
     {
       "kty": "EC",

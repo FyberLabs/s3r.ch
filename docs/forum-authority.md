@@ -133,7 +133,7 @@ Status, chat and needs do not mint grants.
 ## Contract and tests
 
 Runtime `sociacl-ids` is vendored from release `ids-v0.11.5` (merge `aa9fb9e`, #236).
-Wire fields and signing bytes are copied/retyped from FyberLabs/SociACL commit
+Wire fields and signing bytes are copied/retyped from s3r-ch/SociACL commit
 `b7f9bc59e800fef8420c9ced8040c925ef7ceac7`,
 `typescript/ids/src/records.js` and `typescript/src/group.js`, with the forum
 `checkForumSee` behavior described in its consume contract. This is the P-384

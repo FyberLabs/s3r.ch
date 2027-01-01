@@ -66,7 +66,7 @@ at or after the first accepted rotation do not replace the genesis binding.
 
 ## Upstream provenance and consumer restrictions
 
-The source contract is FyberLabs/SociACL commit
+The source contract is s3r-ch/SociACL commit
 `b7f9bc59e800fef8420c9ced8040c925ef7ceac7`, `typescript/ids/src/records.js`
 and `ids.js`. No SociACL package or runtime is imported.
 

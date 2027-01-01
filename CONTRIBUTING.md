@@ -6,7 +6,7 @@ The site is a static Vite client on Cloudflare Workers Assets. The control plane
 
 ## Humans
 
-1. Open an issue with the matching form: [Bug](.github/ISSUE_TEMPLATE/bug.yml), [Feature](.github/ISSUE_TEMPLATE/feature.yml), or [Comment](.github/ISSUE_TEMPLATE/comment.yml) — or pick one from [New issue](https://github.com/FyberLabs/s3r.ch/issues/new/choose).
+1. Open an issue with the matching form: [Bug](.github/ISSUE_TEMPLATE/bug.yml), [Feature](.github/ISSUE_TEMPLATE/feature.yml), or [Comment](.github/ISSUE_TEMPLATE/comment.yml) — or pick one from [New issue](https://github.com/s3r-ch/s3r.ch/issues/new/choose).
 2. Do not file Hypermesh or [Spanopticon](https://github.com/hyperme-sh/spanopticon) infrastructure work here unless it is specific to this static client.
 3. Do not paste SIWE signatures, Gun SEA private keys, session cookies, or personal data. Signed-in is yes/no only.
 4. Security reports go to **github@fyberlabs.com** (see [SECURITY.md](SECURITY.md)), not a public issue.

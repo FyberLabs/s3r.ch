@@ -37,7 +37,7 @@ the scheduled deploy. Details are in that workflow and in
 ## Registry promotion (`promote.yml`)
 
 **Promote production** (`.github/workflows/promote.yml`, manual on `master`) is
-a **legacy** GHCR and **ACR** pointer move for `ghcr.io/fyberlabs/s3r.ch` via
+a **legacy** GHCR and **ACR** pointer move for `ghcr.io/s3r-ch/s3r.ch` via
 `scripts/site-release.mjs`. It does not publish the static Workers Assets site.
 Set the workflow `version` input to the authorized `vX.Y.Z` tag. See
 [verify-site-release.md](verify-site-release.md).

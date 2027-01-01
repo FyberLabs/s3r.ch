@@ -1,6 +1,6 @@
 # Discovery on a shared encrypted GunDB network with SociACL access control
 
-Status: draft design. No code in this change. Nothing here changes current behavior. The five gaps in [#113](https://github.com/FyberLabs/s3r.ch/issues/113) are specified below. The synced light contract in [s3rch-check.d.ts](s3rch-check.d.ts) does not yet carry these types. The SociACL deltas are re-typed under *Proposed SociACL spec additions* for the upstream follow-up.
+Status: draft design. No code in this change. Nothing here changes current behavior. The five gaps in [#113](https://github.com/s3r-ch/s3r.ch/issues/113) are specified below. The synced light contract in [s3rch-check.d.ts](s3rch-check.d.ts) does not yet carry these types. The SociACL deltas are re-typed under *Proposed SociACL spec additions* for the upstream follow-up.
 
 ## Goal
 
@@ -10,7 +10,7 @@ Spanopticon is optional. It is one login provider among several (`S3RCH_LOGIN_PR
 
 ## What exists today
 
-From FyberLabs/SociACL (`docs/verbs.md`, `docs/gun.md`, `docs/s3rch-check.d.ts`, `docs/s3rch-check.md`, `ARCHITECTURE.md`) and this repo (`docs/ARCHITECTURE.md`, `docs/identity.md`, `docs/s3rch-check.md`):
+From s3r-ch/SociACL (`docs/verbs.md`, `docs/gun.md`, `docs/s3rch-check.d.ts`, `docs/s3rch-check.md`, `ARCHITECTURE.md`) and this repo (`docs/ARCHITECTURE.md`, `docs/identity.md`, `docs/s3rch-check.md`):
 
 - **Authorization is `CHECK(action, object, accessor)`.** It answers yes or no for one named triple. It does not enumerate. `ARCHITECTURE.md` says "No Expand/ListUsers". On s3r.ch, `see` maps to Check `read` (`checkSee`, `checkSeeGrant`).
 - **Grants on the s3r.ch surface** are the keep-operating `delegate` grant: `IdentitySeeGrant { claimId, accessor, from, until }`, applied with `applySeeGrant`, cancelled with `cancelSee` (owner `undelegate`, privilege-down immediate, object version bump).
@@ -226,7 +226,7 @@ The user decides on each revoke. The UI asks: **rotate going forward only** (new
 
 ## Proposed SociACL spec additions
 
-These are proposals for FyberLabs/SociACL. The matching spec change is [FyberLabs/SociACL#20](https://github.com/FyberLabs/SociACL/pull/20) (wrapped-key grants); none of it is implemented in s3r.ch yet. Item 2 also covers the reader-side grant proof and revocation tokens described under *CHECK without a visible owner*.
+These are proposals for s3r-ch/SociACL. The matching spec change is [s3r-ch/SociACL#20](https://github.com/s3r-ch/SociACL/pull/20) (wrapped-key grants); none of it is implemented in s3r.ch yet. Item 2 also covers the reader-side grant proof and revocation tokens described under *CHECK without a visible owner*.
 
 1. **Wrapped-key grant edge.** A `delegate`/see grant variant that carries `{ epoch, wrappedKey, recipientKeyId }`, signed by the owner. CHECK semantics unchanged; the edge additionally lets the recipient decrypt epoch `e`. Defines which key types are allowed (SEA P-256 epub to start).
 2. **Private discovery.** A storage rule that grant rows need not be plaintext: an encrypted/blinded `MeshSeeGrant` form that the accessor (and optionally a designated verifier) can present to CHECK as a signed grant proof, so CHECK can be evaluated without publishing `s3rch/acl/<owner>/<object>/<accessor>` in clear. Includes the inbox tag derivation.
@@ -352,7 +352,7 @@ When a new protocol version is applied, existing data is encrypted in place, dri
    - Structured or searchable encryption with volume hiding (research grade).
 6. **Resolved:** inbox write policy is the user's choice, defaulting to public with spam filtering.
 7. **Resolved:** a new protocol version encrypts existing data in place. Plaintext peers already copied stays exposed.
-8. **Resolved:** the SociACL additions are proposed upstream in [FyberLabs/SociACL#20](https://github.com/FyberLabs/SociACL/pull/20). The further consume-contract deltas from [#113](https://github.com/FyberLabs/s3r.ch/issues/113) are re-typed in this document. They are not a second pull request against SociACL from this change.
+8. **Resolved:** the SociACL additions are proposed upstream in [s3r-ch/SociACL#20](https://github.com/s3r-ch/SociACL/pull/20). The further consume-contract deltas from [#113](https://github.com/s3r-ch/s3r.ch/issues/113) are re-typed in this document. They are not a second pull request against SociACL from this change.
 9. **Resolved:** the first ciphertext envelope is stored at `s3rch/items/<itemId>/r/<rev>`. Readers do not fall back to ciphertext on the root.
 10. **Resolved:** the revision manifest is stored at `s3rch/items/<itemId>/m/<rev>` and the grant tuple names that soul. That node is immutable. Account-key rotation publishes a successor revision and reissues grants. It does not replace `msig`.
 11. **Resolved:** a status authority signs only when the provider or wallet binding head is the grant owner's head, that head's `account` and the binding's `account` equal that owner, `accountPub` is that owner's current account key, and the manifest for that `rev` names the same `statusAuthPub`. `bindSeq` is independent of the account-key log. A superseded binding is refused. Another account's head does not authorize the statement.

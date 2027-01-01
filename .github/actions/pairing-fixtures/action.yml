@@ -5,7 +5,7 @@ runs:
   steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        repository: FyberLabs/SociACL
+        repository: s3r-ch/SociACL
         ref: ids-v0.12.0
         persist-credentials: false
         path: lib/.pairing-test-vectors

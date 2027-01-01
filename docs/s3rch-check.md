@@ -1,7 +1,7 @@
 # SociACL consume contract
 
 [s3rch-check.d.ts](s3rch-check.d.ts) is an unmodified copy of the declaration
-published by [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL).
+published by [s3r-ch/SociACL](https://github.com/s3r-ch/SociACL).
 [The provenance file](sociacl-contract.json) records its source repository, full
 commit and the source path, local path and SHA-256 of each artifact. SociACL owns this contract; changes belong there
 first. s3r.ch runs its browser consumer without importing the Rust crate or adding
@@ -38,7 +38,7 @@ needs to run the same revision as this declaration.
    separately; updating the declaration does not establish implementation parity.
 
 The initial synchronized source is
-[`779c4d752c1f0afadc6b1b93b7f1f2535f3b4ffd`](https://github.com/FyberLabs/SociACL/blob/779c4d752c1f0afadc6b1b93b7f1f2535f3b4ffd/docs/s3rch-check.d.ts).
+[`779c4d752c1f0afadc6b1b93b7f1f2535f3b4ffd`](https://github.com/s3r-ch/SociACL/blob/779c4d752c1f0afadc6b1b93b7f1f2535f3b4ffd/docs/s3rch-check.d.ts).
 A later upstream commit does not silently change this copy. An explicit sync PR
 must review the new contract and its impact on consumers.
 
@@ -53,12 +53,12 @@ does not import or re-export these state-changing operations. The synchronizatio
 old tests that required obsolete names and prohibited SEA/recovery concepts in
 the reference artifact; existing runtime behavior tests remain in place.
 
-[#281](https://github.com/FyberLabs/s3r.ch/issues/281) tracks removal of the legacy
+[#281](https://github.com/s3r-ch/s3r.ch/issues/281) tracks removal of the legacy
 `aclKey`, `aclPrincipalKey`, wallet user souls and wallet-keyed grant inboxes,
 expanding shared-vector coverage beyond the families below, and replacing
 the local transition implementation once the upstream consume surface is available.
-[#277](https://github.com/FyberLabs/s3r.ch/issues/277) owns the SEA identity migration.
-[Upstream #156](https://github.com/FyberLabs/SociACL/issues/156) tracks the missing
+[#277](https://github.com/s3r-ch/s3r.ch/issues/277) owns the SEA identity migration.
+[Upstream #156](https://github.com/s3r-ch/SociACL/issues/156) tracks the missing
 consume surfaces and vectors needed to replace local recovery, rotation,
 witness and wallet-link copies with adapters. Synchronizing this file does not
 close those issues or establish live authorization acceptance.
@@ -196,7 +196,7 @@ Absent, stale, malformed or unavailable evidence denies. Source data must not be
 accepted directly from request bodies. Owner-chain-rotated principals (`owner-rotate`
 history) are not accepted for agent delegation verification on SociACL 0.11.5: the
 delegation source fails closed with `owner-chain-delegation-unsupported` until
-[SociACL#237](https://github.com/FyberLabs/SociACL/issues/237) lands a supported path.
+[SociACL#237](https://github.com/s3r-ch/SociACL/issues/237) lands a supported path.
 An agent JWT never grants object access:
 consumers must require the relevant scope and current SociACL object permission.
 The source adapter and application routes are still pending; this does not enable

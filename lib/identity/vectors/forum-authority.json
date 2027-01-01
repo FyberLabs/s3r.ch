@@ -1,5 +1,5 @@
 {
-  "source": "FyberLabs/SociACL ids-v0.12.0 vectors/mesh/v2/group.json",
+  "source": "s3r-ch/SociACL ids-v0.12.0 vectors/mesh/v2/group.json",
   "context": {
     "jwks": {
       "keys": [

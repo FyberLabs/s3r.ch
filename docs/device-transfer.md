@@ -1,6 +1,6 @@
 # Existing identity device transfer
 
-Parent: hyperme-sh/spanopticon#85. Consumer: FyberLabs/s3r.ch#519.
+Parent: hyperme-sh/spanopticon#85. Consumer: s3r-ch/s3r.ch#519.
 
 `/identity/devices` consumes the packed SDK, Auth relay, ACL authority and shared
 UI. `vendor/pairing/sources.json` records exact source revisions and artifact

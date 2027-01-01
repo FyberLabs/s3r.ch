@@ -107,13 +107,13 @@ describe("public marketing copy", () => {
     assert.equal(home.includes("A post you delete on s3r.ch is removed."), true);
     assert.equal(home.includes("Deleted public posts are not kept."), false);
     assert.equal(agents.includes("Pin production with a digest"), false);
-    assert.equal(agents.includes("https://github.com/FyberLabs/s3r.ch/issues/296"), true);
+    assert.equal(agents.includes("https://github.com/s3r-ch/s3r.ch/issues/296"), true);
     assert.equal(
       layout.includes("One network for the work behind today's media, and the real moments in between."),
       true,
     );
     assert.equal(agents.includes("x-s3rch-forum-token"), true);
-    assert.equal(agents.includes("https://github.com/FyberLabs/s3r.ch"), true);
+    assert.equal(agents.includes("https://github.com/s3r-ch/s3r.ch"), true);
     assert.equal(preview.includes('"/feed-cache/snapshot.json"'), true);
   });
 
@@ -172,13 +172,13 @@ describe("public marketing copy", () => {
     const short = read("../public/llms.txt");
     const roadmap = read("../docs/ROADMAP-v1.md");
     for (let issue = 300; issue <= 313; issue += 1) {
-      const url = `https://github.com/FyberLabs/s3r.ch/issues/${issue}`;
+      const url = `https://github.com/s3r-ch/s3r.ch/issues/${issue}`;
       assert.equal(full.includes(url), true, `llms-full.txt #${issue}`);
       assert.equal(roadmap.includes(url), true, `ROADMAP-v1.md #${issue}`);
       assert.equal(short.includes(`/issues/${issue}`), false, `llms.txt #${issue}`);
     }
-    assert.equal(short.includes("https://github.com/FyberLabs/s3r.ch/issues/296"), true);
-    assert.equal(full.includes("https://github.com/FyberLabs/s3r.ch/issues/296"), true);
+    assert.equal(short.includes("https://github.com/s3r-ch/s3r.ch/issues/296"), true);
+    assert.equal(full.includes("https://github.com/s3r-ch/s3r.ch/issues/296"), true);
 
     const social = read("../app/features/social/page.tsx");
     assert.equal(social.includes("Meetings, live streams, streamer chat, and video posts."), true);
