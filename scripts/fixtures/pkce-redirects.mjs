@@ -1,24 +1,36 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 export const site = "https://test.s3r.ch";
 
+function navigationResource(rootDir, pathname) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === "/") return "/index.html";
+  const nested = join(rootDir, path.slice(1), "index.html");
+  if (existsSync(nested)) return `${path}/index.html`;
+  return "/index.html";
+}
+
 // Serve only local preview bytes at the registered browser origin. Never contact TEST.
-export async function previewPage(browser, preview) {
+export async function previewPage(browser, preview, rootDir) {
   const page = await browser.newPage({ serviceWorkers: "block" });
   await page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== site || request.method() !== "GET") return route.abort();
-    const resource = request.isNavigationRequest() ? "/index.html" : url.pathname;
+    const resource = request.isNavigationRequest()
+      ? navigationResource(rootDir, url.pathname)
+      : url.pathname;
     const response = await page.request.get(preview + resource, { maxRedirects: 0 });
     await route.fulfill({ response });
   });
   return page;
 }
 
-export async function checkRedirects(browser, preview, issuer) {
+export async function checkRedirects(browser, preview, issuer, rootDir) {
   const oidc = issuer + "/protocol/openid-connect";
-  const page = await previewPage(browser, preview);
+  const page = await previewPage(browser, preview, rootDir);
   await page.routeWebSocket("**/*", socket => socket.close());
   await page.route(oidc + "/auth?*", route => route.fulfill({ contentType: "text/html", body: "<p>Issuer</p>" }));
   await page.route(oidc + "/token", route => route.fulfill({
