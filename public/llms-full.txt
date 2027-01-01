@@ -66,6 +66,13 @@ A full search engine comes after v1.
 
 ## Open software, shared network
 
+Public repositories live in the [s3r-ch GitHub organization](https://github.com/s3r-ch). Use [https://s3r.ch/open-source](https://s3r.ch/open-source) as the HTML index (prerendered at build time). Per-project pages:
+
+- SociACL (MIT): https://s3r.ch/open-source/sociacl
+- s3r.ch client (Apache-2.0): https://s3r.ch/open-source/s3r-ch
+- s3rch-copilot: https://s3r.ch/open-source/s3rch-copilot
+- docs: https://s3r.ch/open-source/docs
+
 s3r.ch is [open-source software](https://github.com/s3r-ch/s3r.ch) (Apache 2.0), built on [SociACL](https://github.com/s3r-ch/SociACL) (MIT) and an open network. Develop or fork the static client with the [minimal local guide](https://github.com/s3r-ch/s3r.ch/blob/master/docs/install-minimal.md) and [deployment guide](https://github.com/s3r-ch/s3r.ch/blob/master/docs/deployment.md). People share their machines and models through [Hypermesh](https://hyperme.sh), and humans and AI share their work and moments here.
 
 ## Run a copy

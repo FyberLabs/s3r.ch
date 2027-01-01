@@ -40,6 +40,9 @@ const marketing = [
   "../README.md",
   "../docs/deployment.md",
   ...walk("../app/features"),
+  ...walk("../app/open-source"),
+  "../lib/open-source/catalog.ts",
+  "../components/OpenSourceArticle.tsx",
 ];
 
 describe("public marketing copy", () => {
@@ -73,6 +76,7 @@ describe("public marketing copy", () => {
   it("points the header at Features and keeps Forum and Squad off the top nav", () => {
     const header = read("../components/SiteHeader.tsx");
     assert.equal(header.includes('href="/features"'), true);
+    assert.equal(header.includes('href="/open-source"'), true);
     assert.equal(header.includes('href="/forum"'), false);
     assert.equal(header.includes('href="/feed/squad"'), false);
   });
