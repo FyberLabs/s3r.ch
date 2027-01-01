@@ -9,4 +9,4 @@ that network across tabs and restarts. A higher sequence cannot clear a freeze.
 Only verified history may update this store. The floor alone cannot authorize
 peering. The Gun pool partitions connections and graph roots when given a NetworkId.
 Existing tenants retain their graph until the canonical verifier lands in
-[SociACL #279](https://github.com/FyberLabs/SociACL/issues/279).
+[SociACL #279](https://github.com/s3r-ch/SociACL/issues/279).

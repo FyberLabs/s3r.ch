@@ -56,21 +56,21 @@ describe("container-registry", () => {
       }
       throw new Error(`unexpected ${args.join(" ")}`);
     };
-    assert.equal(remoteConfigDigest("ghcr.io/fyberlabs/s3r.ch:child", { run }), configDigest);
-    assert.equal(remoteConfigDigest("ghcr.io/fyberlabs/s3r.ch:index", { run }).length, 71);
+    assert.equal(remoteConfigDigest("ghcr.io/s3r-ch/s3r.ch:child", { run }), configDigest);
+    assert.equal(remoteConfigDigest("ghcr.io/s3r-ch/s3r.ch:index", { run }).length, 71);
     const manifestDigest = `sha256:${"ab".repeat(32)}`;
     const runManifest = (name, args) => {
       if (args.includes("{{json .Manifest}}")) return JSON.stringify({ digest: manifestDigest });
       return run(name, args);
     };
-    assert.throws(() => remoteManifestDigest("ghcr.io/fyberlabs/s3r.ch:bad", {
+    assert.throws(() => remoteManifestDigest("ghcr.io/s3r-ch/s3r.ch:bad", {
       run: () => { throw Object.assign(new Error("denied"), { stderr: "403 denied" }); },
     }));
-    assert.equal(remoteManifestDigest("ghcr.io/fyberlabs/s3r.ch:missing", {
+    assert.equal(remoteManifestDigest("ghcr.io/s3r-ch/s3r.ch:missing", {
       optional: true,
       run: () => { throw Object.assign(new Error("missing"), { stderr: "manifest unknown" }); },
     }), null);
-    assert.equal(remoteManifestDigest("ghcr.io/fyberlabs/s3r.ch:single", { run: runManifest }), manifestDigest);
+    assert.equal(remoteManifestDigest("ghcr.io/s3r-ch/s3r.ch:single", { run: runManifest }), manifestDigest);
     assert.ok(calls.some((entry) => entry.includes("--raw")));
   });
 
@@ -106,7 +106,7 @@ describe("container-registry", () => {
       throw new Error(`unexpected ${args.join(" ")}`);
     };
     assert.equal(
-      remoteImageRevision("ghcr.io/fyberlabs/s3r.ch:sha-" + revision, { run }),
+      remoteImageRevision("ghcr.io/s3r-ch/s3r.ch:sha-" + revision, { run }),
       revision,
     );
   });
@@ -120,12 +120,12 @@ describe("container-registry", () => {
       return "";
     };
     createRegistryTag("example.azurecr.io/s3rch", "latest", manifestDigest, {
-      sourceImage: "ghcr.io/fyberlabs/s3r.ch",
+      sourceImage: "ghcr.io/s3r-ch/s3r.ch",
       run,
     });
     const createCall = calls.find((args) => args.includes("create"));
     assert.ok(createCall);
-    assert.ok(createCall.includes(`ghcr.io/fyberlabs/s3r.ch@${manifestDigest}`));
+    assert.ok(createCall.includes(`ghcr.io/s3r-ch/s3r.ch@${manifestDigest}`));
     assert.ok(!createCall.includes(`example.azurecr.io/s3rch@${manifestDigest}`));
   });
 });

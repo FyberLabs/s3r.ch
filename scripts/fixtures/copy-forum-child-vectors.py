@@ -14,4 +14,4 @@ for family in ("post", "group"):
     cases.extend(dict(case, source=path) for case in doc["accept"]
                  if any(step["op"] == "check-drawer-write" for step in case["steps"]))
 Path("lib/identity/vectors/forum-child.json").write_text(
-    json.dumps({"source": f"FyberLabs/SociACL {PIN}", "cases": cases}, indent=2) + "\n")
+    json.dumps({"source": f"s3r-ch/SociACL {PIN}", "cases": cases}, indent=2) + "\n")

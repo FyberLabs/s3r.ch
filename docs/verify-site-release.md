@@ -1,7 +1,7 @@
 # Verify a site release
 
 Default-branch merges publish an immutable `vX.Y.Z` image and advance `latest`
-on both GHCR (`ghcr.io/fyberlabs/s3r.ch`) and ACR
+on both GHCR (`ghcr.io/s3r-ch/s3r.ch`) and ACR
 (`<acr-login-server>/s3rch`). Merge CI verifies matching digests on both
 registries before the job finishes.
 
@@ -24,7 +24,7 @@ With access to this repository and the image registries, run:
 ```sh
 tag=vX.Y.Z
 version=${tag#v}
-ghcr=ghcr.io/fyberlabs/s3r.ch
+ghcr=ghcr.io/s3r-ch/s3r.ch
 acr=<acr-login-server>/s3rch
 expected=$(docker buildx imagetools inspect "$ghcr:$tag" --format '{{json .Manifest}}' | jq -er .digest)
 acr_version=$(docker buildx imagetools inspect "$acr:$tag" --format '{{json .Manifest}}' | jq -er .digest)

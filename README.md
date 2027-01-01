@@ -48,7 +48,7 @@ depends on the `sociacl-ids` package and implements Check in
 `lib/identity/check.ts`, guided by the reference types in
 [docs/s3rch-check.md](docs/s3rch-check.md). Light see-grants run in the browser
 (`CHECK(see, object, accessor)` at now). The direction is to build more heavily
-on [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL).
+on [s3r-ch/SociACL](https://github.com/s3r-ch/SociACL).
 
 - **Starts on Mine.** A new post, room, user node, or claim stays on Mine. ENS and the other identity claims stay private until you share that claim.
 - **Publish.** Share writes it onto the public path (`s3rch/items`, `s3rch/rooms`, or `s3rch/users/<wallet>`). Sharing a room leaves the posts inside it on Mine until you share each one.
@@ -61,7 +61,7 @@ Use Node 24 and `npm ci`. Run `npm run dev` to edit the site and `npm run build`
 
 ## Issues
 
-Public intake is [GitHub Issues](https://github.com/FyberLabs/s3r.ch/issues/new/choose) (structured forms only). How to file is in [CONTRIBUTING.md](CONTRIBUTING.md). Hypermesh questions go to [https://hyperme.sh](https://hyperme.sh).
+Public intake is [GitHub Issues](https://github.com/s3r-ch/s3r.ch/issues/new/choose) (structured forms only). How to file is in [CONTRIBUTING.md](CONTRIBUTING.md). Hypermesh questions go to [https://hyperme.sh](https://hyperme.sh).
 
 ## License
 

@@ -19,7 +19,7 @@ describe("GHCR image version", () => {
   });
 
   it("names the image from the repository", () => {
-    assert.equal(imageForRepository("FyberLabs/s3r.ch"), "ghcr.io/fyberlabs/s3r.ch");
+    assert.equal(imageForRepository("s3r-ch/s3r.ch"), "ghcr.io/s3r-ch/s3r.ch");
     assert.equal(imageForRepository("not a repo"), null);
   });
 

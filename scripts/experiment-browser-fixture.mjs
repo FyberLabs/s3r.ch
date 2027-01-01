@@ -3,5 +3,5 @@ export { loadStartupBrowserFixture as loadExperimentBrowserFixture, validateStar
 export function scheduledExperiments(env) {
   return env.GITHUB_ACTIONS === "true" && env.GITHUB_EVENT_NAME === "schedule" &&
     env.GITHUB_WORKFLOW_REF === "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main" &&
-    env.GITHUB_REPOSITORY === "FyberLabs/s3r.ch" && env.GITHUB_REF === "refs/heads/master" && env.NIGHTLY_SUITE === "flags-s3rch-browser";
+    env.GITHUB_REPOSITORY === "s3r-ch/s3r.ch" && env.GITHUB_REF === "refs/heads/master" && env.NIGHTLY_SUITE === "flags-s3rch-browser";
 }

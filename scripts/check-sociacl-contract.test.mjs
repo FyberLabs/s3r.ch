@@ -11,7 +11,7 @@ const files = [
   { source: "vectors/mesh/forums.json", path: "lib/identity/vectors/forums.json", sha256 },
   { source: "vectors/ids/principal.json", path: "lib/identity/vectors/principal.json", sha256 },
 ];
-const lock = { repository: "FyberLabs/SociACL", tag: "ids-v0.12.0", files };
+const lock = { repository: "s3r-ch/SociACL", tag: "ids-v0.12.0", files };
 
 for (const file of files) {
   test(`${file.source}: accepts exact upstream bytes`, () => {

@@ -7,5 +7,5 @@ contact_links:
     url: https://hyperme.sh
     about: Live commercial product. Do not file Hypermesh questions on this lab backlog.
   - name: SociACL
-    url: https://github.com/FyberLabs/SociACL
+    url: https://github.com/s3r-ch/SociACL
     about: Native SociACL crate and protocol. This lab reimplements light Check only.

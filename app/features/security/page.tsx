@@ -14,7 +14,7 @@ export default function SecurityFeaturePage() {
       actions={[
         { href: "/features/sociacl", label: "How SociACL works" },
         {
-          href: "https://github.com/FyberLabs/s3r.ch/blob/master/SECURITY.md",
+          href: "https://github.com/s3r-ch/s3r.ch/blob/master/SECURITY.md",
           label: "Report a vulnerability",
           tone: "secondary",
         },
@@ -64,7 +64,7 @@ export default function SecurityFeaturePage() {
           Run your own copy of s3r.ch and sign your people in through your OIDC
           directory. The{" "}
           <a
-            href="https://github.com/FyberLabs/s3r.ch/blob/master/docs/deployment.md"
+            href="https://github.com/s3r-ch/s3r.ch/blob/master/docs/deployment.md"
             target="_blank"
             rel="noopener noreferrer"
             className="font-semibold text-ink hover:text-signal"
@@ -99,7 +99,7 @@ export default function SecurityFeaturePage() {
           a public issue, and leave signatures, private keys, session cookies,
           and personal data out of the report. The full policy is in{" "}
           <a
-            href="https://github.com/FyberLabs/s3r.ch/blob/master/SECURITY.md"
+            href="https://github.com/s3r-ch/s3r.ch/blob/master/SECURITY.md"
             target="_blank"
             rel="noopener noreferrer"
             className="font-semibold text-ink hover:text-signal"

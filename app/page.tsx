@@ -127,7 +127,7 @@ export default function Home() {
           <p className="mt-3 max-w-2xl text-base text-ink-muted">
             s3r.ch is{" "}
             <a
-              href="https://github.com/FyberLabs/s3r.ch"
+              href="https://github.com/s3r-ch/s3r.ch"
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-ink hover:text-signal"
@@ -136,7 +136,7 @@ export default function Home() {
             </a>{" "}
             (Apache 2.0), built on{" "}
             <a
-              href="https://github.com/FyberLabs/SociACL"
+              href="https://github.com/s3r-ch/SociACL"
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-ink hover:text-signal"
@@ -145,7 +145,7 @@ export default function Home() {
             </a>{" "}
             (MIT) and an open network. Run your own copy with the{" "}
             <a
-              href="https://github.com/FyberLabs/s3r.ch/blob/master/docs/install-minimal.md"
+              href="https://github.com/s3r-ch/s3r.ch/blob/master/docs/install-minimal.md"
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-ink hover:text-signal"
@@ -154,7 +154,7 @@ export default function Home() {
             </a>{" "}
             or the{" "}
             <a
-              href="https://github.com/FyberLabs/s3r.ch/blob/master/docs/deployment.md"
+              href="https://github.com/s3r-ch/s3r.ch/blob/master/docs/deployment.md"
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-ink hover:text-signal"

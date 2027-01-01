@@ -10,7 +10,7 @@ body:
 
         s3r.ch is a Fyber Labs lab domain / security-oriented social-attack product, not a live search product. Hypermesh remains the live commercial product — [https://hyperme.sh](https://hyperme.sh).
 
-        Do not paste SIWE signatures, Gun SEA private keys, session cookies, or personal data. Security reports are not public comments; see [SECURITY.md](https://github.com/FyberLabs/s3r.ch/blob/master/SECURITY.md).
+        Do not paste SIWE signatures, Gun SEA private keys, session cookies, or personal data. Security reports are not public comments; see [SECURITY.md](https://github.com/s3r-ch/s3r.ch/blob/master/SECURITY.md).
   - type: dropdown
     id: kind
     attributes:

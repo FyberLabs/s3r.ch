@@ -41,8 +41,8 @@ inputs, see [static client](features/static-client.md) and
 
 ## Related repositories
 
-- This client: [FyberLabs/s3r.ch](https://github.com/FyberLabs/s3r.ch)
+- This client: [s3r-ch/s3r.ch](https://github.com/s3r-ch/s3r.ch)
 - Gun peer: [hyperme-sh/gun-peer](https://github.com/hyperme-sh/gun-peer)
-- SociACL (`sociacl-ids`, Check in `lib/identity/check.ts`): [FyberLabs/SociACL](https://github.com/FyberLabs/SociACL)
+- SociACL (`sociacl-ids`, Check in `lib/identity/check.ts`): [s3r-ch/SociACL](https://github.com/s3r-ch/SociACL)
 - Platform design: [hyperme-sh/docs design paper](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md)
 - Gun library: [amark/gun](https://github.com/amark/gun)

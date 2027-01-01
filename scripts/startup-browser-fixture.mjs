@@ -14,7 +14,7 @@ function origin(value) { const url = new URL(value); return url.protocol === "ht
 const text = value => typeof value === "string" && value.length > 0 && value.length <= 2048;
 export function scheduledStartupBrowser(env) {
   if (env.GITHUB_ACTIONS !== "true" || env.NIGHTLY_SUITE !== "startup-linked-browser" ||
-      env.GITHUB_REPOSITORY !== "FyberLabs/s3r.ch" || env.GITHUB_REF !== "refs/heads/master") return false;
+      env.GITHUB_REPOSITORY !== "s3r-ch/s3r.ch" || env.GITHUB_REF !== "refs/heads/master") return false;
   if (env.GITHUB_EVENT_NAME === "schedule") {
     return env.GITHUB_WORKFLOW_REF === "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main";
   }

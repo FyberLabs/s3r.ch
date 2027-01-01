@@ -24,7 +24,7 @@ export function SiteFooter() {
           Hypermesh / Hyperme.sh
         </a>
         <a
-          href="https://github.com/FyberLabs/s3r.ch"
+          href="https://github.com/s3r-ch/s3r.ch"
           target="_blank"
           rel="noopener noreferrer"
           className="hover:text-ink"

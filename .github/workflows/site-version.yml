@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   version:
-    if: github.event_name == 'push' && github.repository == 'FyberLabs/s3r.ch' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.repository == 's3r-ch/s3r.ch' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

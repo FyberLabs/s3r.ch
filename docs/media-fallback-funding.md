@@ -1,6 +1,6 @@
 # Media fallback funding decision
 
-Status: architecture decision for [#571](https://github.com/FyberLabs/s3r.ch/issues/571),
+Status: architecture decision for [#571](https://github.com/s3r-ch/s3r.ch/issues/571),
 2026-11-16. Product choices listed below remain unresolved. This record enables
 no billing, advertising, provider, host routing, seeding, or frontend publication.
 It neither changes the existing relay implementation nor supplies missing payment
@@ -197,7 +197,7 @@ new release gates or permission to modify existing approval settings.
 
 | Owner / existing issue | Required deliverable |
 | --- | --- |
-| s3r.ch [#569](https://github.com/FyberLabs/s3r.ch/issues/569), [#570](https://github.com/FyberLabs/s3r.ch/issues/570) | Direct-path controls and truthful route/availability UI, explicit opt-in to any separately authorized company service, bounded client replication. |
+| s3r.ch [#569](https://github.com/s3r-ch/s3r.ch/issues/569), [#570](https://github.com/s3r-ch/s3r.ch/issues/570) | Direct-path controls and truthful route/availability UI, explicit opt-in to any separately authorized company service, bounded client replication. |
 | Admission/metering [Core #77](https://github.com/hyperme-sh/controlplane-core/issues/77) and [Infra #1703](https://github.com/FyberLabs/infra/issues/1703) | Atomic cross-provider tenant/day reservations, finite enforcement and reconciliation, current room authority, measured teardown/counter bounds. |
 | Benchmark/pricing [Infra #1704](https://github.com/FyberLabs/infra/issues/1704), [#1705](https://github.com/FyberLabs/infra/issues/1705) | Physical-device and browser workload evidence, traffic classification and measured cost model with dated provider terms. |
 | Existing payment/billing/accounting owners; concrete binding outstanding | Quote/reserve/settle/release/status contracts, payer consent, immutable rate/amount binding, idempotency, disputes and bounded compensation. No new ledger in s3r.ch. |

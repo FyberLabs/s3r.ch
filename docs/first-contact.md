@@ -1,6 +1,6 @@
 # Public first-contact ciphertext transport
 
-This implements the storage boundary for FyberLabs/SociACL#70. Through the
+This implements the storage boundary for s3r-ch/SociACL#70. Through the
 configured Spanopticon HTTPS origin, GET and POST use
 `/api/v1/acl/sociacl/first-contact/{64-lowercase-hex-channel}/messages`.
 POST is raw `application/octet-stream`; GET returns the existing bounded

@@ -105,7 +105,7 @@ Components here are written so they can be extracted into a shared kit later. Th
 - ENS or Unstoppable as login, or dumping an ENS / Unstoppable / Farcaster / Lens / RSS3 claim onto the public Gun graph without an explicit share.
 - A UD partner key in `NEXT_PUBLIC_*`, a browser call to `api.unstoppabledomains.com/resolve`, or Key Vault for `UNSTOPPABLE_API_KEY`.
 - Farcaster SIWF, Lens OAuth, or RSS3 login. Indicators are held claims after SIWE, not session subjects.
-- Importing `FyberLabs/SociACL` as a crate, NAPI, WASM, or npm package. Light Check is re-typed from the consume contract (`docs/s3rch-check.d.ts`).
+- Importing `s3r-ch/SociACL` as a crate, NAPI, WASM, or npm package. Light Check is re-typed from the consume contract (`docs/s3rch-check.d.ts`).
 - Friend-of-friend, Social Light hop UI, Elect / wills / Case C, or any verb beyond `see`. Hop may factor Check in TS; it is not a grant and has no public-page UI.
 - NextAuth or email magic link on this app. Email / phone confirm is a held claim after SIWE, not a session. Keycloak OAuth backup is a separate cookie ([oauth-idp.md](oauth-idp.md)), not an email login and not the Gun owner.
 - Meetings, live streams, hop UI, Elect / wills / Case C. Live chat and presence over Gun subscriptions ship; they are not a TURN/WebRTC mesh. `gun/lib/webrtc` + STUN + signed-in allocate ships as a hop. Allocate is not a public mesh.
@@ -482,7 +482,7 @@ Local: copy `.env.example` to `.env.local`. `next dev` reads `.env.local`. Do no
 1. Create a Reown Cloud project at https://cloud.reown.com named `s3r.ch`.
 2. Allow `https://s3r.ch` and `http://localhost:3000`.
 3. Copy the Project ID.
-4. Put it in FyberLabs/infra `config/infra.yaml` `apps.s3rch_wc_project_id` (public, same class as `stripe_publishable_key`). Sync with `python3 scripts/sync-github-secrets.py --repo-only --apply` so GitHub variable `NEXT_PUBLIC_WC_PROJECT_ID` lands on FyberLabs/s3r.ch.
+4. Put it in FyberLabs/infra `config/infra.yaml` `apps.s3rch_wc_project_id` (public, same class as `stripe_publishable_key`). Sync with `python3 scripts/sync-github-secrets.py --repo-only --apply` so GitHub variable `NEXT_PUBLIC_WC_PROJECT_ID` lands on s3r-ch/s3r.ch.
 5. Local: `.env.local`. Prod: redeploy so Docker rebuilds with the build-arg.
 
 A sibling infra PR will add the variable mapping. Until that id exists, leave the env empty.
@@ -515,7 +515,7 @@ Quiet `/feed` copy: Passkey wallet creates or opens a Coinbase Smart Wallet. Sig
 
 After SIWE, the holder can grant `see` of a held claim (wallet, ENS, Unstoppable, Farcaster, Lens, RSS3, email, phone, KYC attestation), **an owned native post**, **an owned room**, or **their user node** to another checksummed address for a time window, and revoke immediately. A live grant also **delivers** that Gun-stored object onto `s3rch/granted/<accessor>` (Granted tab). Chat messages and presence heartbeats that live in Gun are dest-ACL objects (`admitChatNode`, `admitPresenceNode`); a see-grant on them is not delivery and not a public put. Session subject stays the checksummed address. Copy: **this is a grant, not login, and not share-into-mesh.** First delivery can wait on the mesh. Revoke is immediate on dest ACL. Holding a claim is not publishing it.
 
-Source of truth: [s3rch-check.md](s3rch-check.md) / [s3rch-check.d.ts](s3rch-check.d.ts), synced from FyberLabs/SociACL `crates/sociacl-gun` consume contract and exercised with `sociacl-ids`.
+Source of truth: [s3rch-check.md](s3rch-check.md) / [s3rch-check.d.ts](s3rch-check.d.ts), synced from s3r-ch/SociACL `crates/sociacl-gun` consume contract and exercised with `sociacl-ids`.
 
 `CHECK(see, object, accessor)` at `now`:
 

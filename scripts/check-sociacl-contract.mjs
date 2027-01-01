@@ -22,7 +22,7 @@ function validateFile(file) {
 export function validateLock(lock) {
   if (!lock || Object.keys(lock).length !== 3 ||
       !["files", "repository", "tag"].every(key => Object.prototype.propertyIsEnumerable.call(lock, key)) ||
-      lock.repository !== "FyberLabs/SociACL" || typeof lock.tag !== "string" ||
+      lock.repository !== "s3r-ch/SociACL" || typeof lock.tag !== "string" ||
       !/^ids-v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/.test(lock.tag) || !Array.isArray(lock.files) || lock.files.length !== sources.size) {
     throw Error("Invalid SociACL contract provenance");
   }

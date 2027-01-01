@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 
-const repo = "FyberLabs/s3r.ch";
+const repo = "s3r-ch/s3r.ch";
 const sha = /^[0-9a-f]{40}$/;
 const knownSettings = new Set([
   "APP_BUILD_REVISION", "AZURE_CLIENT_ID", "S3RCH_SESSION_SIGNING_KEY",

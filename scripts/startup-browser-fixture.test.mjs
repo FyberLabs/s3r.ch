@@ -16,7 +16,7 @@ function fixture() {
       steps: [{ action: "fill", origin: "https://login.example", selector: "#username", credential: "username" }, { action: "click", origin: "https://login.example", selector: "#submit" }] } };
 }
 test("browser qualification is restricted to the central scheduled main context", () => {
-  const env = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "schedule", GITHUB_WORKFLOW_REF: "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main", NIGHTLY_SUITE: "startup-linked-browser", GITHUB_REPOSITORY: "FyberLabs/s3r.ch", GITHUB_REF: "refs/heads/master" };
+  const env = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "schedule", GITHUB_WORKFLOW_REF: "FyberLabs/infra/.github/workflows/nightly-integration.yml@refs/heads/main", NIGHTLY_SUITE: "startup-linked-browser", GITHUB_REPOSITORY: "s3r-ch/s3r.ch", GITHUB_REF: "refs/heads/master" };
   assert.equal(scheduledStartupBrowser(env), true);
   for (const key of Object.keys(env)) assert.equal(scheduledStartupBrowser({ ...env, [key]: "wrong" }), false);
 });
@@ -24,7 +24,7 @@ test("the external TEST schedule requires the exact App, occurrence and owner ch
   const env = {
     GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "workflow_dispatch",
     GITHUB_WORKFLOW_REF: "FyberLabs/infra/.github/workflows/external-scheduled.yml@refs/heads/main",
-    NIGHTLY_SUITE: "startup-linked-browser", GITHUB_REPOSITORY: "FyberLabs/s3r.ch", GITHUB_REF: "refs/heads/master",
+    NIGHTLY_SUITE: "startup-linked-browser", GITHUB_REPOSITORY: "s3r-ch/s3r.ch", GITHUB_REF: "refs/heads/master",
     GITHUB_RUN_ATTEMPT: "1", GITHUB_ACTOR: "scheduler[bot]", GITHUB_TRIGGERING_ACTOR: "scheduler[bot]",
     GITHUB_ACTOR_ID: "42", CI_SCHEDULER_ACTOR_ID: "42", CI_SCHEDULER_ENABLED: "true",
     CI_SCHEDULER_LANE: "nightly-shared-test", CI_SCHEDULER_OCCURRENCE: "nightly-shared-test-20261126T0527Z",
