@@ -14,7 +14,12 @@ import {
   useSignMessage,
 } from "wagmi";
 import { IdentityProviders } from "@/components/IdentityProviders";
-import { identitySessionChanged, sessionPrincipal, sessionSigningKey, useIdentitySession } from "./useIdentitySession";
+import {
+  identitySessionChanged,
+  sessionPrincipal,
+  sessionSigningKey,
+  useIdentitySessionState,
+} from "./useIdentitySession";
 import { SeeGrantControls } from "@/components/SeeGrantControls";
 import { UserNodeControls } from "@/components/UserNodeControls";
 import { useHeldConfirms } from "@/components/useHeldConfirms";
@@ -88,7 +93,9 @@ function IdentityBarInner() {
   const { mutate: disconnect } = useDisconnect();
   const { mutateAsync: signMessageAsync } = useSignMessage();
 
-  const session = useIdentitySession();
+  const sessionState = useIdentitySessionState();
+  const session = sessionState ?? null;
+  const sessionLoading = sessionState === undefined;
   const evidenceSession = useRef(session?.address);
   evidenceSession.current = session?.address;
   const bindingContext = useRef({session, address});
@@ -612,9 +619,13 @@ function IdentityBarInner() {
   return (
     <div className={`mt-10 ${panel}`}>
       {!session && enrollmentMessage() && <p role="alert">{enrollmentMessage()}</p>}
-      <h2 className="text-lg font-semibold text-ink">{session ? "Your session" : "Sign in to s3r.ch"}</h2>
+      <h2 className="text-lg font-semibold text-ink">
+        {sessionLoading ? "Sign in to s3r.ch" : session ? "Your session" : "Sign in to s3r.ch"}
+      </h2>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {session ? (
+        {sessionLoading ? (
+          <p role="status" className="text-sm text-ink-muted">Checking authorization…</p>
+        ) : session ? (
           <>
             <p className="text-sm font-medium text-ink">
               {session.address ? truncateAddress(session.address) : truncateAddress(session.principal)}
