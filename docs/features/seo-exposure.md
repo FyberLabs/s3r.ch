@@ -9,8 +9,12 @@ routing so signed-in state is preserved across marketing pages.
 
 `npm run build` runs `scripts/write-sitemap.ts` before Vite bundles assets, then
 `scripts/prerender-static-routes.ts` after the client bundle. The prerender step
-server-renders each path in `lib/seo/public-routes.ts` into `dist/<path>/index.html`
+server-renders each path in `lib/seo/public-routes.ts` into `dist/<path>.html`
 (or `dist/index.html` for `/`) with a self-referencing canonical on the apex host
+`dist/_redirects` adds `200` rewrites from trailing-slash URLs to the bare path so
+OAuth callback and crawler URLs stay equivalent. Workers Assets uses
+`html_handling: drop-trailing-slash` (see `edge/wrangler.jsonc`; Infra worker
+configs should match) so bare paths such as `/feed` return `200` without a redirect.
 `https://s3r.ch`, Open Graph and Twitter tags, and route-specific JSON-LD. The
 homepage adds `Organization` and `WebSite` JSON-LD for Fyber Labs TN LLC.
 

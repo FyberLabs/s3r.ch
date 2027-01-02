@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { PRERENDER_PATHS } from "../lib/seo/public-routes.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import HomePage from "../app/page.tsx";
@@ -146,17 +147,29 @@ function renderShell(template: string, route: PrerenderRoute): string {
   return html;
 }
 
+/** Flat `path.html` assets so Workers serves bare `/path` with 200 (not 307 to `/path/`). */
+export function prerenderAssetPath(pathname: string): string {
+  if (pathname === "/") return join("dist", "index.html");
+  return join("dist", `${pathname.replace(/^\//, "")}.html`);
+}
+
+function writeTrailingSlashRedirects() {
+  const base = readFileSync("public/_redirects", "utf8").trimEnd();
+  const rules = PRERENDER_PATHS.filter((path) => path !== "/").map(
+    (path) => `${path}/ ${path} 200`,
+  );
+  writeFileSync("dist/_redirects", `${base}\n${rules.join("\n")}\n`);
+}
+
 function main() {
   const template = readFileSync("dist/index.html", "utf8");
   for (const route of routes) {
-    const out =
-      route.pathname === "/"
-        ? join("dist", "index.html")
-        : join("dist", route.pathname.replace(/^\//, ""), "index.html");
+    const out = prerenderAssetPath(route.pathname);
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, renderShell(template, route));
     console.log("prerender", route.pathname, "→", out);
   }
+  writeTrailingSlashRedirects();
 }
 
 main();
