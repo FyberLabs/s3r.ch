@@ -1,4 +1,4 @@
-import { http, createConfig, type CreateConnectorFn } from "wagmi";
+import { http, createConfig, type Config, type CreateConnectorFn } from "wagmi";
 import { coinbaseWallet, injected, walletConnect } from "wagmi/connectors";
 import {
   arbitrum,
@@ -10,6 +10,15 @@ import {
 } from "wagmi/chains";
 
 const CHAINS = [mainnet, sepolia, base, optimism, arbitrum, polygon] as const;
+
+const TRANSPORTS = {
+  [mainnet.id]: http(),
+  [sepolia.id]: http(),
+  [base.id]: http(),
+  [optimism.id]: http(),
+  [arbitrum.id]: http(),
+  [polygon.id]: http(),
+} as const;
 
 /**
  * Reown Cloud / WalletConnect project id from the Next.js public env.
@@ -42,19 +51,26 @@ export function coinbaseSmartWalletConnector(): CreateConnectorFn {
   });
 }
 
+function walletConnectEnabled(projectId: string | null): boolean {
+  return Boolean(projectId && typeof window !== "undefined");
+}
+
 /**
  * Injected and Coinbase Smart Wallet are always present. walletConnect is
- * added only when a project id is present. No RainbowKit / ConnectKit /
- * CDP Embedded Wallet.
+ * added only when a project id is present and code runs in the browser (never
+ * during Vite build, prerender, or other Node entrypoints). No RainbowKit /
+ * ConnectKit / CDP Embedded Wallet.
  */
 export function identityConnectors(
   projectId: string | null = walletConnectProjectId(),
+  options: { allowWalletConnect?: boolean } = {},
 ): CreateConnectorFn[] {
   const connectors: CreateConnectorFn[] = [
     injected(),
     coinbaseSmartWalletConnector(),
   ];
-  if (projectId) {
+  const allowWalletConnect = options.allowWalletConnect ?? walletConnectEnabled(projectId);
+  if (projectId && allowWalletConnect) {
     connectors.push(
       walletConnect({
         projectId,
@@ -66,16 +82,17 @@ export function identityConnectors(
   return connectors;
 }
 
-export const wagmiConfig = createConfig({
-  chains: CHAINS,
-  connectors: identityConnectors(),
-  ssr: true,
-  transports: {
-    [mainnet.id]: http(),
-    [sepolia.id]: http(),
-    [base.id]: http(),
-    [optimism.id]: http(),
-    [arbitrum.id]: http(),
-    [polygon.id]: http(),
-  },
-});
+let wagmiConfigSingleton: Config | undefined;
+
+/** Lazily created so WalletConnect never initializes during build or prerender. */
+export function getWagmiConfig(): Config {
+  if (!wagmiConfigSingleton) {
+    wagmiConfigSingleton = createConfig({
+      chains: CHAINS,
+      connectors: identityConnectors(),
+      ssr: true,
+      transports: { ...TRANSPORTS },
+    });
+  }
+  return wagmiConfigSingleton;
+}

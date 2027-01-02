@@ -5,7 +5,7 @@ import { createAuthority } from "acl-sea-device-authority";
 import { readBoundedIdentityJson } from "./bounded-json";
 import { exact } from "./device-public";
 import { getConnection, watchConnection } from "wagmi/actions";
-import { wagmiConfig } from "./wagmi";
+import { getWagmiConfig } from "./wagmi";
 
 type Role = "sender" | "receiver";
 type Challenge = {
@@ -75,7 +75,7 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
     observedProvider = provider;
     for (const event of walletEvents) provider?.on?.(event, invalidate);
   }
-  const stopWatching = watchConnection(wagmiConfig, { onChange: invalidate });
+  const stopWatching = watchConnection(getWagmiConfig(), { onChange: invalidate });
   const authority = createAuthority({
     scope,
     async request(action, request) {
@@ -93,7 +93,7 @@ export function createWalletTransferAuthority(scope: Scope, onWalletChange: () =
     current,
     async authorize(role: Role, session: string, identity: Identity, signal: AbortSignal, transcript = "") {
       const linked = AbortSignal.any([abort.signal, signal, AbortSignal.timeout(30000)]);
-      const connection = getConnection(wagmiConfig);
+      const connection = getConnection(getWagmiConfig());
       const provider = connection.connector
         ? await connection.connector.getProvider({ chainId: connection.chainId })
         : (window as Window & { ethereum?: BrowserWallet }).ethereum;

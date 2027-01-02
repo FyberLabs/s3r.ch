@@ -9,6 +9,7 @@ jobs:
   # Preserve the required master check while validating the static site package.
   image:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -20,12 +21,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node scripts/check-static-client.mjs
       - run: node scripts/indexnow-notify.mjs --dry-run
-      - run: npm run build
+      - name: Build static site
+        timeout-minutes: 15
+        run: npm run build
         env:
           APP_BUILD_REVISION: ${{ github.sha }}
           NEXT_TELEMETRY_DISABLED: "1"
-          # WalletConnect init can hang CI when a project id is set during `vite build`/prerender.
-          NEXT_PUBLIC_WC_PROJECT_ID: ${{ github.event_name != 'pull_request' && vars.NEXT_PUBLIC_WC_PROJECT_ID || '' }}
+          NEXT_PUBLIC_WC_PROJECT_ID: ${{ vars.NEXT_PUBLIC_WC_PROJECT_ID }}
           NEXT_PUBLIC_CONTACTS_URL: ${{ vars.NEXT_PUBLIC_CONTACTS_URL }}
           NEXT_PUBLIC_CONVERSATION_URL: ${{ vars.NEXT_PUBLIC_CONVERSATION_URL }}
           NEXT_PUBLIC_DEVICE_URL: ${{ vars.NEXT_PUBLIC_DEVICE_URL }}
