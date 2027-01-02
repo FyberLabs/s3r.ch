@@ -35,7 +35,6 @@ The configuration checker tracks references in tooling and deployment scripts se
 | `S3RCH_UPLOAD_FIXTURE` | CI only | unset | no | Select `meme`, `audio`, or `video` for a prepared-file private-upload browser contract; unset runs the ordinary upload fixture. Not a runtime setting. |
 | `S3RCH_GRANTED_FIXTURE` | CI only | image | no | Select `image`, `audio`, or `video` for the synthetic Granted playback and cleanup browser contract. Not a runtime setting. |
 | `S3RCH_ROOM_MEDIA_FIXTURE` | CI only | audio | no | Select `audio` or `video` for the synthetic signed-room reference playback and cleanup browser contract. Not a runtime setting. |
-| `S3RCH_RELEASE_CLIENT_ID` | production promotion workflow | unset | no | Azure federated client for production promotion writes to the s3r.ch ACR repository. GitHub `prod` environment variable. |
 
 
 ## Session secrets and squad forums

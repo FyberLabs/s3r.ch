@@ -35,17 +35,6 @@ owner scripts) runs only through manual inputs on `s3rch-test-pkce.yml`, not on
 the scheduled deploy. Details are in that workflow and in
 [nightly-testing.md](nightly-testing.md).
 
-## Registry promotion (`promote.yml`)
-
-**Promote production** (`.github/workflows/promote.yml`, manual on `master`) is
-a **legacy** GHCR and **ACR** pointer move for `ghcr.io/s3r-ch/s3r.ch` via
-`scripts/site-release.mjs`. It does not publish the static Workers Assets site.
-Set the workflow `version` input to the authorized `vX.Y.Z` tag. See
-[verify-site-release.md](verify-site-release.md).
-
-The GitHub `prod` environment uses `S3RCH_RELEASE_CLIENT_ID` for ACR
-writes.
-
 The build writes `/version.json` with the public commit revision. The site footer
 shows the package version and the first twelve characters of that revision.
 

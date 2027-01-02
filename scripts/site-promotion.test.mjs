@@ -51,19 +51,11 @@ test('promotion notes preserve existing text and are idempotent by run', () => {
   assert.equal(promotionNotes(body, note), body);
 });
 
-test('production promotion dispatch is default-branch only and manual Release workflow is gone', () => {
+test('legacy Release and registry promotion workflows are gone', () => {
   assert.equal(existsSync(new URL('.github/workflows/release.yml', base)), false);
-  const promotePath = repository === 'TennesseeWindage/website' ? 'deploy.yml' : 'promote.yml';
-  const promote = readFileSync(new URL('.github/workflows/' + promotePath, base), 'utf8');
+  assert.equal(existsSync(new URL('.github/workflows/promote.yml', base)), false);
   const deploy = readFileSync(new URL('.github/workflows/deploy.yml', base), 'utf8');
   assert.doesNotMatch(deploy, /^  publish:/m);
-  assert.match(promote, /workflow_dispatch:\n\s+inputs:\n\s+version:/);
-  assert.match(promote, /github\.ref == format\('refs\/heads\/\{0\}', github\.event\.repository\.default_branch\)/);
-  assert.match(promote, /ref: \$\{\{ github\.sha \}\}/);
-  assert.doesNotMatch(promote, /ref: .*github\.event\.repository\.default_branch/);
-  assert.match(promote, /environment: prod/);
-  assert.doesNotMatch(promote, /attest-build-provenance/);
-  assert.doesNotMatch(promote, /\n  (schedule|push|pull_request):/);
 });
 
 function workflowFixture(action, options = {}) {
