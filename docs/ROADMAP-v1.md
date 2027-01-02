@@ -2,7 +2,7 @@
 
 2026-09-22. Updated remaining-work list. Detail and decisions stay in [ARCHITECTURE.md](ARCHITECTURE.md). Bot-plane draft: [bot-plane-compatibility.md](bot-plane-compatibility.md).
 
-Open source s3r.ch is compatibility with familiar client shapes, not a clone of Discord, Slack, Linear, or Jira. Gun is the graph. Azure App Service is a seed peer, not the chat server. Spanopticon is the open service plane (TURN, oracles, payments). Do not add a second control plane.
+Open source s3r.ch is compatibility with familiar client shapes, not a clone of Discord, Slack, Linear, or Jira. Gun is the graph. Azure App Service is a seed peer, not the chat server. Spanopticon is the open service plane (TURN, oracles, payments). Spanopticon is the only control plane.
 
 Bot plane and light project objects below are **planned v1**. They are not live. The P0 target is a draft for review.
 

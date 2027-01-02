@@ -26,7 +26,7 @@ From [ARCHITECTURE.md — Design decisions (2026-09-02)](ARCHITECTURE.md#design-
 | Server footprint low or none | Azure App Service is seed / bootstrap, **not** a product DB or chat server. Ephemeral container disk is not the archive. End-state servers are TURN-class relays. |
 | Open protocol, client P2P | Live state is Gun HAM-merge in clients, not a farm of origin servers. |
 | Oracles / validators in the browser when possible | A service we still run should look like a relay / validator, not a privileged social backend. |
-| Needed services live in **Spanopticon** | Seed, TURN, paid access, oracles we cannot do in-browser: open product network, public APIs, market of equivalents. Do not grow s3r.ch Azure into that service. Do not add a second control plane. |
+| Needed services live in **Spanopticon** | Seed, TURN, paid access, oracles we cannot do in-browser: open product network, public APIs, market of equivalents. Spanopticon is the only control plane. |
 | STUN ≠ TURN | Google `stun.l.google.com:19302` is STUN. It is not free TURN. No TURN on App Service. |
 
 TURN does not deploy **in FyberLabs/infra as a service independent of Spanopticon**. Required client-mesh services belong in **Spanopticon** (open/public, market-equivalent OK). Azure is not the Gun datastore. An interim coturn is sane **only** under the conditions in **A standalone relay is allowed only if** below.
@@ -89,7 +89,7 @@ That is a cache, not an archive. The copy on `/feed` already says so.
 What a durable graph must do without growing App Service into Mastodon:
 
 1. **Public seeder cache** may survive recycle so first paint is not empty. That is still a bootstrap, not the product DB.
-2. **HAM-merge stays the merge.** Same `v: 1` nodes. Unknown `v` / unknown `unshared` fail closed. Do not add a REST restore API that bypasses admit.
+2. **HAM-merge stays the merge.** Same `v: 1` nodes. Unknown `v` / unknown `unshared` fail closed. Every restore goes through admit.
 3. **Unshare tombstones travel with the node.** If a durable seed keeps a path, it must keep `{ id, unshared: 1, v: 1 }` on that path. Restoring an old snapshot over a newer tombstone is a bug. Re-share still puts `unshared: null`.
 4. **Grant inbox** (`s3rch/granted/<accessor>/…`) is mesh state. Privilege-down stays immediate on the dest ACL (IndexedDB). Inbox retract (`retracted: 1`) can wait. A durable seed may cache inbox rows; it must not mint `see`, must not write Public / Network, and must not resurrect an `unshared: 1` public row.
 5. **Chat / presence** are live. Soft TTL presence (~75s) should **not** be archived. Chat on a shared room may HAM-merge across peers; a durable seed may hold it as cache, not as a hosted transcript product.
@@ -110,7 +110,7 @@ What a durable graph must do without growing App Service into Mastodon:
 
 ### Recommended durable-graph path
 
-**Near-term lab (do not implement in this PR):**
+**Near-term lab (planned):**
 
 1. Leave App Service radisk ephemeral. Recycle still empties `/app/data`. That stays honest.
 2. If Public emptiness after recycle hurts the lab: persist **only** the existing `FeedSnapshot` JSON to Azure Blob (same shape `GET /api/feed` already returns). Rehydrate on boot the way `loadSnapshot` already does from disk. Still a cache. Still seeder Public only. Still not rooms / granted / chat.
@@ -140,7 +140,7 @@ Today (`lib/gun-webrtc.ts`): `opt.rtc.iceServers` defaults to **STUN** (`stun:st
 | Mechanism | Role | Today |
 | --- | --- | --- |
 | **STUN** | Discover reflexive address; punch when NAT is friendly | Google public STUN. Keep it. |
-| **TURN** | Relay media / data when both sides are behind symmetric NAT, or when UDP is blocked | TURN allocate hop when `SPANOPTICON_TURN_*` is set and SIWE session is live. Empty env / fail → none. Do not document Google as TURN. |
+| **TURN** | Relay media / data when both sides are behind symmetric NAT, or when UDP is blocked | TURN allocate hop when `SPANOPTICON_TURN_*` is set and SIWE session is live. Empty env / fail → none. |
 | **Seed `/gun` WebSocket** | Gun DAM over Cloudflare → App Service | Works as the fallback when WebRTC does not. |
 
 TURN is needed when two **browsers** must exchange Gun (or later meeting) traffic and STUN cannot bind. It is not needed for Public snapshot hydrate. It is not a chat server. Chat / presence stay Gun `.on` even after TURN exists.
@@ -151,7 +151,7 @@ TURN is needed when two **browsers** must exchange Gun (or later meeting) traffi
 | --- | --- | --- |
 | s3r.ch browser Gun (`gun/lib/webrtc`) | First. Data-channel DAM between browsers | Small (graph puts). Lab-sized. |
 | Later meetings / streams | After this design. Media ICE on the same relay class | Large. Do not size the lab VM as if 100-person video is in scope. |
-| Hypermesh | Same shared **TURN** relay is allowed if it uses the same URI contract. Hypermesh portal stays Keycloak; s3r.ch stays SIWE. Do not merge products. | Hypermesh WireGuard (`wg.test.hyperme.sh`) is the host tunnel, **not** the s3r.ch browser relay. Do not put coturn on that box as a cottage overlay. Do not send `/feed` clients through Tailscale. |
+| Hypermesh | Same shared **TURN** relay is allowed if it uses the same URI contract. Hypermesh portal stays Keycloak; s3r.ch stays SIWE. The products remain separate. | Hypermesh WireGuard (`wg.test.hyperme.sh`) is the host tunnel, **not** the s3r.ch browser relay. That box does not run coturn, and `/feed` clients do not use Tailscale. |
 
 ### Auth, credentials, secrets
 
@@ -191,7 +191,7 @@ TURN is different:
 - **UDP TURN cannot ride the orange-cloud.** Cloudflare proxy is not a STUN/TURN datagram forwarder.
 - Infra already has the honest **DNS-only** pattern (`proxied = false`) for UDP (`wg.test.hyperme.sh`). TURN needs that class of hostname. That is not permission to send s3r.ch browsers through WireGuard or Tailscale.
 - Do not put coturn on `s3r.ch` / `www` next to the site. Use a dedicated name (`turn.s3r.ch` or `turn.fyberlabs.com`), grey-cloud, ports 3478 UDP/TCP and 5349 TLS (or 443).
-- Do not add a Cloudflare Worker as TURN. Do not change s3r.ch Terraform in the s3r.ch repo. Worker / Spectrum is not this design.
+- Worker / Spectrum is not this design. s3r.ch Terraform is managed outside the s3r.ch repository.
 - `/gun` stays on the orange-cloud site. ICE stays in the browser. The two paths are complementary, not a merge.
 
 ### Options (TURN hosting)
@@ -200,7 +200,7 @@ TURN is different:
 | --- | --- | --- |
 | **Spanopticon TURN allocate** | `products/…` cookie-cutter on [FyberLabs/spanopticon](https://github.com/FyberLabs/spanopticon) (written before the TURN product existed). Public allocate API. Others can run equivalents ([`open-services.md`](https://github.com/FyberLabs/hypermesh-docs/blob/main/open-services.md), same spirit as `distributed-market.md` “Any Spanopticon”). Compute is still a UDP-capable host — ACA Consumption cannot be the relay dataplane. | Matches the decision. Slower for the lab: no product network exists yet. Control plane (issue creds, meter later) ≠ the relay process. |
 | **Standalone relay (time-boxed infra coturn)** | New FyberLabs/infra layer (sketch below). **Same allocate/ICE URI contract as Spanopticon TURN allocate** from day one. s3r.ch mints against that contract. | Allowed only if the four standalone-relay conditions hold. Fastest lab path. **Does not change the decision.** Risk: ossifies as “the Fyber TURN” if cutover never happens. |
-| **Infra-only relay (forever)** | Same VM, never a Spanopticon API, never a market. | Conflicts with decision 5 / `open-services.md`. Only if that decision is amended in hypermesh-docs. This PR does not. |
+| **Infra-only relay (forever)** | Same VM, never a Spanopticon API, never a market. | Conflicts with decision 5 / `open-services.md`. Only if that decision is amended in hypermesh-docs. |
 
 App Service coturn, Cloudflare-as-TURN, and “Google STUN is enough” are not options.
 
@@ -236,7 +236,7 @@ No Terraform in this repo. No apply. When the lab relay is needed, a sibling **i
 | Shared use | One public TURN for s3r.ch Gun first; Hypermesh may share the **TURN contract** | Put coturn on `vm-pano-test` / `wg.test`. Send `/feed` through Tailscale |
 | s3r.ch consume (this slice) | Mint against the **same** allocate URI contract as Spanopticon TURN allocate → `opt.rtc.iceServers` = STUN + time-limited `turn:` / `turns:` | A second mint API. Static password on live ICE. Product key in `NEXT_PUBLIC_*` |
 
-`terraform/s3rch/README.md` already says: “TURN is later (Spanopticon). … Do not add coturn or a Cloudflare Worker here.” That line stays until an infra PR exists. The sketch above is that later layer, not a change to the web-app module.
+According to `terraform/s3rch/README.md`, TURN is provided later by Spanopticon; the web-app module contains neither coturn nor a Cloudflare Worker. The sketch above describes that later layer.
 
 ### Open-market shape (Spanopticon TURN allocate) — the URI contract
 
@@ -256,13 +256,11 @@ POST /api/v1/turn/allocate
 - A standalone relay mint (if any) uses this path and this JSON. Cutover changes the host, not the shape.
 - Fyber’s first operator can be the standalone relay VM behind this façade, then a CNAME to the Spanopticon dataplane.
 
-Do not add a second control plane on s3r.ch Azure to do this.
-
 ### s3r.ch consume (this slice)
 
 Honest smallest rule: **signed-in only**. The browser POSTs same-origin `/api/turn/allocate` (cookie). Next verifies the SEA proof session and forwards the stable `principal` to allocate, not the unlocked signing key. Unsigned / missing env / 401 / 503 / network → STUN + `/gun`. Re-allocate before `expiresAt` by mutating the same `opt.rtc` object Gun's webrtc adapter closes over. Public `/` and `/feed` stay short visitor verbs.
 
-Product decisions (approved 2026-09-09). Do not expand this slice past these:
+Product decisions (approved 2026-09-09):
 
 1. Next server only calls allocate. API key server-side only — never `NEXT_PUBLIC_*`, Gun, localStorage, or browser-visible.
 2. SIWE stays on s3r.ch origin. No SIWE-as-Spanopticon-login. No Keycloak. Wallet door parked.
@@ -291,7 +289,7 @@ Checklist for live TURN:
 2. Hold `SPANOPTICON_API_KEY` in Key Vault (`kv-fyber-cg47`, secret `s3rch-spanopticon-api-key`). Terraform wires secret → App Setting. Never git, never `NEXT_PUBLIC_*`, never Gun, never the browser.
 3. `SPANOPTICON_TURN_BASE` (and the oracles and payments bases) stay infra hostnames. Next hops `POST /api/v1/turn/allocate`.
 4. `SPANOPTICON_TENANT_ID` is set by this repo's Deploy from `S3RCH_SPANOPTICON_TENANT_ID`.
-5. Do not add coturn to `terraform/s3rch` or this App Service. Relay dataplane stays Spanopticon (or a later time-boxed standalone relay), not the seeder.
+5. Neither `terraform/s3rch` nor this App Service includes coturn. Relay dataplane stays Spanopticon (or a later time-boxed standalone relay), not the seeder.
 
 ---
 

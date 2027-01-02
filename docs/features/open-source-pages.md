@@ -25,4 +25,4 @@ its canonical URL, Open Graph tags, and JSON-LD stay aligned with the visible pa
 When a new public repository joins the organization, add it to `OPEN_SOURCE_REPOS`,
 create `app/open-source/<slug>/page.tsx`, extend the prerender route table, sitemap,
 `check-assets.mjs`, and the llms notes. Re-read each upstream README and LICENSE;
-do not invent features or statistics on the landing copy.
+landing copy describes only the features and statistics supported by those sources.
