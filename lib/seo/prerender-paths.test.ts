@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prerenderAssetPath } from "../../scripts/prerender-static-routes.ts";
+import { prerenderAssetPath } from "./prerender-paths.ts";
 
 test("prerender outputs flat html files for bare-path Workers Assets routing", () => {
   assert.equal(prerenderAssetPath("/"), "dist/index.html");

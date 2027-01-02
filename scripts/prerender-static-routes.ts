@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { prerenderAssetPath } from "../lib/seo/prerender-paths.ts";
 import { PRERENDER_PATHS } from "../lib/seo/public-routes.ts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -145,12 +146,6 @@ function renderShell(template: string, route: PrerenderRoute): string {
   html = html.replace("</head>", `  ${extraHead}\n</head>`);
   html = html.replace('<div id="root"></div>', `<div id="root">${body}</div>`);
   return html;
-}
-
-/** Flat `path.html` assets so Workers serves bare `/path` with 200 (not 307 to `/path/`). */
-export function prerenderAssetPath(pathname: string): string {
-  if (pathname === "/") return join("dist", "index.html");
-  return join("dist", `${pathname.replace(/^\//, "")}.html`);
 }
 
 function writeTrailingSlashRedirects() {
