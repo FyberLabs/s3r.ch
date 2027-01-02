@@ -1,4 +1,5 @@
 import { isSeaPubkey } from "./forum-check";
+import { DEFAULT_STARTUP_ORGANIZATION_SLUGS } from "./startup-slug-allowlist";
 import { isSeaPair, type SeaPair } from "./sea";
 
 export type StartupOrganization = Readonly<{
@@ -16,7 +17,7 @@ export type StartupLoginBinding = Readonly<{
 export type StartupLinkedIdentity = StartupLoginBinding & Readonly<{
   person_id: string; broker_subject: string;
 }>;
-const slugs = ["fyberlabs", "hyperme.sh", "tennesseewindage"];
+const slugs = DEFAULT_STARTUP_ORGANIZATION_SLUGS;
 const uuid = (value: unknown): value is string => typeof value === "string" &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value) &&
   value !== "00000000-0000-0000-0000-000000000000";
@@ -46,7 +47,7 @@ export function snapshotStartupLoginBinding(value: unknown): StartupLoginBinding
       organizations: Object.freeze([]) });
   }
   if (!object(value.entra) || !uuid(value.entra.tenant_id) || !uuid(value.entra.object_id) ||
-      value.organizations.length !== 3) return null;
+      value.organizations.length !== slugs.length) return null;
   const organizations: StartupOrganization[] = [];
   for (let index = 0; index < slugs.length; index++) {
     const row = value.organizations[index];
