@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 const site = "https://test.s3r.ch";
@@ -34,6 +35,26 @@ export function enrollmentProgress(page) {
   return () => Array.from(operations.values(), op => op + "=" + (states.get(op) ?? "unseen")).join(" ");
 }
 
+async function beginPkceSignIn(page, path) {
+  const button = page.getByRole("button", { name: "Sign in with your account", exact: true });
+  await button.waitFor();
+  let last;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      await Promise.all([
+        page.waitForURL(url => validAuthorization(url, path), { timeout: 3000 }),
+        button.click({ timeout: 500 }),
+      ]);
+      return;
+    } catch (error) {
+      last = error;
+      if (validAuthorization(new URL(page.url()), path)) return;
+      await delay(250);
+    }
+  }
+  throw last;
+}
+
 async function verify(browser, path, username, password, firstEnrollment) {
   const context = await browser.newContext({ serviceWorkers: "block" });
   let progress = () => "";
@@ -41,11 +62,11 @@ async function verify(browser, path, username, password, firstEnrollment) {
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
-    const response = await page.goto(site + path, { waitUntil: "domcontentloaded" });
+    const response = await page.goto(site + path, { waitUntil: "load" });
     if (response.status() !== 200 || page.url() !== site + path) throw Error();
     stage = "S256 authorization";
-    await page.getByRole("button", { name: "Sign in with your account", exact: true }).click();
-    await page.waitForURL(url => validAuthorization(url, path));
+    await page.getByRole("heading", { name: "Sign in to s3r.ch", exact: true }).waitFor();
+    await beginPkceSignIn(page, path);
     stage = "TEST issuer login";
     const form = page.locator("#kc-form-login");
     const action = new URL(await form.getAttribute("action"), page.url());
