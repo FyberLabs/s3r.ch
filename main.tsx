@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import RootLayout from "./app/layout";
+import { syncPublicSeoHead } from "./lib/seo/client-head";
 
 type Page = {
   default: React.ComponentType;
@@ -32,8 +33,17 @@ async function renderPage() {
   const attempt = ++generation;
   const page = await pageFor(location.pathname)?.();
   if (attempt !== generation) return;
-  document.title = page?.metadata?.title ?? "s3r.ch";
-  description.content = page?.metadata?.description ?? defaultDescription;
+  const title = page?.metadata?.title ?? "s3r.ch";
+  const pageDescription = page?.metadata?.description ?? defaultDescription;
+  document.title = title;
+  description.content = pageDescription;
+  if (!isOpenSourcePath(location.pathname)) {
+    syncPublicSeoHead({
+      title,
+      description: pageDescription,
+      pathname: normalizedPath(location.pathname),
+    });
+  }
   document.querySelector('meta[name="robots"]')?.remove();
   if (page?.metadata?.robots?.index === false) {
     const robots = document.createElement("meta");

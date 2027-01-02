@@ -1,7 +1,8 @@
 import { FeatureCards } from "@/components/FeatureCards";
+import { pageTitle } from "@/lib/seo/site";
 
 export const metadata = {
-  title: "Features — s3r.ch",
+  title: pageTitle("Features"),
   description:
     "What s3r.ch does today, and what is coming in v1, for people, developers, their agents, and the work and media they make together.",
 };

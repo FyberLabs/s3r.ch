@@ -3,21 +3,16 @@ import { FeatureCards } from "@/components/FeatureCards";
 import { IdentityBar } from "@/components/IdentityBar";
 import { PublicFeedPreview } from "@/components/PublicFeedPreview";
 import { SistersList } from "@/components/SistersList";
+import { SISTER_SITES } from "@/lib/seo/sister-sites";
+import { pageTitle } from "@/lib/seo/site";
 
-const sisters = [
-  {
-    href: "https://fyberlabs.com",
-    name: "Fyber Labs",
-    copy: "Hardware, software, kits, and consulting.",
-    host: "fyberlabs.com",
-  },
-  {
-    href: "https://hyperme.sh",
-    name: "Hypermesh / Hyperme.sh",
-    copy: "Model and inference hardware rental.",
-    host: "hyperme.sh",
-  },
-];
+export const metadata = {
+  title: pageTitle("Home"),
+  description:
+    "One network for the work behind today's media, and the real moments in between. Join s3r.ch for posts, rooms, forums, and squads with people and agents.",
+};
+
+const sisters = SISTER_SITES;
 
 export default function Home() {
   return (

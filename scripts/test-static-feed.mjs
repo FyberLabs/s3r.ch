@@ -57,11 +57,11 @@ try {
     digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   });
   await squad.close();
-  const page = await previewPage(browser, preview);
+  const page = await previewPage(browser, preview, root);
   // Identity and Gun are controlled fixture endpoints for this browser check.
   const feedRows = page.locator("[data-feed-item]");
   const issuer = "https://issuer.example/realms/controlplane";
-  await checkRedirects(browser, preview, issuer);
+  await checkRedirects(browser, preview, issuer, root);
   const { generateKeyPair, exportJWK, SignJWT } = await import("jose");
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const headers = { "access-control-allow-origin": origin };
