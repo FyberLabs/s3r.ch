@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { prerenderAssetPath } from "../lib/seo/prerender-paths.ts";
 import { PRERENDER_PATHS } from "../lib/seo/public-routes.ts";
 import { createElement } from "react";
@@ -167,4 +168,10 @@ function main() {
   writeTrailingSlashRedirects();
 }
 
-main();
+function isEntrypoint(moduleUrl: string) {
+  return Boolean(process.argv[1] && moduleUrl === pathToFileURL(resolve(process.argv[1])).href);
+}
+
+if (isEntrypoint(import.meta.url)) {
+  main();
+}
