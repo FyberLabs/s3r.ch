@@ -12,13 +12,13 @@ for (const file of [
   "robots.txt",
   "sitemap.xml",
   `${INDEXNOW_KEY}.txt`,
-  "open-source/index.html",
-  "open-source/sociacl/index.html",
-  "features/index.html",
-  "features/security/index.html",
-  "feed/index.html",
-  "privacy/index.html",
-  "terms/index.html",
+  "open-source.html",
+  "open-source/sociacl.html",
+  "features.html",
+  "features/security.html",
+  "feed.html",
+  "privacy.html",
+  "terms.html",
 ]) {
   assert.ok(statSync("dist/" + file).size > 0);
 }
@@ -40,14 +40,16 @@ function assertSeoHtml(path, { title, canonical }) {
   return html;
 }
 
-const sociaclHtml = assertSeoHtml("open-source/sociacl/index.html", {
+assert.match(readFileSync("dist/_redirects", "utf8"), /\/feed\/ \/feed 200/);
+
+const sociaclHtml = assertSeoHtml("open-source/sociacl.html", {
   canonical: "https://s3r.ch/open-source/sociacl",
 });
 assert.match(sociaclHtml, /Grants come from relationships/);
 assert.match(sociaclHtml, /application\/ld\+json/);
 
-assertSeoHtml("open-source/index.html", { canonical: "https://s3r.ch/open-source" });
-const openIndex = readFileSync("dist/open-source/index.html", "utf8");
+assertSeoHtml("open-source.html", { canonical: "https://s3r.ch/open-source" });
+const openIndex = readFileSync("dist/open-source.html", "utf8");
 assert.match(openIndex, /Open source<\/h1>/);
 assert.match(openIndex, /SociACL is the open possession/);
 
@@ -56,8 +58,8 @@ assert.match(homeHtml, /"@type":"Organization"/);
 assert.match(homeHtml, /"@type":"WebSite"/);
 assert.match(homeHtml, /Fyber Labs TN LLC/);
 
-assertSeoHtml("features/index.html", { canonical: "https://s3r.ch/features" });
-assertSeoHtml("feed/index.html", { canonical: "https://s3r.ch/feed" });
+assertSeoHtml("features.html", { canonical: "https://s3r.ch/features" });
+assertSeoHtml("feed.html", { canonical: "https://s3r.ch/feed" });
 
 const robots = readFileSync("dist/robots.txt", "utf8");
 assert.match(robots, /Allow: \//);

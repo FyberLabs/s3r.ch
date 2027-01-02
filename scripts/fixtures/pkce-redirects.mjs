@@ -8,7 +8,10 @@ export const site = "https://test.s3r.ch";
 function navigationResource(rootDir, pathname) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/") return "/index.html";
-  const nested = join(rootDir, path.slice(1), "index.html");
+  const relative = path.slice(1);
+  const flat = join(rootDir, `${relative}.html`);
+  if (existsSync(flat)) return `/${relative}.html`;
+  const nested = join(rootDir, relative, "index.html");
   if (existsSync(nested)) return `${path}/index.html`;
   return "/index.html";
 }

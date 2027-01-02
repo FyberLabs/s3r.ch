@@ -34,21 +34,21 @@ test("asset validation refuses missing files, API trees and runtime handlers", t
   const contents = {
     "index.html": seo("https://s3r.ch", '<script type="application/ld+json">{"@type":"Organization","name":"Fyber Labs TN LLC"}</script><script type="application/ld+json">{"@type":"WebSite"}</script>'),
     "squad-operations.js": "fixture",
-    "_redirects": "fixture",
+    "_redirects": "/design / 302\n/feed/ /feed 200\n",
     "_headers": "fixture",
     "version.json": "fixture",
     "robots.txt": "User-agent: *\nAllow: /\n\nSitemap: https://s3r.ch/sitemap.xml\n",
     "sitemap.xml": sitemap,
     [`${key}.txt`]: key,
-    "features/index.html": seo("https://s3r.ch/features"),
-    "features/security/index.html": seo("https://s3r.ch/features/security"),
-    "feed/index.html": seo("https://s3r.ch/feed"),
-    "privacy/index.html": seo("https://s3r.ch/privacy"),
-    "terms/index.html": seo("https://s3r.ch/terms"),
-    "open-source/index.html":
+    "features.html": seo("https://s3r.ch/features"),
+    "features/security.html": seo("https://s3r.ch/features/security"),
+    "feed.html": seo("https://s3r.ch/feed"),
+    "privacy.html": seo("https://s3r.ch/privacy"),
+    "terms.html": seo("https://s3r.ch/terms"),
+    "open-source.html":
       seo("https://s3r.ch/open-source").replace("<h1>fixture</h1>", "<h1>Open source</h1>") +
       "<p>SociACL is the open possession</p>",
-    "open-source/sociacl/index.html":
+    "open-source/sociacl.html":
       seo("https://s3r.ch/open-source/sociacl", '<script type="application/ld+json">{}</script>Grants come from relationships'),
   };
   for (const file of Object.keys(contents)) {
