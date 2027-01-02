@@ -60,7 +60,7 @@ ENS and Polygon UNS names require reverse and matching forward records. Farcaste
 
 ## Static build
 
-Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. Spanopticon integration owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
+Node 24 runs the Vite toolchain. Install with `npm ci` and build with `npm run build`. Cloudflare Workers Assets serves `dist/` using `edge/wrangler.jsonc`. The existing `NEXT_PUBLIC_` names identify public build inputs listed in `vite.config.ts`. `NEXT_PUBLIC_WC_PROJECT_ID` is inlined for the client bundle but WalletConnect wiring initializes only in the browser so `npm run build` never opens relay sockets. Spanopticon integration owns the peer and feed snapshot publication. CI checks the client boundary and the built files.
 
 ## Squad identity
 
