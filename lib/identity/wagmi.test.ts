@@ -16,6 +16,15 @@ describe("walletConnectProjectId", () => {
 });
 
 describe("identityConnectors WalletConnect gate", () => {
+  it("omits walletConnect during Node build/prerender even when a project id is set", () => {
+    const connectors = identityConnectors("unit-test-not-a-reown-project");
+    const ids = connectors.map((connector) => connectorId(connector));
+    assert.ok(ids.includes("injected"));
+    assert.ok(ids.includes("coinbaseWalletSDK"));
+    assert.equal(ids.includes("walletConnect"), false);
+    assert.equal(connectors.length, 2);
+  });
+
   it("includes injected and Coinbase Smart Wallet when the project id is missing", () => {
     const connectors = identityConnectors(null);
     const ids = connectors.map((connector) => connectorId(connector));
@@ -26,7 +35,9 @@ describe("identityConnectors WalletConnect gate", () => {
   });
 
   it("adds walletConnect when a project id is set (no live Reown project)", () => {
-    const connectors = identityConnectors("unit-test-not-a-reown-project");
+    const connectors = identityConnectors("unit-test-not-a-reown-project", {
+      allowWalletConnect: true,
+    });
     const ids = connectors.map((connector) => connectorId(connector));
     assert.ok(ids.includes("injected"));
     assert.ok(ids.includes("coinbaseWalletSDK"));
